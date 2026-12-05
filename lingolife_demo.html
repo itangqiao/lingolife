@@ -41,7 +41,7 @@
   </div>
   <div class="grid two">
     <div class="card"><div class="section-head"><h3>今日学习</h3><span class="pill purple">DAILY PLAN</span></div>
-      <div class="task"><div class="task-icon">◉</div><div class="task-main"><b>词汇复习</b><small>回顾已学词汇，主动回忆释义</small></div><button class="smallbtn" onclick="startReview()">开始</button></div>
+      <div class="task"><div class="task-icon">◉</div><div class="task-main"><b>词汇复习</b><small>回顾已学词汇，主动回忆释义</small></div><button class="smallbtn" id="homeReviewButton" onclick="startReview()">开始</button></div>
       <div class="task"><div class="task-icon">▧</div><div class="task-main"><b>情境阅读</b><small>在故事中识别单词与固定搭配</small></div><button class="smallbtn" onclick="go('reading')">阅读</button></div>
       <div class="task"><div class="task-icon">◌</div><div class="task-main"><b>英语表达</b><small>用英语回应角色，获得即时反馈</small></div><button class="smallbtn" onclick="go('chat')">练习</button></div>
     </div>
@@ -112,7 +112,7 @@ function toast(t){let el=document.getElementById("toast");el.textContent=t;el.cl
 const titles={home:["早上好，继续你的故事","每天积累一点，让英语进入真实生活。"],words:["我的词汇库","把遇到的词汇变成可以主动使用的表达。"],reading:["进入故事世界","在上下文中理解单词、短语和表达。"],chat:["开口表达你的想法","通过真实对话练习组织英语。"],life:["你的生活正在展开","每一次选择都会影响人物关系和剧情。"],progress:["你的学习轨迹","用持续积累的记录观察进步。"]};
 function go(p){document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));document.getElementById("page-"+p).classList.add("active");document.querySelectorAll("[data-page]").forEach(x=>x.classList.toggle("active",x.dataset.page===p));document.getElementById("pageTitle").textContent=titles[p][0];document.getElementById("pageSub").textContent=titles[p][1];if(p==="words")renderWords();if(p==="home")renderHome();if(p==="progress")renderProgress();if(p==="life")renderLife()}
 document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
-function renderHome(){document.getElementById("statWords").textContent=state.words.length;document.getElementById("statDue").textContent=dueWords().length;let bank=(state.banks||[]).find(b=>b.id===state.currentBank);document.getElementById("homeBankCount").textContent=bank?bank.words.length:"—";document.getElementById("homeBankName").textContent=bank?bank.name:"选择大纲开始学习";document.getElementById("statStory").textContent=state.chapter;document.getElementById("recentWords").innerHTML=state.words.slice(-3).reverse().map(w=>`<div class="word-row"><div style="flex:1"><span class="word">${esc(w.word)}</span><span class="phonetic">${esc(w.phon||"")}</span><div class="meaning">${esc(w.meaning)}</div></div><span class="tag">${starDisplay(w.status)}</span></div>`).join("")}
+function renderHome(){document.getElementById("statWords").textContent=state.words.length;document.getElementById("statDue").textContent=dueWords().length;document.getElementById("homeReviewButton").textContent=resumableReview()?"继续复习":"开始";let bank=(state.banks||[]).find(b=>b.id===state.currentBank);document.getElementById("homeBankCount").textContent=bank?bank.words.length:"—";document.getElementById("homeBankName").textContent=bank?bank.name:"选择大纲开始学习";document.getElementById("statStory").textContent=state.chapter;document.getElementById("recentWords").innerHTML=state.words.slice(-3).reverse().map(w=>`<div class="word-row"><div style="flex:1"><span class="word">${esc(w.word)}</span><span class="phonetic">${esc(w.phon||"")}</span><div class="meaning">${esc(w.meaning)}</div></div><span class="tag">${starDisplay(w.status)}</span></div>`).join("")}
 function statusName(s){return ({new:"生词",passive:"消极词汇",learning:"正在运用",active:"积极词汇"})[s]||"生词"}
 function starCount(s){return ({new:0.5,passive:1,learning:2,active:3})[s]||0.5}
 function starDisplay(s){let n=starCount(s),full=Math.floor(n),half=n%1;return `<span class="stars" aria-label="${n} 星，${statusName(s)}">${'★'.repeat(full)}${half?'<span class="halfstar">★</span>':''}${'☆'.repeat(3-full-(half?1:0))}</span> <span class="sub">${n} 星 · ${statusName(s)}</span>`}
@@ -150,18 +150,18 @@ function renderLife(){let s=scenes[Math.min(sceneIndex,scenes.length-1)];documen
 function choose(i){let c=scenes[sceneIndex].choices[i];state.alex=Math.max(0,Math.min(100,state.alex+c[2]));state.mia=Math.max(0,Math.min(100,state.mia+c[3]));state.choices++;sceneIndex=Math.min(sceneIndex+1,scenes.length-1);state.chapter=Math.min(sceneIndex+1,5);save();renderLife();renderHome();toast(c[4])}
 function resetLife(){sceneIndex=0;state.alex=45;state.mia=30;state.chapter=1;state.choices=0;save();renderLife();renderHome();toast("剧情已重新开始")}
 function renderProgress(){document.getElementById("pWords").textContent=state.words.length;document.getElementById("pReviews").textContent=state.reviews;document.getElementById("pChats").textContent=state.chats;document.getElementById("pChoices").textContent=state.choices;let counts=["active","learning","passive","new"].map(s=>({s,n:state.words.filter(w=>w.status===s).length}));document.getElementById("progressBars").innerHTML=counts.map(x=>`<div style="margin:15px 0"><div class="section-head"><b>${starDisplay(x.s)}</b><span class="sub">${x.n} 个</span></div><div class="progressline"><i style="width:${state.words.length?x.n/state.words.length*100:0}%"></i></div></div>`).join("")}
-function resetAll(){if(!confirm("确定清除本机演示数据并恢复初始状态？"))return;localStorage.removeItem("lingolife_state");state={words:initialWords.map(x=>({...x})),reviews:0,chats:0,choices:0,alex:45,mia:30,chapter:1,streak:1};sceneIndex=0;renderHome();renderProgress();renderWords();renderLife();toast("演示数据已重置")}
+function resetAll(){if(!confirm("确定清除本机演示数据并恢复初始状态？"))return;localStorage.removeItem("lingolife_state");closeReview();state={words:initialWords.map(x=>({...x})),reviews:0,chats:0,choices:0,alex:45,mia:30,chapter:1,streak:1};sceneIndex=0;renderHome();renderProgress();renderWords();renderLife();toast("演示数据已重置")}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}function escAttr(s){return esc(s).replace(/`/g,"&#96;")}
 titles.practice=["练习中心","将词汇用在拼写、听写和错题回练中。"] ;
 titles.spatial=["方位描述闯关","从理解空间关系，到用英语描述画面。"] ;
 titles.mission=["今日生活片段","一段短练习，让词汇从认识走向使用。"] ;
 titles.banks=["目标词库","导入词表，选择学习目标并追踪掌握情况。"];
-load();renderHome();renderWords();renderStory();renderLife();renderProgress();document.getElementById("dateLabel").textContent=new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"}).toUpperCase();
 
 // Target banks share the existing personal vocabulary records and mastery state.
 const keyWord = w => String(w).trim().replace(/\s+/g," ").toLocaleLowerCase();
 function ensureBanks(){if(!Array.isArray(state.banks)){state.banks=[{id:"sample",name:"示例词库（非完整大纲）",words:state.words.slice(0,3).map(w=>keyWord(w.word))}];state.currentBank="sample";save()}}
-ensureBanks();renderHome();
+load();ensureBanks();
+renderHome();renderWords();renderStory();renderLife();renderProgress();document.getElementById("dateLabel").textContent=new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"}).toUpperCase();
 const oldGo=go; go=function(p){oldGo(p);if(p==="banks")renderBanks();if(p==="mission")renderMission();if(p==="spatial")renderSpatial();if(p==="practice")renderPracticeSummary()};
 function csvRows(text){let rows=[],row=[],cell="",quoted=false;for(let i=0;i<text.length;i++){let c=text[i];if(quoted){if(c==='"'&&text[i+1]==='"'){cell+='"';i++}else if(c==='"')quoted=false;else cell+=c}else if(c==='"')quoted=true;else if(c===','){row.push(cell);cell=""}else if(c==='\n'){row.push(cell.replace(/\r$/, ""));rows.push(row);row=[];cell=""}else cell+=c}if(quoted)throw Error("CSV 引号未闭合");if(cell||row.length){row.push(cell.replace(/\r$/, ""));rows.push(row)}return rows}
 function parseInput(){let text=document.getElementById("bankText").value.replace(/^\uFEFF/,"").trim(), fmt=document.getElementById("bankFormat").value;if(!text)throw Error("请先选择文件或粘贴词表");if(fmt==="auto")fmt=/^[\[{]/.test(text)?"json":(text.split("\n")[0].includes(",")?"csv":"txt");let items;if(fmt==="json"){let data=JSON.parse(text);items=Array.isArray(data)?data:data.words;if(!Array.isArray(items))throw Error("JSON 需要数组或包含 words 数组的对象");items=items.map(x=>typeof x==="string"?{word:x}:x&&typeof x==="object"?{word:x.word||x.term||x.单词,meaning:x.meaning||x.definition||x.释义,example:x.example||x.例句,part:x.part||x.pos||x.词性}:{});}else if(fmt==="csv"){let rows=csvRows(text),header=rows[0].map(x=>x.trim().toLowerCase()),wi=header.findIndex(x=>["word","term","单词","词汇"].includes(x)),hasHeader=wi>=0;if(!hasHeader)wi=0;let col=(names)=>header.findIndex(x=>names.includes(x));let mi=hasHeader?col(["meaning","definition","释义"]):1,ei=hasHeader?col(["example","例句"]):2,pi=hasHeader?col(["part of speech","pos","词性"]):-1;items=(hasHeader?rows.slice(1):rows).map(r=>({word:r[wi],meaning:r[mi],example:r[ei],part:r[pi]}));}else items=text.split(/\r?\n/).map(line=>({word:line}));let seen=new Set(),duplicates=0,invalid=0;items=items.filter(x=>{if(typeof x.word!=="string"||!x.word.trim()){invalid++;return false}x.word=x.word.trim().replace(/\s+/g," ");let k=keyWord(x.word);if(seen.has(k)){duplicates++;return false}seen.add(k);return true});return {items,duplicates,invalid}}
@@ -214,13 +214,82 @@ function nextSpatial(){spatialIndex++;state.spatialIndex=spatialIndex;save();ren
 function resetSpatial(){spatialIndex=0;state.spatialIndex=0;save();renderSpatial()}
 
 // Review scheduling is independent of the learner's mastery rating.
-function dueWords(){let bank=(state.banks||[]).find(b=>b.id===state.currentBank),keys=bank?new Set(bank.words):null;return state.words.filter(w=>isDue(w)&&(!keys||keys.has(String(w.word).trim().replace(/\s+/g," ").toLocaleLowerCase())))}
-function isDue(w){return !w.reviewDue || !Number.isFinite(Date.parse(w.reviewDue)) || Date.parse(w.reviewDue)<=Date.now()}
-let reviewQueue=[],reviewRevealed=false;
-function startReview(word){go('words');reviewQueue=word?[word]:dueWords().slice(0,20).map(w=>w.word);reviewRevealed=false;renderReview();document.getElementById('reviewPanel').scrollIntoView({behavior:'smooth',block:'start'})}
-function renderReview(){let panel=document.getElementById('reviewPanel');panel.hidden=false;let w=state.words.find(x=>x.word===reviewQueue[0]);if(!w){panel.innerHTML='<div class="section-head"><h3>本轮复习完成</h3><button class="link" onclick="closeReview()">关闭</button></div><p class="sub">当前目标词库没有更多到期词汇。没有选择目标时检查全部词汇。</p>';renderHome();return}panel.innerHTML=`<div class="section-head"><div><h3>回忆词义</h3><span class="sub">本轮还剩 ${reviewQueue.length} 词 · 不改变星级</span></div><button class="link" onclick="closeReview()">关闭</button></div><div class="detail-word">${esc(w.word)}</div>${reviewRevealed?`<p>${esc(w.meaning)}</p><div class="example">${esc(w.example||'暂无例句')}</div><p class="sub">这次回忆得怎么样？</p><div class="toolbar"><button class="secondary" onclick="gradeReview('again')">没记住 · 明天再看</button><button class="primary" onclick="gradeReview('remember')">记住了 · 稍后再看</button></div>`:'<p class="sub">先在心里回忆释义，再查看答案。</p><button class="primary" onclick="reviewRevealed=true;renderReview()">查看释义</button>'}`}
-function gradeReview(result){let w=state.words.find(x=>x.word===reviewQueue[0]);if(!w)return;let intervals=[1,3,7,14,30],step=Math.max(0,Math.min(4,Number(w.reviewStep)||0));if(result==='again')step=0;else step=Math.min(4,step+1);let days=result==='again'?1:intervals[step];w.reviewStep=step;w.reviewDue=new Date(Date.now()+days*86400000).toISOString();w.reviews=(Number(w.reviews)||0)+1;state.reviews=(Number(state.reviews)||0)+1;reviewQueue.shift();reviewRevealed=false;save();renderWords();renderHome();renderProgress();renderReview()}
-function closeReview(){reviewQueue=[];document.getElementById('reviewPanel').hidden=true}
+function reviewDueTime(w){const t=Date.parse(w.reviewDue);return Number.isFinite(t)?t:Infinity}
+function isDue(w){const t=reviewDueTime(w);return t===Infinity||t<=Date.now()}
+function dueWords(){
+  const bank=(state.banks||[]).find(b=>b.id===state.currentBank),keys=bank?new Set(bank.words):null;
+  return state.words.filter(w=>isDue(w)&&(!keys||keys.has(keyWord(w.word))))
+    .sort((a,b)=>{const x=reviewDueTime(a),y=reviewDueTime(b);return x===y?0:(x<y?-1:1)});
+}
+const reviewIntervals=[1,3,7,14,30];
+const reviewDay=86400000;
+let activeReview=null,reviewRevealed=false;
+function reviewPlan(w,result){
+  const prior=Math.max(0,Math.min(4,Math.floor(Number(w.reviewStep)||0)));
+  const step=result==='again'?0:result==='hard'?prior:Math.min(4,prior+1);
+  return {step,days:result==='remember'?reviewIntervals[step]:1};
+}
+function newReview(words,bankId){
+  return {bankId,remaining:words.map(w=>w.word),graded:[]};
+}
+function resumableReview(){
+  const round=state.reviewRound;
+  if(!round||round.bankId!==(state.currentBank??null)||!Array.isArray(round.remaining)||!Array.isArray(round.graded))return null;
+  const old=new Set(state.words.map(w=>w.word));
+  round.remaining=round.remaining.filter(word=>old.has(word));
+  return round.remaining.length?round:null;
+}
+function startReview(word){
+  const chosen=typeof word==='string'?state.words.find(w=>w.word===word):null;
+  if(typeof word==='string'&&!chosen)return;
+  const bankId=state.currentBank??null;
+  activeReview=chosen?newReview([chosen],bankId):(resumableReview()||newReview(dueWords().slice(0,20),bankId));
+  if(!chosen&&activeReview.remaining.length&&activeReview!==state.reviewRound){
+    state.reviewRound=activeReview;save();
+  }
+  reviewRevealed=false;
+  go('words');renderReview();
+  document.getElementById('reviewPanel').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function revealReview(){
+  if(!activeReview?.remaining.length)return;
+  reviewRevealed=true;renderReview();document.getElementById('reviewAgain').focus();
+}
+function renderReview(){
+  const panel=document.getElementById('reviewPanel'), round=activeReview;
+  if(!round){panel.hidden=true;return}
+  panel.hidden=false;
+  const w=state.words.find(x=>x.word===round.remaining[0]),n=round.graded.length,total=n+round.remaining.length;
+  const close='<button class="link" onclick="closeReview()">关闭</button>';
+  if(!w){
+    const counts={again:0,hard:0,remember:0};
+    for(const g of round.graded)if(g&&Object.hasOwn(counts,g.result))counts[g.result]++;
+    const misses=round.graded.filter(g=>g?.result==='again');
+    const remaining=dueWords().length;
+    panel.innerHTML=`<div class="section-head"><h3>${n?'本轮复习完成':'当前没有待复习词汇'}</h3>${close}</div>`
+      + (n?`<p aria-live="polite">完成 ${n} 词 · 没记住 ${counts.again} · 有点吃力 ${counts.hard} · 记住了 ${counts.remember}</p>`:'')
+      + (misses.length?`<div class="example"><b>本轮没记住的词</b><ul>${misses.map(g=>`<li><strong>${esc(g.word)}</strong> · ${esc(state.words.find(x=>x.word===g.word)?.meaning||'')}</li>`).join('')}</ul></div>`:'')
+      + (remaining?`<button class="primary" onclick="startReview()">下一轮（还有 ${remaining} 词到期）</button>`:'<p class="sub">到期的词会再次出现在首页的复习队列。</p>');
+    renderHome();return;
+  }
+  const grade=(r,label,style,id='')=>`<button ${id?'id="'+id+'"':''} class="${style}" onclick="gradeReview('${r}')">${label} · ${reviewPlan(w,r).days} 天后</button>`;
+  panel.innerHTML=`<div class="section-head"><div><h3>回忆词义</h3><span class="sub" aria-live="polite">第 ${n+1} / ${total} 词 · 不改变星级</span></div>${close}</div><progress max="${total}" value="${n}" aria-label="本轮复习进度"></progress><div class="detail-word">${esc(w.word)}</div>${reviewRevealed?`<p>${esc(w.meaning)}</p><div class="example">${esc(w.example||'暂无例句')}</div><p class="sub">这次回忆得怎么样？</p><div class="toolbar">${grade('again','没记住','secondary','reviewAgain')}${grade('hard','有点吃力','secondary')}${grade('remember','记住了','primary')}</div>`:'<p class="sub">先在心里回忆释义，再查看答案。</p><button id="reviewReveal" class="primary" onclick="revealReview()">查看释义</button>'}`;
+}
+function gradeReview(result){
+  if(!reviewRevealed||!['again','hard','remember'].includes(result))return;
+  const w=state.words.find(x=>x.word===activeReview?.remaining[0]);
+  if(!w)return;
+  const {step,days}=reviewPlan(w,result);
+  w.reviewStep=step;w.reviewDue=new Date(Date.now()+days*reviewDay).toISOString();
+  w.reviews=(Number(w.reviews)||0)+1;state.reviews=(Number(state.reviews)||0)+1;
+  activeReview.graded.push({word:w.word,result});activeReview.remaining.shift();
+  if(activeReview===state.reviewRound&&!activeReview.remaining.length)delete state.reviewRound;
+  reviewRevealed=false;save();renderWords();renderHome();renderProgress();renderReview();
+  document.getElementById('reviewReveal')?.focus();
+}
+function closeReview(){
+  activeReview=null;reviewRevealed=false;document.getElementById('reviewPanel').hidden=true;
+}
 function exportBackup(){try{let reading=null;try{reading=JSON.parse(localStorage.getItem('lingolife_reading')||'null')}catch(e){}let data={format:'lingolife-backup',version:1,exportedAt:new Date().toISOString(),state,reading};let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='LingoLife-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);document.getElementById('backupNotice').textContent='备份已生成，请将文件保存在安全位置。'}catch(e){document.getElementById('backupNotice').textContent='无法生成备份：'+e.message}}
 function validateBackup(data){if(!data||data.format!=='lingolife-backup'||data.version!==1||!data.state||!Array.isArray(data.state.words))throw Error('不是受支持的 LingoLife 备份');let v=data.state,seen=new Set();for(let w of v.words){if(!w||typeof w.word!=='string'||!w.word.trim()||typeof w.meaning!=='string'||!['new','passive','learning','active'].includes(w.status))throw Error('词汇数据不完整');let k=keyWord(w.word);if(seen.has(k))throw Error('词汇存在重复，无法安全恢复');seen.add(k)}if(v.banks!==undefined&&(!Array.isArray(v.banks)||v.banks.some(b=>!b||typeof b.id!=='string'||typeof b.name!=='string'||!Array.isArray(b.words)||b.words.some(x=>typeof x!=='string'||!seen.has(x)))))throw Error('词库数据不完整');if(data.reading!==null&&data.reading!==undefined&&(!data.reading.doc||typeof data.reading.doc.name!=='string'||typeof data.reading.doc.text!=='string'||!Number.isInteger(data.reading.index)||data.reading.index<0))throw Error('阅读材料数据不完整');return data}
 document.getElementById('backupFile').addEventListener('change',async function(){let file=this.files[0],notice=document.getElementById('backupNotice');if(!file)return;try{let data=validateBackup(JSON.parse(await file.text()));let description=`备份包含 ${data.state.words.length} 个词、${(data.state.banks||[]).length} 个词库${data.reading?'和阅读材料':''}。恢复将替换当前浏览器数据，确定继续？`;if(!confirm(description)){notice.textContent='已取消恢复，现有数据没有更改。';return}let beforeState=localStorage.getItem('lingolife_state'),beforeReading=localStorage.getItem('lingolife_reading');try{localStorage.setItem('lingolife_state',JSON.stringify(data.state));if(data.reading)localStorage.setItem('lingolife_reading',JSON.stringify(data.reading));else localStorage.removeItem('lingolife_reading')}catch(error){try{if(beforeState===null)localStorage.removeItem('lingolife_state');else localStorage.setItem('lingolife_state',beforeState);if(beforeReading===null)localStorage.removeItem('lingolife_reading');else localStorage.setItem('lingolife_reading',beforeReading)}catch(rollback){notice.textContent='恢复失败，且无法完整还原原数据。请检查浏览器存储空间并使用先前备份。';return}throw Error('存储空间不足，现有数据已保留')}location.reload()}catch(e){notice.textContent='恢复失败：'+(e.message||'文件格式有误')+'。'}finally{this.value=''}});
