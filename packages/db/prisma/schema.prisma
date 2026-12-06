@@ -148,3 +148,17 @@ model VocabularyEncounter {
   @@index([wordId, createdAt])
   @@index([kind])
 }
+
+model LifeEventAttempt {
+  id String @id
+  eventId String
+  level String
+  choice Int
+  correct Boolean
+  answer String
+  mode String
+  transcriptShown Boolean
+  createdAt DateTime @default(now())
+  @@index([level, createdAt])
+  @@index([eventId, createdAt])
+}
