@@ -1,0 +1,15 @@
+{
+  "name": "lingolife",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/api", "apps/web", "packages/db"],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w @lingolife/api\" \"npm run dev -w @lingolife/web\"",
+    "build": "npm run db:generate && npm run build -w @lingolife/api && npm run build -w @lingolife/web",
+    "test": "npm run test -w @lingolife/api",
+    "db:generate": "npm run generate -w @lingolife/db",
+    "db:migrate": "npm run migrate -w @lingolife/db"
+  },
+  "devDependencies": {"concurrently": "^9.2.1", "typescript": "~5.9.3"},
+  "engines": {"node": ">=22.12"}
+}

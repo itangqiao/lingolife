@@ -3,3 +3,7 @@ node_modules/
 .env
 .env.*
 LingoLife-backup-*.json
+!.env.example
+dist/
+coverage/
+*.tsbuildinfo

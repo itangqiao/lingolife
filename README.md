@@ -29,3 +29,20 @@
 练习中心提供词义选择、词汇拼写、听写、错词回练和到期复习。练习范围默认为当前目标词库；没有目标时使用全部词汇。听写依赖浏览器语音，拼写题使用个人词库中的释义与例句，可在“我的词汇”编辑。错词与答题记录保存在本地并随备份导出；答题不自动改变星级。
 
 学习进度会展示启用功能之后近七天的练习题和复习卡次数；历史数据不会补算。
+
+## 数据库版（开发中）
+
+新增 Vue 3 + TypeScript / Vite 前端、NestJS API 和 PostgreSQL / Prisma 数据库。当前数据库版已实现创建目标词库、TXT/CSV/JSON 预览和导入、跨词库共享星级、目标选择与进度。它与原有 HTML 原型是两个独立版本：阅读、游戏、复习、备份导入等功能仍在原型中，原型 localStorage 不会自动迁入数据库。
+
+要求 Node.js 22.12 或更高版本与 Docker。仅在本机运行，尚未实现登录认证或多用户隔离，请勿直接暴露到公网。
+
+```sh
+cp .env.example .env
+npm install
+docker compose up -d --wait db
+npm run db:generate
+npm run db:migrate
+npm run dev
+```
+
+打开 http://127.0.0.1:5173 。PostgreSQL 仅监听本机 55432 端口，开发容器使用 `compose.yaml` 中的本地开发密码和持久化卷；不要用于公网或生产。`npm run build` 构建，`npm test` 运行基础测试。首次使用前请先从旧原型导出备份；目前尚未实现备份迁移到数据库，不要清除原有浏览器数据。

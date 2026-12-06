@@ -1,0 +1,42 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Mastery {
+  NEW
+  PASSIVE
+  LEARNING
+  ACTIVE
+}
+model Word {
+  id         String    @id @default(cuid())
+  text       String
+  normalized String    @unique
+  meaning    String    @default("")
+  example    String    @default("")
+  mastery    Mastery   @default(NEW)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  banks      BankWord[]
+}
+model Bank {
+  id        String    @id @default(cuid())
+  name      String
+  nameKey   String    @unique
+  createdAt DateTime  @default(now())
+  words     BankWord[]
+}
+model BankWord {
+  bankId String
+  wordId String
+  bank   Bank @relation(fields: [bankId], references: [id], onDelete: Cascade)
+  word   Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  @@id([bankId, wordId])
+}
+model AppSetting {
+  id            Int    @id @default(1)
+  currentBankId String?
+}
