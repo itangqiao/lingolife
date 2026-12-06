@@ -25,6 +25,7 @@ model Word {
   banks      BankWord[]
   reviewSchedule ReviewSchedule?
   attempts PracticeAttempt[]
+  missionAnswer MissionAnswer?
 }
 model Bank {
   id        String    @id @default(cuid())
@@ -116,4 +117,11 @@ model LearningJourney {
   mia Int @default(30)
   choices Int @default(0)
   updatedAt DateTime @updatedAt
+}
+
+model MissionAnswer {
+  wordId String @id
+  answer String @default("")
+  updatedAt DateTime @updatedAt
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
 }
