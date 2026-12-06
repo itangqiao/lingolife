@@ -2,8 +2,9 @@ import { BadRequestException, Body, Controller, Get, Param, Post } from '@nestjs
 import { IsIn, IsInt, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { Database } from './routes';
-import { chapters, chapterOpening, storyText, wordCount } from './story-content';
+import { chapters, chapterOpening, chapterRecall, storyText, wordCount } from './story-content';
 import { encounterId, matchVocabulary } from './recurrence';
+import { lexicalEvidence, textAudit, targetSenseEvidence } from './story-difficulty';
 
 class CompleteDto {
  @IsUUID() id!:string;
@@ -20,7 +21,7 @@ export class StoryController{
  constructor(private readonly db:Database){}
  @Get() async list(){
   const history=await this.db.storyChapterCompletion.findMany({where:{level:'A2'},orderBy:{chapterIndex:'asc'}});
-  return {seasons:[{level:'A2',title:'A New Beginning',published:true},{level:'B1',title:'Finding My Place',published:false},{level:'B2',title:'The Turning Point',published:false},{level:'C1',title:'Beyond the Horizon',published:false}],level:'A2',completed:history.length,chapters:chapters.map((c,i)=>({id:c.id,title:c.title,zh:c.zh,topic:c.topic,words:wordCount(storyText(c)),status:history.some(h=>h.chapterIndex===i)?'completed':i===history.length?'ready':'locked'}))};
+  return {seasons:[{level:'A2',title:'A New Beginning',published:true},{level:'B1',title:'Finding My Place',published:false},{level:'B2',title:'The Turning Point',published:false},{level:'C1',title:'Beyond the Horizon',published:false}],level:'A2',completed:history.length,chapters:chapters.map((c,i)=>({id:c.id,volume:i<4?1:2,title:c.title,zh:c.zh,topic:c.topic,words:wordCount(storyText(c)),status:history.some(h=>h.chapterIndex===i)?'completed':i===history.length?'ready':'locked'}))};
  }
  @Get(':id') async get(@Param('id') id:string){
   const {index,chapter}=getChapter(id);
@@ -28,13 +29,17 @@ export class StoryController{
   if(index>history.length)throw new BadRequestException('请先完成上一章');
   const previous=history.find(h=>h.chapterIndex===index-1),saved=history.find(h=>h.chapterIndex===index);
   const settings=await this.db.appSetting.findUnique({where:{id:1}});
-  const words=await this.db.word.findMany({where:settings?.currentBankId?{banks:{some:{bankId:settings.currentBankId}}}:{},select:{id:true,text:true,mastery:true}});
+  const words=await this.db.word.findMany({select:{id:true,text:true,mastery:true,banks:{select:{bankId:true}}}});
+  const selected=words.filter(w=>!settings?.currentBankId||w.banks.some(b=>b.bankId===settings.currentBankId));
+  const selectedIds=new Set(selected.map(w=>w.id));
   const bank=new Map(words.map(w=>[normalize(w.text),w]));
-  const targets=chapter.targets.map(t=>{const w=[t.text,...(aliases[t.text]||[])].map(s=>bank.get(normalize(s))).find(Boolean);return {...t,wordId:w?.id??null,mastery:w?.mastery??null}});
-  const limit=previous?.difficulty==='hard'?3:previous?.difficulty==='easy'?6:5;
-  const focus=targets.filter(t=>t.mastery!=='ACTIVE').sort((a,b)=>Number(!!b.wordId)-Number(!!a.wordId)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(b.kind==='new')-Number(a.kind==='new')).slice(0,limit).map(t=>t.text);
+  const targets=chapter.targets.map(t=>{const w=[t.text,...(aliases[t.text]||[])].map(s=>bank.get(normalize(s))).find(Boolean);return {...t,wordId:w?.id??null,mastery:w?.mastery??null,inTargetBank:!!w&&selectedIds.has(w.id),senseEvidence:targetSenseEvidence[t.text]??null}});
+  const opening=chapterOpening(index,previous?.choice??null),recall=chapterRecall(index,history);
+  const body=storyText(chapter),evidence=lexicalEvidence([opening,recall,body].filter(Boolean).join('\n\n'),words);
+  const limit=previous?.difficulty==='hard'||evidence.newPercent>5?3:previous?.difficulty==='easy'?6:5;
+  const focus=targets.filter(t=>t.mastery!=='ACTIVE').sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(!!b.wordId)-Number(!!a.wordId)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(b.kind==='new')-Number(a.kind==='new')).slice(0,limit).map(t=>t.text);
   const {correct,reference,choices,...publicChapter}=chapter;
-  return {...publicChapter,choices:choices.map(c=>c.label),opening:chapterOpening(index,previous?.choice??null),words:wordCount(storyText(chapter)),targets,focus,saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
+  return {...publicChapter,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,audit:textAudit(body,chapter.targets,matchVocabulary),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
  }
  @Post(':id/complete') async complete(@Param('id') id:string,@Body() dto:CompleteDto){
   const {index,chapter}=getChapter(id),answer=dto.answer.trim();
