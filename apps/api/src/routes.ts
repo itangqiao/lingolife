@@ -1,21 +1,44 @@
-import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Res } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsInt, IsOptional, IsString, Min, MaxLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
 import { parseLegacy } from './legacy';
+import { ReviewGrade, scheduleReview } from './review';
 import { createHash } from 'node:crypto';
 import type { Response } from 'express';
 class BankDto { @IsString() @MaxLength(120) name!: string; }
 class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
+class ReviewDto { @IsEnum(ReviewGrade) grade!: ReviewGrade; @IsInt() @Min(0) expectedCount!: number; }
 @Injectable()
 export class Database extends PrismaClient implements OnModuleDestroy { async onModuleDestroy() { await this.$disconnect(); } }
 @Controller()
 export class AppController {
   constructor(private readonly db: Database) {}
   @Get('health') health() { return { ok: true }; }
+  @Get('reviews') async reviews() {
+    const setting = await this.db.appSetting.findUnique({where:{id:1}});
+    const bankId = setting?.currentBankId;
+    const scope: Prisma.WordWhereInput = bankId ? {banks:{some:{bankId}}} : {};
+    const where: Prisma.WordWhereInput = {...scope, OR:[{reviewDue:null},{reviewDue:{lte:new Date()}}]};
+    const [due, words, totals] = await Promise.all([
+      this.db.word.count({where}),
+      this.db.word.findMany({where,orderBy:[{reviewDue:{sort:'asc',nulls:'first'}},{id:'asc'}],take:20,select:{id:true,text:true,meaning:true,example:true,reviewCount:true}}),
+      this.db.word.aggregate({where:scope,_sum:{reviewCount:true}})
+    ]);
+    return {due, words, completed:totals._sum.reviewCount ?? 0};
+  }
+  @Post('words/:id/review') async review(@Param('id') id:string,@Body() dto:ReviewDto) {
+    const word = await this.db.word.findUnique({where:{id}});
+    if (!word) throw new NotFoundException('词汇不存在');
+    if (word.reviewCount !== dto.expectedCount || (word.reviewDue && word.reviewDue.getTime() > Date.now())) throw new ConflictException('这张复习卡已更新，请刷新队列');
+    const schedule = scheduleReview(word.reviewStep,dto.grade);
+    const result = await this.db.word.updateMany({where:{id,reviewCount:dto.expectedCount},data:{...schedule,reviewCount:{increment:1}}});
+    if (!result.count) throw new ConflictException('这张复习卡已更新，请刷新队列');
+    return {reviewDue:schedule.reviewDue,reviewStep:schedule.reviewStep};
+  }
   @Get('banks') async list() {
     const [banks, settings] = await Promise.all([this.db.bank.findMany({orderBy:{createdAt:'asc'},include:{words:{include:{word:true}}}}), this.db.appSetting.findUnique({where:{id:1}})]);
     return {currentBankId: settings?.currentBankId ?? null, banks: banks.map(b => ({id:b.id,name:b.name,words:b.words.map(x=>x.word)}))};
