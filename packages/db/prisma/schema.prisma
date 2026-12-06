@@ -40,3 +40,10 @@ model AppSetting {
   id            Int    @id @default(1)
   currentBankId String?
 }
+
+model LegacyBackup {
+  id         String   @id @default(cuid())
+  digest     String   @unique
+  payload    Json
+  importedAt DateTime @default(now())
+}

@@ -1,8 +1,11 @@
-import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
+import { parseLegacy } from './legacy';
+import { createHash } from 'node:crypto';
+import type { Response } from 'express';
 class BankDto { @IsString() @MaxLength(120) name!: string; }
 class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
@@ -39,6 +42,28 @@ export class AppController {
       return {added:result.count,duplicates:dto.words.length-unique.size,existing:unique.size-result.count};
     },{timeout:60000});
   }
+  @Post('legacy/preview') async previewLegacy(@Body() payload: unknown) {
+    const data=parseLegacy(payload); const existingWords=await this.db.word.findMany({where:{normalized:{in:data.words.map(w=>w.normalized)}},select:{normalized:true}});
+    const existingBanks=await this.db.bank.findMany({where:{nameKey:{in:data.banks.map(b=>b.nameKey)}},select:{nameKey:true}});
+    const digest=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    return {words:data.words.length,banks:data.banks.length,existingWords:existingWords.length,existingBanks:existingBanks.length,hasReading:data.hasReading,alreadyImported:!!(await this.db.legacyBackup.findUnique({where:{digest}}))};
+  }
+  @Post('legacy/import') async importLegacy(@Body() payload: unknown) {
+    const data=parseLegacy(payload);const digest=createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+    return this.db.$transaction(async tx=>{
+      if(await tx.legacyBackup.findUnique({where:{digest}}))throw new BadRequestException('这份备份已经导入过');
+      await tx.legacyBackup.create({data:{digest,payload:payload as Prisma.InputJsonValue}});
+      let createdWords=0,createdBanks=0,addedLinks=0;
+      for(let i=0;i<data.words.length;i+=1000){let batch=data.words.slice(i,i+1000);let result=await tx.word.createMany({data:batch,skipDuplicates:true});createdWords+=result.count;}
+      const words=await tx.word.findMany({where:{normalized:{in:data.words.map(w=>w.normalized)}},select:{id:true,normalized:true}});const wordIds=new Map(words.map(w=>[w.normalized,w.id]));let selectedId:string|null=null;
+      for(const b of data.banks){let existing=await tx.bank.findUnique({where:{nameKey:b.nameKey}});if(!existing){await tx.bank.createMany({data:[{name:b.name,nameKey:b.nameKey}],skipDuplicates:true});existing=await tx.bank.findUniqueOrThrow({where:{nameKey:b.nameKey}});createdBanks++;}if(b.sourceId===data.currentBankId)selectedId=existing.id;
+        for(let i=0;i<b.words.length;i+=1000){const batch=b.words.slice(i,i+1000).map(key=>({bankId:existing!.id,wordId:wordIds.get(key)!}));if(batch.length)addedLinks+=(await tx.bankWord.createMany({data:batch,skipDuplicates:true})).count;}}
+      if(selectedId){const settings=await tx.appSetting.findUnique({where:{id:1}});if(!settings?.currentBankId)await tx.appSetting.upsert({where:{id:1},create:{id:1,currentBankId:selectedId},update:{currentBankId:selectedId}})}
+      return {createdWords,createdBanks,addedLinks,archived:true};
+    },{timeout:120000});
+  }
+  @Get('legacy/backups') async legacyBackups(){return this.db.legacyBackup.findMany({select:{id:true,importedAt:true},orderBy:{importedAt:'desc'}})}
+  @Get('legacy/backups/:id') async downloadLegacy(@Param('id') id:string,@Res({passthrough:true}) response:Response){const backup=await this.db.legacyBackup.findUnique({where:{id}});if(!backup)throw new NotFoundException('备份不存在');response.setHeader('Content-Disposition','attachment; filename="lingolife-original-backup.json"');return backup.payload}
   @Patch('words/:id/mastery') async mastery(@Param('id') id:string,@Body() dto:MasteryDto) {
     try {return await this.db.word.update({where:{id},data:{mastery:dto.mastery}})} catch(e) {if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2025')throw new NotFoundException('词汇不存在');throw e;}
   }
