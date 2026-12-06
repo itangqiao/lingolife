@@ -27,7 +27,7 @@
   <div class="side-bottom">个人英语世界<br><span id="saveStatus">进度自动保存在本机</span></div>
 </aside>
 <main class="main">
-<header class="top"><div><div class="eyebrow" id="dateLabel">YOUR LANGUAGE JOURNEY</div><div class="h1" id="pageTitle">早上好，继续你的故事</div><div class="sub" id="pageSub">每天积累一点，让英语进入真实生活。</div></div><div class="avatar">L</div></header>
+<header class="top"><div><div class="eyebrow" id="dateLabel">YOUR LANGUAGE JOURNEY</div><div class="h1" id="pageTitle">早上好，继续你的故事</div><div class="sub" id="pageSub">每天积累一点，让英语进入真实生活。</div></div><a id="backToApp" href="/" style="display:none;color:#4356c2;text-decoration:none;white-space:nowrap;margin-left:12px">← 返回数据库版</a><div class="avatar">L</div></header>
 
 <section class="page" id="page-banks">
 <div class="section-head"><div><h3 style="margin:0">我的词汇大纲</h3><div class="sub">所有目标词库集中管理，掌握状态在词库之间共享。</div></div><button class="primary" onclick="document.getElementById('bankImport').scrollIntoView({behavior:'smooth'})">＋ 导入大纲</button></div>
@@ -156,6 +156,7 @@ titles.practice=["练习中心","将词汇用在拼写、听写和错题回练�
 titles.spatial=["方位描述闯关","从理解空间关系，到用英语描述画面。"] ;
 titles.mission=["今日生活片段","一段短练习，让词汇从认识走向使用。"] ;
 titles.banks=["目标词库","导入词表，选择学习目标并追踪掌握情况。"];
+if(location.pathname.startsWith("/prototype/"))document.getElementById("backToApp").style.display="block";
 load();renderHome();renderWords();renderStory();renderLife();renderProgress();document.getElementById("dateLabel").textContent=new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"}).toUpperCase();
 
 // Target banks share the existing personal vocabulary records and mastery state.
