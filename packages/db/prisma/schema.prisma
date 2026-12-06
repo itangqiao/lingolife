@@ -26,6 +26,7 @@ model Word {
   reviewSchedule ReviewSchedule?
   attempts PracticeAttempt[]
   missionAnswer MissionAnswer?
+  encounters VocabularyEncounter[]
 }
 model Bank {
   id        String    @id @default(cuid())
@@ -136,4 +137,14 @@ model LegacyLearningHistory {
   mistakes Json
   daily Json
   restoredAt DateTime @default(now())
+}
+
+model VocabularyEncounter {
+  id String @id
+  wordId String
+  kind String
+  createdAt DateTime @default(now())
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  @@index([wordId, createdAt])
+  @@index([kind])
 }
