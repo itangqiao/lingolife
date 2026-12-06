@@ -7,6 +7,7 @@ import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
 import { createHash } from 'node:crypto';
 import type { Response } from 'express';
+import { encounterId, matchVocabulary, rankVocabulary, sampleReading } from './recurrence';
 class BankDto { @IsString() @MaxLength(120) name!: string; }
 class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
 class EditWordDto { @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
@@ -18,6 +19,7 @@ class AttemptDto { @IsUUID() id!:string; @IsString() @MaxLength(100) wordId!:str
 class SpatialDto { @IsInt() @Min(0) @Max(6) expected!:number; }
 class ChoiceDto { @IsInt() @Min(0) @Max(4) scene!:number; @IsInt() @Min(0) @Max(2) choice!:number; }
 class MissionDto { @IsString() @MaxLength(4000) answer!:string; @IsEnum(Mastery) mastery!:Mastery; }
+class ReadingEncounterDto { @IsString() @MaxLength(100) wordId!:string; @IsOptional() @IsString() @MaxLength(100) documentId?:string; @IsInt() @Min(0) @Max(8000000) offset!:number; @IsIn(['reading_lookup','reading_understood']) kind!:string; }
 class PositionDto { @IsInt() @Min(0) @Max(8000000) position!: number; }
 @Injectable()
 export class Database extends PrismaClient implements OnModuleDestroy { async onModuleDestroy() { await this.$disconnect(); } }
@@ -43,7 +45,7 @@ export class AppController {
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
       chatSessions:await tx.chatSession.findMany(),chatMessages:await tx.chatMessage.findMany(),
-      legacyBackups:await tx.legacyBackup.findMany(),legacyLearningHistory:await tx.legacyLearningHistory.findMany()
+      legacyBackups:await tx.legacyBackup.findMany(),legacyLearningHistory:await tx.legacyLearningHistory.findMany(),vocabularyEncounters:await tx.vocabularyEncounter.findMany()
     }),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:120000});
     response.setHeader('Content-Disposition','attachment; filename="lingolife-database-backup.json"');
     response.setHeader('Cache-Control','no-store');
@@ -62,6 +64,36 @@ export class AppController {
     return this.db.readingDocument.upsert({where:{sourceBackupId:id},create:{sourceBackupId:id,name:reading.doc.name,text,position:offset},update:{}});
   }
   @Patch('reading/:id/position') async readingPosition(@Param('id') id:string,@Body() dto:PositionDto) { const document=await this.db.readingDocument.findUnique({where:{id}});if(!document)throw new NotFoundException('阅读材料不存在');if(dto.position>document.text.length)throw new BadRequestException('阅读位置超出正文');return this.db.readingDocument.update({where:{id},data:{position:dto.position},select:{id:true,position:true}}); }
+  @Get('recurrence') async recurrence() {
+    const settings=await this.db.appSetting.findUnique({where:{id:1}});
+    const bankId=settings?.currentBankId;
+    const [words,practice,groups]=await Promise.all([
+      this.db.word.findMany({where:bankId?{banks:{some:{bankId}}}:{},select:{id:true,text:true,meaning:true,example:true,mastery:true}}),
+      this.practice(),
+      this.db.vocabularyEncounter.groupBy({by:['wordId','kind'],_count:{_all:true},_max:{createdAt:true}})
+    ]);
+    const counts:Record<string,number>={reading_lookup:0,reading_understood:0,chat_seen:0,chat_used:0};
+    const records=new Map<string,{wordId:string;last:Date|null;counts:Record<string,number>}>();
+    for(const g of groups){counts[g.kind]=(counts[g.kind]||0)+g._count._all;const record=records.get(g.wordId)||{wordId:g.wordId,last:null,counts:{}};record.counts[g.kind]=g._count._all;const date=g._max.createdAt;if(date&&(!record.last||date>record.last))record.last=date;records.set(g.wordId,record);}
+    const targets=rankVocabulary(words,practice.schedules,practice.mistakes,[...records.values()],new Date()).map(w=>({...w,counts:records.get(w.id)?.counts||{},last:records.get(w.id)?.last||null}));
+    const recent=await this.db.vocabularyEncounter.findMany({take:12,orderBy:[{createdAt:'desc'},{id:'desc'}],include:{word:{select:{text:true}}}});
+    return {targets,counts,distinctWords:records.size,recent};
+  }
+  @Post('recurrence/reading') async readingEncounter(@Body() dto:ReadingEncounterDto) {
+    const word=await this.db.word.findUnique({where:{id:dto.wordId}});
+    if(!word)throw new NotFoundException('词汇不存在');
+    const document=dto.documentId?await this.db.readingDocument.findUnique({where:{id:dto.documentId}}):null;
+    if(dto.documentId&&!document)throw new NotFoundException('阅读材料不存在');
+    const text=document?.text||sampleReading;
+    if(dto.offset>=text.length||!matchVocabulary(text.slice(dto.offset,dto.offset+4000),word.text))throw new BadRequestException('当前阅读段落未匹配此词');
+    const day=new Date().toISOString().slice(0,10);
+    const id=encounterId(['reading',dto.documentId||'sample',dto.offset,dto.wordId,dto.kind,day]);
+    if(dto.kind==='reading_understood'){
+      const lookupId=encounterId(['reading',dto.documentId||'sample',dto.offset,dto.wordId,'reading_lookup',day]);
+      await this.db.vocabularyEncounter.createMany({data:[{id:lookupId,wordId:dto.wordId,kind:'reading_lookup'},{id,wordId:dto.wordId,kind:dto.kind}],skipDuplicates:true});
+    }else await this.db.vocabularyEncounter.createMany({data:[{id,wordId:dto.wordId,kind:dto.kind}],skipDuplicates:true});
+    return {ok:true};
+  }
   @Get('practice') async practice() {
     const [schedules,attempts,history]=await Promise.all([this.db.reviewSchedule.findMany(),this.db.practiceAttempt.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],select:{wordId:true,kind:true,correct:true,createdAt:true}}),this.db.legacyLearningHistory.findUnique({where:{id:1}})]);
     const last=new Map<string,boolean>();let completed=history?.practiceCompleted??0,correct=history?.practiceCorrect??0;
