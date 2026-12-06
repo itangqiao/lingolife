@@ -1,0 +1,11 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { mkdtemp, writeFile, chmod, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { apiReply, codexReply, validateProviderConfig } from './chat';
+const messages:[{role:'user';content:string}]=[{role:'user',content:'Hello'}];
+test('requires an HTTPS third-party endpoint and valid credentials',()=>{assert.throws(()=>validateProviderConfig('http://example.com/v1','m','k'));assert.throws(()=>validateProviderConfig('https://user:password@example.com','m','k'));assert.throws(()=>validateProviderConfig('https://example.com/v1','',''));assert.equal(validateProviderConfig('https://example.com/v1/','model','secret'),'https://example.com/v1/chat/completions')});
+test('forwards conversation and extracts only the reply',async()=>{let request:RequestInit|undefined;const mock=async(_url:string|URL|Request,init?:RequestInit)=>{request=init;return new Response(JSON.stringify({choices:[{message:{content:'Hello back'}}]}),{status:200})};assert.equal(await apiReply(messages,{base:'https://example.com/v1',model:'m',key:'secret'},mock as typeof fetch),'Hello back');assert.equal(JSON.parse(String(request?.body)).messages[1].content,'Hello')});
+test('does not leak provider error payloads',async()=>{const mock=async()=>new Response('private-token',{status:401});await assert.rejects(()=>apiReply(messages,{base:'https://example.com/v1',model:'m',key:'secret'},mock as typeof fetch),e=>!String(e).includes('private-token'))});
+test('invokes Codex without a shell and reads the final agent message',async()=>{let dir=await mkdtemp(join(tmpdir(),'lingo-codex-test-'));try{const bin=join(dir,'codex');await writeFile(bin,`#!/usr/bin/env node\nlet x='';process.stdin.on('data',d=>x+=d);process.stdin.on('end',()=>{if(!process.argv.includes('--ephemeral')||!process.argv.includes('--ignore-user-config')||!x.includes('Hello'))process.exit(4);console.log(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'Hello learner'}}))});\n`);await chmod(bin,0o700);assert.equal(await codexReply(messages,bin),'Hello learner')}finally{await rm(dir,{recursive:true,force:true})}});
