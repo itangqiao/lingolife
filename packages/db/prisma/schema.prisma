@@ -48,6 +48,16 @@ model LegacyBackup {
   importedAt DateTime @default(now())
 }
 
+model ReadingDocument {
+  id        String   @id @default(cuid())
+  sourceBackupId String? @unique
+  name      String
+  text      String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 enum ChatProvider {
   codex
   api

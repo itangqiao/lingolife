@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
 import { parseLegacy } from './legacy';
@@ -10,12 +10,27 @@ class BankDto { @IsString() @MaxLength(120) name!: string; }
 class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
+class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
+class PositionDto { @IsInt() @Min(0) @Max(8000000) position!: number; }
 @Injectable()
 export class Database extends PrismaClient implements OnModuleDestroy { async onModuleDestroy() { await this.$disconnect(); } }
 @Controller()
 export class AppController {
   constructor(private readonly db: Database) {}
   @Get('health') health() { return { ok: true }; }
+  @Get('reading') async readingList() { return this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true},orderBy:{updatedAt:'desc'}}); }
+  @Get('reading/:id') async readingGet(@Param('id') id:string) { const document=await this.db.readingDocument.findUnique({where:{id}}); if(!document)throw new NotFoundException('阅读材料不存在'); return document; }
+  @Post('reading') async readingCreate(@Body() dto:ReadingDto) { if(!dto.name.trim()||!dto.text.trim())throw new BadRequestException('材料名称和正文不能为空'); return this.db.readingDocument.create({data:{name:dto.name.trim(),text:dto.text.trim()}}); }
+  @Post('reading/from-backup/:id') async readingFromBackup(@Param('id') id:string) {
+    const existing=await this.db.readingDocument.findUnique({where:{sourceBackupId:id}});if(existing)return existing;
+    const backup=await this.db.legacyBackup.findUnique({where:{id}});if(!backup)throw new NotFoundException('备份不存在');
+    const data=backup.payload as any;parseLegacy(data);const reading=data.reading;
+    if(!reading?.doc?.text?.trim())throw new BadRequestException('此备份没有阅读材料');
+    const text=reading.doc.text.trim();if(text.length>8000000||reading.doc.name.length>255)throw new BadRequestException('备份中的阅读材料超过支持的大小');
+    let offset=0;for(let i=0;i<reading.index&&offset<text.length;i++){let remaining=text.slice(offset);if(remaining.length<=4000)break;let cut=remaining.lastIndexOf('\n',4000);if(cut<1000)cut=remaining.lastIndexOf(' ',4000);if(cut<1000)cut=4000;offset+=cut;while(offset<text.length&&/\s/u.test(text[offset]))offset++;}
+    return this.db.readingDocument.upsert({where:{sourceBackupId:id},create:{sourceBackupId:id,name:reading.doc.name,text,position:offset},update:{}});
+  }
+  @Patch('reading/:id/position') async readingPosition(@Param('id') id:string,@Body() dto:PositionDto) { const document=await this.db.readingDocument.findUnique({where:{id}});if(!document)throw new NotFoundException('阅读材料不存在');if(dto.position>document.text.length)throw new BadRequestException('阅读位置超出正文');return this.db.readingDocument.update({where:{id},data:{position:dto.position},select:{id:true,position:true}}); }
   @Get('banks') async list() {
     const [banks, settings] = await Promise.all([this.db.bank.findMany({orderBy:{createdAt:'asc'},include:{words:{include:{word:true}}}}), this.db.appSetting.findUnique({where:{id:1}})]);
     return {currentBankId: settings?.currentBankId ?? null, banks: banks.map(b => ({id:b.id,name:b.name,words:b.words.map(x=>x.word)}))};
