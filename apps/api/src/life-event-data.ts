@@ -3,7 +3,7 @@ export type LifeLevel=typeof lifeLevels[number];
 type Branch={label:string;outcome:string;prompt:string;reference:string};
 export type LifeEvent={id:string;level:LifeLevel;category:string;title:string;person:string;message:string;question:string;correct:number;options:[Branch,Branch,Branch]};
 export const lifeEvents:LifeEvent[]=[
-{id:'a2-cafe',level:'A2',category:'生活',title:'咖啡馆里的小误会',person:'Barista',message:'Sorry, we have no milk today. We can make black coffee or tea. Would you like something else?',question:'What is available?',correct:1,options:[
+{id:'a2-cafe',level:'A2',category:'生活',title:'咖啡馆里的小误会',person:'Barista',message:'Sorry, we have no milk today. We can make black coffee or tea. Would you like something else?',question:'Which choice is available without milk?',correct:1,options:[
 {label:'Ask for milk coffee again.',outcome:'We still have no milk. The barista asks you to choose again.',prompt:'Ask what other drinks they have.',reference:'What other drinks do you have?'},
 {label:'Order tea instead.',outcome:'The barista smiles and asks what kind of tea you want.',prompt:'Order a cup of tea politely.',reference:'Could I have a cup of green tea, please?'},
 {label:'Leave without a word.',outcome:'The barista is unsure whether to cancel the order.',prompt:'Explain politely that you are leaving.',reference:'Sorry, I will come back another day. Thank you.'}]},
