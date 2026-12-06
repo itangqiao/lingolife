@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+const emit=defineEmits<{go:[page:'banks']}>();
 type Word={id:string;mastery:string};
 type Stats={completed:number;correct:number;schedules:{reviews:number}[]};
 type Day={date:string;practice:number;review:number};
 type Activity={days:Day[];chats:number;legacyChats:number;historyRestored:boolean};
 const words=ref<Word[]>([]),stats=ref<Stats>({completed:0,correct:0,schedules:[]}),activity=ref<Activity|null>(null),choices=ref(0),error=ref(''),busy=ref(false);
-const groups=computed(()=>[{key:'NEW',label:'½ 星 · 生词'},{key:'PASSIVE',label:'1 星 · 能理解'},{key:'LEARNING',label:'2 星 · 正在运用'},{key:'ACTIVE',label:'3 星 · 能主动使用'}].map(g=>({...g,count:words.value.filter(w=>w.mastery===g.key).length})));
+const groups=computed(()=>[{key:'NEW',label:'生词',stars:'½ 星',color:'#aeb9c9'},{key:'PASSIVE',label:'能理解',stars:'1 星',color:'#8397dc'},{key:'LEARNING',label:'正在运用',stars:'2 星',color:'#5268d8'},{key:'ACTIVE',label:'主动使用',stars:'3 星',color:'#28856e'}].map(g=>({...g,count:words.value.filter(w=>w.mastery===g.key).length})));
+const known=computed(()=>words.value.filter(w=>w.mastery!=='NEW').length);
+const knownPercent=computed(()=>words.value.length?Math.round(100*known.value/words.value.length):0);
 const days=computed(()=>activity.value?.days??[]);
 const max=computed(()=>Math.max(1,...days.value.map(d=>d.practice+d.review)));
 const weeklyTotal=computed(()=>days.value.reduce((n,d)=>n+d.practice+d.review,0));
@@ -30,10 +33,17 @@ onMounted(refresh);
 <p v-if="activity" class="sub legend"><span><i class="practice"></i>练习题</span><span><i class="review"></i>复习卡</span></p>
 <p class="sub">按浏览器本地日期统计实际提交记录；每道题只计一次。<span v-if="activity?.historyRestored">已包含所选原型备份中的历史每日汇总（沿用原记录日期）。</span></p>
 </section>
-<section v-if="activity" class="panel"><h2>词汇掌握情况</h2><div v-for="g in groups" :key="g.key" class="group"><div class="row"><strong>{{g.label}}</strong><span>{{g.count}} 个</span></div><progress :value="g.count" :max="Math.max(words.length,1)" :aria-label="g.label"></progress></div></section>
-<section class="panel"><div class="section-title"><h2>数据备份</h2><a class="prototype-link" href="/api/backup/export" download>导出数据库 JSON</a></div><p class="sub">导出词库、阅读材料、练习记录、复习计划、剧情、个人造句、对话历史和原始备份。文件包含个人学习内容，请妥善保管。新版 JSON 目前用于保留完整快照，恢复功能尚未实现；正式恢复仍请保留 PostgreSQL 备份。</p></section>
+<section v-if="activity" class="panel mastery-panel">
+<div class="section-title mastery-heading"><div><h2>词汇掌握情况</h2><p class="sub">从认识到主动运用</p></div><span v-if="words.length" class="sub">共 {{words.length}} 词</span></div>
+<template v-if="words.length"><div class="mastery-summary"><strong>{{knownPercent}}<small>%</small></strong><span>已认识<br><b>{{known}} / {{words.length}} 词</b></span></div>
+<div class="mastery-track" role="img" :aria-label="groups.map(g=>g.label+' '+g.count+' 词').join('，')"><div v-for="g in groups.filter(g=>g.count>0)" :key="g.key" :style="{flex:g.count,background:g.color}" :title="g.label+' · '+g.count+' 词'"></div></div>
+<div class="mastery-grid"><div v-for="g in groups" :key="g.key" class="mastery-stat"><div class="mastery-label"><i :style="{background:g.color}"></i>{{g.label}}</div><strong>{{g.count}}<small> 词</small></strong><span class="sub">{{g.stars}} · {{Math.round(g.count/words.length*100)}}%</span></div></div></template>
+<div v-else class="mastery-empty"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11c-5-4-10-5-15-3v22c5-2 10-1 15 3 5-4 10-5 15-3V8c-5-2-10-1-15 3ZM20 11v22M10 15l5 2M10 21l5 2M25 17l5-2M25 23l5-2"/></svg></div><div><strong>从第一个单词开始</strong><p class="sub">导入词库，开始记录你的掌握进度。</p></div><button class="quiet" @click="emit('go','banks')">导入词汇</button></div>
+</section>
+<section class="panel"><div class="section-title"><h2>数据备份</h2><a class="prototype-link" href="/api/backup/export" download>导出数据库 JSON</a></div><p class="sub">导出词库、阅读材料、练习记录、复习计划、剧情、个人造句、对话历史和原始备份。文件包含个人学习内容，请妥善保管。新版 JSON 目前用于保留完整快照，恢复功能尚未实现；正式恢复仍请保留 PostgreSQL 备份。</p><a class="sub" href="/prototype/lingolife_demo.html">查看旧版原型 ↗</a></section>
 </main>
 </template>
 <style scoped>
 .progress-page{align-self:flex-start}.group{margin-top:18px}.group .row{justify-content:space-between}.group progress{width:100%;height:10px;accent-color:#5b6ee1}.metrics{flex-wrap:wrap;margin-bottom:18px}.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.day{min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}.bar-space{height:110px;width:100%;display:flex;align-items:flex-end;justify-content:center}.stack{display:flex;flex-direction:column-reverse;width:min(28px,75%);border-radius:5px;overflow:hidden}.stack i{min-height:0}.stack.emptybar{background:#e7e9ef}.practice{background:#6677d2}.review{background:#25866b}.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px}.legend span{display:inline-flex;align-items:center;gap:5px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px}
+.mastery-heading{align-items:flex-start;margin-bottom:20px}.mastery-heading p{margin:5px 0 0}.mastery-summary{display:flex;align-items:center;gap:14px;margin:0 0 16px}.mastery-summary>strong{font-size:36px;letter-spacing:-1.5px;line-height:1;font-variant-numeric:tabular-nums}.mastery-summary>strong small{font-size:17px;letter-spacing:0}.mastery-summary>span{font-size:12px;color:#64748b;line-height:1.6}.mastery-summary b{font-weight:600;color:#334155}.mastery-track{display:flex;gap:3px;height:14px;overflow:hidden;border-radius:6px;background:#eef0f4}.mastery-track>div{min-width:0}.mastery-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:18px}.mastery-stat{min-width:0;padding:0 12px;border-left:1px solid #e9edf3;display:flex;flex-direction:column;gap:5px}.mastery-stat:first-child{border-left:0;padding-left:0}.mastery-stat:last-child{padding-right:0}.mastery-label{display:flex;align-items:center;gap:6px;font-size:12px;color:#536174}.mastery-label i{width:8px;height:8px;border-radius:3px;flex:none}.mastery-stat>strong{font-size:23px;font-variant-numeric:tabular-nums;line-height:1.2}.mastery-stat>strong small{font-size:11px;color:#64748b;font-weight:400}.mastery-stat>.sub{font-size:11px;white-space:nowrap;margin:0}.mastery-empty{display:flex;align-items:center;gap:14px;padding:18px 0 6px}.empty-mark{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;flex:none;background:#eef0ff;color:#687ed4}.mastery-empty>div:nth-child(2){flex:1;min-width:0}.mastery-empty .quiet{white-space:nowrap}.mastery-empty strong{font-size:14px}@media(max-width:550px){.mastery-grid{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:16px}.mastery-stat:nth-child(3){border-left:0;padding-left:0}.mastery-empty{flex-wrap:wrap}}
 </style>
