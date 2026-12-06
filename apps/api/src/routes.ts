@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Res } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
 import { parseLegacy } from './legacy';
+import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
 import { createHash } from 'node:crypto';
 import type { Response } from 'express';
 class BankDto { @IsString() @MaxLength(120) name!: string; }
@@ -24,6 +25,30 @@ export class Database extends PrismaClient implements OnModuleDestroy { async on
 export class AppController {
   constructor(private readonly db: Database) {}
   @Get('health') health() { return { ok: true }; }
+  @Get('activity') async activity(@Query('timeZone') timeZone?:string) {
+    const zone=timeZone||'UTC',now=new Date();
+    if(typeof zone!=='string'||zone.length>100)throw new BadRequestException('无效时区');
+    try{new Intl.DateTimeFormat('en-US',{timeZone:zone});}catch{throw new BadRequestException('无效时区');}
+    const [attempts,chats,history]=await Promise.all([
+      this.db.practiceAttempt.findMany({where:{createdAt:{gte:new Date(now.getTime()-8*86400000),lte:now}},select:{createdAt:true,kind:true}}),
+      this.db.chatMessage.count({where:{role:'user'}}),
+      this.db.legacyLearningHistory.findUnique({where:{id:1}})
+    ]);
+    return {days:makeActivityWeek(now,zone,attempts,readDaily(history?.daily)),chats,legacyChats:history?.chatCount??0,historyRestored:!!history};
+  }
+  @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
+    const data=await this.db.$transaction(async tx=>({
+      words:await tx.word.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
+      reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),
+      learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
+      chatSessions:await tx.chatSession.findMany(),chatMessages:await tx.chatMessage.findMany(),
+      legacyBackups:await tx.legacyBackup.findMany(),legacyLearningHistory:await tx.legacyLearningHistory.findMany()
+    }),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:120000});
+    response.setHeader('Content-Disposition','attachment; filename="lingolife-database-backup.json"');
+    response.setHeader('Cache-Control','no-store');
+    return {format:'lingolife-database-backup',version:1,exportedAt:new Date().toISOString(),data};
+  }
   @Get('reading') async readingList() { return this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true},orderBy:{updatedAt:'desc'}}); }
   @Get('reading/:id') async readingGet(@Param('id') id:string) { const document=await this.db.readingDocument.findUnique({where:{id}}); if(!document)throw new NotFoundException('阅读材料不存在'); return document; }
   @Post('reading') async readingCreate(@Body() dto:ReadingDto) { if(!dto.name.trim()||!dto.text.trim())throw new BadRequestException('材料名称和正文不能为空'); return this.db.readingDocument.create({data:{name:dto.name.trim(),text:dto.text.trim()}}); }
@@ -38,9 +63,11 @@ export class AppController {
   }
   @Patch('reading/:id/position') async readingPosition(@Param('id') id:string,@Body() dto:PositionDto) { const document=await this.db.readingDocument.findUnique({where:{id}});if(!document)throw new NotFoundException('阅读材料不存在');if(dto.position>document.text.length)throw new BadRequestException('阅读位置超出正文');return this.db.readingDocument.update({where:{id},data:{position:dto.position},select:{id:true,position:true}}); }
   @Get('practice') async practice() {
-    const [schedules,attempts]=await Promise.all([this.db.reviewSchedule.findMany(),this.db.practiceAttempt.findMany({orderBy:{createdAt:'desc'},select:{wordId:true,kind:true,correct:true,createdAt:true}})]);
-    const last:Record<string,boolean>={};let completed=0,correct=0;for(const a of attempts){if(a.kind==='review')continue;completed++;if(a.correct)correct++;if(!(a.wordId in last))last[a.wordId]=a.correct;}
-    return {schedules,mistakes:Object.entries(last).filter(([,ok])=>!ok).map(([id])=>id),completed,correct};
+    const [schedules,attempts,history]=await Promise.all([this.db.reviewSchedule.findMany(),this.db.practiceAttempt.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],select:{wordId:true,kind:true,correct:true,createdAt:true}}),this.db.legacyLearningHistory.findUnique({where:{id:1}})]);
+    const last=new Map<string,boolean>();let completed=history?.practiceCompleted??0,correct=history?.practiceCorrect??0;
+    for(const a of attempts){if(a.kind==='review')continue;completed++;if(a.correct)correct++;if(!last.has(a.wordId))last.set(a.wordId,a.correct);}
+    if(Array.isArray(history?.mistakes))for(const id of history.mistakes){if(typeof id==='string'&&!last.has(id))last.set(id,false);}
+    return {schedules,mistakes:[...last].filter(([,ok])=>!ok).map(([id])=>id),completed,correct};
   }
   @Post('practice/attempts') async practiceAttempt(@Body() dto:AttemptDto) {
     return this.db.$transaction(async tx=>{
@@ -105,6 +132,30 @@ export class AppController {
     },{timeout:120000});
   }
   @Get('legacy/backups') async legacyBackups(){return this.db.legacyBackup.findMany({select:{id:true,importedAt:true},orderBy:{importedAt:'desc'}})}
+  @Get('legacy/history') async legacyHistory(){const history=await this.db.legacyLearningHistory.findUnique({where:{id:1},select:{backupId:true,restoredAt:true}});return {history};}
+  @Post('legacy/backups/:id/restore-history') async restoreLegacyHistory(@Param('id') id:string) {
+    const backup=await this.db.legacyBackup.findUnique({where:{id}});if(!backup)throw new NotFoundException('备份不存在');
+    const parsed=parseLegacy(backup.payload), history=parseLearningHistory(backup.payload);
+    try{return await this.db.$transaction(async tx=>{
+      const existing=await tx.legacyLearningHistory.findUnique({where:{id:1}});
+      if(existing){if(existing.backupId===id)return {alreadyRestored:true,schedules:0,missions:0,journey:0};throw new BadRequestException('已恢复过另一份历史汇总，为避免重复累计，请保留当前记录');}
+      const wordIds=new Map<string,string>();
+      for(let i=0;i<parsed.words.length;i+=1000){
+        const words=await tx.word.findMany({where:{normalized:{in:parsed.words.slice(i,i+1000).map(w=>w.normalized)}},select:{id:true,normalized:true}});
+        for(const word of words)wordIds.set(word.normalized,word.id);
+      }
+      const schedules=history.reviews.flatMap(({normalized,...rest})=>{const wordId=wordIds.get(normalized);return wordId?[{wordId,...rest}]:[];});
+      const missions=history.missions.flatMap(({normalized,answer})=>{const wordId=wordIds.get(normalized);return wordId?[{wordId,answer}]:[];});
+      const mistakes=[...new Set(history.mistakes.flatMap(key=>{const id=wordIds.get(key);return id?[id]:[];}))];
+      // The singleton prevents counting overlapping backup snapshots twice.
+      await tx.legacyLearningHistory.create({data:{id:1,backupId:id,practiceCompleted:history.completed,practiceCorrect:history.correct,chatCount:history.chats,mistakes,daily:history.daily}});
+      let scheduleCount=0,missionCount=0;
+      for(let i=0;i<schedules.length;i+=1000)scheduleCount+=(await tx.reviewSchedule.createMany({data:schedules.slice(i,i+1000),skipDuplicates:true})).count;
+      for(let i=0;i<missions.length;i+=1000)missionCount+=(await tx.missionAnswer.createMany({data:missions.slice(i,i+1000),skipDuplicates:true})).count;
+      const journey=await tx.learningJourney.createMany({data:[{id:1,...history.journey}],skipDuplicates:true});
+      return {alreadyRestored:false,schedules:scheduleCount,missions:missionCount,journey:journey.count};
+    },{timeout:120000});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('历史恢复状态已变化，请刷新后查看');throw e;}
+  }
   @Get('legacy/backups/:id') async downloadLegacy(@Param('id') id:string,@Res({passthrough:true}) response:Response){const backup=await this.db.legacyBackup.findUnique({where:{id}});if(!backup)throw new NotFoundException('备份不存在');response.setHeader('Content-Disposition','attachment; filename="lingolife-original-backup.json"');return backup.payload}
   @Get('words/:id/mission') async missionGet(@Param('id') id:string) { return await this.db.missionAnswer.findUnique({where:{wordId:id}}) || {wordId:id,answer:''}; }
   @Post('words/:id/mission') async missionSave(@Param('id') id:string,@Body() dto:MissionDto) { return this.db.$transaction(async tx=>{const word=await tx.word.findUnique({where:{id}});if(!word)throw new NotFoundException('词汇不存在');await tx.missionAnswer.upsert({where:{wordId:id},create:{wordId:id,answer:dto.answer},update:{answer:dto.answer}});await tx.word.update({where:{id},data:{mastery:dto.mastery}});return {ok:true};}); }

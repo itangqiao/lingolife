@@ -125,3 +125,15 @@ model MissionAnswer {
   updatedAt DateTime @updatedAt
   word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
 }
+
+// Aggregate records from a single explicitly selected HTML backup.
+model LegacyLearningHistory {
+  id Int @id @default(1)
+  backupId String @unique
+  practiceCompleted Int @default(0)
+  practiceCorrect Int @default(0)
+  chatCount Int @default(0)
+  mistakes Json
+  daily Json
+  restoredAt DateTime @default(now())
+}
