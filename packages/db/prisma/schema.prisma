@@ -47,3 +47,31 @@ model LegacyBackup {
   payload    Json
   importedAt DateTime @default(now())
 }
+
+enum ChatProvider {
+  codex
+  api
+}
+enum ChatRole {
+  user
+  assistant
+}
+model ChatSession {
+  id        String        @id @default(cuid())
+  provider  ChatProvider
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  messages  ChatMessage[]
+}
+model ChatMessage {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  seq       Int
+  requestId String?
+  role      ChatRole
+  content   String
+  createdAt DateTime    @default(now())
+  @@unique([sessionId, seq])
+  @@unique([sessionId, requestId])
+}

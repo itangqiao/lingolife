@@ -5,3 +5,5 @@
 .migration-preview{margin-top:16px;padding:14px;background:#f3f5ff;border-radius:10px}.migration-preview p{margin:0 0 10px}.panel a{color:#344dbb}
 
 .prototype-entry{display:flex;align-items:center;justify-content:space-between;gap:20px}.prototype-entry p{max-width:72ch}.prototype-link{display:inline-block;white-space:nowrap;background:#5268d8;color:white!important;text-decoration:none;border-radius:9px;padding:11px 15px;font-weight:600}.prototype-link:focus-visible{outline:2px solid #344dbb;outline-offset:3px}@media(max-width:650px){.prototype-entry{align-items:flex-start;flex-direction:column}.prototype-link{white-space:normal}}
+
+aside .nav-link{background:transparent;color:#59677a;text-align:left;padding:11px;border-radius:9px;font-weight:400}aside .nav-link.active{background:#edf0ff;color:#344dbb}aside.chat-history{width:auto;flex-shrink:1;border:1px solid #e3e7ee;padding:22px}
