@@ -4,7 +4,7 @@ import { normalizeName, normalizeWord } from './normalize';
 
 type RecordValue = Record<string, unknown>;
 function record(value: unknown): value is RecordValue { return value !== null && typeof value === 'object' && !Array.isArray(value); }
-export type LegacyWord = { text:string; normalized:string; meaning:string; example:string; mastery:Mastery };
+export type LegacyWord = { text:string; normalized:string; meaning:string; example:string; part:string; phonetic:string; mastery:Mastery };
 export type LegacyBank = { sourceId:string; name:string; nameKey:string; words:string[] };
 export type LegacyData = { words:LegacyWord[]; banks:LegacyBank[]; currentBankId:string|null; hasReading:boolean };
 const mastery:Record<string,Mastery>={new:Mastery.NEW,passive:Mastery.PASSIVE,learning:Mastery.LEARNING,active:Mastery.ACTIVE};
@@ -17,7 +17,7 @@ export function parseLegacy(value: unknown): LegacyData {
   const words=sourceWords.map((raw:unknown):LegacyWord=>{
     if(!record(raw)||typeof raw.word!=='string'||!raw.word.trim()||raw.word.length>200||typeof raw.meaning!=='string'||raw.meaning.length>2000||typeof raw.status!=='string'||!Object.hasOwn(mastery,raw.status)|| (raw.example!==undefined&&(typeof raw.example!=='string'||raw.example.length>4000))) throw new BadRequestException('备份中的词汇数据无效');
     const normalized=normalizeWord(raw.word);if(seen.has(normalized))throw new BadRequestException('备份中存在重复词汇，请先在原型中整理');seen.add(normalized);
-    return {text:raw.word.trim().replace(/\s+/gu,' '),normalized,meaning:raw.meaning==='待补充释义'?'':raw.meaning,example:typeof raw.example==='string'?raw.example:'',mastery:mastery[raw.status]};
+    return {text:raw.word.trim().replace(/\s+/gu,' '),normalized,meaning:raw.meaning==='待补充释义'?'':raw.meaning,example:typeof raw.example==='string'?raw.example:'',part:typeof raw.part==='string'?raw.part.slice(0,100):'',phonetic:typeof raw.phon==='string'?raw.phon.slice(0,200):'',mastery:mastery[raw.status]};
   });
   if(Array.isArray(state.banks)&&state.banks.length>1000)throw new BadRequestException('备份词库过多，最多支持 1000 个');
   if(state.banks!==undefined&&!Array.isArray(state.banks))throw new BadRequestException('备份中的词库数据无效');

@@ -8,10 +8,13 @@ import { createHash } from 'node:crypto';
 import type { Response } from 'express';
 class BankDto { @IsString() @MaxLength(120) name!: string; }
 class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
+class EditWordDto { @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
 class AttemptDto { @IsUUID() id!:string; @IsString() @MaxLength(100) wordId!:string; @IsIn(['choice','meaning','listen','mistakes','review']) kind!:string; @IsBoolean() correct!:boolean; }
+class SpatialDto { @IsInt() @Min(0) @Max(6) expected!:number; }
+class ChoiceDto { @IsInt() @Min(0) @Max(4) scene!:number; @IsInt() @Min(0) @Max(2) choice!:number; }
 class PositionDto { @IsInt() @Min(0) @Max(8000000) position!: number; }
 @Injectable()
 export class Database extends PrismaClient implements OnModuleDestroy { async onModuleDestroy() { await this.$disconnect(); } }
@@ -47,6 +50,11 @@ export class AppController {
     });
   }
   @Get('words') async allWords() { return this.db.word.findMany({orderBy:{createdAt:'asc'}}); }
+  @Get('journey') async journey() { return await this.db.learningJourney.findUnique({where:{id:1}}) || {id:1,spatialIndex:0,sceneIndex:0,alex:45,mia:30,choices:0}; }
+  @Post('journey/spatial') async spatial(@Body() dto:SpatialDto) { const current=await this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{}}); if(current.spatialIndex!==dto.expected||dto.expected>=6)throw new BadRequestException('关卡状态已更改，请刷新后重试'); const changed=await this.db.learningJourney.updateMany({where:{id:1,spatialIndex:dto.expected},data:{spatialIndex:{increment:1}}});if(!changed.count)throw new BadRequestException('关卡状态已更改，请刷新后重试');return this.db.learningJourney.findUnique({where:{id:1}}); }
+  @Post('journey/spatial/reset') async resetSpatial() { return this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{spatialIndex:0}}); }
+  @Post('journey/life') async lifeChoice(@Body() dto:ChoiceDto) { const changes=[[[8,0],[5,2],[-2,1]],[[2,10],[3,-1],[1,8]],[[9,2],[6,3],[0,0]],[[1,10],[0,3],[0,-1]],[[10,3],[5,2],[1,1]]];const current=await this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{}});if(current.sceneIndex!==dto.scene)throw new BadRequestException('剧情已更新，请刷新后重试');const [a,m]=changes[dto.scene][dto.choice];const result=await this.db.learningJourney.updateMany({where:{id:1,sceneIndex:dto.scene,choices:current.choices},data:{alex:Math.max(0,Math.min(100,current.alex+a)),mia:Math.max(0,Math.min(100,current.mia+m)),sceneIndex:Math.min(4,current.sceneIndex+1),choices:{increment:1}}});if(!result.count)throw new BadRequestException('剧情已更新，请刷新后重试');return this.db.learningJourney.findUnique({where:{id:1}}); }
+  @Post('journey/life/reset') async resetLife() { return this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{sceneIndex:0,alex:45,mia:30,choices:0}}); }
   @Get('banks') async list() {
     const [banks, settings] = await Promise.all([this.db.bank.findMany({orderBy:{createdAt:'asc'},include:{words:{include:{word:true}}}}), this.db.appSetting.findUnique({where:{id:1}})]);
     return {currentBankId: settings?.currentBankId ?? null, banks: banks.map(b => ({id:b.id,name:b.name,words:b.words.map(x=>x.word)}))};
@@ -95,6 +103,7 @@ export class AppController {
   }
   @Get('legacy/backups') async legacyBackups(){return this.db.legacyBackup.findMany({select:{id:true,importedAt:true},orderBy:{importedAt:'desc'}})}
   @Get('legacy/backups/:id') async downloadLegacy(@Param('id') id:string,@Res({passthrough:true}) response:Response){const backup=await this.db.legacyBackup.findUnique({where:{id}});if(!backup)throw new NotFoundException('备份不存在');response.setHeader('Content-Disposition','attachment; filename="lingolife-original-backup.json"');return backup.payload}
+  @Patch('words/:id') async editWord(@Param('id') id:string,@Body() dto:EditWordDto) { try{return await this.db.word.update({where:{id},data:{meaning:dto.meaning.trim(),part:dto.part.trim(),phonetic:dto.phonetic.trim(),example:dto.example.trim()}})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2025')throw new NotFoundException('词汇不存在');throw e;} }
   @Patch('words/:id/mastery') async mastery(@Param('id') id:string,@Body() dto:MasteryDto) {
     try {return await this.db.word.update({where:{id},data:{mastery:dto.mastery}})} catch(e) {if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2025')throw new NotFoundException('词汇不存在');throw e;}
   }

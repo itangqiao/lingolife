@@ -16,6 +16,8 @@ model Word {
   text       String
   normalized String    @unique
   meaning    String    @default("")
+  part       String    @default("")
+  phonetic   String    @default("")
   example    String    @default("")
   mastery    Mastery   @default(NEW)
   createdAt  DateTime  @default(now())
@@ -104,4 +106,14 @@ model PracticeAttempt {
   createdAt DateTime @default(now())
   word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
   @@index([wordId, createdAt])
+}
+
+model LearningJourney {
+  id Int @id @default(1)
+  spatialIndex Int @default(0)
+  sceneIndex Int @default(0)
+  alex Int @default(45)
+  mia Int @default(30)
+  choices Int @default(0)
+  updatedAt DateTime @updatedAt
 }
