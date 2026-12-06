@@ -21,6 +21,8 @@ model Word {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   banks      BankWord[]
+  reviewSchedule ReviewSchedule?
+  attempts PracticeAttempt[]
 }
 model Bank {
   id        String    @id @default(cuid())
@@ -84,4 +86,22 @@ model ChatMessage {
   createdAt DateTime    @default(now())
   @@unique([sessionId, seq])
   @@unique([sessionId, requestId])
+}
+
+model ReviewSchedule {
+  wordId String @id
+  step Int @default(0)
+  dueAt DateTime?
+  reviews Int @default(0)
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+}
+
+model PracticeAttempt {
+  id String @id
+  wordId String
+  kind String
+  correct Boolean
+  createdAt DateTime @default(now())
+  word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
+  @@index([wordId, createdAt])
 }

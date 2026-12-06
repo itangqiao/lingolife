@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
 import { parseLegacy } from './legacy';
@@ -11,6 +11,7 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
+class AttemptDto { @IsUUID() id!:string; @IsString() @MaxLength(100) wordId!:string; @IsIn(['choice','meaning','listen','mistakes','review']) kind!:string; @IsBoolean() correct!:boolean; }
 class PositionDto { @IsInt() @Min(0) @Max(8000000) position!: number; }
 @Injectable()
 export class Database extends PrismaClient implements OnModuleDestroy { async onModuleDestroy() { await this.$disconnect(); } }
@@ -31,6 +32,21 @@ export class AppController {
     return this.db.readingDocument.upsert({where:{sourceBackupId:id},create:{sourceBackupId:id,name:reading.doc.name,text,position:offset},update:{}});
   }
   @Patch('reading/:id/position') async readingPosition(@Param('id') id:string,@Body() dto:PositionDto) { const document=await this.db.readingDocument.findUnique({where:{id}});if(!document)throw new NotFoundException('阅读材料不存在');if(dto.position>document.text.length)throw new BadRequestException('阅读位置超出正文');return this.db.readingDocument.update({where:{id},data:{position:dto.position},select:{id:true,position:true}}); }
+  @Get('practice') async practice() {
+    const [schedules,attempts]=await Promise.all([this.db.reviewSchedule.findMany(),this.db.practiceAttempt.findMany({orderBy:{createdAt:'desc'},select:{wordId:true,kind:true,correct:true,createdAt:true}})]);
+    const last:Record<string,boolean>={};let completed=0,correct=0;for(const a of attempts){if(a.kind==='review')continue;completed++;if(a.correct)correct++;if(!(a.wordId in last))last[a.wordId]=a.correct;}
+    return {schedules,mistakes:Object.entries(last).filter(([,ok])=>!ok).map(([id])=>id),completed,correct};
+  }
+  @Post('practice/attempts') async practiceAttempt(@Body() dto:AttemptDto) {
+    return this.db.$transaction(async tx=>{
+      const previous=await tx.practiceAttempt.findUnique({where:{id:dto.id}});if(previous){if(previous.wordId!==dto.wordId||previous.kind!==dto.kind||previous.correct!==dto.correct)throw new BadRequestException('练习记录编号冲突');return {ok:true};}
+      if(!await tx.word.findUnique({where:{id:dto.wordId},select:{id:true}}))throw new NotFoundException('词汇不存在');
+      await tx.practiceAttempt.create({data:dto});
+      if(dto.kind==='review') {const prior=await tx.reviewSchedule.findUnique({where:{wordId:dto.wordId}});const step=dto.correct?Math.min(4,(prior?.step||0)+1):0;const days=dto.correct?[1,3,7,14,30][step]:1;const dueAt=new Date(Date.now()+days*86400000);await tx.reviewSchedule.upsert({where:{wordId:dto.wordId},create:{wordId:dto.wordId,step,dueAt,reviews:1},update:{step,dueAt,reviews:{increment:1}}});}
+      return {ok:true};
+    });
+  }
+  @Get('words') async allWords() { return this.db.word.findMany({orderBy:{createdAt:'asc'}}); }
   @Get('banks') async list() {
     const [banks, settings] = await Promise.all([this.db.bank.findMany({orderBy:{createdAt:'asc'},include:{words:{include:{word:true}}}}), this.db.appSetting.findUnique({where:{id:1}})]);
     return {currentBankId: settings?.currentBankId ?? null, banks: banks.map(b => ({id:b.id,name:b.name,words:b.words.map(x=>x.word)}))};
