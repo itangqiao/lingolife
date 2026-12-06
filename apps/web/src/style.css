@@ -9,3 +9,6 @@
 aside .nav-link{background:transparent;color:#59677a;text-align:left;padding:11px;border-radius:9px;font-weight:400}aside .nav-link.active{background:#edf0ff;color:#344dbb}aside.chat-history{width:auto;flex-shrink:1;border:1px solid #e3e7ee;padding:22px}
 
 .rating-star{position:relative;display:inline-flex;width:32px;height:32px;align-items:center;justify-content:center;color:#b77a28;font-size:16px}.rating-star.half{color:#737b87}.rating-star.half::before{content:"★";position:absolute;left:8px;top:4px;width:8px;overflow:hidden;color:#b77a28}.rating-star button{position:absolute;inset:0;width:100%;height:100%;padding:0;background:transparent;font-size:inherit}.rating-star button.half-hit{width:50%;right:auto}.rating-star button.full-hit{width:50%;left:auto}
+
+/* A single, keyboard-accessible control for file selection. */
+.file{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:40px;overflow:hidden;white-space:nowrap;font-weight:600}.file input[type="file"]{position:absolute;inset:0;width:100%;height:100%;min-width:0;max-width:none;margin:0;padding:0;opacity:0;cursor:pointer}.file:focus-within{outline:2px solid #8593ef;outline-offset:2px}.file:has(input:disabled){opacity:.55;cursor:not-allowed}.file input:disabled{cursor:not-allowed}
