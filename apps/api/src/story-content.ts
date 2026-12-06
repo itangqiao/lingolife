@@ -90,8 +90,15 @@ choices:[{label:'Ask Alex about working on Sunday.',effect:'Alex agrees to check
 'At home, you put the blue notebook next to the shopping list. Lucy asks how things went. You tell her about Alex and the course. Ben says he can help you practise English at dinner. You open the notebook and write your first sentence: I have a plan. For now, that is enough. But on the back of the course form, Grace has written another message: Next week, please bring a short story about your life. You look at the empty pages and smile.'] }],
 targets:[t('course','课程','review'),t('improve','提高','review'),t('rent','房租','review'),t('details','详细信息','review'),t('available','可用的','review'),t('plan','计划'),t('form','表格')],
 question:'What does Alex offer you?',options:['A different time to work next week.','Money to pay for a course.','A new flat.'],correct:0,prompt:'Write two sentences about your plan for work and study.',reference:'I will take the English course next month. I can work at the café at a different time.',
-choices:[{label:'Make a weekly study plan with Lucy.',effect:'You plan two lessons and short daily practice with a friend.',nextOpening:''},{label:'Make your own study plan.',effect:'You plan two lessons and time to practise by yourself.',nextOpening:''}]}
+choices:[{label:'Make a weekly study plan with Lucy.',effect:'You plan two lessons and short daily practice with a friend.',nextOpening:'Lucy meets you at the kitchen table after dinner. You open the blue notebook together and begin the short story for Grace.'},{label:'Make your own study plan.',effect:'You plan two lessons and time to practise by yourself.',nextOpening:'After dinner, you take the blue notebook to your room. You close the door, sit at the desk and begin the short story for Grace.'}]}
 ];
 export function storyText(c:Chapter){return c.scenes.flatMap(s=>s.paragraphs).join('\n\n')}
 export function wordCount(text:string){return text.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0}
 export function chapterOpening(index:number,previousChoice:number|null){return index>0&&previousChoice!==null?chapters[index-1]?.choices[previousChoice]?.nextOpening||'':''}
+
+export function chapterRecall(index:number,history:{chapterIndex:number;choice:number}[]){
+ const chosen=(i:number)=>history.find(h=>h.chapterIndex===i)?.choice;
+ if(index===5){const c=chosen(3);return c===0?'You can work four hours next Saturday, just as you did last week. You still need to plan how to spend the money.':c===1?'You asked Alex for a shorter morning at work. You have more time for English, but you will get less money this week.':'';}
+ if(index===7){const c=chosen(5);return c===0?'You remember your walk to the lesson with Lucy. This time, you have decided to speak to Alex yourself.':c===1?'You found the English class on your own. Now you feel ready to speak to Alex about the next step.':'';}
+ return '';
+}
