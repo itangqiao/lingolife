@@ -2,7 +2,7 @@ type WordEvidence={text:string;mastery:string};
 export type SenseEvidence={level:'A1'|'A2';sense:string;source:string};
 const cambridge='https://dictionary.cambridge.org/dictionary/';
 export const targetSenseEvidence:Record<string,SenseEvidence>={
- repair:{level:'A2',sense:'动词：修好损坏的东西；本文名词用法另待核查',source:cambridge+'learner-english/repair'},
+ repair:{level:'A2',sense:'动词：修好损坏的东西（名词 repair 为 B1）',source:cambridge+'learner-english/repair'},
  quiet:{level:'A2',sense:'形容词：安静的',source:cambridge+'english/quiet'},
  join:{level:'A2',sense:'动词：和别人一起参加',source:cambridge+'english/join?topic=expressions-used-to-describe-situations'},
  save:{level:'A2',sense:'动词：储存钱以供日后使用',source:cambridge+'english/save'},
