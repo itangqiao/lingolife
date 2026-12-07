@@ -37,3 +37,30 @@ test('source-checked target words do not certify whole-text CEFR',()=>{
  const audit=textAudit(storyText(chapters[5]),chapters[5].targets,matchVocabulary);
  assert.equal(audit.reviewStatus,'editorial-draft');assert.equal(audit.lengthPass,true);assert.equal(audit.missing.length,0);assert.equal(audit.sourceCheckedTargets+audit.sourceUncheckedTargets,audit.targetCount);
 });
+
+import { publishedLevels, storySeasons, levelRules, findStoryChapter, seasonOpening, isPublishedLevel } from './story-seasons';
+import { targetSenseEvidence } from './story-difficulty';
+test('each published level has an independent continuous arc and follows its own editorial limits',()=>{
+ const ids=new Set<string>();
+ const rank={A1:0,A2:1,B1:2,B2:3};
+ for(const level of publishedLevels){
+  const seen=new Set<string>(),rule=levelRules[level];
+  for(const [index,chapter] of storySeasons[level].chapters.entries()){
+   assert.equal(ids.has(chapter.id),false);ids.add(chapter.id);
+   assert.equal(findStoryChapter(chapter.id)?.level,level);
+   assert.equal(findStoryChapter(chapter.id)?.index,index);
+   const audit=textAudit(storyText(chapter),chapter.targets,matchVocabulary,level);
+   assert.ok(audit.lengthPass,chapter.id);assert.ok(audit.targetCountPass,chapter.id);assert.deepEqual(audit.missing,[]);
+   assert.equal(audit.minWords,rule.minWords);assert.equal(audit.reviewStatus,'editorial-draft');
+   for(const t of chapter.targets){if(t.kind==='review')assert.ok(seen.has(t.text),chapter.id+': '+t.text);seen.add(t.text);const e=targetSenseEvidence[t.text];if(e)assert.ok(rank[e.level]<=rank[level],chapter.id+': '+t.text)}
+   if(index>0){assert.ok(seasonOpening(level,index,0));assert.notEqual(seasonOpening(level,index,0),seasonOpening(level,index,1))}
+  }
+ }
+ assert.equal(findStoryChapter('b1-01')?.index,0);
+ assert.equal(findStoryChapter('b2-01')?.index,0);
+ assert.equal(isPublishedLevel('C1'),false);
+});
+test('reviewed above-level terms are absent from new chapter bodies',()=>{
+ const rejected={B1:['volunteer','volunteers','resident','residents','community','helper','helpers','demonstration','feedback'],B2:['allocate','revenue','uncertainty','limitations','assumptions','volunteer','volunteers']};
+ for(const level of ['B1','B2'] as const)for(const c of storySeasons[level].chapters)for(const word of rejected[level])assert.equal(matchVocabulary(storyText(c),word),false,c.id+': '+word);
+});
