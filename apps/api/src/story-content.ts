@@ -1,7 +1,8 @@
 export type SeasonLevel='A2'|'B1'|'B2'|'C1';
+export type PublishedLevel=Exclude<SeasonLevel,'C1'>;
 type Target={text:string;meaning:string;kind:'new'|'review'};
-type Scene={art:'arrival'|'cafe'|'home'|'notice'|'work'|'evening'|'kitchen'|'repair'|'budget'|'classroom';caption:string;paragraphs:string[]};
-type Chapter={id:string;title:string;zh:string;topic:string;scenes:Scene[];targets:Target[];question:string;options:string[];correct:number;prompt:string;reference:string;choices:{label:string;effect:string;nextOpening:string}[]};
+type Scene={art:'arrival'|'cafe'|'home'|'notice'|'work'|'evening'|'kitchen'|'repair'|'budget'|'classroom'|'community'|'station'|'office'|'meeting'|'report'|'harbour';caption:string;paragraphs:string[]};
+export type Chapter={id:string;title:string;zh:string;topic:string;scenes:Scene[];targets:Target[];question:string;options:string[];correct:number;prompt:string;reference:string;choices:{label:string;effect:string;nextOpening:string}[]};
 const t=(text:string,meaning:string,kind:'new'|'review'='new'):Target=>({text,meaning,kind});
 export const chapters:Chapter[]=[
 {id:'a2-01',title:'The Blue Door',zh:'蓝色的门',topic:'Accommodation & transport · 住宿与交通',scenes:[
