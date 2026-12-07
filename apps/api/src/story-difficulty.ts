@@ -1,5 +1,7 @@
+import { levelRules } from './story-seasons';
+import type { PublishedLevel } from './story-content';
 type WordEvidence={text:string;mastery:string};
-export type SenseEvidence={level:'A1'|'A2';sense:string;source:string};
+export type SenseEvidence={level:'A1'|'A2'|'B1'|'B2';sense:string;source:string};
 const cambridge='https://dictionary.cambridge.org/dictionary/';
 export const targetSenseEvidence:Record<string,SenseEvidence>={
  repair:{level:'A2',sense:'动词：修好损坏的东西（名词 repair 为 B1）',source:cambridge+'learner-english/repair'},
@@ -32,9 +34,10 @@ export function lexicalEvidence(text:string,words:WordEvidence[]){
  const total=tokens.length;
  return {total,recognized,newTokens,unassessed,recordedPercent:total?Math.round((recognized+newTokens)*1000/total)/10:0,recognizedPercent:total?Math.round(recognized*1000/total)/10:0,newPercent:total?Math.round(newTokens*1000/total)/10:0,unassessedPercent:total?Math.round(unassessed*1000/total)/10:0,topNew:top(newCounts),topUnassessed:top(unassessedCounts)};
 }
-export function textAudit(text:string,targets:{text:string;kind:string}[],match:(text:string,word:string)=>boolean){
+export function textAudit(text:string,targets:{text:string;kind:string}[],match:(text:string,word:string)=>boolean,level:PublishedLevel='A2'){
+ const rule=levelRules[level];
  const count=(text.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)||[]).length;
  const missing=targets.filter(t=>!match(text,t.text)).map(t=>t.text);
  const evidence=targets.filter(t=>targetSenseEvidence[t.text]);
- return {wordCount:count,lengthPass:count>=250&&count<=450,targetCount:targets.length,targetCountPass:targets.length>=5&&targets.length<=8,missing,sourceCheckedTargets:evidence.length,sourceUncheckedTargets:targets.length-evidence.length,reviewStatus:'editorial-draft' as const};
+ return {wordCount:count,lengthPass:count>=rule.minWords&&count<=rule.maxWords,minWords:rule.minWords,maxWords:rule.maxWords,targetCount:targets.length,targetCountPass:targets.length>=rule.minTargets&&targets.length<=rule.maxTargets,minTargets:rule.minTargets,maxTargets:rule.maxTargets,missing,sourceCheckedTargets:evidence.length,sourceUncheckedTargets:targets.length-evidence.length,reviewStatus:'editorial-draft' as const};
 }
