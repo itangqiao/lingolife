@@ -585,10 +585,10 @@ async function verify(){
    const relationUrl=topicBase+'/relations?level=B1';
    const relationCatalogResponse=await fetch(relationUrl);assert.equal(relationCatalogResponse.status,200);
    const relationCatalog=await relationCatalogResponse.json() as {nodes:{id:string;anchor:string;anchorSources:string[]}[]};
-   assert.equal(relationCatalog.nodes.length,8);assert.ok(relationCatalog.nodes.every(n=>n.anchor&&n.anchorSources.length>=4));
+   assert.equal(relationCatalog.nodes.length,20);assert.ok(relationCatalog.nodes.every(n=>n.anchor&&n.anchorSources.length>=4));
    const relationPracticeUrl=topicBase+'/relations/practice?level=B1';
    const relationPlan=await (await fetch(relationPracticeUrl)).json() as {questions:Record<string,unknown>[];summary:{total:number;attempts:number}};
-   assert.equal(relationPlan.summary.total,8);assert.equal(relationPlan.summary.attempts,0);
+   assert.equal(relationPlan.summary.total,20);assert.equal(relationPlan.summary.attempts,0);
    assert.ok(relationPlan.questions.every(q=>q.domain==='词汇关系辨析'&&!('correct' in q)));
    const relationBody={id:randomUUID(),questionId:'relation:address-solve:v1',selected:1};
    assert.equal((await sendTransfer(relationBody)).status,400);
@@ -601,13 +601,13 @@ async function verify(){
    const coverageReport=await coverageResponse.json() as {target:{status:string;referenceTotal:number};inventory:{headwords:number;senses:number;expressions:number;transfer:number};summary:{total:number|null;coveragePercent:number|null};rows:{headword:string;assessed:number;transferMissed:number;sourceIds:string[]}[]};
    assert.equal(coverageReport.target.status,'missing');assert.equal(coverageReport.target.referenceTotal,586);
    assert.equal(coverageReport.summary.total,null);assert.equal(coverageReport.summary.coveragePercent,null);
-   assert.deepEqual(coverageReport.inventory,{headwords:93,senses:101,expressions:104,transfer:208,relations:24});
+   assert.deepEqual(coverageReport.inventory,{headwords:93,senses:101,expressions:104,transfer:208,relations:60});
    const coverageAddress=coverageReport.rows.find(w=>w.headword==='address')!;
    assert.equal(coverageAddress.assessed,1);assert.equal(coverageAddress.transferMissed,1);assert.ok(coverageAddress.sourceIds.length>=4);
    const coreGrowthResponse=await fetch(topicBase+'/growth');assert.equal(coreGrowthResponse.status,200);
    const coreGrowth=await coreGrowthResponse.json() as {relations:{total:number;attempted:number;missed:number};transfer:{total:number;attempted:number;missed:number};reading:{lookedUp:number;understood:number};summary:{assessed:number;latestCorrect:number;expressionMatches:number};items:{headword:string;senses:{id:string;expressions:{attempts:number;latestCorrect:boolean|null;expressionMatches:number}[]}[]}[]};
    assert.deepEqual(coreGrowth.reading,{lookedUp:1,understood:1});
-   assert.equal(coreGrowth.relations.total,24);assert.equal(coreGrowth.relations.attempted,1);assert.equal(coreGrowth.relations.missed,0);
+   assert.equal(coreGrowth.relations.total,60);assert.equal(coreGrowth.relations.attempted,1);assert.equal(coreGrowth.relations.missed,0);
    assert.equal(coreGrowth.transfer.total,208);assert.equal(coreGrowth.transfer.attempted,1);assert.equal(coreGrowth.transfer.missed,1);
    assert.equal(coreGrowth.summary.assessed,4);assert.equal(coreGrowth.summary.latestCorrect,4);assert.equal(coreGrowth.summary.expressionMatches,1);
    const addressGrowth=coreGrowth.items.find(w=>w.headword==='address')!;

@@ -1,0 +1,5 @@
+# Polysemy and relation expansion
+
+36 original relation questions cover 18 previously uncovered anchor expressions across A2, B1 and B2 (12 questions per level). Total relation inventory: 60 questions, 30 anchors. Related expressions distinguish noun/verb uses, collocations, word families, contrasting meanings and grammatical patterns. Related examples and Chinese explanations are authored learning material. Source badges belong to the original anchor headword; relation drills do not create new independently mastered lexical senses.
+
+The coverage dashboard now distinguishes partial from complete relation coverage per authored expression, lists missing phrases and includes actual relation attempts and latest errors. Built requires each expression to have two transfer scenes and at least one relation question. No migration, existing IDs or stored learning records are changed. Tests verify unique IDs, anchor associations, independent review evidence and coverage gaps. CI and local browser verification are required before final acceptance.
