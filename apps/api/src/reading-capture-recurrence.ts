@@ -1,10 +1,10 @@
 import type { PrismaClient } from '@prisma/client';
-import type { PublishedLevel } from './story-content';
-import type { TopicUnit } from './topic-vocabulary-content';
+import type { TopicUnit,TopicLevel } from './topic-vocabulary-content';
 import { coreReadingUnits } from './core-reading-content';
 import { adaptiveReadingUnits } from './adaptive-reading-content';
 import { normalizeStoryTerm } from './story-forms';
-const units=[...coreReadingUnits,...adaptiveReadingUnits];
+import { widerLevelUnits } from './wider-level-content';
+const units=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits];
 type Capture={id:string;wordId:string;unitId:string;level:string;paragraph:number;surface:string;meaning:string;context:string;createdAt:Date;word:{text:string;meaning:string;mastery:string;reviewSchedule:{dueAt:Date|null}|null}};
 type State='due'|'new'|'upcoming'|'missing';
 export function exactReadingOccurrence(text:string,surface:string){
@@ -14,7 +14,7 @@ export function exactReadingOccurrence(text:string,surface:string){
  const escaped=parts.map(p=>p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+');
  return new RegExp('(?:^|[^A-Za-z0-9_\'’-])'+escaped+'(?=$|[^A-Za-z0-9_\'’-])','iu').test(normalizeStoryTerm(text));
 }
-export function planReadingRecurrence(level:PublishedLevel,captures:Capture[],now=new Date(),catalog:TopicUnit[]=units){
+export function planReadingRecurrence(level:TopicLevel,captures:Capture[],now=new Date(),catalog:TopicUnit<TopicLevel>[]=units){
  const byWord=new Map<string,Capture[]>();
  for(const c of captures){
   if(c.level!==level||!exactReadingOccurrence(c.context,c.surface))continue;
@@ -37,7 +37,7 @@ export function planReadingRecurrence(level:PublishedLevel,captures:Capture[],no
  const summary={total:result.length,due:result.filter(w=>w.state==='due').length,new:result.filter(w=>w.state==='new').length,missing:result.filter(w=>w.state==='missing').length,upcoming:result.filter(w=>w.state==='upcoming').length,withOtherContexts:result.filter(w=>w.otherContextCount>0).length};
  return {level,summary,items:result,notice:'按个人词卡复习计划和实际收藏记录排序。相同拼写的其他正文只表示可能的复现机会，需核对具体含义；没有其他场景的词保留原文回顾。未生成新的文章、对话或复习成绩。'};
 }
-export async function readReadingRecurrence(db:PrismaClient,level:PublishedLevel,now=new Date()){
+export async function readReadingRecurrence(db:PrismaClient,level:TopicLevel,now=new Date()){
  const rows=await db.coreReadingCapture.findMany({where:{level},include:{word:{select:{text:true,meaning:true,mastery:true,reviewSchedule:{select:{dueAt:true}}}}}});
  return planReadingRecurrence(level,rows,now);
 }
