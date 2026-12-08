@@ -6,6 +6,7 @@ import { normalizeName, normalizeWord } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
 import { ratePersonalSense, personalSenseQueue } from './personal-sense-srs';
+import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { parseLegacy } from './legacy';
@@ -134,6 +135,10 @@ export class AppController {
   }
   @Post('practice/personal-sense-quiz/:id/answer') async personalQuizAnswer(@Param('id') id:string,@Body() dto:PersonalQuizAnswerDto){
     return answerPersonalQuiz(this.db,id,dto.answer);
+  }
+  @Get('practice/personal-sense-diagnostics') async personalDiagnostics(@Query('bankId') bankId?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
+    return personalSenseDiagnostics(this.db,bankId);
   }
   @Get('practice/personal-senses') async personalSensePractice(@Query('bankId') bankId?:string){
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
