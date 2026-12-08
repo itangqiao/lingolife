@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted,onUnmounted, ref, watch } from 'vue';
 type Level='A2'|'B1'|'B2';
 type Item={senseId:string;revisionId:string;chapterId:string;title:string;meaning:string;blank:string;options:string[]};
 type Queue={items:Item[];available:number;choiceAttempts:number;choiceCorrect:number;expressionAttempts:number;independentExpressions:number;notice:string};
@@ -24,7 +24,9 @@ async function submit(kind:'choice'|'expression',answer:string,selfAssessment?:s
  }catch(err){if(e===epoch)error.value=(err instanceof Error?err.message:'提交失败')+'；请重试同一答案，或退出后刷新。'}finally{if(e===epoch)busy.value=false}
 }
 function next(){if(busy.value||!result.value)return;index.value++;clearCard()}
-watch(()=>props.level,()=>{reset();queue.value=null;void load()});onMounted(()=>void load());
+watch(()=>props.level,()=>{reset();queue.value=null;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});
+function allowLeave(){if(busy.value)return false;return !(started.value&&!!item.value)||window.confirm('离开此练习？已经保存的记录会保留，当前未提交内容将丢失。')}
+defineExpose({allowLeave});
 </script>
 <template>
 <section class="panel usage">
