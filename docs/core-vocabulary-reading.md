@@ -1,0 +1,11 @@
+# Core vocabulary reading: The Community Room
+
+Three linked original episodes for A2, B1 and B2, available under 主线故事 → 主题词汇 after choosing the level. A2 introduces the study room, B1 develops a booking solution, and B2 evaluates the trial. The episodes are independent practice units with a common storyline; a learner may open the appropriate level directly. Existing six topic units and saved attempts remain unchanged.
+
+Each episode includes three bilingual paragraphs, four exact in-text target expressions with clickable contextual side notes, four original examples, four graded contextual questions and one written response with self-assessment. Chinese paragraph translations are hidden by default. The same headword can occur in distinct expressions and meanings (address as noun and verb, measure as noun and verb); explanations distinguish those usages.
+
+Core headword memberships were checked against the six word-only TXT files in the [provided export catalog](https://github.com/busiyiworld/maimemo-export/blob/main/词库.md). All selected headwords have at least two graduate-exam and two IELTS source memberships. These are factual membership labels for headwords, not evidence for the frequency of a phrase/sense, an official CEFR grade, or rights to reproduce book content. All passages, examples, translations and exercises here are independently authored. No external word-list files are included. The three levels are editorial targets, not independently assessed CEFR certifications.
+
+Source IDs: liu-2025 (2025你还在背考研英语单词吗), tang-2025 (2025考研英语词汇的逻辑), red-2025 (2025考研英语词汇红宝书), ielts-core (7天搞定雅思高频核心词), ielts-reading (剑桥雅思阅读考点词真经 考点词), ielts-duck (鸭圈雅思核心词2.0). The core import PR records original source checksums separately.
+
+Existing topic attempt persistence records actual submitted multiple-choice answers and English self-assessment. This does not automatically promote any word/sense mastery, create FSRS evidence, or assert that a learner has learned a term by reading it. The current implementation does not automatically assign these units based on personal review history or map the new editorial senses into LexemeSense. No database migration is needed. Tests check source overlap, in-text target occurrence, answer redaction, and HTTP submission and retrieval.
