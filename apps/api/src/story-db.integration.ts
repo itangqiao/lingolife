@@ -637,8 +637,8 @@ async function verify(){
    await db.word.update({where:{id:captured.wordId},data:{mastery:'ACTIVE',meaning:'自定义住所'}});
    assert.equal((await sendCapture(captureBody)).status,201);
    const secondCapture=await sendCapture({...captureBody,meaning:'邮寄住址'});assert.equal(secondCapture.status,201);
-   const preserved=await db.word.findUniqueOrThrow({where:{id:captured.wordId}});
-   assert.equal(preserved.meaning,'自定义住所');assert.equal(preserved.mastery,'ACTIVE');assert.equal(preserved.example,wordBefore.example);
+   const capturedPreserved=await db.word.findUniqueOrThrow({where:{id:captured.wordId}});
+   assert.equal(capturedPreserved.meaning,'自定义住所');assert.equal(capturedPreserved.mastery,'ACTIVE');assert.equal(capturedPreserved.example,wordBefore.example);
    assert.equal(await db.coreReadingCapture.count({where:{wordId:captured.wordId}}),2);
    assert.equal(await db.bankWord.count({where:{wordId:captured.wordId,bankId:captured.bankId}}),1);
    const pendingCapture=await sendCapture({paragraph:1,surface:'shoes',meaning:''});assert.equal(pendingCapture.status,201);
