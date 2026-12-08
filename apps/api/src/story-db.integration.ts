@@ -527,7 +527,7 @@ async function verify(){
    const topicBase=base+'/api/story/topics';
    const topicInitial=await fetch(topicBase+'?level=A2');assert.equal(topicInitial.status,200);
    const topicData=await topicInitial.json() as {total:number;completed:number;units:{id:string;missed:unknown[]}[]};
-   assert.equal(topicData.total,2);assert.equal(topicData.completed,0);
+   assert.equal(topicData.total,3);assert.equal(topicData.completed,0);
    const topicUrl=topicBase+'/'+encodeURIComponent('a2:housing:v1')+'?level=A2';
    const topicDetail=await fetch(topicUrl);assert.equal(topicDetail.status,200);
    const topicExercise=await topicDetail.json() as {items:Record<string,unknown>[];reference?:string};
@@ -546,6 +546,15 @@ async function verify(){
    assert.equal(topicUpdated.completed,1);assert.equal(topicUpdated.correct,3);assert.equal(topicUpdated.questions,4);
    assert.equal(topicUpdated.units.find(u=>u.id==='a2:housing:v1')?.missed[0].phrase,'save money');
    const topicB1=await (await fetch(topicBase+'?level=B1')).json() as {completed:number};assert.equal(topicB1.completed,0);
+   const coreUrl=topicBase+'/'+encodeURIComponent('b1:core-community:02:v1')+'?level=B1';
+   const coreResponse=await fetch(coreUrl);assert.equal(coreResponse.status,200);
+   const coreLesson=await coreResponse.json() as {series:{episode:number;reading:{en:string;zh:string}[]};items:{core:{headword:string;sources:string[]};correct?:number}[]};
+   assert.equal(coreLesson.series.episode,2);assert.equal(coreLesson.series.reading.length,3);
+   assert.ok(coreLesson.items.every(i=>i.core.sources.length>=4&&!('correct' in i)));
+   const coreSaved=await fetch(coreUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:randomUUID(),answers:[0,1,2,0],expression:'We can develop a plan to improve access.',selfAssessment:'independent'})});
+   assert.equal(coreSaved.status,201);
+   const coreResult=await coreSaved.json() as {correct:number;total:number};assert.equal(coreResult.correct,4);assert.equal(coreResult.total,4);
+   assert.equal((await (await fetch(topicBase+'?level=B1')).json() as {completed:number}).completed,1);
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
    // The published extension must retain exact prior sense identity, not merely spelling.
