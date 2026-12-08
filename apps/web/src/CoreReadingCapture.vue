@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
-import type { StoryLevel } from './story-dashboard';
+import type { TopicLevel } from './story-dashboard';
 type Item={id:string;phrase:string;meaning:string};
 type Unit={id:string;items:Item[];series?:{reading:{en:string;zh:string}[]}};
 type Capture={id:string;surface:string;meaning:string;context:string;paragraph:number;unitId:string;word:{text:string;meaning:string;mastery:string;reviewSchedule:{dueAt:string|null}|null}};
 type Saved={bankName:string;created:boolean;meaning:string;reviewReady:boolean;dueAt:string|null;contextMeaning:string;notice:string};
-const props=defineProps<{level:StoryLevel;unit:Unit}>();
+const props=defineProps<{level:TopicLevel;unit:Unit}>();
 const emit=defineEmits<{saved:[]}>();
 const paragraph=ref(1),surface=ref(''),meaning=ref(''),query=ref(''),busy=ref(false),error=ref(''),message=ref(''),items=ref<Capture[]>([]),total=ref(0);
 const current=computed(()=>props.unit.series?.reading[paragraph.value-1]);
