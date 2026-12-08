@@ -14,7 +14,8 @@
     "db:generate": "npm run generate -w @lingolife/db",
     "db:migrate": "npm run migrate -w @lingolife/db",
     "story:import": "npm run story:import -w @lingolife/api --",
-    "story:verify-db": "npm run story:verify-db -w @lingolife/api"
+    "story:verify-db": "npm run story:verify-db -w @lingolife/api",
+    "story:export": "npm run story:export -w @lingolife/api --"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
