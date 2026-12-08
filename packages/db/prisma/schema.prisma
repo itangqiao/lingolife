@@ -250,6 +250,7 @@ model LexemeSense {
   reviewedAt DateTime?
   lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
   targets StoryRevisionTarget[]
+  reviewCards SenseReviewCard[]
   @@index([lexemeKey])
 }
 
@@ -309,4 +310,31 @@ model StoryTargetFeedback {
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   @@id([revisionId,target])
   @@index([updatedAt])
+}
+
+model SenseReviewCard {
+  senseId String
+  level String
+  card Json
+  dueAt DateTime
+  version Int @default(0)
+  sense LexemeSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  logs SenseReviewLog[]
+  @@id([senseId,level])
+  @@index([level,dueAt])
+}
+
+model SenseReviewLog {
+  id String @id
+  senseId String
+  level String
+  rating Int
+  reviewedAt DateTime
+  previousVersion Int
+  nextDueAt DateTime
+  previousCard Json
+  nextCard Json
+  source String
+  card SenseReviewCard @relation(fields: [senseId,level], references: [senseId,level], onDelete: Restrict)
+  @@index([senseId,level,reviewedAt])
 }
