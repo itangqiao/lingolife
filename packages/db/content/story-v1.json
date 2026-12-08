@@ -1,0 +1,3118 @@
+{
+  "format": 1,
+  "seasons": [
+    {
+      "level": "A2",
+      "title": "A New Beginning",
+      "summary": "初到奥克兰，从寻找住处和第一份工作开始，建立自己的生活。",
+      "art": "arrival",
+      "volumes": [
+        {
+          "id": 1,
+          "title": "第一卷 · The First Week"
+        },
+        {
+          "id": 2,
+          "title": "第二卷 · A Place to Grow"
+        },
+        {
+          "id": 3,
+          "title": "第三卷 · Finding My Voice"
+        }
+      ]
+    },
+    {
+      "level": "B1",
+      "title": "Finding My Place",
+      "summary": "在奥克兰生活半年后，参与社区志愿服务，用英语帮助新居民，建立新的社会关系。",
+      "art": "community",
+      "volumes": [
+        {
+          "id": 1,
+          "title": "第一卷 · A City of Strangers"
+        },
+        {
+          "id": 2,
+          "title": "第二卷 · Making Room"
+        }
+      ]
+    },
+    {
+      "level": "B2",
+      "title": "The Turning Point",
+      "summary": "进入职场数年后，面对公司重组、客户需求与职业前景的不确定性，在压力中做出选择。",
+      "art": "office",
+      "volumes": [
+        {
+          "id": 1,
+          "title": "第一卷 · Under Pressure"
+        },
+        {
+          "id": 2,
+          "title": "第二卷 · The Next Step"
+        }
+      ]
+    }
+  ],
+  "chapters": [
+    {
+      "id": "a2-01",
+      "title": "The Blue Door",
+      "zh": "蓝色的门",
+      "topic": "Accommodation & transport · 住宿与交通",
+      "scenes": [
+        {
+          "art": "arrival",
+          "caption": "A rainy morning at the bus stop.",
+          "paragraphs": [
+            "You arrive in Auckland on a cold Monday morning. Your suitcase is heavy, and your phone has only ten percent of its battery left. You have a small room for one week, but you need to find a place to live after that. Before you leave the airport, you write the address on a piece of paper. You put it in your coat pocket.",
+            "Outside, the rain is falling. You look for the bus stop. A woman with a red umbrella sees your suitcase. “Are you going into the city?” she asks. You show her the address. “Take this bus,” she says. “Get off at the library. The house is near there.” You thank her and buy a ticket. On the bus, you watch the houses and trees through the wet window."
+          ]
+        },
+        {
+          "art": "home",
+          "caption": "A blue door and an unexpected message.",
+          "paragraphs": [
+            "At the library, you call the person who has your room. His name is Sam. There is no answer. You walk down the street and find a house with a blue door. A young woman opens it. “Hello! I’m Mia. You must be our new guest.” She shows you the kitchen and your room. The rent includes water, but you have to pay for your own food. Mia gives you a key and a clean towel.",
+            "You sit on the bed and open your bag. There is a photo of your family inside. For a moment, you miss home. Then someone knocks on the door. Mia is holding two cups of tea. “I work at a café near the library,” she says. “My manager needs another person on Saturday. Are you looking for a job?” You look at the rain outside. You have a room, a key and a possible job. It is a good start, but there is one problem: your English."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "address",
+          "meaning": "地址",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "ticket",
+          "meaning": "车票",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "rent",
+          "meaning": "房租",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "includes",
+          "meaning": "包括",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "manager",
+          "meaning": "经理",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "looking for",
+          "meaning": "寻找",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What does the rent include?",
+      "options": [
+        "Food",
+        "Water",
+        "A bus ticket"
+      ],
+      "correct": 1,
+      "prompt": "Tell Mia why you are looking for a job. Write one or two sentences.",
+      "reference": "I am looking for a job because I need to pay my rent. I would like to work at the café.",
+      "choices": [
+        {
+          "label": "Ask Mia about the café.",
+          "effect": "Mia offers to introduce you to Alex, her manager.",
+          "nextOpening": "Mia sends you a message with the café address. She says Alex is working this morning."
+        },
+        {
+          "label": "Ask for time to think.",
+          "effect": "Mia gives you the café address and leaves the decision to you.",
+          "nextOpening": "You think about Mia’s offer all night. In the morning, you decide to visit the café yourself."
+        }
+      ],
+      "level": "A2",
+      "index": 0,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "a2-02",
+      "title": "A Table by the Window",
+      "zh": "窗边的桌子",
+      "topic": "Employment & food · 就业与饮食",
+      "scenes": [
+        {
+          "art": "cafe",
+          "caption": "Mia works at a small café near the library.",
+          "paragraphs": [
+            "The next morning, you walk to the café. It is a small place with six tables and a large window. Mia is carrying two cups of coffee. She points to a table by the window. “Wait there,” she says. “I’ll get Alex.” You sit down and take your notebook out of your bag. You want to practise what you are going to say.",
+            "Alex is the manager. He has a kind face and a blue shirt. “Mia says you are looking for work,” he says. “Have you worked in a café before?” You tell him that you have helped a friend in a shop. You have never made coffee for a customer. Alex smiles. “That’s fine. We can teach you. We need someone on Saturday from nine to one. Are you available?”",
+            "You think about the rent. You also need time to study English. Four hours on Saturday sounds possible. Alex explains the job. You will clean tables, take a simple order and help Mia. He gives you a menu. There are sandwiches, soup and drinks. He asks you to read the names of three drinks. You read them slowly. Mia does not laugh when you make a mistake."
+          ]
+        },
+        {
+          "art": "notice",
+          "caption": "A small notice on the café wall changes your plans.",
+          "paragraphs": [
+            "Before you leave, you see a notice on the wall. Someone is looking for a person to share a flat. The address is near the library, and the rent is lower than the room at Sam’s house. You take a photo of the notice. Alex writes the café’s phone number on a card. “Please call me by Friday evening if you can work,” he says.",
+            "Outside, the sun comes out. You have two things to do: call Alex and ask about the flat. You open your notebook. At the top of the page, you write: My first week. Under it, you write two words: work and home."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "manager",
+          "meaning": "经理",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "looking for",
+          "meaning": "寻找",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "rent",
+          "meaning": "房租",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "available",
+          "meaning": "有空的",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "customer",
+          "meaning": "顾客",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "order",
+          "meaning": "订单；点餐",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "share a flat",
+          "meaning": "合租",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "When does Alex need help?",
+      "options": [
+        "Friday evening",
+        "Saturday from nine to one",
+        "Every morning"
+      ],
+      "correct": 1,
+      "prompt": "Write a short message to Alex confirming whether you are available on Saturday.",
+      "reference": "Hi Alex, I am available on Saturday from nine to one. Thank you for the chance to work at the café.",
+      "choices": [
+        {
+          "label": "Call about the flat first.",
+          "effect": "The owner offers you a visit on Friday.",
+          "nextOpening": "The owner of the flat answers your call. You can visit on Friday afternoon, before you need to call Alex."
+        },
+        {
+          "label": "Confirm the café job first.",
+          "effect": "Alex confirms Saturday and Mia helps arrange a flat visit.",
+          "nextOpening": "Alex is happy to hear from you. Mia helps you call the flat owner, who offers a visit on Friday afternoon."
+        }
+      ],
+      "level": "A2",
+      "index": 1,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "a2-03",
+      "title": "A Place of Your Own",
+      "zh": "自己的住处",
+      "topic": "Housing & personal finance · 住房与个人开支",
+      "scenes": [
+        {
+          "art": "home",
+          "caption": "A small flat with a garden.",
+          "paragraphs": [
+            "On Friday afternoon, you stand outside a small house near the library. A man opens the door. “Hi, I’m Ben,” he says. “Come in.” Ben lives in the flat with his sister. There is one free room. He shows you the kitchen, the bathroom and a small garden behind the house.",
+            "The room is bright and clean, with a bed, a desk and a chair. You can see a tree from the window. Ben explains that the rent includes water. You must share the cost of electricity and buy your own food. You ask how much electricity usually costs. He shows you the last bill. You write the number in your notebook. You want to know the total cost before you decide.",
+            "Ben asks about your plans. You tell him about your first job at the café. He says his sister is a student and often studies at the library. The house is usually quiet in the evening. This sounds good to you. You ask when the room is available. “Next Monday,” he says. “You can bring your suitcase on Sunday if you like.”"
+          ]
+        },
+        {
+          "art": "evening",
+          "caption": "Back at the blue door, you talk to Mia.",
+          "paragraphs": [
+            "Back at Sam’s house, Mia is in the kitchen. You tell her about the flat. “That sounds nice,” she says. “But remember to ask for the details in writing.” You look at the photo of the notice again. You have not asked for the details in writing yet. Mia helps you write a short message to Ben. You ask for the rent, the bills and the day you can move in, all in writing.",
+            "That evening, Ben sends you a message with the details. You read it twice. The room is still available. You feel better because you know what you must pay. You send Alex a message to check your work time. Then Alex sends a message too: “See you tomorrow at nine!” You set your alarm. Tomorrow is your first day at work."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "rent",
+          "meaning": "房租",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "available",
+          "meaning": "可租用的；有空的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "share",
+          "meaning": "分担；共享",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "cost",
+          "meaning": "费用",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "bill",
+          "meaning": "账单",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "details",
+          "meaning": "详细信息",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "move in",
+          "meaning": "搬入",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What does Mia suggest before you take the room?",
+      "options": [
+        "Ask for the details in writing",
+        "Pay without asking about bills",
+        "Buy new furniture"
+      ],
+      "correct": 0,
+      "prompt": "Ask Ben two simple questions about the rent and bills.",
+      "reference": "How much is the rent each week? Does it include electricity?",
+      "choices": [
+        {
+          "label": "Accept the room after checking the details.",
+          "effect": "Ben prepares the room for Monday.",
+          "nextOpening": "You have agreed to take the room. You will move in on Monday, so your first pay at the café will help with your costs."
+        },
+        {
+          "label": "Ask one more question before deciding.",
+          "effect": "Ben agrees to keep the room until Saturday evening.",
+          "nextOpening": "Ben agrees to wait until Saturday evening. You still have a place at Sam’s house, but you need to decide soon."
+        }
+      ],
+      "level": "A2",
+      "index": 2,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "a2-04",
+      "title": "The First Saturday",
+      "zh": "第一个星期六",
+      "topic": "Work & communication · 工作与沟通",
+      "scenes": [
+        {
+          "art": "work",
+          "caption": "A busy Saturday at the café.",
+          "paragraphs": [
+            "At eight fifty on Saturday morning, you open the café door. Alex is making coffee. Mia gives you a clean apron. “Today, you can help me with the tables,” she says. “If you do not understand a customer, ask them to say it again.” You put your bag in a small room at the back and wash your hands.",
+            "The first hour is easy. You clean tables and carry cups to the kitchen. Then a customer comes in with a little boy. She orders two drinks and a sandwich. You write down the order, but you do not hear the name of the second drink. You ask her to repeat it. She speaks more slowly. This time you understand. Mia checks the order and gives you a smile.",
+            "At eleven, the café is full. You carry a plate to the wrong table. The customer looks confused. You say sorry and take the plate back. Alex helps you find the right table. He tells you that everyone makes mistakes on their first day. “The important thing is to listen and check,” he says. You write those words in your notebook during your break."
+          ]
+        },
+        {
+          "art": "evening",
+          "caption": "After work, the future feels a little closer.",
+          "paragraphs": [
+            "At one o’clock, the last customer leaves. Alex asks if you are available next Saturday. He wants you to work the same hours. You check your phone. There is a message from Ben about the flat. You now have more information about the cost, and you can plan your week.",
+            "Mia walks with you to the library. She asks how you feel. “Tired,” you say, “but happy.” You sit on a bench and look at your notebook. Five days ago, you did not know anyone in this city. Now you have a friend, a job and a possible new home. You still need to study English. But you have a reason to learn it every day. You open the library door. This time, the city feels a little less strange."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "customer",
+          "meaning": "顾客",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "order",
+          "meaning": "订单；点餐",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "available",
+          "meaning": "有空的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "cost",
+          "meaning": "费用",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "repeat",
+          "meaning": "重复",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "mistakes",
+          "meaning": "错误",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "break",
+          "meaning": "休息",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What does Alex tell you to do when you make a mistake?",
+      "options": [
+        "Leave the café",
+        "Listen and check",
+        "Stop talking to customers"
+      ],
+      "correct": 1,
+      "prompt": "Tell Alex what you learned today and whether you can work next Saturday.",
+      "reference": "I learned to listen and check the orders. I am available next Saturday.",
+      "choices": [
+        {
+          "label": "Take the Saturday job and plan your study time.",
+          "effect": "You accept four hours of work next Saturday and plan your study time.",
+          "nextOpening": "Alex agrees that you can work from nine to one again. You tell Ben that you will take the room, and on Monday Mia helps you carry your suitcase to the new flat."
+        },
+        {
+          "label": "Ask Alex for a shorter shift next week.",
+          "effect": "Alex offers you two hours next Saturday, leaving more time to study.",
+          "nextOpening": "Alex offers you a shorter Saturday morning at the café. You will earn less, but you can study for longer. After checking the details with Ben, you take the room and move in on Monday."
+        }
+      ],
+      "level": "A2",
+      "index": 3,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "a2-05",
+      "title": "Three Cups on the Table",
+      "zh": "桌上的三个杯子",
+      "topic": "Housing & relationships · 住房与人际关系",
+      "scenes": [
+        {
+          "art": "kitchen",
+          "caption": "Dinner in the new flat.",
+          "paragraphs": [
+            "By Monday evening, your clothes are in the new room and your suitcase is under the bed. You walk into the kitchen and see three cups on the table. Ben is making dinner. His sister Lucy comes home with a bag of books. She studies at a college in the city. “Welcome,” she says. “We usually eat together on Mondays. Would you like to join us?”",
+            "You are tired after the move, but the smell of the food makes you hungry. At dinner, Lucy asks about the café. You tell her about the customer who spoke too quickly. Lucy smiles. “You can practise with me. I often study at the library after class.” You thank her. For the first time since you left home, someone is asking how your day was.",
+            "After dinner, Ben takes out a piece of paper. He explains how they share the work at home. Everyone cleans the kitchen after cooking, and they take the rubbish out on different days. Lucy likes to study in the evening, so she asks everyone to keep the house quiet after nine. You write the days next to your work time in your notebook."
+          ]
+        },
+        {
+          "art": "repair",
+          "caption": "Water on the kitchen floor.",
+          "paragraphs": [
+            "Before bed, you go to the kitchen for a glass of water. Your foot lands in a small pool of water under the sink. You open the door below it and see water coming from a pipe. You call Ben. He puts a bowl under the pipe and turns off the water. “We need someone to repair it,” he says. “I will call the owner tomorrow.”",
+            "You help Ben dry the floor. Lucy brings an old towel. When everything is dry, you remember the rent and the bills. You want to know who will pay to repair the pipe. Ben says they should ask the owner first. You go to bed with the sound of rain outside. You like your new home, but living with other people is going to take some practice."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "customer",
+          "meaning": "顾客",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "rent",
+          "meaning": "房租",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "share",
+          "meaning": "分担",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "repair",
+          "meaning": "修理",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：修好损坏的东西（名词 repair 为 B1）",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/repair"
+          }
+        },
+        {
+          "text": "quiet",
+          "meaning": "安静的",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "形容词：安静的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/quiet"
+          }
+        },
+        {
+          "text": "join",
+          "meaning": "加入；一起参加",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：和别人一起参加",
+            "source": "https://dictionary.cambridge.org/dictionary/english/join?topic=expressions-used-to-describe-situations"
+          }
+        },
+        {
+          "text": "rubbish",
+          "meaning": "垃圾",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why does Ben turn off the water?",
+      "options": [
+        "He wants to save money.",
+        "Water is coming from a pipe.",
+        "Lucy needs to study."
+      ],
+      "correct": 1,
+      "prompt": "Ask Ben politely who will pay to repair the pipe.",
+      "reference": "Who will pay to repair the pipe? Do we need to ask the owner first?",
+      "choices": [
+        {
+          "label": "Offer to call the owner with Ben.",
+          "effect": "Ben agrees to practise the call with you.",
+          "nextOpening": "Ben gives you the owner’s number. You practise the first sentence together before he calls."
+        },
+        {
+          "label": "Ask Ben to make the call.",
+          "effect": "Ben promises to tell you what the owner says.",
+          "nextOpening": "Ben calls the owner while you make breakfast. He explains the problem and tells you what happens next."
+        }
+      ],
+      "level": "A2",
+      "index": 4,
+      "volume": 2,
+      "recalls": []
+    },
+    {
+      "id": "a2-06",
+      "title": "The Cost of a Week",
+      "zh": "一周的生活费",
+      "topic": "Money & daily expenses · 金钱与日常开支",
+      "scenes": [
+        {
+          "art": "repair",
+          "caption": "The sink is ready to use again.",
+          "paragraphs": [
+            "On Tuesday afternoon, someone comes to repair the pipe under the sink. The owner has agreed to pay, so you do not have to use your own money to fix the pipe. When you come home, there is no water on the floor. Ben puts the bowl away and makes everyone a cup of tea. You are glad that the problem is over.",
+            "After tea, you open your notebook. At the top of a new page, you write the money you have. Under it, you write the rent, the bus ticket and the cost of food. The rent includes water, but the electricity bill comes later. You want to save some money each week. You also want to buy an English book. When you add the numbers, you see that you need to be careful about how much you spend."
+          ]
+        },
+        {
+          "art": "budget",
+          "caption": "A notebook, a shopping list and a new plan.",
+          "paragraphs": [
+            "Lucy looks at your list. “I buy food on Wednesday,” she says. “The fruit shop near the library has good prices. We can go together.” She also shows you a notice from the library. There is a free English lesson on Thursday evening. You can meet other people and speak English for an hour. You do not need to buy a book for the lesson.",
+            "You look at the notice and then at the clock. On Thursday you are free, but you have never been to a class in this city. You are a little afraid of speaking in front of new people. Lucy says she can walk there with you. She has a class nearby at the same time.",
+            "That evening, you put the shopping list on the fridge. Next to it, you put the notice about the English lesson. The paper is small, but it makes you feel hopeful. There is a way to save money and learn at the same time. You just have to take the first step."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "repair",
+          "meaning": "修理",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：修好损坏的东西（名词 repair 为 B1）",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/repair"
+          }
+        },
+        {
+          "text": "cost",
+          "meaning": "费用",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "rent",
+          "meaning": "房租",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "bill",
+          "meaning": "账单",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "save",
+          "meaning": "储蓄",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：储存钱以供日后使用",
+            "source": "https://dictionary.cambridge.org/dictionary/english/save"
+          }
+        },
+        {
+          "text": "spend",
+          "meaning": "花费",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：花钱",
+            "source": "https://dictionary.cambridge.org/dictionary/english/spend"
+          }
+        },
+        {
+          "text": "lesson",
+          "meaning": "课",
+          "kind": "new",
+          "evidence": {
+            "level": "A1",
+            "sense": "名词：一节课",
+            "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
+          }
+        }
+      ],
+      "question": "Why does Lucy show you the notice?",
+      "options": [
+        "To find another flat.",
+        "To buy a new phone.",
+        "To find a free English lesson."
+      ],
+      "correct": 2,
+      "prompt": "Tell Lucy how you want to save money and learn English.",
+      "reference": "I want to spend less on food and go to the free English lesson.",
+      "choices": [
+        {
+          "label": "Go to the lesson with Lucy.",
+          "effect": "Lucy offers to walk to the library with you.",
+          "nextOpening": "On Thursday, Lucy meets you outside the flat. You walk to the library together."
+        },
+        {
+          "label": "Go to the lesson alone.",
+          "effect": "Lucy sends you directions so you can find the room.",
+          "nextOpening": "On Thursday, you follow Lucy’s directions to the library. You find the room on your own."
+        }
+      ],
+      "level": "A2",
+      "index": 5,
+      "volume": 2,
+      "recalls": [
+        {
+          "from": 3,
+          "choices": [
+            "You can work four hours next Saturday, just as you did last week. You still need to plan how to spend the money.",
+            "You asked Alex for a shorter morning at work. You have more time for English, but you will get less money this week."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a2-07",
+      "title": "A Seat in the Circle",
+      "zh": "圆圈里的一把椅子",
+      "topic": "Education & learning · 教育与学习",
+      "scenes": [
+        {
+          "art": "classroom",
+          "caption": "A small group at the library.",
+          "paragraphs": [
+            "Inside the library, you find a room with eight chairs in a circle. A woman is writing on a whiteboard. Her name is Grace, and she teaches the free English lesson. “Please choose a seat,” she says. You sit near the door. A man called Tom sits next to you. He has lived in the city for six months and works in a shop.",
+            "Grace asks everyone to talk about their week. Tom tells the group about a long bus ride to work. You want to tell them about your new flat, but you cannot find the right words. Grace asks you to describe the place. You say there are three people, a small kitchen and a garden. You explain that the rent includes water. Tom asks a question about the cost. Suddenly you are having a real conversation, and the other people are listening.",
+            "Later, Grace gives each person a card with a simple problem on it. Your card says that a customer wants a drink that the café does not have. You remember your first Saturday at work. You ask Tom to repeat his order and offer him tea. Grace smiles and asks you to try the conversation again without looking at the card. This time, you make fewer mistakes."
+          ]
+        },
+        {
+          "art": "notice",
+          "caption": "A new course and a difficult choice.",
+          "paragraphs": [
+            "At the end of the lesson, Grace tells you about a short English course at the library. It starts next month and has two lessons each week. One is on Thursday evening; the other is on Saturday morning. The course is free, but you must come to both lessons. She gives you a form to take home.",
+            "Outside the library, you look at the form. Saturday morning is also your time at the café. You need the money, but you want to improve your English. You open your phone and start a message to Alex. Then you stop. You need to think of a good plan before you ask him."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "lesson",
+          "meaning": "课",
+          "kind": "review",
+          "evidence": {
+            "level": "A1",
+            "sense": "名词：一节课",
+            "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
+          }
+        },
+        {
+          "text": "repeat",
+          "meaning": "重复",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "customer",
+          "meaning": "顾客",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "mistakes",
+          "meaning": "错误",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "describe",
+          "meaning": "描述",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：描述事物的样子",
+            "source": "https://dictionary.cambridge.org/dictionary/english/describe?topic=defining-and-explaining"
+          }
+        },
+        {
+          "text": "course",
+          "meaning": "课程",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：一系列课程",
+            "source": "https://dictionary.cambridge.org/dictionary/english/course"
+          }
+        },
+        {
+          "text": "improve",
+          "meaning": "改善；提高",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：改善、提高",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/improve"
+          }
+        }
+      ],
+      "question": "Why is the new course difficult for you to attend?",
+      "options": [
+        "It costs too much.",
+        "One lesson is at the same time as work.",
+        "It is far from the city."
+      ],
+      "correct": 1,
+      "prompt": "Ask Alex about changing your Saturday work time.",
+      "reference": "Could I work at a different time on Saturday? I would like to take an English course in the morning.",
+      "choices": [
+        {
+          "label": "Ask Alex about working on Sunday.",
+          "effect": "Alex agrees to check the Sunday work list.",
+          "nextOpening": "Alex reads your message and asks you to come in on Friday. He wants to talk about Sunday work."
+        },
+        {
+          "label": "Ask Alex about working on Saturday afternoon.",
+          "effect": "Alex agrees to check whether the afternoon needs help.",
+          "nextOpening": "Alex reads your message and asks you to come in on Friday. He wants to talk about the Saturday afternoon hours."
+        }
+      ],
+      "level": "A2",
+      "index": 6,
+      "volume": 2,
+      "recalls": []
+    },
+    {
+      "id": "a2-08",
+      "title": "A New Page",
+      "zh": "新的一页",
+      "topic": "Education & employment · 教育与就业",
+      "scenes": [
+        {
+          "art": "cafe",
+          "caption": "A conversation with Alex before the café closes.",
+          "paragraphs": [
+            "On Friday afternoon, the café is almost empty. Alex puts a cup of tea on the table and sits down. You take the course form out of your bag. You explain that the Saturday lesson is at the same time as your work. You want to improve your English, but you also need to pay the rent. Alex reads the form and asks how long the course will last.",
+            "“Eight weeks,” you say. “I can work at another time if you need me.” Alex looks at the work list on his phone. The café is usually busy on Sunday morning and Saturday afternoon. He says you can try a different time next week. You thank him and ask him to send you the hours in a message. You remember Mia’s advice about asking for details in writing.",
+            "Mia comes out of the kitchen. When she hears about the course, she gives you a small blue notebook. “For your new class,” she says. You turn the first page. It is empty. Two weeks ago, you were afraid to ask a stranger for help. Today you have asked your manager to change your work time."
+          ]
+        },
+        {
+          "art": "classroom",
+          "caption": "A form on the library desk.",
+          "paragraphs": [
+            "On Saturday after work, you go to the library and give Grace the form. She checks your address and phone number. There is still a place available in the class. You ask her to repeat the start date, and she writes it down for you. You can now plan your work and study time.",
+            "At home, you put the blue notebook next to the shopping list. Lucy asks how things went. You tell her about Alex and the course. Ben says he can help you practise English at dinner. You open the notebook and write your first sentence: I have a plan. For now, that is enough. But on the back of the course form, Grace has written another message: Next week, please bring a short story about your life. You look at the empty pages and smile."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "course",
+          "meaning": "课程",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：一系列课程",
+            "source": "https://dictionary.cambridge.org/dictionary/english/course"
+          }
+        },
+        {
+          "text": "improve",
+          "meaning": "提高",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：改善、提高",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/improve"
+          }
+        },
+        {
+          "text": "rent",
+          "meaning": "房租",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "details",
+          "meaning": "详细信息",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "available",
+          "meaning": "可用的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "plan",
+          "meaning": "计划",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：计划；动词：制定计划",
+            "source": "https://dictionary.cambridge.org/dictionary/english/plan"
+          }
+        },
+        {
+          "text": "form",
+          "meaning": "表格",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：填写资料的表格",
+            "source": "https://dictionary.cambridge.org/dictionary/english/form?topic=official-documents"
+          }
+        }
+      ],
+      "question": "What does Alex offer you?",
+      "options": [
+        "A different time to work next week.",
+        "Money to pay for a course.",
+        "A new flat."
+      ],
+      "correct": 0,
+      "prompt": "Write two sentences about your plan for work and study.",
+      "reference": "I will take the English course next month. I can work at the café at a different time.",
+      "choices": [
+        {
+          "label": "Make a weekly study plan with Lucy.",
+          "effect": "You plan two lessons and short daily practice with a friend.",
+          "nextOpening": "Lucy meets you at the kitchen table after dinner. You open the blue notebook together and begin the short story for Grace."
+        },
+        {
+          "label": "Make your own study plan.",
+          "effect": "You plan two lessons and time to practise by yourself.",
+          "nextOpening": "After dinner, you take the blue notebook to your room. You close the door, sit at the desk and begin the short story for Grace."
+        }
+      ],
+      "level": "A2",
+      "index": 7,
+      "volume": 2,
+      "recalls": [
+        {
+          "from": 5,
+          "choices": [
+            "You remember your walk to the lesson with Lucy. This time, you have decided to speak to Alex yourself.",
+            "You found the English class on your own. Now you feel ready to speak to Alex about the next step."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a2-09",
+      "title": "The Blue Notebook",
+      "zh": "蓝色笔记本",
+      "topic": "Education & personal experience · 教育与个人经历",
+      "scenes": [
+        {
+          "art": "notebook",
+          "caption": "A short story about a new life.",
+          "paragraphs": [
+            "On Sunday evening, you open the blue notebook. Grace has asked everyone to bring a short story about their life. You want to write about your first day in Auckland, but you do not know how to start. You look at the photo of your family. Then you write about the rain, the bus and the blue door at Mia’s house.",
+            "You read the story in a quiet voice. Some sentences are too long, and you make a few mistakes. You stop, take a break and read them again. You remember that Grace asked for a short story, so you choose the details that matter most. After half an hour, you have a page of English that you can read without looking up many words.",
+            "On Thursday, you take the notebook to the library. There are twelve people in the room. Grace asks everyone to work with a classmate. A woman named Eva sits beside you. She comes from Spain and works in a small hotel. She wants to improve her English because she often needs to speak to guests."
+          ]
+        },
+        {
+          "art": "classroom",
+          "caption": "Eva and you read each other’s stories.",
+          "paragraphs": [
+            "You read your story to Eva. When she does not understand a word, she asks you to repeat the sentence. Then she tells you about her first week in the city. She lost her phone on a bus, and a driver helped her find it. You both laugh when she describes the old phone that she had to use for two days.",
+            "Before the lesson ends, Grace asks each pair to make a plan for the next week. Eva suggests meeting at the library before class. You check the hours of your next shift at the café. You have time on Tuesday evening. You write down Eva’s phone number. On your way home, you feel happy. You have a new friend and a reason to practise again."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "mistakes",
+          "meaning": "错误",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "details",
+          "meaning": "细节",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "repeat",
+          "meaning": "重复",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "improve",
+          "meaning": "提高",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：改善、提高",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/improve"
+          }
+        },
+        {
+          "text": "lesson",
+          "meaning": "课",
+          "kind": "review",
+          "evidence": {
+            "level": "A1",
+            "sense": "名词：一节课",
+            "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
+          }
+        },
+        {
+          "text": "classmate",
+          "meaning": "同学",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：同班学习的人",
+            "source": "https://dictionary.cambridge.org/dictionary/english/classmate"
+          }
+        },
+        {
+          "text": "notebook",
+          "meaning": "笔记本",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：纸质笔记本",
+            "source": "https://dictionary.cambridge.org/dictionary/english/notebook"
+          }
+        }
+      ],
+      "question": "Why does Eva want to improve her English?",
+      "options": [
+        "She wants to buy a new phone.",
+        "She needs to speak to guests at work.",
+        "She wants to move to Spain."
+      ],
+      "correct": 1,
+      "prompt": "Write two or three sentences introducing yourself to Eva.",
+      "reference": "I live near the library and work at a café. I want to improve my English. I can practise with you on Tuesday.",
+      "choices": [
+        {
+          "label": "Meet Eva at the library on Tuesday.",
+          "effect": "Eva agrees to study together after work.",
+          "nextOpening": "On Tuesday, you put your notebook in your bag and meet Eva at the library."
+        },
+        {
+          "label": "Ask Eva to practise by phone first.",
+          "effect": "Eva agrees to a short phone call before your next class.",
+          "nextOpening": "On Tuesday, Eva calls you after work. You practise a short conversation before dinner."
+        }
+      ],
+      "level": "A2",
+      "index": 8,
+      "volume": 3,
+      "recalls": []
+    },
+    {
+      "id": "a2-10",
+      "title": "A Ticket Home",
+      "zh": "回家的车票",
+      "topic": "Transport & daily problems · 交通与日常问题",
+      "scenes": [
+        {
+          "art": "station",
+          "caption": "An unexpected change to the bus route.",
+          "paragraphs": [
+            "On Saturday afternoon, you finish work at the café. Alex thanks you for helping a new customer. You put your apron away and take your bag. You want to buy some food before you go home. You walk to the bus stop, but there is a new notice on the glass. The bus does not stop here today.",
+            "You read the notice slowly. It says that the bus leaves from another street. There is a small map, but you cannot find the name of the street on your phone. It is getting dark, and you feel cold. For a moment, you think about calling Mia. She is working, so you decide to ask someone near the bus stop.",
+            "A man with a green bag is waiting there. You ask him where to catch the bus to the library. He points to the next street and tells you to turn left at the bank. You repeat the directions to check that you understand. He says that you are right."
+          ]
+        },
+        {
+          "art": "arrival",
+          "caption": "You find the temporary bus stop.",
+          "paragraphs": [
+            "At the next stop, you ask the driver if the bus goes past the library. He tells you that it stops near the supermarket instead. You can walk home from there. You buy a ticket and sit by the window. You send Lucy a message to say that you will be a little late.",
+            "When you get off, you see Eva outside the supermarket. She is carrying a bag of fruit. You tell her about the bus, and she says that she had the same problem yesterday. You show her the notice on your phone. She asks you to send her a photo of it.",
+            "At home, you write the new way to the bus stop in your notebook. You also write the questions you used at the bus stop. Next time you have a problem, you can use the same questions. You feel tired, but you are proud of yourself."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "customer",
+          "meaning": "顾客",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "ticket",
+          "meaning": "车票",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "repeat",
+          "meaning": "重复",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "notice",
+          "meaning": "通知",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：提供信息的公告",
+            "source": "https://dictionary.cambridge.org/dictionary/english/notice"
+          }
+        },
+        {
+          "text": "directions",
+          "meaning": "路线指引",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "复数名词：到达某地的路线指引",
+            "source": "https://dictionary.cambridge.org/dictionary/english/directions"
+          }
+        },
+        {
+          "text": "street",
+          "meaning": "街道",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "instead",
+          "meaning": "代替；改为",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "副词：代替、改为",
+            "source": "https://dictionary.cambridge.org/dictionary/english/instead"
+          }
+        }
+      ],
+      "question": "How does the main character find the new bus stop?",
+      "options": [
+        "By asking a man for directions.",
+        "By calling Alex.",
+        "By waiting at the old stop."
+      ],
+      "correct": 0,
+      "prompt": "Ask someone where to catch the bus and whether it stops near the library.",
+      "reference": "Excuse me, where can I catch the bus? Does it stop near the library?",
+      "choices": [
+        {
+          "label": "Send Eva a photo of the notice.",
+          "effect": "Eva saves the information for her next journey.",
+          "nextOpening": "Eva thanks you for the photo. At your next class, she brings a map to show you another way home."
+        },
+        {
+          "label": "Show Eva how to find the bus stop herself.",
+          "effect": "You help Eva practise asking for directions.",
+          "nextOpening": "Eva tells Grace about the questions you practised. She wants to try a similar conversation in class."
+        }
+      ],
+      "level": "A2",
+      "index": 9,
+      "volume": 3,
+      "recalls": []
+    },
+    {
+      "id": "a2-11",
+      "title": "An Empty Chair",
+      "zh": "空着的椅子",
+      "topic": "Health & friendship · 健康与友谊",
+      "scenes": [
+        {
+          "art": "empty-chair",
+          "caption": "Eva’s chair is empty at the evening lesson.",
+          "paragraphs": [
+            "A few weeks later, on Thursday evening, Grace puts a small map on each table. Today the class will practise asking for directions. You take your usual seat, but the chair beside you is empty. Eva is usually early. You check your phone and find a message from her. She has a bad cold and cannot come to class.",
+            "Grace asks you to work with Tom. You show him the questions you wrote in your notebook after the bus journey. He reads them to you and asks you to repeat the last question. Then you take turns asking for help. Tom wants to find a health centre, and you want to find a bus stop. You both use the map.",
+            "At the end of the lesson, Grace gives everyone a short page of homework. You take an extra copy for Eva. You send her a message to ask how she feels. She says she is tired and needs some rest. She also says that she is worried about missing work at the hotel."
+          ]
+        },
+        {
+          "art": "kitchen",
+          "caption": "A small bag of food and a message for a friend.",
+          "paragraphs": [
+            "After class, you meet Lucy in the kitchen. You tell her about Eva. Lucy suggests asking if Eva needs anything from the shop. You have some soup and fruit in the fridge. You send another message. Eva thanks you and says that her sister can bring her food, but she would like a photo of the homework.",
+            "You take a clear photo and send it to her. You also send a short voice message with the questions from the lesson. Eva replies that she will listen when she feels better. You tell her to take care of herself and get some rest.",
+            "Before you go to bed, you look at your blue notebook. At first, you wanted a classmate to study with because you needed help with English. Now your new friend needs a little help from you. You are glad that you can give it."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "classmate",
+          "meaning": "同学",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：同班学习的人",
+            "source": "https://dictionary.cambridge.org/dictionary/english/classmate"
+          }
+        },
+        {
+          "text": "directions",
+          "meaning": "路线指引",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "复数名词：到达某地的路线指引",
+            "source": "https://dictionary.cambridge.org/dictionary/english/directions"
+          }
+        },
+        {
+          "text": "lesson",
+          "meaning": "课",
+          "kind": "review",
+          "evidence": {
+            "level": "A1",
+            "sense": "名词：一节课",
+            "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
+          }
+        },
+        {
+          "text": "repeat",
+          "meaning": "重复",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "homework",
+          "meaning": "家庭作业",
+          "kind": "new",
+          "evidence": {
+            "level": "A1",
+            "sense": "名词：家庭作业",
+            "source": "https://dictionary.cambridge.org/dictionary/english/homework"
+          }
+        },
+        {
+          "text": "rest",
+          "meaning": "休息",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "take care",
+          "meaning": "保重",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What does Eva ask for?",
+      "options": [
+        "A bus ticket.",
+        "A new phone.",
+        "A photo of the homework."
+      ],
+      "correct": 2,
+      "prompt": "Write a short message to a sick friend offering help.",
+      "reference": "I am sorry you feel ill. Do you need anything from the shop? I can send you the homework. Take care!",
+      "choices": [
+        {
+          "label": "Send Eva a short voice message before the next class.",
+          "effect": "Eva can practise listening while she rests.",
+          "nextOpening": "Eva listens to your message and sends a short reply. She is feeling better and plans to come back to class."
+        },
+        {
+          "label": "Arrange a short review with Eva when she feels better.",
+          "effect": "Eva agrees to meet you before the next lesson.",
+          "nextOpening": "Eva is feeling better. You meet her at the library before class and review the questions together."
+        }
+      ],
+      "level": "A2",
+      "index": 10,
+      "volume": 3,
+      "recalls": []
+    },
+    {
+      "id": "a2-12",
+      "title": "A Story of My Own",
+      "zh": "属于我的故事",
+      "topic": "Education & achievement · 教育与成长",
+      "scenes": [
+        {
+          "art": "classroom",
+          "caption": "The last lesson of the eight-week course.",
+          "paragraphs": [
+            "At the end of the eight-week course, Grace asks everyone to bring their notebooks. It is the last lesson. Eva is back at work and has come straight from the hotel. Tom is sitting near the window. You remember how quiet the room seemed on your first evening here.",
+            "Grace asks each person to describe something they can do now that was difficult before. Tom talks about making a phone call in English. Eva says that she can explain more details to hotel guests. You open your blue notebook and find the story about your first day in Auckland.",
+            "You tell the class about the bus problem, your new home and your first job. You explain that you used to worry about every mistake. Now you can ask someone to repeat a question, and you know how to ask for directions. You still make mistakes, but you can finish a conversation. Grace smiles and thanks you for sharing your story."
+          ]
+        },
+        {
+          "art": "cafe",
+          "caption": "A quiet celebration with the people who helped you.",
+          "paragraphs": [
+            "On Saturday, Mia asks you, Lucy and Eva to come to the café after work. Alex puts a small cake on the table. He asks how the course went. You tell him that you want to learn more. Eva suggests a weekly meeting at the library, and Lucy says that she can join when she has time.",
+            "Grace has also told the class about a project at the library. The people who join it will help new arrivals find places in the city. You think about the woman with the red umbrella who helped you on your first day. You want to do something like that for another person.",
+            "You have a home, a job, friends and a plan for your next few months. Before you leave the café, you open your notebook and write one last sentence under the old story: I can find my way. You close the book and smile. Your next story is about to begin."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "course",
+          "meaning": "课程",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：一系列课程",
+            "source": "https://dictionary.cambridge.org/dictionary/english/course"
+          }
+        },
+        {
+          "text": "describe",
+          "meaning": "描述",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词：描述事物的样子",
+            "source": "https://dictionary.cambridge.org/dictionary/english/describe?topic=defining-and-explaining"
+          }
+        },
+        {
+          "text": "details",
+          "meaning": "细节",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "directions",
+          "meaning": "路线指引",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "复数名词：到达某地的路线指引",
+            "source": "https://dictionary.cambridge.org/dictionary/english/directions"
+          }
+        },
+        {
+          "text": "plan",
+          "meaning": "计划",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：计划；动词：制定计划",
+            "source": "https://dictionary.cambridge.org/dictionary/english/plan"
+          }
+        },
+        {
+          "text": "learn",
+          "meaning": "学习",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "asks",
+          "meaning": "邀请",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "动词 ask：邀请某人参加活动",
+            "source": "https://dictionary.cambridge.org/dictionary/english/ask"
+          }
+        }
+      ],
+      "question": "What does the main character want to do next?",
+      "options": [
+        "Stop learning English.",
+        "Learn more English and help people new to the city.",
+        "Leave all their friends behind."
+      ],
+      "correct": 1,
+      "prompt": "Write three or four sentences about what you can do in English now and what you want to learn next.",
+      "reference": "I can ask for directions and talk to customers. I can also help a friend with homework. I want to learn more English and help people who are new to the city.",
+      "choices": [
+        {
+          "label": "Join the next project at the library.",
+          "effect": "You decide to help other people find their way around the city.",
+          "nextOpening": "You return to the library to ask Grace about the new project."
+        },
+        {
+          "label": "Meet the practice group every week first.",
+          "effect": "You arrange regular practice with Eva before taking on a new project.",
+          "nextOpening": "You and Eva meet at the library again to practise and discuss your next goals."
+        }
+      ],
+      "level": "A2",
+      "index": 11,
+      "volume": 3,
+      "recalls": [
+        {
+          "from": 7,
+          "choices": [
+            "You remember the first evening when Lucy helped you with your story. Now you can read it to the whole class.",
+            "You remember writing your first story alone at your desk. Now you are ready to share it with other people."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b1-01",
+      "title": "The Notice on the Board",
+      "zh": "公告栏上的邀请",
+      "topic": "Education, community & transport · 教育、社区与交通",
+      "scenes": [
+        {
+          "art": "classroom",
+          "caption": "An evening class at the library.",
+          "paragraphs": [
+            "By the time your evening class finishes, the library is almost empty. You have lived in Auckland for six months, and the room where you first struggled to introduce yourself now feels familiar. Your teacher, Grace, is putting away the books when she notices that you are still looking at the board near the door. There is a poster about a local project. The local library is looking for people to help those who have recently arrived in the city.",
+            "You read the poster twice. The project will run for four weeks, and each person will work with a small group. The main goal is to help people new to the city find useful services, such as public transport, health centres and English classes. You remember your first week in Auckland. You had a map on your phone, but you could not understand the bus driver. A stranger helped you find your way, and you have never forgotten it.",
+            "Grace asks whether you are interested. You explain that you would like to help, but you are worried about your English. She tells you that the project needs people with different experiences. A person who helps does not need to know every answer. The important thing is to listen, find reliable information and ask for help when necessary. She gives you a contact number and tells you about a meeting on Saturday.",
+            "Outside, you meet Mia, who has finished her shift at the café. She is interested when you tell her about the poster. She suggests that you could help people new to the city practise a conversation with a shop assistant or explain how to buy a bus ticket. You feel more confident when you imagine doing something you already know."
+          ]
+        },
+        {
+          "art": "community",
+          "caption": "The first meeting at the local centre.",
+          "paragraphs": [
+            "On Saturday, you arrive at the local centre ten minutes early. A woman named Hana welcomes you and introduces you to the other people in the project. There are students, parents and people who have recently retired. Hana explains the schedule. Every Wednesday evening, the group will prepare activities. On Sunday afternoon, the visitors will come to the centre.",
+            "You write down the times. Wednesday is fine, but Sunday is usually a busy day at the café. You could ask Alex to change your shift, although you do not want to create problems for him. Hana says it is possible to share the work with another person in the group. A student named Tom offers to help. He has experience with the local transport system, and you know several useful places near the library.",
+            "Before the meeting ends, Hana asks each pair to choose an activity. Tom wants to create a simple guide to the bus routes. You suggest adding a short practice conversation, because reading a guide is easier than speaking to a driver. Hana agrees. She gives you a large sheet of paper and asks you to prepare a first version before Wednesday.",
+            "On your way home, you notice a person looking at the bus map. You stop and ask whether they need help. They are waiting for the wrong bus. You explain where to go, and they thank you. You miss your own bus, but you feel strangely pleased. The project has not started, and already you have a small story to tell."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "project",
+          "meaning": "项目",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "contact",
+          "meaning": "联系",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "services",
+          "meaning": "服务",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "reliable information",
+          "meaning": "可靠信息",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "reliable 为 B1：可信赖的；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/reliable"
+          }
+        },
+        {
+          "text": "necessary",
+          "meaning": "必要的",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "confident",
+          "meaning": "有信心的",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "形容词：对自己有信心的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/confident"
+          }
+        },
+        {
+          "text": "schedule",
+          "meaning": "日程安排",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "experience",
+          "meaning": "经验",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "prepare",
+          "meaning": "准备",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "动词：准备",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prepare"
+          }
+        },
+        {
+          "text": "routes",
+          "meaning": "路线",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why does Grace encourage you to join the project?",
+      "options": [
+        "She believes everyone must speak perfect English.",
+        "Your own experience can help people who are new to the city.",
+        "She wants you to stop taking English classes."
+      ],
+      "correct": 1,
+      "prompt": "Write a short message to Alex explaining the project and asking to discuss your Sunday shift.",
+      "reference": "I have joined a local project that helps people new to the city. Would it be possible to discuss my Sunday shift? I can help at the café at another time if necessary.",
+      "choices": [
+        {
+          "label": "Prepare the bus guide with Tom first.",
+          "effect": "Tom agrees to check the routes while you write the conversations.",
+          "nextOpening": "Tom sends you a list of bus routes on Monday. You begin writing the practice conversations and agree to compare your work on Wednesday."
+        },
+        {
+          "label": "Visit the bus station together before making the guide.",
+          "effect": "You and Tom decide to check the information in person.",
+          "nextOpening": "You and Tom meet at the bus station on Monday afternoon. You take notes about the routes and the questions people ask at the ticket desk."
+        }
+      ],
+      "level": "B1",
+      "index": 0,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "b1-02",
+      "title": "The Wrong Bus",
+      "zh": "坐错公交车",
+      "topic": "Transport, communication & problem-solving · 交通、沟通与解决问题",
+      "scenes": [
+        {
+          "art": "station",
+          "caption": "Checking the information before the session.",
+          "paragraphs": [
+            "On Wednesday evening, you and Tom spread your work across a table at the local centre. Your guide has a map, a list of useful routes and three short conversations. Hana reads the first page and points to a bus number. “Are you sure this is correct?” she asks. A road near the library is closed this month, and several buses are using different streets.",
+            "Tom opens the transport website. He finds a notice about the change, but the map on your paper still shows the old route. You feel embarrassed because you had already printed twenty copies. Hana explains that reliable information can change. She suggests adding the date at the top of the guide and showing visitors where to check the latest schedule. You and Tom decide to make a new version.",
+            "The next morning, you talk to Alex about your Sunday shift. He says the café can manage without you for one afternoon if you work on Saturday instead. You thank him and write the new hours in your calendar. You now have enough time to prepare for the visitors. Mia offers to read your conversations and check whether the questions sound natural. She notices that one of the examples is too formal for a bus driver. Together, you make it shorter.",
+            "On Sunday, you arrive at the centre with the new guide. The room is full of voices. Some visitors have brought their children, and others have come alone. You are nervous, but Tom reminds you that the activity is about helping people, rather than giving a perfect speech."
+          ]
+        },
+        {
+          "art": "community",
+          "caption": "A visitor asks for help with a real journey.",
+          "paragraphs": [
+            "A woman called Leila sits down at your table. She needs to take her son to a health centre on Monday. She has the address, but she is confused by the different bus routes. Tom shows her the map, and you ask her which time she needs to arrive. She explains that her appointment is at nine. You work backwards from that time and help her choose a bus.",
+            "Leila asks what she should do if she misses it. You explain that there is another bus fifteen minutes later, although she may arrive late. Then you practise a conversation with her. She asks a question, and you pretend to be the driver. The first time, she speaks very quietly. The second time, she sounds much more confident. She writes the question in her notebook.",
+            "After the session, Hana asks for opinions. You tell her that the guide was useful, but several visitors wanted to know how to use their phones to find a route. Tom suggests a short phone lesson next week. Hana agrees, as long as you can explain it slowly and give people enough time to practise. She asks whether you would be willing to lead that activity.",
+            "You think about your first bus ride in the city. You still make mistakes when you speak English, and there are words you do not understand. But today someone used a sentence you helped her practise. You decide to focus on clear communication, even when your pronunciation needs more practice. Before you leave, Hana gives you a note from Leila: Thank you. Now I know what to do on Monday."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "routes",
+          "meaning": "路线",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "reliable information",
+          "meaning": "可靠信息",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "reliable 为 B1：可信赖的；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/reliable"
+          }
+        },
+        {
+          "text": "schedule",
+          "meaning": "日程安排",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "confident",
+          "meaning": "有信心的",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "形容词：对自己有信心的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/confident"
+          }
+        },
+        {
+          "text": "embarrassed",
+          "meaning": "尴尬的",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "形容词：感到尴尬的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/embarrassed"
+          }
+        },
+        {
+          "text": "manage",
+          "meaning": "应付；设法处理",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "appointment",
+          "meaning": "预约",
+          "kind": "new",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：约定的见面时间",
+            "source": "https://dictionary.cambridge.org/dictionary/english/appointment"
+          }
+        },
+        {
+          "text": "opinions",
+          "meaning": "意见",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "lesson",
+          "meaning": "课",
+          "kind": "new",
+          "evidence": {
+            "level": "A1",
+            "sense": "名词：一节课",
+            "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
+          }
+        },
+        {
+          "text": "communication",
+          "meaning": "沟通",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：信息交流",
+            "source": "https://dictionary.cambridge.org/dictionary/english/communication"
+          }
+        }
+      ],
+      "question": "What did the team learn from the problem with the bus guide?",
+      "options": [
+        "They should avoid giving visitors any information.",
+        "Printed information needs checking and a date because services can change.",
+        "Visitors should learn all the bus numbers by heart."
+      ],
+      "correct": 1,
+      "prompt": "Write three or four sentences to Hana about what went well and what you would change next time.",
+      "reference": "The guide helped visitors plan their journeys, and the practice conversations made them more confident. Next time, I would include a simple phone lesson. We should also check the schedule before printing the guide.",
+      "choices": [
+        {
+          "label": "Lead the phone lesson next week.",
+          "effect": "Hana asks you to prepare a short activity for the next session.",
+          "nextOpening": "You begin preparing a phone lesson with Tom. Hana offers to watch your first practice run."
+        },
+        {
+          "label": "Lead a small practice group with Tom.",
+          "effect": "You agree to help visitors individually while Tom demonstrates.",
+          "nextOpening": "Tom prepares the main phone lesson, and you plan short practice conversations for visitors who need extra help."
+        }
+      ],
+      "level": "B1",
+      "index": 1,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "b1-03",
+      "title": "The Room Without Wi-Fi",
+      "zh": "没有网络的教室",
+      "topic": "Technology, education & access · 科技、教育与公共服务",
+      "scenes": [
+        {
+          "art": "classroom",
+          "caption": "The group tries to find a way to teach without internet access.",
+          "paragraphs": [
+            "On Sunday, you arrive at the local centre with Tom. You have prepared two activities for the afternoon: a short phone lesson and a chance to practise asking for directions. Hana has brought an extra phone so that people who do not own one can join in. You place the bus guides on the tables and test the phone before the visitors arrive.",
+            "Then the internet stops working. Tom tries to open the transport website on his phone, but the page does not load. Hana speaks to the person at the front desk. He explains that there is a problem with the internet in the whole building. He hopes it will work again later, but he cannot promise anything.",
+            "For a few minutes, you feel embarrassed. You have spent hours getting ready for this lesson, and the visitors will be here soon. Tom suggests sending everyone home and trying again next week. You look at the room. Several people have already arrived, including Leila and her son. You know that they have made time for the session. Leaving now would be a poor use of their time.",
+            "Leila asks whether the lesson can still take place. She explains that she does not always have enough money for internet access on her phone. Even when she is able to open a map, she sometimes loses her way because the map takes too long to load. Her experience gives you an idea. If the lesson can help her find a route without a phone, it may also help other people in the group."
+          ]
+        },
+        {
+          "art": "station",
+          "caption": "Paper maps help the group practise a real journey.",
+          "paragraphs": [
+            "You ask Hana for a large sheet of paper. Tom brings the latest printed map and checks the date. You draw a simple journey from the library to the health centre. You ask the group to find the bus stop, choose a route and explain where to get off. When someone has difficulty, you ask another person in the group to help.",
+            "One visitor suggests keeping a picture of the bus schedule on the phone. Another says that he writes important addresses in a small notebook. You add both suggestions to the board. People begin talking about their own ways of dealing with travel problems. By the end of the lesson, almost everyone has prepared a plan for a journey they need to make during the next week.",
+            "When the visitors leave, Hana thanks you and Tom. She says that the activity gave her useful information about the needs of the group. You realise that good communication depends on listening to people and finding out what they can actually use. Technology can make a task easier, but a simple paper guide can still be a useful solution.",
+            "Hana asks you to help plan the final Sunday of the project. She would like the visitors to choose a topic themselves. You have two ideas: ask each person to bring a real travel question, or prepare several short activities about local services. You want to give everyone a chance to speak. This time, you will plan the lesson with the group instead of guessing what they need."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "lesson",
+          "meaning": "课",
+          "kind": "review",
+          "evidence": {
+            "level": "A1",
+            "sense": "名词：一节课",
+            "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
+          }
+        },
+        {
+          "text": "schedule",
+          "meaning": "时刻表",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "experience",
+          "meaning": "经历",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "communication",
+          "meaning": "沟通",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：信息交流",
+            "source": "https://dictionary.cambridge.org/dictionary/english/communication"
+          }
+        },
+        {
+          "text": "embarrassed",
+          "meaning": "尴尬的",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "形容词：感到尴尬的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/embarrassed"
+          }
+        },
+        {
+          "text": "services",
+          "meaning": "服务",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "access",
+          "meaning": "获取；使用机会",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：使用某物的机会（internet access；动词义另行审核）",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/access"
+          }
+        },
+        {
+          "text": "difficulty",
+          "meaning": "困难",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "suggestions",
+          "meaning": "建议",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "solution",
+          "meaning": "解决办法",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：解决问题的办法",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/solution"
+          }
+        }
+      ],
+      "question": "What changes your plan for the phone lesson?",
+      "options": [
+        "The group decides that learning about transport is unnecessary.",
+        "Leila’s experience shows that a useful lesson can also teach people how to travel without internet access.",
+        "Hana finds a new website and the internet starts working immediately."
+      ],
+      "correct": 1,
+      "prompt": "Write four or five sentences to Hana. Explain why the lesson changed, what the visitors learned and one suggestion for next Sunday.",
+      "reference": "The internet stopped working, so we used a paper map. Leila explained why a phone is not always useful. The visitors practised finding routes and shared their own suggestions. Next Sunday, I think we should ask people what journeys they need to make.",
+      "choices": [
+        {
+          "label": "Ask everyone to bring a real travel question.",
+          "effect": "Hana sends a message asking visitors to bring a question about a journey.",
+          "nextOpening": "Several visitors reply to Hana with questions about journeys they need to make. You and Tom group the questions by place and prepare maps."
+        },
+        {
+          "label": "Prepare activities about several local services.",
+          "effect": "Hana asks the group to choose which services they want to learn about.",
+          "nextOpening": "Hana asks the visitors to choose among transport, health centres and the library. You and Tom prepare small activities using their answers."
+        }
+      ],
+      "level": "B1",
+      "index": 2,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "b1-04",
+      "title": "The Last Sunday",
+      "zh": "最后一个星期日",
+      "topic": "Public services, learning & personal development · 公共服务、学习与个人成长",
+      "scenes": [
+        {
+          "art": "community",
+          "caption": "Visitors put their new skills into practice.",
+          "paragraphs": [
+            "Four weeks after the first meeting, you return to the local centre for the final session. The room looks the same as before, but you feel different. When you started the project, you were worried that you would not have the right words. Now you know several of the visitors by name, and you look forward to hearing what has happened during their week.",
+            "Hana asks you and Tom to start with a short practice activity. You put the latest bus schedule and a list of local services on each table. Then you ask the visitors to work in pairs. One person has a question, and the other person tries to find reliable information. You walk around the room, ready to help when necessary.",
+            "Leila arrives a few minutes late. Her son is carrying a small bag of biscuits, and she brings a notebook full of addresses. She tells you that she was able to get to the health centre on time. Later in the week, she helped another parent find the library. She opens her notebook and shows you a new page. She has written three questions that she wants to practise asking.",
+            "You sit beside her for a few minutes. She tells you about a new appointment and asks how to explain that she may be late. You practise the conversation together. Then you ask her to help another visitor who has a similar question. Leila looks surprised at first, but she soon becomes more confident. She turns her chair towards the other visitor and begins to explain."
+          ]
+        },
+        {
+          "art": "cafe",
+          "caption": "Mia listens as you talk about the end of the project.",
+          "paragraphs": [
+            "At the end of the afternoon, Hana asks the group to share their opinions. Some people say that they would like more time to practise speaking. Others suggest meeting once a month so that they can continue helping each other. Hana writes down the suggestions. She cannot promise a new project yet, because she needs to discuss the cost and find a room, but she offers to keep everyone in contact.",
+            "You and Tom help put away the chairs. He thanks you for being patient when the internet stopped working. You tell him that his experience with the transport system helped you prepare the activities. The two of you have learned to solve problems together. Before you leave, Hana gives you a short letter describing the work you have done over the past four weeks.",
+            "On your way home, you stop at the café. Mia is finishing work, and Alex offers you a cup of tea. You show them the letter. Alex asks whether you would like to help teach a new member of staff next month. The idea would have frightened you six months ago. Now you think it could be a useful opportunity to improve your communication at work.",
+            "You take a moment to decide. Your English course is still important, and you want to keep enough time for it. You can accept a small amount of extra work, or ask to join the training as a learner first. Whatever you decide, you have reached the end of this project with something valuable: you have used English to make life a little easier for someone else."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "project",
+          "meaning": "项目",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "schedule",
+          "meaning": "时刻表",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "services",
+          "meaning": "服务",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "reliable information",
+          "meaning": "可靠信息",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "reliable 为 B1：可信赖的；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/reliable"
+          }
+        },
+        {
+          "text": "appointment",
+          "meaning": "预约",
+          "kind": "review",
+          "evidence": {
+            "level": "A2",
+            "sense": "名词：约定的见面时间",
+            "source": "https://dictionary.cambridge.org/dictionary/english/appointment"
+          }
+        },
+        {
+          "text": "confident",
+          "meaning": "有信心的",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "形容词：对自己有信心的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/confident"
+          }
+        },
+        {
+          "text": "opinions",
+          "meaning": "意见",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "suggestions",
+          "meaning": "建议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "patient",
+          "meaning": "有耐心的",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "opportunity",
+          "meaning": "机会",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：做某事的机会",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/opportunity"
+          }
+        }
+      ],
+      "question": "Which detail best shows the longer-term value of the project?",
+      "options": [
+        "Hana promises that the project will receive more money immediately.",
+        "Leila uses what she learned to help another person and shares her knowledge with the group.",
+        "You receive a free cup of tea at the café."
+      ],
+      "correct": 1,
+      "prompt": "Write a short reflection of 60–90 words about your experience in the project. Describe one difficulty, how you dealt with it and something you learned.",
+      "reference": "At first, I worried about speaking English in front of visitors. When the internet stopped working, we changed the lesson and used a paper map. The experience taught me to listen to people before offering a solution. I was especially pleased when Leila helped another visitor. I would like to continue practising English and use what I have learned at work.",
+      "choices": [
+        {
+          "label": "Offer to help train the new member of staff for a short time.",
+          "effect": "You agree to help with one short training session while keeping your English course.",
+          "nextOpening": "Alex introduces you to a new member of staff and asks you to help explain the morning routine."
+        },
+        {
+          "label": "Ask to observe the training before helping on your own.",
+          "effect": "You arrange to learn from Mia during the first training session.",
+          "nextOpening": "Mia invites you to join the first training session and take notes before you try explaining the routine yourself."
+        }
+      ],
+      "level": "B1",
+      "index": 3,
+      "volume": 1,
+      "recalls": [
+        {
+          "from": 1,
+          "choices": [
+            "You remember how nervous you were about leading the phone lesson. Now you feel ready to lead part of the final session.",
+            "You remember helping visitors in a small practice group. Today you use the same approach to give each person time to speak."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b1-05",
+      "title": "The First Morning Shift",
+      "zh": "第一个早班",
+      "topic": "Employment & training · 就业与培训",
+      "scenes": [
+        {
+          "art": "training",
+          "caption": "Mia introduces you to a new member of staff.",
+          "paragraphs": [
+            "On Monday, you arrive at the café before it opens. Mia is standing behind the counter with a young man named Leo. He has just moved to Auckland and has never worked in a café before. Alex has asked you to help him learn the morning routine. You remember how nervous you felt when you first put on an apron here.",
+            "Mia begins by showing Leo where the clean cups are kept. Then she explains how to read an order and check the table number. Leo listens carefully, but he looks worried when she asks him to try it himself. You ask him which part seems difficult. He says that he understands the drinks on the menu, but he has difficulty understanding customers who speak quickly.",
+            "You suggest practising before the café opens. You pretend to be a customer and order two drinks. Leo writes the order down and repeats it to you. The first time, he forgets to check the table number. The second time, he remembers. You tell him that everyone needs practice and that it is fine to ask a customer to repeat something.",
+            "Alex comes over to see how the training is going. He is pleased that Leo has had a chance to practise. He asks you to prepare a simple list of the main tasks for the morning shift. The list should be useful for Leo and for anyone who starts work in the future. You agree, although you have an English lesson that evening and want to keep enough time for it."
+          ]
+        },
+        {
+          "art": "cafe",
+          "caption": "A busy morning reveals a problem with the training.",
+          "paragraphs": [
+            "At ten o’clock, the café becomes busy. A customer asks Leo to change an order. Leo starts to write a new order, but the old one has already gone to the kitchen. You notice what is happening and ask Mia to help. She explains how to speak to the person in the kitchen so that food is not made twice.",
+            "During your break, you ask Leo what he found difficult. He says that the morning routine was clear until something changed. You realise that your training list needs to include common problems as well as normal tasks. This is similar to the work you did at the local centre. People need reliable information, but they also need a chance to practise using it.",
+            "When the shift ends, you show Alex your first list. He suggests adding two short examples. He also asks whether you can help Leo again on Saturday. You check your schedule. You could spend part of Saturday training him, or ask Mia to share the work so that you have time to study.",
+            "Before you go home, Leo thanks you. He says that he feels more confident than he did in the morning. You are pleased, but you also know that you have a lot to learn about teaching other people. You take your blue notebook out of your bag and write down the problem with the changed order. You will use it in your next English lesson."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "prepare",
+          "meaning": "准备",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "动词：准备",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prepare"
+          }
+        },
+        {
+          "text": "reliable information",
+          "meaning": "可靠信息",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "reliable 为 B1：可信赖的；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/reliable"
+          }
+        },
+        {
+          "text": "schedule",
+          "meaning": "日程",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "confident",
+          "meaning": "有信心的",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "形容词：对自己有信心的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/confident"
+          }
+        },
+        {
+          "text": "difficulty",
+          "meaning": "困难",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "training",
+          "meaning": "培训",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "routine",
+          "meaning": "日常流程",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：平时经常遵循的做事方式",
+            "source": "https://dictionary.cambridge.org/dictionary/english/routine"
+          }
+        },
+        {
+          "text": "tasks",
+          "meaning": "任务",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "customer",
+          "meaning": "顾客",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "practice",
+          "meaning": "练习",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why does the narrator change the training list?",
+      "options": [
+        "Leo already knows every task.",
+        "Leo needs help when normal orders change.",
+        "Alex wants to remove all examples."
+      ],
+      "correct": 1,
+      "prompt": "Write a short training note for Leo explaining what to do when a customer changes an order.",
+      "reference": "Check whether the first order has already gone to the kitchen. If it has, tell the person making the food about the change. Ask Mia for help if you are unsure. Repeat the new order to the customer.",
+      "choices": [
+        {
+          "label": "Help Leo for part of Saturday.",
+          "effect": "Alex arranges a short training period before your study time.",
+          "nextOpening": "Alex puts a short training period on the Saturday schedule. You tell Eva that you may arrive at the library a little later."
+        },
+        {
+          "label": "Share the training with Mia.",
+          "effect": "Mia agrees to take the later part of the training.",
+          "nextOpening": "Mia agrees to finish Leo’s training on Saturday. You can meet Eva at the library at the usual time."
+        }
+      ],
+      "level": "B1",
+      "index": 4,
+      "volume": 2,
+      "recalls": []
+    },
+    {
+      "id": "b1-06",
+      "title": "Two Promises",
+      "zh": "两个约定",
+      "topic": "Time management, relationships & education · 时间管理、人际关系与教育",
+      "scenes": [
+        {
+          "art": "classroom",
+          "caption": "Eva waits with a practice sheet at the library.",
+          "paragraphs": [
+            "On Saturday, you meet Eva at the library. She has brought a sheet of questions for your English practice. You have agreed to prepare answers about work, study and plans for the future. Eva is hoping to apply for a different job at the hotel, and she wants to practise answering questions in an interview.",
+            "You begin with a question about her experience. Eva describes a busy day when a guest needed help finding a doctor. She explains what she did and why she asked another member of staff for advice. You tell her that the example is useful because it shows how she dealt with a real problem.",
+            "Then it is your turn. You talk about Leo’s training and the changed order at the café. Eva asks how you would manage a similar situation in the future. You start to answer, but your phone rings. Alex wants to know whether you are available to work on Sunday. One member of staff is ill, and the café will be busy.",
+            "You feel uncomfortable. You want to help Alex, but you have already promised Lucy that you will go to a free event at the library with her on Sunday afternoon. You have also planned to prepare for your next English lesson. You ask Alex when he needs an answer and tell him that you will check your schedule first."
+          ]
+        },
+        {
+          "art": "evening",
+          "caption": "At home, Lucy and you discuss the weekend plans.",
+          "paragraphs": [
+            "At home, you explain the situation to Lucy. She says that she was looking forward to the event because it is about finding work in the city. There will be short talks about writing a job application and preparing for interviews. She has invited you because she thinks the information could help both of you.",
+            "You do not want Lucy to feel that her plans are less important than your work. You also understand that Alex has a problem to solve. You decide to look for a solution that respects both promises. You check the event time and send Mia a message asking whether she knows anyone who could work part of the Sunday shift.",
+            "Mia replies that she is free in the morning, but she has a family lunch at two. You could offer to work before the library event and ask Mia whether she can cover a different part of the day. You could also explain that you are unable to work on Sunday and offer to help Alex on another day. Either way, you need to give him a clear answer soon.",
+            "You open your notebook and write down the two choices. You have learned that good communication includes saying when you are available and explaining what you have already agreed to do. You do not need a long excuse. You need to be clear and polite. Lucy helps you check the message before you send it."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "training",
+          "meaning": "培训",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "experience",
+          "meaning": "经历",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "schedule",
+          "meaning": "日程",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "manage",
+          "meaning": "应付；处理",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "solution",
+          "meaning": "解决办法",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：解决问题的办法",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/solution"
+          }
+        },
+        {
+          "text": "communication",
+          "meaning": "沟通",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：信息交流",
+            "source": "https://dictionary.cambridge.org/dictionary/english/communication"
+          }
+        },
+        {
+          "text": "apply",
+          "meaning": "申请",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "interview",
+          "meaning": "面试",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "promises",
+          "meaning": "承诺",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "available",
+          "meaning": "有空的",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What is the main problem the narrator needs to solve?",
+      "options": [
+        "The library has cancelled the event.",
+        "Two existing plans conflict with a new request from work.",
+        "Eva refuses to practise English."
+      ],
+      "correct": 1,
+      "prompt": "Write a polite message to Alex giving your availability and offering a practical alternative.",
+      "reference": "Hi Alex, I have already made plans for Sunday afternoon. I can help in the morning if that is useful, or I can work an extra shift on another day. Please let me know what would help most.",
+      "choices": [
+        {
+          "label": "Offer a short morning shift and keep the library plan.",
+          "effect": "You offer Alex limited help and keep your afternoon promise.",
+          "nextOpening": "You finish a short morning shift before joining Lucy at the library."
+        },
+        {
+          "label": "Keep Sunday free and offer help on another day.",
+          "effect": "You give Alex a clear answer and arrange another shift.",
+          "nextOpening": "You keep your Sunday plans and agree to help Alex on a different day."
+        }
+      ],
+      "level": "B1",
+      "index": 5,
+      "volume": 2,
+      "recalls": [
+        {
+          "from": 3,
+          "choices": [
+            "You remember accepting a short training session at the café. You want to help Leo, but you also need time for your own learning.",
+            "You remember asking to learn from Mia before teaching Leo. Sharing the work has helped you understand how much time training takes."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b2-01",
+      "title": "The Unexpected Email",
+      "zh": "一封意外的邮件",
+      "topic": "Employment, business & economic change · 就业、商业与经济变化",
+      "scenes": [
+        {
+          "art": "office",
+          "caption": "An ordinary morning interrupted by an email.",
+          "paragraphs": [
+            "At nine on a wet Tuesday morning, an email arrives from the managing director of the company where you work. Its subject is simply “An update on our priorities”. You expect another announcement about software releases, but the message begins with a discussion of rising costs and falling income. Several projects will be reviewed, and the company intends to reduce unnecessary spending. Employees are told that further details will be available at the end of the week.",
+            "You have been working as a developer for a small Auckland company for nearly three years. When you joined, the business was growing rapidly, and most of your colleagues were confident about its future. Your team builds a booking system for local businesses, including cafés and medical centres. Over the past few months, however, some customers have cancelled their subscriptions. Others have asked for discounts. Although the team has continued to deliver updates, the financial pressure is becoming harder to ignore.",
+            "At the morning meeting, your manager Alex tries to focus on the next release. He explains that the company must use resources to projects that offer the greatest value to customers. A colleague asks whether anyone will lose their job. Alex pauses before answering. He says that no decision has been made about individual employees, but he cannot guarantee that every project will continue. The room becomes unusually quiet.",
+            "You return to your desk and open the list of tasks for the week. There are twelve items, including several improvements requested by a major customer. Normally you would decide which task to start based on its technical difficulty. Today you find yourself considering something different: which of these changes might actually protect the business? You realise that technical skills alone may not be enough to understand the situation.",
+            "During lunch, you look at your personal expenses. The rent has increased, and you have been saving for a professional course. You could manage for a few months without income, but you would have to change your plans. Until now, job security has seemed like something other people worry about. Suddenly it feels personal. You put your phone away and walk outside, hoping that the fresh air will help you think clearly."
+          ]
+        },
+        {
+          "art": "cafe",
+          "caption": "A private conversation with Alex after work.",
+          "paragraphs": [
+            "That evening, Alex sends you a message asking whether you have time for a coffee. You meet at a quiet café near the office, where the tables are almost empty. He looks tired. Instead of discussing the release, he asks how you feel about the email. You admit that you are concerned about your long-term prospects. You also want to know whether the team is working on the right priorities.",
+            "Alex explains that the booking system is useful, but the company has spent too much time building features that relatively few customers use. The situation is more complicated than the email suggests. The sales team has promised improvements to several important clients, while the development team has been expected to complete them without additional support. In the past, disagreements between departments were often solved by extending deadlines. Now the company cannot afford that approach.",
+            "He tells you about a possible solution. One customer, a group of independent clinics, has complained that the booking system is difficult for reception staff to use. If the team can identify the main problems and make practical improvements, the customer may renew its contract. The project would require cooperation between developers, customer support and sales. Alex wants someone from the team to collect evidence and propose a realistic plan.",
+            "You are interested, but you hesitate. Taking on this responsibility could improve your position within the company. It could also expose you to criticism if the project fails. You ask Alex what would happen if the customer requests changes that cannot be delivered on time. He says the team would need to explain the balance between cost, quality and deadlines instead of promising everything. He cannot offer a promotion or any guarantee, but he can give you the opportunity to present your findings to senior management.",
+            "For a moment, you imagine accepting immediately. Then you remember a project from the previous year. The team had rushed to meet a deadline, and the result was a series of problems that took weeks to fix. You do not want to repeat that experience. You ask Alex whether you can speak directly to the reception staff before preparing a proposal. He agrees, although the sales department may have concerns about how the conversation is managed.",
+            "As you leave the café, you receive a message from Mia, who has been your friend since you first arrived in Auckland. She asks whether you are still coming to dinner on Friday. You had almost forgotten. You reply that you will be there, even though work is likely to be busy. The company’s future may be uncertain, but you do not want that uncertain future to control every part of your life.",
+            "At home, you open your old blue notebook. On a page near the beginning, you find a sentence you wrote when you were learning English: I have a plan. It seems almost funny now. You have learned that a plan is useful only when it can change in response to new information. You turn to a fresh page and write two possible approaches. You can offer to lead the customer review, or you can begin by gathering information with Alex before accepting the full responsibility. Either way, tomorrow will be different."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "income",
+          "meaning": "收入",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：收入",
+            "source": "https://dictionary.cambridge.org/dictionary/english/income"
+          }
+        },
+        {
+          "text": "financial pressure",
+          "meaning": "财务压力",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "use resources",
+          "meaning": "使用资源",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "job security",
+          "meaning": "工作保障",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "long-term prospects",
+          "meaning": "长期前景",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "prospects 为 B2：未来成功的可能性；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prospect"
+          }
+        },
+        {
+          "text": "priorities",
+          "meaning": "优先事项",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：优先处理的事项",
+            "source": "https://dictionary.cambridge.org/dictionary/english/priority"
+          }
+        },
+        {
+          "text": "responsibility",
+          "meaning": "责任",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职责",
+            "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
+          }
+        },
+        {
+          "text": "cooperation",
+          "meaning": "合作",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：合作",
+            "source": "https://dictionary.cambridge.org/dictionary/english/cooperation"
+          }
+        },
+        {
+          "text": "contract",
+          "meaning": "合同",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：合同",
+            "source": "https://dictionary.cambridge.org/dictionary/english/contract"
+          }
+        },
+        {
+          "text": "balance",
+          "meaning": "平衡",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "proposal",
+          "meaning": "提案",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：建议、计划",
+            "source": "https://dictionary.cambridge.org/dictionary/english/proposal"
+          }
+        },
+        {
+          "text": "uncertain",
+          "meaning": "不确定的",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "形容词：不确定的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/uncertain"
+          }
+        }
+      ],
+      "question": "What is the central dilemma facing the narrator at the end of the chapter?",
+      "options": [
+        "Whether to promise every requested feature before speaking to the customer.",
+        "Whether to take on a visible responsibility immediately or gather more evidence before committing.",
+        "Whether to give up their personal plans and leave Auckland immediately."
+      ],
+      "correct": 1,
+      "prompt": "Write a 70–100 word reply to Alex. Explain your preferred approach, the information you need and how you would manage the risks.",
+      "reference": "I would be interested in leading the customer review, provided that we agree on its scope first. I suggest speaking to reception staff and examining support records before making a proposal. This should help us use resources to the problems that matter most. I would also like to establish a realistic deadline and discuss the balance between speed and quality with the team before committing to any specific changes.",
+      "choices": [
+        {
+          "label": "Accept the responsibility and arrange customer interviews.",
+          "effect": "Alex asks you to coordinate the review and report your findings on Friday.",
+          "nextOpening": "Alex confirms that you will lead the review. You arrange a meeting with the support team and the clinic manager, aware that the final proposal will carry your name."
+        },
+        {
+          "label": "Gather evidence with Alex before accepting full responsibility.",
+          "effect": "Alex agrees to share the initial review while you collect information.",
+          "nextOpening": "Alex agrees to share responsibility for the first review. You arrange the same meeting with the support team and the clinic manager, but you will decide on the project lead after gathering evidence."
+        }
+      ],
+      "level": "B2",
+      "index": 0,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "b2-02",
+      "title": "Behind the Numbers",
+      "zh": "数字背后的问题",
+      "topic": "Technology, evidence & workplace communication · 科技、证据与职场沟通",
+      "scenes": [
+        {
+          "art": "meeting",
+          "caption": "The support team describes what the numbers miss.",
+          "paragraphs": [
+            "On Wednesday morning, you join a meeting with the customer support team. Nina, who has worked with the clinics for two years, shares a report on her screen. It shows the number of complaints received over the past six months. According to the figures, the most common problem is that staff cannot find certain appointments. The second most common complaint concerns the time it takes to complete a booking. The report appears to provide a clear starting point.",
+            "However, when you ask Nina to describe a typical call, her explanation raises several questions. Some clinics use the system only occasionally, while others rely on it throughout the day. A large clinic may report the same problem several times because different employees experience it. A smaller clinic may stop reporting problems altogether if previous complaints have not led to improvements. The number of complaints is therefore an imperfect measure of the actual difficulty.",
+            "Nina suggests comparing the support report with information from the clinics themselves. You agree. A colleague from sales, Daniel, joins the meeting late and explains that the customer has already been promised a new reporting feature. He argues that delivering it quickly would demonstrate progress and help protect the contract. Nina believes that reception staff would benefit more from improvements to the booking process. Both have reasons for their positions, but neither has enough evidence to settle the disagreement.",
+            "You ask whether the company has any data about how staff use the system during a normal working day. The developers have recorded how often certain pages are opened, but they have not measured how long a booking takes or how many times staff return to a previous screen. Collecting such information would require cooperation from the clinics, and the team would need to respect patient privacy. You suggest observing a small number of staff who agree to take part using a demonstration system with fictional appointments. Daniel agrees that this could be useful, provided that it does not delay the promised feature.",
+            "After the meeting, Nina introduces you to Olivia, the manager of one of the clinics. Olivia explains that reception staff have to deal with phone calls, visitors and changes to appointments at the same time. If a patient arrives while an employee is using the system, the employee must be able to return to the original task quickly. A process that seems efficient during a quiet demonstration may be frustrating in a busy reception area. You realise that the team has been discussing the software without fully understanding the working environment in which it is used.",
+            "Olivia offers to organise a session with two members of staff the following afternoon. You explain that the purpose is to understand the process, rather than assess individual employees. She agrees, and you send a short message confirming the arrangement. You also ask her to avoid using real patient details. For the first time since receiving the director’s email, you have a specific question that the review might answer."
+          ]
+        },
+        {
+          "art": "report",
+          "caption": "A report that separates evidence from what you assume.",
+          "paragraphs": [
+            "On Thursday, you watch two reception staff complete the same set of fictional bookings. Both can create a new appointment without difficulty. Problems arise when they are asked to change the time of an existing appointment while answering a second request. One employee opens several screens before finding the correct booking. The other writes a note on paper because she is afraid of losing the information on the screen. The current design is forcing them to remember details that the system could display.",
+            "You return to the office and prepare a brief proposal. Instead of listing every possible improvement, you identify two changes that could reduce the number of steps required to update a booking. You explain the evidence behind them and estimate the development time. You also note the limits of the review: only two staff members participated, and the demonstration did not reproduce every kind of interruption that occurs in a real clinic. Further feedback will be necessary before the changes are released.",
+            "Daniel reads the proposal and asks whether you can include the reporting feature. You explain that the team does not have enough time to deliver all three changes by Friday. There is a difficult balance to achieve. The reporting feature may help renew the contract, while improvements to the booking process could reduce daily frustration for reception staff. Rather than argue that one goal is automatically more important, you propose presenting both options to Olivia and asking her to confirm the priorities.",
+            "Alex supports the approach, but he warns that senior management will expect a recommendation rather than a simple list. You consider how the evidence relates to the financial pressure facing the company. If the clinics leave, income will fall further. If the team makes rushed promises, it may spend more resources fixing avoidable problems later. The safest proposal is likely to be the one that makes clear what we assume and leaves room for changes based on feedback.",
+            "Late in the afternoon, you receive an invitation to present your findings at Friday’s management meeting. You have never spoken to the managing director for more than a few minutes. The invitation lists fifteen minutes for your presentation, followed by questions. You open the report again. You could recommend delivering the booking improvements first and negotiate a later date for reporting, or you could propose a short trial of one improvement alongside a smaller version of the reporting feature. Both approaches are uncertain.",
+            "You close the document and call Alex. Instead of asking him which option will make management happy, you ask him to challenge your reasoning. He agrees to meet before the presentation. You have a long evening ahead, but the question that worried you on Tuesday has changed. You are no longer asking only whether your job is safe. You are asking what kind of colleague you want to be when the answer is unclear."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "income",
+          "meaning": "收入",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：收入",
+            "source": "https://dictionary.cambridge.org/dictionary/english/income"
+          }
+        },
+        {
+          "text": "financial pressure",
+          "meaning": "财务压力",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "cooperation",
+          "meaning": "合作",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：合作",
+            "source": "https://dictionary.cambridge.org/dictionary/english/cooperation"
+          }
+        },
+        {
+          "text": "contract",
+          "meaning": "合同",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：合同",
+            "source": "https://dictionary.cambridge.org/dictionary/english/contract"
+          }
+        },
+        {
+          "text": "balance",
+          "meaning": "平衡",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "proposal",
+          "meaning": "提案",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：建议、计划",
+            "source": "https://dictionary.cambridge.org/dictionary/english/proposal"
+          }
+        },
+        {
+          "text": "priorities",
+          "meaning": "优先事项",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：优先处理的事项",
+            "source": "https://dictionary.cambridge.org/dictionary/english/priority"
+          }
+        },
+        {
+          "text": "uncertain",
+          "meaning": "不确定的",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "形容词：不确定的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/uncertain"
+          }
+        },
+        {
+          "text": "measure",
+          "meaning": "衡量标准",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "limits",
+          "meaning": "局限性",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "feedback",
+          "meaning": "反馈",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：意见反馈",
+            "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
+          }
+        },
+        {
+          "text": "assume",
+          "meaning": "假设",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "动词：在没有证据时认为某事为真",
+            "source": "https://dictionary.cambridge.org/dictionary/english/assume"
+          }
+        }
+      ],
+      "question": "Why is the complaints report insufficient on its own?",
+      "options": [
+        "The team has proved that every complaint is incorrect.",
+        "It counts reports but cannot reliably show how difficult the system is for staff in different clinics.",
+        "The clinics have stopped using the booking system entirely."
+      ],
+      "correct": 1,
+      "prompt": "Prepare a 90–120 word recommendation for Friday’s meeting. Distinguish evidence from what you assume and explain a practical next step.",
+      "reference": "The support report identifies recurring complaints, and the observation session suggests that updating appointments involves unnecessary steps. However, our sample is small, so we should avoid assuming that every clinic has the same problems. I recommend developing the two booking improvements first, testing them with reception staff and using their feedback to guide the next release. We should also discuss the reporting feature with Olivia and confirm a realistic delivery date. This approach would help protect the contract while limiting the risk of rushed development.",
+      "choices": [
+        {
+          "label": "Recommend booking improvements first.",
+          "effect": "You prepare a recommendation that prioritises the reception workflow.",
+          "nextOpening": "You arrive at the management meeting with a proposal to improve the booking process first and negotiate a separate reporting deadline."
+        },
+        {
+          "label": "Recommend a limited trial and a smaller reporting feature.",
+          "effect": "You prepare a recommendation that divides the work into a trial and a small release.",
+          "nextOpening": "You arrive at the management meeting with a proposal for a limited booking trial and a smaller reporting release."
+        }
+      ],
+      "level": "B2",
+      "index": 1,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "b2-03",
+      "title": "A Seat at the Table",
+      "zh": "会议桌上的一个位置",
+      "topic": "Business decisions, negotiation & responsibility · 商业决策、谈判与责任",
+      "scenes": [
+        {
+          "art": "meeting",
+          "caption": "A difficult meeting with the managing director.",
+          "paragraphs": [
+            "On Friday morning, you walk into the largest meeting room in the office. The managing director, Claire, is sitting beside Daniel from sales. Alex takes a seat next to you. A screen displays the agenda, and your name appears below the heading “Customer Review”. You have presented technical work to your own team many times, but today your audience is interested in the future of an important business relationship.",
+            "You begin by explaining how the review was carried out. You describe the support report, the conversations with clinic staff and the observation of two people completing fictional bookings. You show a simple example of the problem: a receptionist has to move through several screens to change the time of an appointment. You explain that this process could be more efficient, particularly when employees are dealing with several requests at once.",
+            "Claire asks how much time the proposed changes would save. You explain that you cannot give a reliable figure yet. The sample is small, and the test did not include all the pressures of a normal working day. You suggest using a trial to measure the time taken before and after the changes, while also collecting feedback from reception staff.",
+            "Daniel interrupts. He reminds the room that the customer has already been promised a reporting feature. He says that the clinic group may refuse to renew its contract if the company fails to meet that promise. You can see why he is worried. His relationship with the customer depends on the company’s ability to deliver what it has agreed to provide.",
+            "You return to the proposal you prepared the previous evening. It describes a limited amount of work that the team can realistically complete. You explain how the first improvement could address the problems identified during the observation. You also suggest discussing the reporting feature with the customer before announcing another deadline. The aim is to reach an agreement based on priorities and available resources.",
+            "Claire asks Daniel whether the customer has confirmed which part of the reporting feature matters most. He looks at his notes and admits that the request originally came from a clinic director, rather than the reception staff. The feature is intended to help managers understand how many appointments are booked each week. Daniel agrees that a smaller version might be enough for the first release.",
+            "Alex suggests inviting Olivia to join a short call. Claire agrees, and everyone takes a break while Daniel contacts her. In the corridor, Alex tells you that the presentation is going well. You are less certain. You had expected questions about the software, but most of the discussion has concerned trust, money and responsibility. You begin to understand why business communication matters even when the problem looks purely technical."
+          ]
+        },
+        {
+          "art": "office",
+          "caption": "The customer’s priorities become clearer during the call.",
+          "paragraphs": [
+            "Olivia joins the call shortly before midday. Claire thanks her for helping with the review and explains that the team wants to understand what would make the greatest difference to the clinics. Daniel describes the reporting feature, and you explain the problems with updating appointments. Olivia listens carefully before answering.",
+            "She says that the directors do want better reports, but a complete reporting system is less urgent than the sales team had understood. Reception staff have been spending too much time dealing with simple changes to appointments. Olivia would welcome an initial improvement if the company can show that it makes everyday work easier. She also needs a clear date for reviewing the reporting requirement.",
+            "The discussion becomes more practical. You and Alex agree to run a two-week trial of a booking improvement at a small number of clinics. Daniel will discuss the exact reporting requirements with the directors during the same period. At the end of the trial, the team will share the results, the remaining risks and a revised plan. Claire is ready to approve this approach, provided that the team stays within the agreed amount of time and does not promise a wider release before the trial is complete.",
+            "After the call, Daniel asks if you have a moment. He explains that he felt uncomfortable when the reporting promise was questioned in front of Claire. You acknowledge that he has been trying to protect the contract under considerable financial pressure. You explain that your concern is the risk of making a promise without enough evidence. The two of you agree to share written updates so that customers and developers receive the same information.",
+            "Back at your desk, you find a message from Mia asking about dinner. You reply that you will be there. Then you look at the trial plan and consider what to do next. One option is to work with a single clinic first and review the results in detail. Another is to work with two clinics so that you can compare their different ways of organising appointments. Both options fit the approved time and budget, but they offer different kinds of evidence.",
+            "You send Alex a brief note explaining the decision you need to make. For the first time since the director’s email, you have a specific plan and the support of your colleagues. The company still faces financial pressure, and the contract has not yet been renewed. Nevertheless, the meeting has turned a general fear about the future into a problem that the team can work on together."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "proposal",
+          "meaning": "提案",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：建议、计划",
+            "source": "https://dictionary.cambridge.org/dictionary/english/proposal"
+          }
+        },
+        {
+          "text": "priorities",
+          "meaning": "优先事项",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：优先处理的事项",
+            "source": "https://dictionary.cambridge.org/dictionary/english/priority"
+          }
+        },
+        {
+          "text": "contract",
+          "meaning": "合同",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：合同",
+            "source": "https://dictionary.cambridge.org/dictionary/english/contract"
+          }
+        },
+        {
+          "text": "financial pressure",
+          "meaning": "财务压力",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "feedback",
+          "meaning": "反馈",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：意见反馈",
+            "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
+          }
+        },
+        {
+          "text": "measure",
+          "meaning": "衡量",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "responsibility",
+          "meaning": "责任",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职责",
+            "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
+          }
+        },
+        {
+          "text": "agreement",
+          "meaning": "协议",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "efficient",
+          "meaning": "高效的",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "requirement",
+          "meaning": "要求",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "trial",
+          "meaning": "试行",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "approve",
+          "meaning": "批准",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What allows the team to reach a practical agreement?",
+      "options": [
+        "Claire orders the developers to deliver every requested feature immediately.",
+        "Olivia clarifies the customer’s needs, and the team agrees on a limited trial and a review of reporting requirements.",
+        "Daniel proves that the booking problem has already been solved."
+      ],
+      "correct": 1,
+      "prompt": "Write a 90–120 word meeting summary for Nina. Explain the decision, responsibilities, limits and next steps.",
+      "reference": "We agreed to run a two-week trial of a booking improvement before considering a wider release. Olivia confirmed that daily booking difficulties are more urgent than a complete reporting system. Daniel will clarify the reporting requirements with the clinic directors, while Alex and the development team will organise the trial. We will measure the time taken to complete bookings and collect feedback from reception staff. At the end of the trial, we will review the results, explain any remaining risks and agree on a realistic plan for the next release.",
+      "choices": [
+        {
+          "label": "Begin with one clinic and collect detailed evidence.",
+          "effect": "Olivia arranges a trial with one clinic and a detailed review of its booking process.",
+          "nextOpening": "You decide to begin with one clinic. Olivia arranges regular conversations with its staff, giving you time to examine their experience in detail."
+        },
+        {
+          "label": "Run the trial at two clinics and compare their experience.",
+          "effect": "Olivia arranges a trial at two clinics with different working routines.",
+          "nextOpening": "You decide to involve two clinics. Olivia helps you find staff with different daily routines, so you can compare the results carefully."
+        }
+      ],
+      "level": "B2",
+      "index": 2,
+      "volume": 1,
+      "recalls": []
+    },
+    {
+      "id": "b2-04",
+      "title": "What the Results Tell Us",
+      "zh": "结果究竟说明了什么",
+      "topic": "Research, evidence & career development · 研究、证据与职业发展",
+      "scenes": [
+        {
+          "art": "report",
+          "caption": "Two weeks of feedback produce an unexpected result.",
+          "paragraphs": [
+            "Two weeks later, you open the results of the booking trial. The first change reduced the number of screens that staff had to open when updating an appointment. You had expected this change to make the process faster in most situations. The recorded times suggest an improvement, and several reception staff describe the new design as easier to use.",
+            "However, Nina has added a note to the report. One employee found the new process confusing when dealing with a telephone call and a visitor at the same time. She accidentally returned to the wrong appointment. The problem was discovered during the trial and corrected before the staff used the change more widely. Nobody was harmed, but the incident deserves attention.",
+            "Alex asks you to prepare a summary for management. The company needs good news because the financial pressure has continued throughout the month. Daniel has also made progress with the reporting requirement. He has confirmed that the clinic directors mainly need a simple weekly summary, rather than the complete reporting system originally discussed.",
+            "You could write a report that focuses on the improvement in booking times and the positive feedback. Yet the experience of the employee who became confused suggests that speed is only part of the picture. The system also needs to help staff keep track of their work when they are interrupted. You decide to explain both results and recommend a small further change.",
+            "Before sending the report, you ask Nina to read it. She points out that some of your sentences suggest that the results apply to every clinic. The trial was designed to collect useful evidence from a limited number of people. Its results can support a decision about the next test, but they cannot prove that the change will work equally well in every working environment. You revise the report to make its limits clear.",
+            "Daniel joins you for the final review. He is concerned that presenting the problem may affect the customer’s confidence. You show him the new plan and explain that the team discovered the issue early, while the trial was still limited. You suggest telling Olivia what happened, what the team changed and what will be tested next. Daniel agrees that a clear explanation will be easier to defend than a promise of success that may turn out to be wrong."
+          ]
+        },
+        {
+          "art": "meeting",
+          "caption": "Management reviews the trial and the future of the contract.",
+          "paragraphs": [
+            "At the next management meeting, Claire reads the report and asks whether the trial has been a success. You explain that the result depends on what the company wants to measure. If the only goal is to reduce the average booking time, the early results are encouraging. If the goal is to make the process reliable in a busy clinic, further work is necessary. You recommend keeping the improvement under review and testing the additional change before extending its use.",
+            "Claire asks how much work is required. Alex explains that the team can make the further change within its existing resources. Daniel presents the revised reporting proposal and says that Olivia has confirmed the priority with the clinic directors. Together, the two plans offer a better balance between the customer’s daily needs and the information that managers require.",
+            "Olivia joins the meeting and thanks the team for explaining the trial openly. She says that the clinics are willing to continue working with the company. The contract will be renewed for a further six months, with a review of progress at the end of the period. She wants reception staff to remain involved in testing the booking improvements. The agreement gives the company some breathing space, although its wider financial problems remain.",
+            "After the meeting, Claire asks you to stay for a few minutes. She says that the review has shown your ability to connect technical decisions with business needs. She cannot offer an immediate promotion because the company is still controlling costs. She can, however, offer you responsibility for a small customer improvement project next quarter. The role would involve more meetings, written reports and cooperation across departments.",
+            "You think about the offer. When the first email arrived, you wanted to protect your job. That concern has not disappeared. A six-month contract renewal does not guarantee long-term job security. Still, you now have experience that may improve your prospects, whether you remain with this company or eventually move elsewhere.",
+            "In the evening, you meet Mia for dinner. You tell her what happened, including the mistake discovered in the trial. She asks whether you are pleased. You say that you are. The outcome is less certain than a permanent promotion, but you are proud of the work the team has done. You also want to leave some time for the professional course you have been saving for.",
+            "At home, you open the blue notebook and read the two approaches you wrote when the review began. Beneath them, you write a new sentence: Good decisions need good evidence. Then you consider Claire’s offer. You can accept the additional responsibility after agreeing on clear limits, or ask to discuss a development plan that includes both the project and your course. Tomorrow you will give her an answer. The first crisis has passed, and a new question about your future is waiting."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "trial",
+          "meaning": "试行",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "feedback",
+          "meaning": "反馈",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：意见反馈",
+            "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
+          }
+        },
+        {
+          "text": "financial pressure",
+          "meaning": "财务压力",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "requirement",
+          "meaning": "要求",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "measure",
+          "meaning": "衡量",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "limits",
+          "meaning": "局限",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "contract",
+          "meaning": "合同",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：合同",
+            "source": "https://dictionary.cambridge.org/dictionary/english/contract"
+          }
+        },
+        {
+          "text": "balance",
+          "meaning": "平衡",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "agreement",
+          "meaning": "协议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "responsibility",
+          "meaning": "责任",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职责",
+            "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
+          }
+        },
+        {
+          "text": "average",
+          "meaning": "平均的",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "permanent",
+          "meaning": "永久的",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why does the narrator recommend further testing despite positive results?",
+      "options": [
+        "The trial provides no useful evidence at all.",
+        "The early results support an improvement in speed, but the team needs more evidence about reliable performance in busy clinics.",
+        "Management has refused to let the developers improve the system."
+      ],
+      "correct": 1,
+      "prompt": "Write a 100–140 word reflection for your professional development record. Describe the evidence, the limits of the trial and your decision about the next career step.",
+      "reference": "The trial showed that a simpler booking process could reduce the time taken to update appointments. However, an error discovered during testing showed that speed alone was insufficient. The results also came from a limited group of staff, so a wider release would require further evidence. By presenting these limits openly, the team was able to agree on a realistic plan with the customer. I would accept responsibility for the next project after confirming its scope and protecting time for my professional course. This would help me develop my communication and leadership skills without losing sight of my long-term goals.",
+      "choices": [
+        {
+          "label": "Accept the project role after agreeing on clear limits.",
+          "effect": "You ask Claire to agree on the project responsibilities and working hours before you accept.",
+          "nextOpening": "You meet Claire to discuss the new project, with a written list of responsibilities and the time you need for your course."
+        },
+        {
+          "label": "Discuss a development plan that includes the course.",
+          "effect": "You ask Claire and Alex to plan a combination of project work and professional learning.",
+          "nextOpening": "You bring the course information to your next meeting with Claire and Alex, ready to discuss a development plan."
+        }
+      ],
+      "level": "B2",
+      "index": 3,
+      "volume": 1,
+      "recalls": [
+        {
+          "from": 0,
+          "choices": [
+            "When you agreed to lead the review, you knew you would be responsible for explaining both the good and the difficult results. Today you prepare the report with that promise in mind.",
+            "You remember choosing to gather evidence with Alex before accepting the full responsibility. You ask him to review the report with you once more, as agreed."
+          ]
+        },
+        {
+          "from": 2,
+          "choices": [
+            "Your choice to study one clinic gave you detailed examples of its daily routine. You have no direct comparison with other clinics yet.",
+            "The two clinics gave you a useful comparison. Staff in the busier clinic faced more interruptions, so you know that the average time alone cannot explain their experience."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b2-05",
+      "title": "The Cost of Saying Yes",
+      "zh": "答应的代价",
+      "topic": "Employment, work–life balance & professional development · 就业、工作生活平衡与职业发展",
+      "scenes": [
+        {
+          "art": "meeting",
+          "caption": "A discussion about the next project and professional development.",
+          "paragraphs": [
+            "On Monday morning, Claire invites you and Alex to discuss the customer improvement project she mentioned after the trial. She explains that the company intends to improve its service to several existing clients over the next quarter. The project will involve regular contact with customers, written reports and work across departments. She believes your recent experience has prepared you for the role.",
+            "You have already thought about the offer during the weekend. The opportunity is attractive because it would allow you to develop skills that are useful beyond your current position. At the same time, you remember the professional course you have been saving for. The course runs for twelve weeks, with an evening class and several hours of independent study each week. You want to understand whether the new responsibility can fit that commitment.",
+            "Claire describes the expected work in general terms. She would like you to continue your normal development tasks while attending project meetings and preparing reports. You ask how many hours the team expects these activities to take. Claire says it is difficult to estimate at this stage because the needs of the customers will become clearer as the project develops.",
+            "Alex suggests reviewing the development schedule before making a decision. He points out that your current tasks already include two important releases. If the project requires several hours each week, some of those tasks may need to go to other team members. Claire agrees that priorities will have to be discussed, but she would prefer to decide them after the project begins.",
+            "You consider how to respond. Accepting the role immediately would show enthusiasm and might strengthen your long-term prospects. However, agreeing to an unclear amount of work could affect both the quality of your work and your ability to study. You ask whether the company could define a limited initial period with a review at the end. Claire appears interested in this idea and asks you to prepare a proposal.",
+            "Before leaving the meeting, you also ask whether the role will involve a change in pay. Claire explains that the company remains under financial pressure and cannot approve an increase immediately. She is willing to discuss the issue after reviewing the results of the first month. You appreciate the answer, although you would prefer to have clearer conditions before taking on additional responsibility."
+          ]
+        },
+        {
+          "art": "evening",
+          "caption": "The blue notebook now contains a different kind of plan.",
+          "paragraphs": [
+            "That evening, you meet Mia at a café near the harbour. She asks about your new opportunity. You describe the meeting and explain that you are trying to balance career development with study. Mia listens before asking a simple question: what would you have to give up if you accepted every new task?",
+            "You think about the past month. You have often stayed at the office later than expected. Some evenings you have returned home too tired to study or meet friends. The extra work has helped the team deal with urgent problems, but you do not want it to become a permanent part of your routine. You explain that you need a clearer agreement about working hours and priorities.",
+            "Mia tells you about a friend who accepted a new role without discussing its conditions. The friend had expected to receive more training, but instead found herself responsible for work that used to be shared by several colleagues. She eventually asked for a different arrangement. Mia does not tell you what to choose. She suggests writing down what you want to learn and what you can reasonably offer.",
+            "At home, you open your notebook and list three goals: develop professional communication, maintain reliable technical work and complete the course. You then estimate how much time you can spend on the new project each week. You decide that a useful proposal should include a clear purpose, a realistic amount of work, a review date and a way to measure progress.",
+            "The following morning, Alex reads your notes. He suggests including an example of how you would deal with an urgent customer request during a week when you already have a release deadline. You add a short explanation of how priorities could be agreed before new work is accepted. This would make the plan more practical for the whole team.",
+            "You now have two possible approaches. You could propose a fixed number of project hours each week, with a review after one month. Alternatively, you could propose a smaller set of responsibilities, leaving the exact number of hours open but agreeing that other tasks must be adjusted when necessary. Both approaches would give you more information before accepting a longer commitment.",
+            "As you prepare to send the proposal, you realise that your main concern has changed since the company announced its review. You still want job security, but you also want a career that allows you to keep learning. The next conversation will test whether the company can support those goals at the same time."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "responsibility",
+          "meaning": "责任",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职责",
+            "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
+          }
+        },
+        {
+          "text": "proposal",
+          "meaning": "提案",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：建议、计划",
+            "source": "https://dictionary.cambridge.org/dictionary/english/proposal"
+          }
+        },
+        {
+          "text": "priorities",
+          "meaning": "优先事项",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：优先处理的事项",
+            "source": "https://dictionary.cambridge.org/dictionary/english/priority"
+          }
+        },
+        {
+          "text": "financial pressure",
+          "meaning": "财务压力",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "long-term prospects",
+          "meaning": "长期前景",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "prospects 为 B2：未来成功的可能性；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prospect"
+          }
+        },
+        {
+          "text": "agreement",
+          "meaning": "协议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "balance",
+          "meaning": "平衡",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "measure",
+          "meaning": "衡量",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "opportunity",
+          "meaning": "机会",
+          "kind": "new",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：做某事的机会",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/opportunity"
+          }
+        },
+        {
+          "text": "commitment",
+          "meaning": "承诺；投入",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：承诺、承担的责任或投入",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/commitment"
+          }
+        },
+        {
+          "text": "amount of work",
+          "meaning": "工作量",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "conditions",
+          "meaning": "条件",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why does the narrator suggest an initial review period?",
+      "options": [
+        "To avoid any contact with customers.",
+        "To test whether the extra responsibility can fit existing work and study before making a longer commitment.",
+        "To guarantee an immediate promotion."
+      ],
+      "correct": 1,
+      "prompt": "Write a 100–140 word proposal to Claire defining the scope of the role, a review date and a way to measure progress.",
+      "reference": "I propose an initial four-week period with a limited set of customer improvement tasks. We should agree on the amount of time available and adjust existing development priorities where necessary. I would report progress weekly, including customer feedback and any risks to delivery. At the end of the period, we could review the results, amount of work and responsibilities, and discuss an appropriate longer-term arrangement. This would allow me to contribute to the project while maintaining the quality of my current work and continuing my professional course.",
+      "choices": [
+        {
+          "label": "Propose a fixed weekly time limit.",
+          "effect": "Claire agrees to discuss a fixed amount of project time.",
+          "nextOpening": "Claire asks you to bring a proposed weekly time limit to the next meeting."
+        },
+        {
+          "label": "Propose a limited set of responsibilities.",
+          "effect": "Claire agrees to discuss the scope and rules for adjusting priorities.",
+          "nextOpening": "Claire asks you to bring a list of responsibilities and explain how competing tasks would be handled."
+        }
+      ],
+      "level": "B2",
+      "index": 4,
+      "volume": 2,
+      "recalls": []
+    },
+    {
+      "id": "b2-06",
+      "title": "A Different Kind of Interview",
+      "zh": "一场不同的面试",
+      "topic": "Career choices, negotiation & professional skills · 职业选择、谈判与专业能力",
+      "scenes": [
+        {
+          "art": "office",
+          "caption": "An unexpected message from a former colleague.",
+          "paragraphs": [
+            "Before the meeting with Claire, you receive a message from an old colleague named Ethan. He left the company a year ago and now works for a larger technology business in Auckland. He has seen a job advertisement for a developer with experience in customer-facing projects. He thinks your recent work could make you a suitable candidate and asks whether you would like to discuss the position.",
+            "You read the advertisement during your lunch break. The role involves developing software for several organisations and working with a team that includes designers and customer support staff. It offers a higher salary range than your current position and mentions a budget for professional development. However, the advertisement provides little information about working hours or the amount of contact with customers.",
+            "The timing is awkward. You are still discussing a new responsibility with Claire, and the clinic contract has only recently been renewed. You feel a sense of responsibility towards the people who supported you during the review. At the same time, you know that the company cannot guarantee your long-term prospects. You decide to speak to Ethan and learn more before making any decisions.",
+            "Ethan arranges a short call with a member of the team responsible for hiring. You explain that you are interested in understanding the role rather than making an immediate commitment. She asks about your experience and invites you to describe a project where you had to deal with competing priorities.",
+            "You use the clinic review as your example. You explain that the sales team and reception staff had different needs, that the original evidence was incomplete, and that a limited trial helped the company reach an agreement with the customer. You are careful to describe your own contribution without taking credit for the work of Nina, Daniel or Alex.",
+            "The hiring manager asks how you would manage a situation where a customer requests a feature that the team cannot deliver within the expected time. You explain that you would clarify the requirement, discuss the available resources and present realistic options. She says that this kind of communication is important in the advertised role and asks whether you would be interested in a formal interview."
+          ]
+        },
+        {
+          "art": "interview",
+          "caption": "You compare two opportunities using the same questions.",
+          "paragraphs": [
+            "After the call, you write down what you know about the position. A higher salary would help you build savings and pay for the course. The larger company might also offer more opportunities to learn from experienced colleagues. Nevertheless, the actual amount of work remains unclear, and changing jobs would involve a period of change. You would need to understand the conditions before comparing the offer fairly with your current role.",
+            "You prepare a list of questions for the hiring manager. You want to know how performance is measured, what support is available during the first few months and whether the team has a clear policy on working outside normal hours. You also want to understand how professional development is supported in practice. A training budget is useful only if employees have enough time to use it.",
+            "Later that day, you meet Alex to review your proposal for Claire. He notices that you seem distracted and asks whether everything is all right. You tell him that you have been thinking seriously about your career direction. You explain that your priorities include professional learning, financial stability and a reasonable amount of work. Alex says that these are reasonable concerns and encourages you to discuss them openly with Claire.",
+            "At the meeting, Claire agrees that the proposed arrangement should have clear limits and a review date. She offers to reduce some of your existing development tasks during the first month. She also agrees to discuss pay once the results of the project are available. You appreciate this progress, but you recognise that the salary question remains uncertain.",
+            "In the evening, you meet Mia and explain the two opportunities. She asks which role would be more useful for your long-term goals. You cannot answer yet. The current role offers familiar colleagues and a chance to build on recent experience. The advertised position may offer better income and training, but you have only a limited amount of evidence about its working environment.",
+            "You decide to use the same approach that helped you during the clinic trial: identify what matters, gather evidence and avoid making promises before the facts are clear. You can attend the formal interview while continuing to discuss the internal arrangement, or you can ask the hiring manager for a detailed description of the conditions before deciding whether to interview.",
+            "You turn to a fresh page in the blue notebook. This time the decision concerns your own future rather than a customer project. You write down the questions you still need to answer. The salary is important, but it is one part of a much larger decision about the kind of life you want to build."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "long-term prospects",
+          "meaning": "长期前景",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "prospects 为 B2：未来成功的可能性；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prospect"
+          }
+        },
+        {
+          "text": "responsibility",
+          "meaning": "责任",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职责",
+            "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
+          }
+        },
+        {
+          "text": "priorities",
+          "meaning": "优先事项",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：优先处理的事项",
+            "source": "https://dictionary.cambridge.org/dictionary/english/priority"
+          }
+        },
+        {
+          "text": "agreement",
+          "meaning": "协议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "requirement",
+          "meaning": "要求",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "amount of work",
+          "meaning": "工作量",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "conditions",
+          "meaning": "条件",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "commitment",
+          "meaning": "承诺",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：承诺、承担的责任或投入",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/commitment"
+          }
+        },
+        {
+          "text": "income",
+          "meaning": "收入",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：收入",
+            "source": "https://dictionary.cambridge.org/dictionary/english/income"
+          }
+        },
+        {
+          "text": "candidate",
+          "meaning": "候选人",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职位的申请人",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/candidate"
+          }
+        },
+        {
+          "text": "salary",
+          "meaning": "薪资",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "performance",
+          "meaning": "表现",
+          "kind": "new",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：完成工作或活动的表现",
+            "source": "https://dictionary.cambridge.org/dictionary/english/performance"
+          }
+        }
+      ],
+      "question": "What does the narrator still need before comparing the two roles fairly?",
+      "options": [
+        "A promise from Ethan that the new company is perfect.",
+        "Clearer evidence about working conditions, support and amount of work.",
+        "A decision to abandon the professional course."
+      ],
+      "correct": 1,
+      "prompt": "Write a 100–140 word email to the hiring manager asking about the role. Include three specific questions and explain why they matter.",
+      "reference": "Thank you for explaining the role. Before deciding on the next step, I would like to understand the working conditions more clearly. How does the team measure performance during the first few months? What support is available when employees take on unfamiliar customer projects? I would also appreciate more information about working hours and the time available for professional development. These details matter because I want to maintain reliable technical work while continuing to develop my skills. I look forward to learning more about the position.",
+      "choices": [
+        {
+          "label": "Attend the formal interview and gather more evidence.",
+          "effect": "You arrange an interview without making a commitment to change jobs.",
+          "nextOpening": "The hiring manager sends you a list of interview topics and confirms the meeting time."
+        },
+        {
+          "label": "Request detailed conditions before arranging an interview.",
+          "effect": "You ask the hiring manager to clarify the amount of work and development support first.",
+          "nextOpening": "The hiring manager replies with more information about working hours and the team’s development policy."
+        }
+      ],
+      "level": "B2",
+      "index": 5,
+      "volume": 2,
+      "recalls": [
+        {
+          "from": 3,
+          "choices": [
+            "You remember asking Claire for clear limits before accepting the new project. Those limits will also matter when you compare the two opportunities.",
+            "You remember asking Claire and Alex to include the course in your development plan. You want to know whether the other company can offer similar support."
+          ]
+        }
+      ]
+    }
+  ]
+}
