@@ -1,20 +1,20 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { PublishedLevel } from './story-content';
+import { lifeRules as rules, progression, progressionBlock, type LifeSnapshot, type LifeRecord } from './story-progression';
 
 type Db=PrismaClient|Prisma.TransactionClient;
 type PlaceContent={title:string;en:string;chapterIndex:number;worldPlace:string;description:string};
-type ActivityContent={title:string;en:string;slots:number;cash:number;kind:string;outcome:string};
+type ActivityContent=LifeSnapshot;
 type ActionSnapshot=ActivityContent&{placeId:string;placeTitle:string};
-type Action={id:string;day:number;activityId:string;snapshot:unknown};
-const rules={A2:{initial:250,housing:'合租住所',rent:25,work:'咖啡馆兼职'},B1:{initial:400,housing:'合租公寓',rent:30,work:'咖啡馆与社区服务'},B2:{initial:800,housing:'城市公寓',rent:45,work:'科技公司项目工作'}} as const;
+type Action=LifeRecord;
 export const DAILY_SLOTS=6;
 export function lifeBudget(level:PublishedLevel,day:number,actions:Action[]){
  const rule=rules[level],snapshots=actions.map(a=>({day:a.day,...a.snapshot as ActionSnapshot}));
  const income=snapshots.reduce((n,a)=>n+Math.max(0,a.cash),0),spending=snapshots.reduce((n,a)=>n+Math.max(0,-a.cash),0);
- const rent=rule.rent*Math.max(0,day-1);
+ const growth=progression(level,day,actions),rent=growth.rent;
  const spentToday=snapshots.filter(a=>a.day===day).reduce((n,a)=>n+a.slots,0);
- return {initial:rule.initial,income,spending,rent,balance:rule.initial+income-spending-rent,slots:DAILY_SLOTS,spentToday,remaining:Math.max(0,DAILY_SLOTS-spentToday),housing:rule.housing,dailyRent:rule.rent,work:rule.work};
+ return {initial:rule.initial,income,spending,rent,balance:rule.initial+income-spending-rent,slots:DAILY_SLOTS,spentToday,remaining:Math.max(0,DAILY_SLOTS-spentToday),housing:growth.home?.title??rule.housing,dailyRent:growth.home?.rent??rule.rent,work:growth.job?.title??rule.work};
 }
 export async function loadLife(db:Db,level:PublishedLevel){
  const [state,places,completed,actions]=await Promise.all([
@@ -24,13 +24,15 @@ export async function loadLife(db:Db,level:PublishedLevel){
   db.storyLifeAction.findMany({where:{level},orderBy:[{day:'desc'},{createdAt:'desc'}]})
  ]);
  const day=state?.day??1,version=state?.version??0,budget=lifeBudget(level,day,actions);
- const done=new Set(completed.map(c=>c.chapterIndex));
+ const done=new Set(completed.map(c=>c.chapterIndex)),growth=progression(level,day,actions);
  const today=new Set(actions.filter(a=>a.day===day).map(a=>a.activityId));
- return {day,version,budget,hasActivityToday:today.size>0,places:places.map(p=>{
+ return {day,version,budget,growth,hasActivityToday:today.size>0,places:places.map(p=>{
   const c=p.content as unknown as PlaceContent,unlocked=done.has(c.chapterIndex);
   return {id:p.id,...c,unlocked,activities:p.activities.map(a=>{
-   const ac=a.content as unknown as ActivityContent;
-   const status=!unlocked?'locked':today.has(a.id)?'done':budget.remaining<ac.slots?'time':(ac.cash<0&&budget.balance+ac.cash<0)?'funds':'ready';
+   const original=a.content as unknown as ActivityContent;
+   const ac=original.kind==='work'&&original.cash>0&&growth.job?{...original,cash:growth.job.wage,title:'工作班次 · '+growth.job.title,en:'Work a shift as '+growth.job.en+'.',outcome:'完成新职位的模拟工作班次。'}:original;
+   const block=progressionBlock(ac,growth,done,day);
+   const status=!unlocked?'locked':block??(today.has(a.id)?'done':budget.remaining<ac.slots?'time':(ac.cash<0&&budget.balance+ac.cash<0)?'funds':'ready');
    return {id:a.id,...ac,status};
   })};
  }),history:actions.slice(0,100).map(a=>({id:a.id,day:a.day,activityId:a.activityId,...a.snapshot as unknown as ActionSnapshot})),totalActions:actions.length,notice:'虚拟金额以 NZD 为游戏单位，价格、工资和租金均为设计参数，不代表现实行情。每模拟日6个时间单位；同一活动每天最多一次。进入下一日结算模拟租金；余额可出现欠款，仍可工作或休息。学习安排只记录虚拟时间，不自动计入真实学习时长或词汇掌握。'};
