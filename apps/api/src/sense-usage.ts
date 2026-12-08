@@ -28,9 +28,9 @@ async function exercises(db:PrismaClient|Prisma.TransactionClient,level:Publishe
 export async function usageQueue(db:PrismaClient,level:PublishedLevel){
  const rows=await exercises(db,level);
  const previous=await db.senseUsageAttempt.findMany({where:{level},orderBy:{createdAt:'desc'},select:{senseId:true,kind:true,correct:true,selfAssessment:true,createdAt:true}});
- const last=new Map<string,typeof previous[number]>();for(const p of previous)if(!last.has(p.senseId))last.set(p.senseId,p);
+ const last=new Map<string,typeof previous[number]>(),choices=new Map<string,typeof previous[number]>(),expressions=new Map<string,typeof previous[number]>();for(const p of previous){if(!last.has(p.senseId))last.set(p.senseId,p);const byKind=p.kind==='choice'?choices:expressions;if(!byKind.has(p.senseId))byKind.set(p.senseId,p)}
  const unique=[...new Map(rows.reverse().map(r=>[r.senseId,r])).values()];
- const score=(id:string)=>{const p=last.get(id);return !p?2:p.correct===false||p.selfAssessment==='uncertain'?3:1};
+ const score=(id:string)=>{const c=choices.get(id),e=expressions.get(id);return c?.correct===false||e?.selfAssessment==='uncertain'?3:!c||!e?2:e.selfAssessment==='assisted'?2:1};
  const items=unique.sort((a,b)=>score(b.senseId)-score(a.senseId)||(last.get(a.senseId)?.createdAt.getTime()??0)-(last.get(b.senseId)?.createdAt.getTime()??0)).slice(0,5).map(({answer,context,text,meaning,...rest})=>({...rest,meaning}));
  return {items,available:unique.length,choiceAttempts:previous.filter(p=>p.kind==='choice').length,choiceCorrect:previous.filter(p=>p.kind==='choice'&&p.correct).length,expressionAttempts:previous.filter(p=>p.kind==='expression').length,independentExpressions:previous.filter(p=>p.kind==='expression'&&p.selfAssessment==='independent').length,notice:'每组最多5个真实故事义项。选词题仅判断能否还原原句；英文表达由本人核对，不自动评分或修改星级、FSRS。'};
 }
