@@ -649,6 +649,18 @@ async function verify(){
    assert.equal(pendingAfter.meaning,pendingBefore.meaning.trim()?pendingBefore.meaning:'鞋子');
    const captures=await (await fetch(topicBase+'/captures?level=A2&unitId='+encodeURIComponent('a2:adaptive:parcel:v1'))).json() as {total:number};
    assert.equal(captures.total,4);
+   const recurringUrl=topicBase+'/recurrence?level=A2';
+   const recurringResponse=await fetch(recurringUrl);assert.equal(recurringResponse.status,200);
+   const recurring=await recurringResponse.json() as {summary:{total:number};items:{wordId:string;state:string;capturedContexts:number;otherContexts:{unitId:string;paragraph:number}[]}[]};
+   assert.equal(recurring.summary.total,2);
+   const recurringAddress=recurring.items.find(w=>w.wordId===captured.wordId)!;
+   assert.equal(recurringAddress.capturedContexts,1);assert.ok(recurringAddress.otherContexts.some(c=>c.unitId==='a2:core-community:01:v1'));
+   const recallResponse=await fetch(base+'/api/practice/attempts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:randomUUID(),wordId:captured.wordId,kind:'review',correct:true})});
+   assert.equal(recallResponse.status,201);
+   const recurringAfter=await (await fetch(recurringUrl)).json() as {items:{wordId:string;state:string}[]};
+   assert.equal(recurringAfter.items.find(w=>w.wordId===captured.wordId)?.state,'upcoming');
+   assert.equal((await (await fetch(recurringUrl.replace('level=A2','level=B2'))).json() as {summary:{total:number}}).summary.total,0);
+
    console.log('Verified reading capture preserves context, personal definitions and mastery.');
 
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
