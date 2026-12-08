@@ -207,6 +207,7 @@ model StoryChapter {
   volumeNumber Int
   volume StoryVolume @relation(fields: [level, volumeNumber], references: [level, number], onDelete: Restrict)
   revisions StoryRevision[]
+  roleScenarios StoryRoleScenario[]
   @@unique([level, chapterIndex])
   @@index([level, volumeNumber])
 }
@@ -227,6 +228,7 @@ model StoryRevision {
   completions StoryChapterCompletion[]
   feedback StoryTargetFeedback[]
   usageAttempts SenseUsageAttempt[]
+  roleSessions StoryRoleSession[]
   @@unique([chapterId, version])
   @@index([chapterId, publishedAt])
 }
@@ -356,4 +358,31 @@ model SenseUsageAttempt {
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   @@index([level,senseId,createdAt])
   @@index([revisionId])
+}
+
+model StoryRoleScenario {
+  id String @id
+  chapterId String
+  content Json
+  chapter StoryChapter @relation(fields: [chapterId], references: [id], onDelete: Restrict)
+  sessions StoryRoleSession[]
+  @@index([chapterId])
+}
+
+model StoryRoleSession {
+  id String @id
+  scenarioId String
+  revisionId String
+  level String
+  provider ChatProvider
+  snapshot Json
+  turns Json
+  review Json?
+  status String @default("active")
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  scenario StoryRoleScenario @relation(fields: [scenarioId], references: [id], onDelete: Restrict)
+  revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  @@index([level,updatedAt])
 }
