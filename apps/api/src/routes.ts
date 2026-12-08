@@ -106,7 +106,8 @@ export class AppController {
   @Post('practice/attempts') async practiceAttempt(@Body() dto:AttemptDto) {
     return this.db.$transaction(async tx=>{
       const previous=await tx.practiceAttempt.findUnique({where:{id:dto.id}});if(previous){if(previous.wordId!==dto.wordId||previous.kind!==dto.kind||previous.correct!==dto.correct)throw new BadRequestException('练习记录编号冲突');return {ok:true};}
-      if(!await tx.word.findUnique({where:{id:dto.wordId},select:{id:true}}))throw new NotFoundException('词汇不存在');
+      const word=await tx.word.findUnique({where:{id:dto.wordId},select:{id:true,meaning:true}});if(!word)throw new NotFoundException('词汇不存在');
+      if(['choice','meaning','review'].includes(dto.kind)&&!word.meaning.trim())throw new BadRequestException('该词待补释义，暂不能记录词义练习或回忆复习');
       await tx.practiceAttempt.create({data:dto});
       if(dto.kind==='review') {const prior=await tx.reviewSchedule.findUnique({where:{wordId:dto.wordId}});const step=dto.correct?Math.min(4,(prior?.step||0)+1):0;const days=dto.correct?[1,3,7,14,30][step]:1;const dueAt=new Date(Date.now()+days*86400000);await tx.reviewSchedule.upsert({where:{wordId:dto.wordId},create:{wordId:dto.wordId,step,dueAt,reviews:1},update:{step,dueAt,reviews:{increment:1}}});}
       return {ok:true};
