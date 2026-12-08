@@ -17,6 +17,7 @@ import { readMissions, claimMission } from './story-missions';
 import { readStoryDashboard } from './story-dashboard';
 import { listeningCatalog, getListeningLesson, submitListening } from './story-listening';
 import { topicCatalog, topicLesson, submitTopic } from './topic-vocabulary';
+import { readCoreGrowth } from './core-vocabulary-growth';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -170,6 +171,7 @@ export class StoryController{
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return topicCatalog(this.db,level);
  }
+ @Get('topics/growth') async topicGrowth(){return readCoreGrowth(this.db)}
  @Get('topics/:id') async topic(@Query('level') level:string,@Param('id') id:string){
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return topicLesson(level,id);
