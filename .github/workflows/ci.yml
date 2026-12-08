@@ -1,0 +1,41 @@
+name: LingoLife checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: lingolife-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://lingolife:lingolife@localhost:5432/lingolife
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lingolife
+          POSTGRES_PASSWORD: lingolife
+          POSTGRES_DB: lingolife
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lingolife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test
+      - name: Verify database migrations on an isolated PostgreSQL instance
+        run: npx prisma migrate deploy --schema packages/db/prisma/schema.prisma

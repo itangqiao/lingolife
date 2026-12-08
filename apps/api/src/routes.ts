@@ -45,7 +45,7 @@ export class AppController {
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
       chatSessions:await tx.chatSession.findMany(),chatMessages:await tx.chatMessage.findMany(),
-      legacyBackups:await tx.legacyBackup.findMany(),legacyLearningHistory:await tx.legacyLearningHistory.findMany(),vocabularyEncounters:await tx.vocabularyEncounter.findMany(),lifeEventAttempts:await tx.lifeEventAttempt.findMany()
+      legacyBackups:await tx.legacyBackup.findMany(),legacyLearningHistory:await tx.legacyLearningHistory.findMany(),vocabularyEncounters:await tx.vocabularyEncounter.findMany(),lifeEventAttempts:await tx.lifeEventAttempt.findMany(),storyChapterCompletions:await tx.storyChapterCompletion.findMany()
     }),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:120000});
     response.setHeader('Content-Disposition','attachment; filename="lingolife-database-backup.json"');
     response.setHeader('Cache-Control','no-store');
@@ -72,7 +72,7 @@ export class AppController {
       this.practice(),
       this.db.vocabularyEncounter.groupBy({by:['wordId','kind'],_count:{_all:true},_max:{createdAt:true}})
     ]);
-    const counts:Record<string,number>={reading_lookup:0,reading_understood:0,chat_seen:0,chat_used:0,life_used:0};
+    const counts:Record<string,number>={reading_lookup:0,reading_understood:0,chat_seen:0,chat_used:0,life_used:0,story_used:0,story_lookup:0,story_understood:0,story_recall_known:0,story_recall_missed:0};
     const records=new Map<string,{wordId:string;last:Date|null;counts:Record<string,number>}>();
     for(const g of groups){counts[g.kind]=(counts[g.kind]||0)+g._count._all;const record=records.get(g.wordId)||{wordId:g.wordId,last:null,counts:{}};record.counts[g.kind]=g._count._all;const date=g._max.createdAt;if(date&&(!record.last||date>record.last))record.last=date;records.set(g.wordId,record);}
     const targets=rankVocabulary(words,practice.schedules,practice.mistakes,[...records.values()],new Date()).map(w=>({...w,counts:records.get(w.id)?.counts||{},last:records.get(w.id)?.last||null}));

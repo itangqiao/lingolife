@@ -162,3 +162,15 @@ model LifeEventAttempt {
   @@index([level, createdAt])
   @@index([eventId, createdAt])
 }
+
+model StoryChapterCompletion {
+  id String @id
+  level String
+  chapterIndex Int
+  choice Int
+  correct Boolean
+  answer String
+  difficulty String
+  createdAt DateTime @default(now())
+  @@unique([level, chapterIndex])
+}
