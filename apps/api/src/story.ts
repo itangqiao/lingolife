@@ -18,6 +18,7 @@ import { readMissions, claimMission } from './story-missions';
 import { readStoryDashboard } from './story-dashboard';
 import { listeningCatalog, getListeningLesson, submitListening } from './story-listening';
 import { topicCatalog, topicLesson, submitTopic, topicPaths } from './topic-vocabulary';
+import {readGrammar,submitGrammar} from './spiral-grammar-evidence';
 import { readCoreGrowth } from './core-vocabulary-growth';
 import { readCoreCoverage } from './core-coverage';
 import {learningDiagnostics} from './learning-diagnostics';
@@ -116,6 +117,11 @@ class MissionClaimDto {
  @IsString() @MaxLength(100) missionId!:string;
  @IsString() @MaxLength(100) period!:string;
 }
+class SpiralGrammarDto {
+ @IsUUID() id!:string;
+ @IsInt() @Min(0) @Max(19) question!:number;
+ @IsInt() @Min(0) @Max(2) selected!:number;
+}
 class TopicVocabularyDto {
  @IsUUID() id!:string;
  @IsArray() @ArrayMaxSize(20) @IsInt({each:true}) answers!:number[];
@@ -212,6 +218,8 @@ export class StoryController{
  @Post('topics/:id/capture') async capture(@Query('level') level:string,@Param('id') id:string,@Body() dto:CoreReadingCaptureDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');return captureReadingWord(this.db,id,level,dto)}
  @Get('topics/:id/reading') async coreReading(@Query('level') level:string,@Param('id') id:string){return listCoreReading(this.db,id,level)}
  @Post('topics/:id/reading') async coreReadingSignal(@Query('level') level:string,@Param('id') id:string,@Body() dto:CoreReadingSignalDto,@Headers('origin') origin?:string){roleOrigin(origin);return recordCoreReading(this.db,id,level,dto)}
+ @Get('topics/:id/grammar') async grammar(@Query('level') level:string,@Param('id') id:string){return readGrammar(this.db,id,level)}
+ @Post('topics/:id/grammar') async grammarSubmit(@Query('level') level:string,@Param('id') id:string,@Body() dto:SpiralGrammarDto,@Headers('origin') origin?:string){roleOrigin(origin);return submitGrammar(this.db,id,level,dto)}
  @Get('topics/:id') async topic(@Query('level') level:string,@Param('id') id:string){
   if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');
   return topicLesson(level,id);
