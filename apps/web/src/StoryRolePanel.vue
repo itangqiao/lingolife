@@ -27,6 +27,8 @@ async function back(){if(busy.value)return;if((draft.value.trim()||pending.value
 function stopSpeech(){if(typeof window!=='undefined'&&'speechSynthesis' in window)window.speechSynthesis.cancel()}
 function speak(text:string){speechError.value='';if(!('speechSynthesis' in window)){speechError.value='当前浏览器不支持朗读。';return}stopSpeech();const u=new SpeechSynthesisUtterance(text);u.lang='en-NZ';u.rate=props.level==='A2'?.8:props.level==='B1'?.9:1;u.onerror=()=>{speechError.value='朗读失败，请检查浏览器英语语音设置。'};window.speechSynthesis.speak(u)}
 watch(()=>props.level,()=>{clearLocal();remember.value=false;catalog.value=null;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++;stopSpeech()});
+function allowLeave(){if(busy.value)return false;return !(!!pending.value||!!draft.value.trim()||finishing.value&&!!session.value&&session.value.status==='active')||window.confirm('离开此练习？已经保存的记录会保留，当前未提交内容将丢失。')}
+defineExpose({allowLeave});
 </script>
 <template>
 <section class="panel role-lab">
