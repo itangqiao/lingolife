@@ -8,6 +8,7 @@ import { isPublishedLevel } from './story-seasons';
 import { generateStoryChapter } from './story-generate';
 import { dictionaryCatalog, reviewDictionarySense } from './shared-lexicon';
 import { auditVocabularyProfile } from './vocabulary-profile';
+import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
@@ -57,7 +58,7 @@ export class StoryCmsController{
  }
  @Post('generate') async generate(@Body() raw:unknown){return generateStoryChapter(this.db,raw)}
  @Post('validate') async validate(@Body() raw:unknown){
-  try{const b=validateBundle(raw);return {valid:true,chapters:b.chapters.length,targets:b.chapters.reduce((n,c)=>n+c.targets.length,0),profile:b.chapters.length===1?await auditVocabularyProfile(this.db,storyText(b.chapters[0]),b.chapters[0].level):null,notice:'结构与目标词检查通过；保存及发布时还会检查数据库关联、并发与前章依赖。'};}catch(e){return bundleError(e)}
+  try{const b=validateBundle(raw);return {valid:true,chapters:b.chapters.length,targets:b.chapters.reduce((n,c)=>n+c.targets.length,0),profile:b.chapters.length===1?await auditVocabularyProfile(this.db,storyText(b.chapters[0]),b.chapters[0].level):null,learner:b.chapters.length===1?await auditLearnerDifficulty(this.db,storyText(b.chapters[0])):null,notice:'结构与目标词检查通过；保存及发布时还会检查数据库关联、并发与前章依赖。'};}catch(e){return bundleError(e)}
  }
  @Post('save') async save(@Body() raw:unknown){
   // Reject malformed input before reading it. Every edited chapter must carry an expected latest ID.
