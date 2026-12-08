@@ -225,6 +225,7 @@ model StoryRevision {
   chapter StoryChapter @relation(fields: [chapterId], references: [id], onDelete: Restrict)
   targets StoryRevisionTarget[]
   completions StoryChapterCompletion[]
+  feedback StoryTargetFeedback[]
   @@unique([chapterId, version])
   @@index([chapterId, publishedAt])
 }
@@ -296,4 +297,16 @@ model LexemeProfile {
   @@id([sourceId,rowNumber])
   @@index([lexemeKey])
   @@index([cefr])
+}
+
+model StoryTargetFeedback {
+  revisionId String
+  target String
+  lookedUp Boolean @default(false)
+  understood Boolean @default(false)
+  recall String?
+  updatedAt DateTime @updatedAt
+  revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  @@id([revisionId,target])
+  @@index([updatedAt])
 }
