@@ -427,3 +427,30 @@ model StoryWorldDecision {
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   @@index([level,day])
 }
+
+model StoryLifePlace {
+  id String @id
+  level String
+  content Json
+  activities StoryLifeActivity[]
+  @@index([level])
+}
+model StoryLifeActivity {
+  id String @id
+  placeId String
+  content Json
+  place StoryLifePlace @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  records StoryLifeAction[]
+  @@index([placeId])
+}
+model StoryLifeAction {
+  id String @id
+  level String
+  day Int
+  activityId String
+  snapshot Json
+  createdAt DateTime @default(now())
+  activity StoryLifeActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  @@unique([level,day,activityId])
+  @@index([level,day])
+}
