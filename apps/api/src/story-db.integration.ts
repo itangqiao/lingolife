@@ -739,7 +739,13 @@ async function verify(){
    assert.equal(afterLegacy.units.find(u=>u.id==='c1:topic-public-decisions:01:v1')?.latest?.argument?.correct,3);
    assert.equal(afterLegacy.argumentRoute!.recommended.reason,'transfer');
    assert.equal((await routeReport('C2')).argumentRoute!.assessedUnits,0);
-   assert.equal((await routeReport('A1')).argumentRoute,null);
+   const a1Route=(await routeReport('A1')).argumentRoute!;assert.equal(a1Route.assessedUnits,0);
+   const a1Saved=await fetch(widerUrl+'?level=A1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...widerInput,id:randomUUID(),analysisAnswers:[0,0,2,0]})});
+   assert.equal(a1Saved.status,201);
+   assert.equal((await a1Saved.json() as {argument:{correct:number}}).argument.correct,3);
+   const a1After=(await routeReport('A1')).argumentRoute!;
+   assert.equal(a1After.recommended.unitId,'a1:topic-first-day:02:v1');
+   assert.equal(a1After.recommended.reason,'transfer');assert.deepEqual(a1After.recommended.focuses,['detail']);
    const a2Reading=await routeReport('A2');assert.equal(a2Reading.argumentRoute!.assessedUnits,0);
    const a2ReadingId='a2:core-community:01:v1';
    const a2ReadingUrl=topicBase+'/'+encodeURIComponent(a2ReadingId)+'?level=A2';
