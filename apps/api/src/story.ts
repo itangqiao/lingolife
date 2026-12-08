@@ -14,6 +14,7 @@ import { roleCatalog, createRoleSession, getRoleSession, sendRoleTurn, finishRol
 import { getStoryWorld, chooseWorldEvent, advanceWorldDay } from './story-world';
 import { doStoryLifeAction } from './story-life';
 import { readMissions, claimMission } from './story-missions';
+import { readStoryDashboard } from './story-dashboard';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -148,6 +149,10 @@ export class StoryController{
  @Post('missions/claim') async missionClaim(@Query('level') level:string,@Body() dto:MissionClaimDto,@Headers('origin') origin?:string){
   roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return claimMission(this.db,level,dto);
+ }
+ @Get('dashboard') async dashboard(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return readStoryDashboard(this.db,level);
  }
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
