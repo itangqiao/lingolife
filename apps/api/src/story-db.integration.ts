@@ -11,6 +11,7 @@ import { PrismaClient } from '@prisma/client';
 import { importStoryBundle, validateBundle } from './story-import';
 import { publishedRevision, previousOpening, storyBoard } from './story-store';
 import { storyText, wordCount } from './story-content';
+import { generateStoryChapter } from './story-generate';
 
 async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
@@ -61,6 +62,40 @@ async function verify(){
   assert.equal(board.chapters[0].status,'completed');
   assert.equal(board.chapters[1].status,'ready');
   console.log('Verified 24 seeded chapters, idempotent import, draft/publish separation and historical revision pinning.');
+  // A deterministic provider fixture verifies the AI pipeline without consuming real model credits.
+  const sample=structuredClone(bundle.chapters.find(c=>c.id==='a2-02')!);
+  const before=await db.storyRevision.count();
+  const preview=await generateStoryChapter(db,{level:'A2',provider:'codex',theme:'Workplace practice',personalize:false},async(provider,system,prompt)=>{
+   assert.equal(provider,'codex');
+   assert.ok(system.includes('JSON'));
+   const p=JSON.parse(prompt);
+   assert.equal(p.context.id,'a2-13');
+   assert.equal(p.context.previous.length,2);
+   assert.equal(p.context.previous[1].id,'a2-12');
+   return JSON.stringify(sample);
+  });
+  assert.equal(preview.chapter.id,'a2-13');
+  assert.equal(preview.expectedLatest,null);
+  assert.ok(preview.report.reviews>=2);
+  assert.equal(await db.storyRevision.count(),before);
+  await assert.rejects(()=>generateStoryChapter(db,{level:'A2',provider:'api',theme:'',personalize:false},async()=>'{broken'));
+  assert.equal(await db.storyRevision.count(),before);
+  // The personal vocabulary sample is optional, bounded and not exported as raw learner answers.
+  const testWord=await db.word.create({data:{text:'rent',normalized:'rent',meaning:'房租',mastery:'NEW'}});
+  await db.vocabularyEncounter.create({data:{id:randomUUID(),wordId:testWord.id,kind:'story_recall_missed'}});
+  try{
+   const personalized=await generateStoryChapter(db,{level:'A2',provider:'api',theme:'',personalize:true},async(_provider,_system,prompt)=>{
+    const p=JSON.parse(prompt);
+    const rent=p.context.candidates.find((t:{text:string})=>t.text==='rent');
+    assert.ok(rent.priority>=9);
+    assert.ok(!prompt.includes(testWord.id));
+    return JSON.stringify(sample);
+   });
+   assert.equal(personalized.report.personalized,true);
+   assert.ok(personalized.report.coverage);
+  }finally{await db.word.delete({where:{id:testWord.id}})}
+  assert.equal(await db.storyRevision.count(),before);
+  console.log('Verified AI generation context, optional recall ranking, invalid output rejection and read-only preview with deterministic model fixtures.');
   // Exercise the real CMS HTTP surface on loopback with the isolated database.
   process.env.LINGO_CMS_TOKEN=randomUUID()+randomUUID();
   const app=await NestFactory.create(AppModule,{logger:false});
@@ -70,6 +105,7 @@ async function verify(){
    await app.listen(0,'127.0.0.1');
    const base=await app.getUrl(),headers={'Content-Type':'application/json','X-Lingo-Cms-Token':process.env.LINGO_CMS_TOKEN!};
    assert.equal((await fetch(base+'/api/cms/story')).status,403);
+   assert.equal((await fetch(base+'/api/cms/story/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({level:'A2',provider:'api',theme:'',personalize:false})})).status,403);
    assert.equal((await fetch(base+'/api/cms/story',{headers:{'X-Lingo-Cms-Token':'wrong'}})).status,403);
    const catalog=await fetch(base+'/api/cms/story',{headers});
    assert.equal(catalog.status,200);
