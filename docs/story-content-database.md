@@ -33,7 +33,7 @@ A package contains `format: 1`, `seasons`, `assets` and `chapters`. It may conta
 
 Identical imports are idempotent against the latest revision. Changed content creates a new revision. Published revision payloads and their linked senses are immutable through the import workflow. Publishing a draft changes only its published timestamp. A completed chapter continues to read its historical revision, and the next chapter's opening comes from the previous completed revision. A learner who opened an older published version can finish that version.
 
-The importer uses a serializable transaction. It is intentionally a local administrative CLI, not an unauthenticated web write endpoint. Existing season/volume metadata is currently preserved by upsert; editing existing labels and a browser-based editor are follow-up work.
+The importer uses a serializable transaction. The administrative CLI is retained alongside the protected visual CMS described below. Existing season/volume metadata is currently preserved by upsert; editing existing labels remains follow-up work.
 
 ## Storage
 
@@ -44,8 +44,28 @@ The importer uses a serializable transaction. It is intentionally a local admini
 - Existing `Word` and vocabulary encounter tables remain the learner's personal records. The story engine matches shared dictionary entries to those records by normalized spelling/curated forms; it does not promote mastery or create personal vocabulary automatically.
 - `StoryChapterCompletion`: pinned content revision, original level/index, choice, score, answer and difficulty.
 
-No Redis or separate object-storage service is needed for this migration. The original non-story life-event and other practice content, independent character management, AI authoring, and a graphical CMS are outside the first migration. Database export now includes curriculum data.
+No Redis or separate object-storage service is needed for this migration. The original non-story life-event and other practice content, independent character management and AI authoring are outside the first migration. Database export now includes curriculum data.
 
 ## Verification
 
 `npm run test` runs fixture and route tests. CI additionally migrates an isolated PostgreSQL database and verifies all 24 chapters, exact seeded content, repeated import, draft publication, and historical revision pinning. The integration script mutates its test database and must never be run against the learner's database; it requires `STORY_DB_VERIFY=1` and an empty learning-history database.
+
+## Browser content studio
+
+The sidebar has a **内容工作台** (Content Studio) entry. To enable it, generate a random secret on your local machine, for example:
+
+```sh
+openssl rand -hex 32
+```
+
+Add the result to the API's local root `.env` as `LINGO_CMS_TOKEN`, restart the API, and enter the token in the studio. The value must be at least 24 characters. It is not persisted in browser storage or committed to the repository. All CMS endpoints reject requests without the correct token, including read endpoints. This is single-owner local administration; if deploying beyond loopback, use HTTPS and proper authentication/access controls.
+
+- Filter by A2/B1/B2 and search chapters. Create a new chapter in an existing volume, or import a content package containing new volumes.
+- Edit metadata, scenes and paragraphs, linked vocabulary senses, comprehension options, reference answers, choices and historical recall rules.
+- Review the live word/target counts, preview the reader, and run server-side structural validation.
+- Saving creates a new immutable draft revision. Publishing requires a separate explicit action on the latest saved draft. The importer compares the expected latest revision inside the database transaction; stale edits are rejected rather than silently overwriting another editor's work.
+- View historical versions and create a new draft from an edited historical version. Export a chapter as JSON or import a complete content package as drafts. Published learner revisions stay pinned.
+- Browse shared dictionary senses and existing SVG assets. Editing sense content creates a new linked sense when needed; a standalone dictionary authoring tool and external media uploads remain future work.
+- The editor warns about unsaved chapter edits on chapter changes, sidebar navigation and page reload.
+
+The HTTP integration test runs the real Nest API on loopback against the isolated CI PostgreSQL database; it checks missing/incorrect token rejection, catalog access, validation, stale revision rejection, saving drafts, publishing the latest revision, and historical learner content. The browser still needs manual interaction acceptance testing.
