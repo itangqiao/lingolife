@@ -41,3 +41,17 @@ test('reading evidence is scoped to real paragraph, exact item and level',()=>{
  assert.equal(postal.lookupContexts,1);assert.equal(postal.understoodContexts,1);
  assert.equal(postal.attempts,0);assert.equal(action.lookupContexts,0);
 });
+
+test('thematic extensions reuse the same sense only for explicitly linked expressions',()=>{
+ const g=buildCoreGrowth([]);
+ const range=g.items.find(w=>w.headword==='range')!;
+ const variety=range.senses.find(s=>s.id==='range:n:variety')!;
+ assert.equal(variety.expressions.length,2);
+ assert.deepEqual(variety.expressions.map(e=>e.phrase).sort(),['a range of activities','a range of courses']);
+ const issue=g.items.find(w=>w.headword==='issue')!;
+ assert.equal(issue.senses.find(s=>s.id==='issue:n:problem')!.expressions.length,2);
+ const access=g.items.find(w=>w.headword==='access')!;
+ assert.equal(access.senses.length,2);
+ assert.equal(access.senses.find(s=>s.id==='access:v:use')!.expressions[0].phrase,'access the service');
+ assert.equal(access.senses.find(s=>s.id==='access:n:availability')!.expressions[0].phrase,'have access to');
+});
