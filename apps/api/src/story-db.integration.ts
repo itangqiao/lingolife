@@ -1014,6 +1014,47 @@ async function verify(){
    assert.equal(cappedQueue.items.length,10);
    assert.equal(cappedQueue.items[0].id,first.id);
    console.log('Verified personal sense queue scope, deduplication, due-first order, archive exclusion and session cap.');
+   {
+    const quizWord=await db.word.create({data:{text:'book',normalized:'book',mastery:'PASSIVE'}});
+    const quizBank=await db.bank.create({data:{name:'integration-sense-quiz',nameKey:'integration-sense-quiz'}});
+    await db.bankWord.create({data:{bankId:quizBank.id,wordId:quizWord.id}});
+    const senseUrl=base+'/api/words/'+quizWord.id+'/senses';
+    const nounResponse=await sendSense(senseUrl,'POST',noun);
+    assert.equal(nounResponse.status,201);
+    const nounSense=await nounResponse.json() as {id:string};
+    assert.equal((await sendSense(senseUrl,'POST',verb)).status,201);
+    const quizUrl=base+'/api/practice/personal-sense-quiz';
+    const issue=await sendSense(quizUrl,'POST',{mode:'meaning',bankId:quizBank.id});
+    assert.equal(issue.status,201);
+    const issued=await issue.json() as {items:{id:string;prompt:string;options:string[];answer?:string;meaning?:string}[]};
+    assert.equal(issued.items.length,2);
+    assert.ok(issued.items.every(q=>q.answer===undefined&&q.meaning===undefined&&q.options.length===2));
+    const nounQuestion=issued.items.find(q=>q.prompt===noun.example)!;
+    const submitUrl=quizUrl+'/'+nounQuestion.id+'/answer';
+    assert.equal((await sendSense(submitUrl,'POST',{answer:'invalid option'})).status,400);
+    const wrongResult=await sendSense(submitUrl,'POST',{answer:verb.meaning});
+    assert.equal(wrongResult.status,201);
+    const graded=await wrongResult.json() as {correct:boolean;answer:string};
+    assert.equal(graded.correct,false);assert.equal(graded.answer,noun.meaning);
+    assert.deepEqual(await (await sendSense(submitUrl,'POST',{answer:verb.meaning})).json(),graded);
+    assert.equal((await sendSense(submitUrl,'POST',{answer:noun.meaning})).status,409);
+    const retryQueue=await (await sendSense(quizUrl,'POST',{mode:'meaning',bankId:quizBank.id})).json() as {items:{prompt:string}[]};
+    assert.equal(retryQueue.items[0].prompt,noun.example);
+    const blanks=await (await sendSense(quizUrl,'POST',{mode:'blank',bankId:quizBank.id})).json() as {items:{id:string;prompt:string;wordText?:string;answer?:string}[]};
+    assert.equal(blanks.items.length,2);
+    assert.ok(blanks.items.every(q=>q.prompt.includes('_____')&&q.wordText===undefined&&q.answer===undefined));
+    const cloze=await sendSense(quizUrl+'/'+blanks.items[0].id+'/answer','POST',{answer:' BOOK '});
+    assert.equal(cloze.status,201);
+    assert.equal((await cloze.json() as {correct:boolean}).correct,true);
+    assert.equal((await db.word.findUniqueOrThrow({where:{id:quizWord.id}})).mastery,'PASSIVE');
+    assert.equal((await db.wordSense.findUniqueOrThrow({where:{id:nounSense.id}})).reviewDueAt,null);
+    assert.equal(await db.wordSenseQuiz.count({where:{sense:{wordId:quizWord.id},answeredAt:{not:null}}}),2);
+    assert.equal((await sendSense(senseUrl+'/'+nounSense.id,'PATCH',{...noun,meaning:'changed'})).status,409);
+    await sendSense(senseUrl+'/'+nounSense.id+'/archive','PATCH',{archived:true});
+    const after=await (await sendSense(quizUrl,'POST',{mode:'meaning',bankId:quizBank.id})).json() as {items:unknown[]};
+    assert.equal(after.items.length,0);
+    console.log('Verified personal sense quiz generation, answer hiding, grading, wrong-first replay and learning isolation.');
+   }
    }
   }finally{await app.close();}
  }finally{await db.$disconnect()}
