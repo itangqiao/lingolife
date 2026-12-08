@@ -537,14 +537,15 @@ async function verify(){
    const topicInput={id:randomUUID(),answers:[0,1,2,2],expression:'We share the bills and pay the rent on Friday.',selfAssessment:'independent'};
    assert.equal((await submitTopicExercise({...topicInput,answers:[0]})).status,400);
    const topicSaved=await submitTopicExercise(topicInput);assert.equal(topicSaved.status,201);
-   const topicResult=await topicSaved.json() as {correct:number;total:number;reference:string};assert.equal(topicResult.correct,3);assert.equal(topicResult.total,4);assert.ok(topicResult.reference);
+   const topicResult=await topicSaved.json() as {correct:number;total:number;reference:string;items:{tags:string[]}[]};assert.equal(topicResult.correct,3);assert.equal(topicResult.total,4);assert.ok(topicResult.reference);assert.ok(topicResult.items.every(i=>i.tags.includes('主题扩展')&&i.tags.includes('考试词表待核验')));
    assert.equal((await submitTopicExercise(topicInput)).status,201);
    assert.equal((await submitTopicExercise({...topicInput,answers:[0,1,2,0]})).status,409);
    assert.equal(await db.topicVocabularyAttempt.count(),1);
    assert.equal((await fetch(topicUrl.replace('level=A2','level=B1'))).status,400);
-   const topicUpdated=await (await fetch(topicBase+'?level=A2')).json() as {completed:number;correct:number;questions:number;units:{id:string;missed:{phrase:string}[]}[]};
+   const topicUpdated=await (await fetch(topicBase+'?level=A2')).json() as {completed:number;correct:number;questions:number;units:{id:string;missed:{phrase:string}[];sourceCounts:{ielts:number;graduate:number;overlap:number;extension:number}}[]};
    assert.equal(topicUpdated.completed,1);assert.equal(topicUpdated.correct,3);assert.equal(topicUpdated.questions,4);
    assert.equal(topicUpdated.units.find(u=>u.id==='a2:housing:v1')?.missed[0].phrase,'save money');
+   assert.deepEqual(topicUpdated.units.find(u=>u.id==='a2:housing:v1')?.sourceCounts,{ielts:0,graduate:0,overlap:0,extension:4});
    const topicB1=await (await fetch(topicBase+'?level=B1')).json() as {completed:number};assert.equal(topicB1.completed,0);
    const coreUrl=topicBase+'/'+encodeURIComponent('b1:core-community:02:v1')+'?level=B1';
    const coreResponse=await fetch(coreUrl);assert.equal(coreResponse.status,200);
