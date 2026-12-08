@@ -31,25 +31,29 @@ export async function reviewDictionarySense(db:PrismaClient,raw:unknown){
  const s=await db.lexemeSense.upsert({where:{id},create:{id,...x,reviewedAt:new Date()},update:{reviewedAt:new Date()}});
  return {...s,status:senseReviewStatus(s)};
 }
-export async function dictionaryCatalog(db:PrismaClient,query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;page?:unknown}){
+export async function dictionaryCatalog(db:PrismaClient,query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown}){
  const q=typeof query.q==='string'?query.q.trim().slice(0,100):'';
  const bankId=typeof query.bankId==='string'&&query.bankId?query.bankId:null;
  const status=typeof query.status==='string'?query.status:'';
  const level=typeof query.level==='string'?query.level:'';
+ const profileLevel=typeof query.profileLevel==='string'?query.profileLevel:'';
+ if(profileLevel&&!cefrLevels.some(l=>l===profileLevel))throw new BadRequestException('未知词表等级');
  const page=Math.max(1,Math.min(100000,Math.floor(Number(query.page)||1)));
  if(status&&!['reviewed','source-provided','ungraded'].includes(status))throw new BadRequestException('未知审核状态');
  if(level&&!cefrLevels.some(l=>l===level))throw new BadRequestException('未知等级');
  const and:Prisma.LexemeWhereInput[]=[];
  if(q)and.push({OR:[{text:{contains:q,mode:'insensitive'}},{senses:{some:{meaning:{contains:q,mode:'insensitive'}}}},{words:{some:{meaning:{contains:q,mode:'insensitive'}}}}]});
+ if(profileLevel)and.push({profiles:{some:{cefr:profileLevel}}});
  if(bankId)and.push({words:{some:{banks:{some:{bankId}}}}});
  const grade:Prisma.LexemeSenseWhereInput={...(level?{cefr:level}:{}),...(status==='reviewed'?{reviewedAt:{not:null},cefr:level||{not:null},evidence:{not:null},source:{not:null}}:status==='source-provided'?{reviewedAt:null,cefr:level||{not:null},evidence:{not:null},source:{not:null}}:{})};
  if(status==='ungraded')and.push(level?{senses:{some:{cefr:level,OR:[{evidence:null},{source:null}]}}}:{OR:[{senses:{none:{}}},{senses:{some:{OR:[{cefr:null},{evidence:null},{source:null}]}}}]});
  else if(status||level)and.push({senses:{some:grade}});
  const where:Prisma.LexemeWhereInput={AND:and};
- const [total,rows,banks]=await db.$transaction([
+ const [total,rows,banks,profileSources]=await db.$transaction([
   db.lexeme.count({where}),
-  db.lexeme.findMany({where,orderBy:{normalized:'asc'},skip:(page-1)*50,take:50,include:{senses:{orderBy:{meaning:'asc'},include:{_count:{select:{targets:true}}}},words:{select:{id:true,text:true,meaning:true,part:true,mastery:true,banks:{select:{bank:{select:{id:true,name:true}}}}}}}}),
-  db.bank.findMany({orderBy:{name:'asc'},select:{id:true,name:true}})
+  db.lexeme.findMany({where,orderBy:{normalized:'asc'},skip:(page-1)*50,take:50,include:{profiles:{orderBy:[{cefr:'asc'},{sourceId:'asc'},{rowNumber:'asc'}],select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true}},senses:{orderBy:{meaning:'asc'},include:{_count:{select:{targets:true}}}},words:{select:{id:true,text:true,meaning:true,part:true,mastery:true,banks:{select:{bank:{select:{id:true,name:true}}}}}}}}),
+  db.bank.findMany({orderBy:{name:'asc'},select:{id:true,name:true}}),
+  db.vocabularyProfileSource.findMany({orderBy:{id:'asc'},select:{id:true,title:true,version:true,sourceUrl:true,license:true,attribution:true,_count:{select:{entries:true}}}})
  ]);
- return {total,page,pageSize:50,banks,rows:rows.map(w=>({...w,senses:w.senses.map(s=>({...s,status:senseReviewStatus(s)}))}))};
+ return {total,page,pageSize:50,banks,profileSources,rows:rows.map(w=>({...w,senses:w.senses.map(s=>({...s,status:senseReviewStatus(s)}))}))};
 }
