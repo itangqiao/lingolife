@@ -41,8 +41,8 @@ test('recent misses take priority, successful scenes do not transfer to untested
  assert.ok(next.questions.every(x=>x.id!==q.id));
 });
 
-test('24 relations have explicit anchor, five relation categories and independent scoring',()=>{
- assert.equal(relationNodes.length,24);assert.equal(new Set(relationNodes.map(n=>n.id)).size,24);
+test('60 relations have explicit anchor, five relation categories and independent scoring',()=>{
+ assert.equal(relationNodes.length,60);assert.equal(new Set(relationNodes.map(n=>n.id)).size,60);
  assert.equal(new Set(relationNodes.map(n=>n.kind)).size,5);
  for(const node of relationNodes){
   assert.ok(node.anchor&&node.anchorMeaning&&node.example&&node.translation&&node.note);
@@ -50,7 +50,7 @@ test('24 relations have explicit anchor, five relation categories and independen
   assert.equal(relationNodes.filter(n=>n.itemId===node.itemId).length,2);
  }
  for(const level of ['A2','B1','B2'] as const){
-  const q=relationQuestions.filter(q=>q.level===level);assert.equal(q.length,8);
+  const q=relationQuestions.filter(q=>q.level===level);assert.equal(q.length,20);
   assert.ok(q.every(x=>x.options[x.correct]&&new Set(x.options).size===3));
   const plan=planTransfer(level,[],'relations');assert.equal(plan.questions.length,4);
   assert.ok(plan.questions.every(x=>x.domain==='词汇关系辨析'&&!('correct' in x)&&!('translation' in x)));
