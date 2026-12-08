@@ -39,7 +39,7 @@ export async function topicCatalog(db:Db,level:TopicLevel){
   const history=attempts.filter(a=>a.unitId===u.id),latest=history[0],answers=latest?.answers as number[]|undefined;
   return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,sourceCounts:topicSourceCounts(u),attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment,argument:latest.analysisCorrect===null||latest.analysisTotal===null?null:{correct:latest.analysisCorrect,total:latest.analysisTotal}}:null,missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
  });
- return {units,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),notice:'原创主题课程，独立于主线章节解锁。等级为编辑目标；选择题评价当前搭配语境，迁移表达由本人自评。积分、FSRS 和词汇星级不会自动改变。'};
+ return {units,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),argumentCorrect:attempts.reduce((n,a)=>n+(a.analysisCorrect??0),0),argumentQuestions:attempts.reduce((n,a)=>n+(a.analysisTotal??0),0),notice:'原创主题课程，独立于主线章节解锁。搭配题与 C1–C2 论证分析分别计分；迁移表达采用学习者自评。积分、FSRS 和词汇星级不会自动改变。'};
 }
 export function topicLesson(level:TopicLevel,id:string){
  const u=findUnit(level,id);
