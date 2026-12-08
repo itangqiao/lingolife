@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
-import type { StoryLevel } from './story-dashboard';
+import type { TopicLevel } from './story-dashboard';
 type State='due'|'new'|'upcoming'|'missing';
 type Entry={wordId:string;text:string;meaning:string;mastery:string;state:State;dueAt:string|null;lastCapture:string;capturedContexts:number;captures:{id:string;unitId:string;paragraph:number;surface:string;meaning:string;context:string}[];otherContexts:{unitId:string;title:string;zh:string;paragraph:number;surfaces:string[];text:string}[];otherContextCount:number};
-type Report={level:StoryLevel;summary:{total:number;due:number;new:number;missing:number;upcoming:number;withOtherContexts:number};items:Entry[];notice:string};
-const props=defineProps<{level:StoryLevel}>();
+type Report={level:TopicLevel;summary:{total:number;due:number;new:number;missing:number;upcoming:number;withOtherContexts:number};items:Entry[];notice:string};
+const props=defineProps<{level:TopicLevel}>();
 const emit=defineEmits<{open:[unitId:string];saved:[]}>();
 const report=ref<Report|null>(null),filter=ref('ready'),query=ref(''),page=ref(1),busy=ref(false),error=ref('');
 const reviewing=ref<Entry|null>(null),revealed=ref(false),feedback=ref<boolean|null>(null),requestId=ref(''),pending=ref<boolean|null>(null),saving=ref(false);
