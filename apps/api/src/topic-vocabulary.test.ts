@@ -66,19 +66,20 @@ test('every vocabulary item receives truthful exam-source, overlap and extension
   assert.equal(counts.overlap,unit.items.filter(i=>topicVocabularyTags(i).includes('雅思×考研交集')).length);
   assert.equal(counts.extension,unit.items.filter(i=>topicVocabularyTags(i).includes('主题扩展')).length);
   for(const item of unit.items){
-  const tags=topicVocabularyTags(item);
-  assert.ok(tags.includes('搭配训练'));
-  if(!item.core){extended++;assert.deepEqual(tags,['搭配训练','主题扩展','考试词表待核验']);continue}
-  sourced++;
-  const ids=[...new Set(item.core.sources)];
-  assert.ok(ids.length>0,item.id);
-  assert.ok(ids.every(id=>sourceIds.has(id)),item.id+' unknown source');
-  const ielts=ids.some(id=>topicExamSources.some(s=>s.id===id&&s.exam==='ielts'));
-  const graduate=ids.some(id=>topicExamSources.some(s=>s.id===id&&s.exam==='graduate'));
-  assert.equal(tags.includes('雅思词表收录'),ielts,item.id);
-  assert.equal(tags.includes('考研词表收录'),graduate,item.id);
-  assert.equal(tags.includes('雅思×考研交集'),ielts&&graduate,item.id);
-  assert.ok(tags.includes(ids.length+'/6份词表'),item.id);
+   const tags=topicVocabularyTags(item);
+   assert.ok(tags.includes('搭配训练'));
+   if(!item.core){extended++;assert.deepEqual(tags,['搭配训练','主题扩展','考试词表待核验']);continue}
+   sourced++;
+   const ids=[...new Set(item.core.sources)];
+   assert.ok(ids.length>0,item.id);
+   assert.ok(ids.every(id=>sourceIds.has(id)),item.id+' unknown source');
+   const ielts=ids.some(id=>topicExamSources.some(s=>s.id===id&&s.exam==='ielts'));
+   const graduate=ids.some(id=>topicExamSources.some(s=>s.id===id&&s.exam==='graduate'));
+   assert.equal(tags.includes('雅思词表收录'),ielts,item.id);
+   assert.equal(tags.includes('考研词表收录'),graduate,item.id);
+   assert.equal(tags.includes('雅思×考研交集'),ielts&&graduate,item.id);
+   assert.ok(tags.includes(ids.length+'/6份词表'),item.id);
+  }
   const publicUnit=topicLesson(unit.level,unit.id);
   assert.ok(publicUnit.items.every(i=>Array.isArray(i.tags)&&i.tags.includes('搭配训练')));
  }
