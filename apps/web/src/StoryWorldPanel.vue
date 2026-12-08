@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 type Level='A2'|'B1'|'B2';
-type Relationship={trust:number;closeness:number;cooperation:number;relationship:'acquaintance'|'friends'|'dating'|'study-partners';events:number};
+type Relationship={trust:number;closeness:number;cooperation:number;relationship:'acquaintance'|'familiar'|'collaborator'|'friends'|'dating'|'study-partners';events:number};
 type Character={id:string;name:string;profile:{role:string;place:string;description:string};relationship:Relationship};
 type Event={id:string;characterId:string;chapterId:string;chapterIndex:number;title:string;category:string;status:'ready'|'completed'|'chapter-locked'|'choice-locked'|'alternate-path'|'waiting'|'relationship-locked';optionalRomance:boolean;message?:string;choices?:{reply:string}[]};
 type History={id:string;eventId:string;day:number;characterId:string;characterName:string;title:string;reply:string;outcome:string;trust:number;closeness:number;cooperation:number;relationship?:string};
@@ -12,7 +12,7 @@ let epoch=0;
 const categories:Record<string,string>={friendship:'友谊',work:'工作合作',home:'合租生活',daily:'日常出行',education:'学习成长',community:'社区服务'};
 const places:Record<string,string>={home:'住处',library:'图书馆',café:'咖啡馆',centre:'社区中心',office:'办公室',transport:'交通站点'};
 const statuses:Record<string,string>={ready:'可参与',completed:'已完成','chapter-locked':'等待主线进度','choice-locked':'等待前置事件','alternate-path':'另一剧情分支',waiting:'等待下一模拟日','relationship-locked':'等待关系发展'};
-const relationshipNames:Record<string,string>={acquaintance:'相识',friends:'朋友',dating:'尝试约会', 'study-partners':'学习伙伴'};
+const relationshipNames:Record<string,string>={acquaintance:'相识',familiar:'熟悉',collaborator:'合作伙伴',friends:'朋友',dating:'尝试约会', 'study-partners':'学习伙伴'};
 const events=computed(()=>world.value?.events.filter(e=>(allowRomance.value||!e.optionalRomance)&&(showLocked.value||e.status==='ready')&&(!category.value||e.category===category.value))||[]);
 const active=computed(()=>world.value?.events.find(e=>e.id===selected.value&&e.status==='ready'));
 const character=(id:string)=>world.value?.characters.find(c=>c.id===id);
