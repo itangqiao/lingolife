@@ -226,6 +226,7 @@ model StoryRevision {
   targets StoryRevisionTarget[]
   completions StoryChapterCompletion[]
   feedback StoryTargetFeedback[]
+  usageAttempts SenseUsageAttempt[]
   @@unique([chapterId, version])
   @@index([chapterId, publishedAt])
 }
@@ -251,6 +252,7 @@ model LexemeSense {
   lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
   targets StoryRevisionTarget[]
   reviewCards SenseReviewCard[]
+  usageAttempts SenseUsageAttempt[]
   @@index([lexemeKey])
 }
 
@@ -337,4 +339,21 @@ model SenseReviewLog {
   source String
   card SenseReviewCard @relation(fields: [senseId,level], references: [senseId,level], onDelete: Restrict)
   @@index([senseId,level,reviewedAt])
+}
+
+model SenseUsageAttempt {
+  id String @id
+  level String
+  senseId String
+  revisionId String
+  kind String
+  answer String
+  correct Boolean?
+  selfAssessment String?
+  targetPresent Boolean?
+  createdAt DateTime @default(now())
+  sense LexemeSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  @@index([level,senseId,createdAt])
+  @@index([revisionId])
 }
