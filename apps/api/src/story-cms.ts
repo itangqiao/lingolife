@@ -5,6 +5,7 @@ import { Database } from './routes';
 import { decodeRevision, revisionInclude } from './story-store';
 import { importStoryBundle, validateBundle } from './story-import';
 import { isPublishedLevel } from './story-seasons';
+import { generateStoryChapter } from './story-generate';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
  if(!expected||expected.length<24||typeof provided!=='string')return false;
@@ -51,6 +52,7 @@ export class StoryCmsController{
   if(!selected)throw new NotFoundException('版本不存在');
   return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
  }
+ @Post('generate') async generate(@Body() raw:unknown){return generateStoryChapter(this.db,raw)}
  @Post('validate') validate(@Body() raw:unknown){
   try{const b=validateBundle(raw);return {valid:true,chapters:b.chapters.length,targets:b.chapters.reduce((n,c)=>n+c.targets.length,0),notice:'结构与目标词检查通过；保存及发布时还会检查数据库关联、并发与前章依赖。'};}catch(e){return bundleError(e)}
  }
