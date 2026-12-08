@@ -24,3 +24,9 @@ Requests are idempotent for the same UUID and identical answers. Reusing an ID w
 ## Limits
 
 These are editorially authored reading-comprehension tasks. They do not certify a learner's CEFR level, automatically score written production, infer vocabulary mastery, or alter FSRS schedules and mastery stars. The exact quotation is an evidence anchor, not a guarantee that the selected interpretation is the only defensible reading outside the supplied context.
+
+## Adaptive reading route
+
+The topic catalogue includes a same-level route for units with argument questions. Each skill row counts distinct questions in the latest valid argument submission for each unit; missing or malformed records remain unassessed. Lexical-only submissions do not erase previous argument evidence. A new reading sharing a missed rhetorical focus takes priority, followed by a previously missed reading, an unattempted reading, and finally a review of an older successful reading. Repeating a question in a different passage is skill practice, not evidence that the earlier question has been mastered.
+
+The reader shows the recommendation and its rationale, skill-level coverage, and alternative readings. The mistakes-only catalogue filter includes argument mistakes as well as collocation mistakes. The route is currently limited to the two argument-enabled readings per C1/C2 level. It uses existing topic attempt records and adds no migration. No cross-level promotion or writing-quality assessment is inferred.

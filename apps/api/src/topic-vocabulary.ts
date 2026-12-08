@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { topicUnits, topicVocabularyTags, type TopicUnit,type TopicLevel } from './topic-vocabulary-content';
 import { spiralCafeUnits } from './spiral-cafe-content';
+import { buildArgumentRoute } from './argument-reading-route';
 export function topicSourceCounts(unit:TopicUnit<TopicLevel>){
  const rows=unit.items.map(topicVocabularyTags);
  return {ielts:rows.filter(t=>t.includes('雅思词表收录')).length,graduate:rows.filter(t=>t.includes('考研词表收录')).length,overlap:rows.filter(t=>t.includes('雅思×考研交集')).length,extension:rows.filter(t=>t.includes('主题扩展')).length};
@@ -30,16 +31,19 @@ export function gradeTopic(unit:TopicUnit<TopicLevel>,answers:number[]){
 export function gradeTopicArgument(unit:TopicUnit<TopicLevel>,answers:number[]){
  const questions=unit.argument?.questions;
  if(!questions)throw new BadRequestException('当前课程没有论证分析任务');
- if(answers.length!==questions.length||answers.some((a,i)=>!Number.isInteger(a)||a<0||a>=questions[i].options.length))throw new BadRequestException('请完成全部论证分析题');
+ if(!Array.isArray(answers)||answers.length!==questions.length||answers.some((a,i)=>!Number.isInteger(a)||a<0||a>=questions[i].options.length))throw new BadRequestException('请完成全部论证分析题');
  return {correct:answers.filter((a,i)=>a===questions[i].correct).length,total:questions.length};
 }
 export async function topicCatalog(db:Db,level:TopicLevel){
- const attempts=await db.topicVocabularyAttempt.findMany({where:{level},orderBy:[{createdAt:'desc'},{id:'asc'}],select:{unitId:true,answers:true,correct:true,total:true,createdAt:true,selfAssessment:true,analysisCorrect:true,analysisTotal:true}});
+ const attempts=await db.topicVocabularyAttempt.findMany({where:{level},orderBy:[{createdAt:'desc'},{id:'asc'}],select:{id:true,unitId:true,level:true,answers:true,correct:true,total:true,createdAt:true,selfAssessment:true,analysisAnswers:true,analysisCorrect:true,analysisTotal:true}});
+ const argumentRoute=buildArgumentRoute(level,topicUnits,attempts);
+ const argumentStages=argumentRoute?[argumentRoute.recommended,...argumentRoute.alternatives]:[];
  const units=topicUnits.filter(u=>u.level===level).map(u=>{
   const history=attempts.filter(a=>a.unitId===u.id),latest=history[0],answers=latest?.answers as number[]|undefined;
-  return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,sourceCounts:topicSourceCounts(u),attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment,argument:latest.analysisCorrect===null||latest.analysisTotal===null?null:{correct:latest.analysisCorrect,total:latest.analysisTotal}}:null,missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
+  const argumentStage=argumentStages.find(s=>s.unitId===u.id);
+  return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,sourceCounts:topicSourceCounts(u),attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment,argument:argumentStage?.latest?{correct:argumentStage.latest.correct,total:argumentStage.latest.total}:null}:null,argumentMissed:argumentStage?.missed??[],missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
  });
- return {units,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),argumentCorrect:attempts.reduce((n,a)=>n+(a.analysisCorrect??0),0),argumentQuestions:attempts.reduce((n,a)=>n+(a.analysisTotal??0),0),notice:'原创主题课程，独立于主线章节解锁。搭配题与 C1–C2 论证分析分别计分；迁移表达采用学习者自评。积分、FSRS 和词汇星级不会自动改变。'};
+ return {units,argumentRoute,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),argumentCorrect:attempts.reduce((n,a)=>n+(a.analysisCorrect??0),0),argumentQuestions:attempts.reduce((n,a)=>n+(a.analysisTotal??0),0),notice:'原创主题课程，独立于主线章节解锁。搭配题与 C1–C2 论证分析分别计分；迁移表达采用学习者自评。积分、FSRS 和词汇星级不会自动改变。'};
 }
 export function topicLesson(level:TopicLevel,id:string){
  const u=findUnit(level,id);
