@@ -1,0 +1,26 @@
+import { finalConsensusUnits } from './core-consensus-final';
+type Draft=[string,string,string,string,string,0|1|2];
+type Pair=[string,Draft,Draft];
+const pairs:Pair[]=[
+ ['inherit-house',['家庭','The will states that she will ____ from her grandmother.','book a ticket','rent a car','遗嘱写明她将从祖母那里继承一栋房子。',1],['财务','If they ____ from a relative, they will need to decide whether to keep it.','open an account','take a course','如果他们从亲属那里继承一栋房子，就需要决定是否保留它。',0]],
+ ['manufacture-furniture',['商业','The factory employs skilled workers to ____ for hotels.','write emails','deliver letters','工厂雇用熟练工人为酒店制造家具。',2],['创业','The firm buys timber to ____ for local customers.','book appointments','sell insurance','公司购买木材为当地客户制造家具。',1]],
+ ['versatile-tool',['维修','For several different repair jobs, this equipment is ____.','a single-use label','a fixed schedule','这件设备适合几种不同的维修工作，是一件多功能工具。',0],['设计','The designers created ____ that works with a range of materials.','a bank account','a paper ticket','设计人员制作了一件能处理多种材料的多功能工具。',2]],
+ ['abandon-plan',['旅游','The bridge is closed, so the group must ____ to cross it today.','confirm the route','increase the speed','桥梁关闭，因此小组必须放弃今天过桥的计划。',1],['项目管理','Funding has been withdrawn and the organisers must ____.','approve the funding','increase the budget','资金已经撤回，组织者必须放弃计划。',0]],
+ ['fragment-wood',['历史','The museum exhibits ____ an ancient ceramic bowl.','a schedule for','a permit for','博物馆展出一块古代陶碗的碎片。',2],['文学','Only ____ the original letter survives in the archive.','a timetable for','a policy on','档案中仅保存了原信的一小部分。',1]],
+ ['superior-quality',['商业','The new material lasts much longer in independent tests, indicating ____.','lower durability','reduced performance','新材料在独立测试中使用寿命更长，表明其品质更优。',0],['生产','The manufacturer aims for ____ through careful inspection and better materials.','higher defect rates','weaker components','制造商通过仔细检查和使用更好的材料追求更优品质。',2]],
+ ['prolong-life',['科技','Software support can help ____ of older computers.','increase the price','measure the screen','软件支持有助于延长旧电脑的使用寿命。',1],['交通','Regular servicing can ____ of a vehicle.','measure the weight','record the colour','定期保养可以延长车辆的使用寿命。',0]],
+ ['capacity-learn',['教育','Regular practice helps students develop their ____.','seating capacity','postal address','定期练习有助于学生培养学习能力。',2],['职场','The programme recognises each employee’s ____ new skills.','seating capacity','bank account','该项目重视每位员工学习新技能的能力。',1]],
+ ['chronic-condition',['医疗服务','The clinic offers long-term support to people living with ____.','a bus ticket','a short visit','诊所为患有慢性疾病的人提供长期支持。',0],['社会服务','Some residents need ongoing assistance because they have ____.','a new phone','a temporary appointment','部分居民因患有慢性疾病而需要持续帮助。',2]],
+ ['conscious-gap',['研究','The authors are ____ the limitations of their sample.','conscious at','conscious on','作者意识到样本的局限性。',1],['职场','The team is ____ the need to protect customer data.','conscious with','conscious to','团队意识到保护客户数据的必要性。',0]],
+ ['tremendous-amount',['科技','The sensors generate ____ data every day.','a few','a small number of','传感器每天生成大量数据。',2],['研究','The project required ____ time and effort.','a few','a number of','该项目需要投入大量时间和精力。',1]],
+ ['elaborate-on',['面试','The interviewer asked the applicant to ____ her previous experience.','elaborate at','elaborate with','面试官请申请人详细说明之前的经历。',0],['学术','Could you ____ the assumptions behind your model?','elaborate in','elaborate to','你能详细说明模型背后的假设吗？',2]],
+ ['transcend-barriers',['教育','Online collaboration may help schools ____ and share resources internationally.','restrict all contact','create new obstacles','在线协作可能帮助学校跨越地域限制，在国际范围内共享资源。',1],['文化交流','Digital archives can help museums ____ and reach distant audiences.','limit all access','close every exhibition','数字档案可以帮助博物馆跨越地域限制，接触远方的观众。',0]],
+ ['radical-change',['经济','Replacing the current funding model entirely would represent ____.','a minor adjustment','a routine review','完全替换当前资助模式意味着一项根本性改变。',2],['科技','The company is considering ____ in its production strategy, replacing its entire approach.','a temporary delay','a small correction','公司考虑从根本上改变生产战略，替换整个现有方式。',1]],
+ ['exploit-information',['网络安全','Weak protections may allow advertisers to ____ without consent.','protect private data','remove unused records','薄弱的保护措施可能使广告商未经同意利用个人信息牟利。',0],['公共政策','The regulations aim to prevent companies from attempting to ____ for unauthorised purposes.','safeguard users','honour consent','这些规定旨在防止公司试图将个人信息用于未经授权的目的。',2]],
+ ['suppress-criticism',['媒体','Deleting every negative response may ____ and undermine trust.','invite feedback','encourage debate','删除所有负面回应可能压制批评并削弱信任。',1],['企业管理','The organisation should investigate complaints rather than ____.','welcome discussion','request feedback','组织应调查投诉，避免压制批评。',0]]
+];
+export const finalConsensusTransfers=pairs.map(([itemId,first,second])=>{
+ const item=finalConsensusUnits.flatMap(u=>u.items).find(i=>i.id===itemId)!;
+ function make(d:Draft){const [domain,sentence,a,b,translation,correct]=d;const options=[a,b];options.splice(correct,0,item.phrase);return {domain,sentence,options:options as [string,string,string],correct,translation,why:item.explanation}}
+ return {itemId,scenes:[make(first),make(second)] as [ReturnType<typeof make>,ReturnType<typeof make>]};
+});
