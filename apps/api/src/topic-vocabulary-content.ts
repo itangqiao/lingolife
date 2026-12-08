@@ -8,6 +8,7 @@ export type TopicUnit<L extends TopicLevel=PublishedLevel>={id:string;level:L;ti
 import { coreReadingUnits } from './core-reading-content';
 import { adaptiveReadingUnits } from './adaptive-reading-content';
 import { widerLevelUnits } from './wider-level-content';
+import { spiralCafeUnits } from './spiral-cafe-content';
 export const topicUnits:TopicUnit<TopicLevel>[]=[
   {
     "id": "a2:housing:v1",
@@ -432,4 +433,5 @@ export const topicUnits:TopicUnit<TopicLevel>[]=[
   ...coreReadingUnits,
   ...adaptiveReadingUnits,
   ...widerLevelUnits,
+  ...spiralCafeUnits,
 ];
