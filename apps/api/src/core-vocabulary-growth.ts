@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { coreReadingUnits } from './core-reading-content';
+import type { ReadingSignal } from './core-reading-signals';
 import type { TopicUnit } from './topic-vocabulary-content';
 
 export type GrowthAttempt={id:string;unitId:string;level:string;answers:unknown;expression:string;selfAssessment:string;createdAt:Date};
@@ -24,7 +25,7 @@ export function includesExpression(text:string,phrase:string){
  const pattern=phrase.trim().split(/\s+/u).map(escape).join('\\s+');
  return !!pattern&&new RegExp('(?:^|[^A-Za-z])'+pattern+'(?=$|[^A-Za-z])','iu').test(text);
 }
-export function buildCoreGrowth(attempts:GrowthAttempt[],units:TopicUnit[]=coreReadingUnits){
+export function buildCoreGrowth(attempts:GrowthAttempt[],units:TopicUnit[]=coreReadingUnits,signals:ReadingSignal[]=[]){
  const valid=new Map<string,GrowthAttempt[]>();
  for(const attempt of attempts){
   const unit=units.find(u=>u.id===attempt.unitId&&u.level===attempt.level);
@@ -41,7 +42,10 @@ export function buildCoreGrowth(attempts:GrowthAttempt[],units:TopicUnit[]=coreR
   const correct=history.filter(a=>(a.answers as number[])[index]===item.correct).length;
   const latestCorrect=latest?(latest.answers as number[])[index]===item.correct:null;
   const expressionMatches=history.filter(a=>includesExpression(a.expression,item.phrase)).length;
-  return [{id:unit.id+':'+item.id,unitId:unit.id,unitTitle:unit.zh,level:unit.level,episode:unit.series?.episode??0,headword:item.core.headword,pos:item.core.pos,sourceIds:item.core.sources,senseId:sense.id,senseMeaning:sense.meaning,phrase:item.phrase,meaning:item.meaning,attempts:history.length,correct,latestCorrect,expressionMatches,lastAttempt:latest?.createdAt.toISOString()??null,status:latestCorrect===null?'unassessed':latestCorrect?'recent-correct':'needs-review'}];
+  const contexts=signals.filter(s=>s.unitId===unit.id&&s.itemId===item.id&&s.level===unit.level&&unit.series?.reading.some((p,i)=>s.contextId==='p'+(i+1)&&includesExpression(p.en,item.phrase)));
+  const lookupContexts=new Set(contexts.filter(s=>s.kind==='lookup').map(s=>s.contextId));
+  const understoodContexts=new Set(contexts.filter(s=>s.kind==='understood'&&lookupContexts.has(s.contextId)).map(s=>s.contextId));
+  return [{id:unit.id+':'+item.id,unitId:unit.id,unitTitle:unit.zh,level:unit.level,episode:unit.series?.episode??0,headword:item.core.headword,pos:item.core.pos,sourceIds:item.core.sources,senseId:sense.id,senseMeaning:sense.meaning,phrase:item.phrase,meaning:item.meaning,attempts:history.length,correct,latestCorrect,expressionMatches,lookupContexts:lookupContexts.size,understoodContexts:understoodContexts.size,lastAttempt:latest?.createdAt.toISOString()??null,status:latestCorrect===null?'unassessed':latestCorrect?'recent-correct':'needs-review'}];
  }));
  const words=new Map<string,typeof entries>();
  for(const entry of entries){const list=words.get(entry.headword)||[];list.push(entry);words.set(entry.headword,list)}
@@ -52,9 +56,10 @@ export function buildCoreGrowth(attempts:GrowthAttempt[],units:TopicUnit[]=coreR
   });
   return {headword,sources:[...new Set(rows.flatMap(r=>r.sourceIds))],senses,expressions:rows.length,assessed:rows.filter(r=>r.attempts>0).length,needsReview:rows.filter(r=>r.latestCorrect===false).length};
  }).sort((a,b)=>b.needsReview-a.needsReview||a.headword.localeCompare(b.headword));
- return {items,summary:{headwords:items.length,senses:new Set(entries.map(e=>e.senseId)).size,expressions:entries.length,assessed:entries.filter(e=>e.attempts>0).length,needsReview:entries.filter(e=>e.latestCorrect===false).length,latestCorrect:entries.filter(e=>e.latestCorrect===true).length,expressionMatches:entries.filter(e=>e.expressionMatches>0).length},notice:'跨等级只读证据地图。已答对表示最近一道指定搭配题正确；表达命中仅表示原样短语出现在提交文本中。阅读点击、具体义项掌握度和 FSRS 尚未纳入。'};
+ return {items,summary:{headwords:items.length,senses:new Set(entries.map(e=>e.senseId)).size,expressions:entries.length,assessed:entries.filter(e=>e.attempts>0).length,needsReview:entries.filter(e=>e.latestCorrect===false).length,latestCorrect:entries.filter(e=>e.latestCorrect===true).length,expressionMatches:entries.filter(e=>e.expressionMatches>0).length},reading:{lookedUp:entries.filter(e=>e.lookupContexts>0).length,understood:entries.filter(e=>e.understoodContexts>0).length},notice:'已答对表示最近一道指定搭配题正确；阅读记录按课程段落去重，理解来自本人自评；表达命中仅表示原样短语出现在提交文本中。具体义项掌握度和 FSRS 仍独立。'};
 }
 export async function readCoreGrowth(db:PrismaClient){
  const rows=await db.topicVocabularyAttempt.findMany({where:{unitId:{in:coreReadingUnits.map(u=>u.id)}},select:{id:true,unitId:true,level:true,answers:true,expression:true,selfAssessment:true,createdAt:true}});
- return buildCoreGrowth(rows);
+ const signals=await db.coreReadingSignal.findMany({where:{unitId:{in:coreReadingUnits.map(u=>u.id)}},select:{unitId:true,itemId:true,level:true,contextId:true,kind:true,createdAt:true}});
+ return buildCoreGrowth(rows,coreReadingUnits,signals);
 }
