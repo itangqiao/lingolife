@@ -7,6 +7,7 @@ import { levelRules, isPublishedLevel } from './story-seasons';
 import { encounterId, matchVocabulary } from './recurrence';
 import { learnerDifficulty } from './learner-difficulty';
 import { readAdaptivePlan, persistTargetFeedback } from './story-adaptive';
+import { readSenseProgress, sensePriority, senseReviewQueue, summarizeSense } from './sense-progress';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -33,12 +34,16 @@ export class StoryController{
   if(!isPublishedLevel(requested))throw new BadRequestException('该等级尚未发布');
   return {...await storyBoard(this.db,requested),adaptive:(await readAdaptivePlan(this.db,requested)).plan};
  }
+ @Get('senses') async senses(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return senseReviewQueue(this.db,level);
+ }
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
   const history=await this.db.storyChapterCompletion.findMany({where:{level},orderBy:{chapterIndex:'asc'}});
   if(index>0&&!history.some(h=>h.chapterIndex===index-1))throw new BadRequestException('请先完成上一章');
   const previous=history.find(h=>h.chapterIndex===index-1),saved=history.find(h=>h.chapterIndex===index);
-  const {chapter,revisionId,version}=await publishedRevision(this.db,id,saved?(saved.revisionId||id+':v1'):undefined);
+  const {chapter,revisionId,version,senseIds}=await publishedRevision(this.db,id,saved?(saved.revisionId||id+':v1'):undefined);
   const settings=await this.db.appSetting.findUnique({where:{id:1}});
   const words=await this.db.word.findMany({select:{id:true,text:true,mastery:true,banks:{select:{bankId:true}}}});
   const selected=words.filter(w=>!settings?.currentBankId||w.banks.some(b=>b.bankId===settings.currentBankId));
@@ -54,15 +59,19 @@ export class StoryController{
    if((e.kind==='story_lookup'||e.kind==='reading_lookup')&&!lookup.has(e.wordId))lookup.set(e.wordId,e.createdAt);
    if((e.kind==='story_understood'||e.kind==='reading_understood')&&!understood.has(e.wordId))understood.set(e.wordId,e.createdAt);
   }
-  const {plan:adaptive,missedTerms}=await readAdaptivePlan(this.db,level,index);
-  const missedSet=new Set(missedTerms.map(normalizeStoryTerm));
-  const targets=targetWords.map(t=>({...t,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,recallMissed:missedSet.has(normalizeStoryTerm(t.text))||!!t.wordId&&recallResult.get(t.wordId)==='story_recall_missed',needsReview:!!t.wordId&&!!lookup.get(t.wordId)&&(!understood.get(t.wordId)||lookup.get(t.wordId)!.getTime()>understood.get(t.wordId)!.getTime())}));
+  const {plan:adaptive}=await readAdaptivePlan(this.db,level,index);
+  const progress=await readSenseProgress(this.db,[...senseIds.values()],{level});
+  const targets=targetWords.map(t=>{
+   const senseId=senseIds.get(t.text)!;
+   const senseProgress=progress.get(senseId)||summarizeSense([]);
+   return {...t,senseId,senseProgress,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,recallMissed:senseProgress.missed>0,needsReview:senseProgress.status==='looked-up',wordRecallMissed:!!t.wordId&&recallResult.get(t.wordId)==='story_recall_missed'};
+  });
   const opening=await previousOpening(this.db,level,index,previous),recall=recallText(chapter.recalls,history);
   const body=storyText(chapter),evidence=lexicalEvidence([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const learner=learnerDifficulty([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const rule=levelRules[level];
   const limit=previous?.difficulty==='hard'||evidence.newPercent>5?rule.focus[0]:adaptive.focusLimit;
-  const focus=targets.filter(t=>t.mastery!=='ACTIVE'||t.needsReview||t.recallMissed).sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.recallMissed)-Number(a.recallMissed)||Number(b.needsReview)-Number(a.needsReview)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
+  const focus=targets.filter(t=>t.senseProgress.status!=='recalled').sort((a,b)=>sensePriority(b.senseProgress)-sensePriority(a.senseProgress)||Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
   const {correct,reference,choices,recalls,...publicChapter}=chapter;
   return {...publicChapter,scenes:await resolveSceneAssets(this.db,chapter),revisionId,version,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,learner,adaptive:{...adaptive,focusLimit:limit,recallLimit:Math.min(adaptive.recallLimit,limit)},audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
  }
