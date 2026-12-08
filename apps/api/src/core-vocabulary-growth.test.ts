@@ -30,3 +30,14 @@ test('literal expression matching respects word boundaries and whitespace',()=>{
  assert.equal(includesExpression('They overmeasure the effect.','measure the effect'),false);
  assert.equal(includesExpression('He addressed the issue.','address the issue'),false);
 });
+
+test('reading evidence is scoped to real paragraph, exact item and level',()=>{
+ const source={unitId:'a2:core-community:01:v1',itemId:'address-home',level:'A2',contextId:'p1',createdAt:new Date('2026-01-01')};
+ const r=buildCoreGrowth([],undefined,[{...source,kind:'lookup'},{...source,kind:'lookup'},{...source,kind:'understood'},{...source,contextId:'p99',kind:'lookup'},{...source,level:'B2',kind:'lookup'}]);
+ assert.deepEqual(r.reading,{lookedUp:1,understood:1});
+ const word=r.items.find(w=>w.headword==='address')!;
+ const postal=word.senses.find(s=>s.id==='address:n:postal')!.expressions[0];
+ const action=word.senses.find(s=>s.id==='address:v:deal-with')!.expressions[0];
+ assert.equal(postal.lookupContexts,1);assert.equal(postal.understoodContexts,1);
+ assert.equal(postal.attempts,0);assert.equal(action.lookupContexts,0);
+});
