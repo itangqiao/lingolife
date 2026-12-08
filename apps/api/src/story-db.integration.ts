@@ -272,6 +272,31 @@ async function verify(){
    assert.ok(scheduledQueue.upcoming>=1);
    assert.ok(!scheduledQueue.items.some(c=>c.senseId===sourceTarget.senseId));
    console.log('Verified actual FSRS card state, idempotent ratings, stale-version protection and separate level eligibility.');
+   const practiceResponse=await fetch(base+'/api/story/sense-usage?level=A2');
+   assert.equal(practiceResponse.status,200);
+   const practice=await practiceResponse.json() as {items:{senseId:string;revisionId:string;options:string[];blank:string}[]};
+   const task=practice.items.find(t=>t.senseId===sourceTarget.senseId);
+   assert.ok(task);
+   assert.ok(!('answer' in task));
+   const originalChoice=task.options.find(o=>o.toLowerCase()===sourceTarget.surface.toLowerCase())!;
+   assert.ok(originalChoice);
+   const submit=(body:unknown,level='A2')=>fetch(base+'/api/story/sense-usage?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const selection={id:randomUUID(),senseId:task.senseId,revisionId:task.revisionId,kind:'choice',answer:originalChoice};
+   const choiceResponse=await submit(selection);
+   assert.equal(choiceResponse.status,201);
+   assert.equal((await choiceResponse.json() as {correct:boolean}).correct,true);
+   assert.equal((await submit(selection)).status,201);
+   assert.equal(await db.senseUsageAttempt.count({where:{id:selection.id}}),1);
+   assert.equal((await submit({...selection,id:randomUUID()},'B1')).status,400);
+   const expression={...selection,id:randomUUID(),kind:'expression',answer:'I can use '+sourceTarget.surface+' today.',selfAssessment:'uncertain'};
+   const expressionResponse=await submit(expression);
+   assert.equal(expressionResponse.status,201);
+   const expressionResult=await expressionResponse.json() as {correct:boolean|null;targetPresent:boolean};
+   assert.equal(expressionResult.correct,null);
+   assert.equal(expressionResult.targetPresent,true);
+   assert.equal((await db.senseReviewCard.findUniqueOrThrow({where:{senseId_level:{senseId:sourceTarget.senseId,level:'A2'}}})).version,card.version);
+   console.log('Verified contextual practice, server-side reconstruction scoring, idempotence, expression self-assessment and independent FSRS state.');
+
 
 
 
