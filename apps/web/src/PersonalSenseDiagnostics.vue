@@ -1,0 +1,54 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { bankLabel } from './vocabulary-tags';
+const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
+const emit=defineEmits<{go:[page:'banks'|'practice']}>();
+type Report={words:number;wordsWithoutSenses:number;senses:number;mastery:Record<string,number>;skills:{kind:string;attempts:number;correct:number;accuracy:number|null;recentAssessed:number;recentWrong:number}[];review:{due:number;fresh:number;upcoming:number;missingExample:number;reviewed:number;forgotten:number;events:number};priorityCount:number;priorities:{id:string;wordId:string;text:string;part:string;meaning:string;reasons:string[];lastRating:number|null;reviewDueAt:string|null}[];recentLimit:number};
+const scope=ref(props.current??''),report=ref<Report|null>(null),busy=ref(false),error=ref('');
+const levels=[{key:'NEW',label:'½ 星 · 生词'},{key:'PASSIVE',label:'1 星 · 能理解'},{key:'LEARNING',label:'2 星 · 正在运用'},{key:'ACTIVE',label:'3 星 · 主动使用'}];
+const reasons:Record<string,string>={'due':'复习到期','meaning-wrong':'最近辨析错误','blank-wrong':'最近填空错误','forgotten':'上次回忆忘记','missing-example':'待补例句'};
+const coverage=computed(()=>report.value?.words?Math.round(100*(report.value.words-report.value.wordsWithoutSenses)/report.value.words):null);
+async function refresh(){
+ if(busy.value)return;busy.value=true;error.value='';report.value=null;
+ try{
+   const r=await fetch('/api/practice/personal-sense-diagnostics'+(scope.value?'?bankId='+encodeURIComponent(scope.value):''));
+   const data=await r.json().catch(()=>null);
+   if(!r.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'诊断服务暂不可用');
+   report.value=data;
+ }catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}
+}
+onMounted(()=>void refresh());
+</script>
+<template>
+<section class="panel sense-diagnostics" aria-label="个人义项学习诊断">
+ <div class="section-title"><div><h2>义项学习诊断</h2><p class="sub">从实际作答、复习日程及自评证据安排下一步。</p></div><button class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
+ <label class="scope">统计范围 <select v-model="scope" :disabled="busy" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+ <p v-if="busy" class="sub" aria-live="polite">正在读取数据库记录…</p><p v-if="error" role="alert">{{error}}</p>
+ <template v-if="report">
+  <h3>资料覆盖</h3>
+  <div class="sense-grid"><div><strong>{{report.senses}}</strong><span>有效义项</span></div><div><strong>{{coverage===null?'—':coverage+'%'}}</strong><span>词条义项覆盖率</span></div><div><strong>{{report.wordsWithoutSenses}}</strong><span>词条待建义项</span></div><div><strong>{{report.review.missingExample}}</strong><span>义项待补例句</span></div></div>
+  <p class="sub">覆盖率表示至少有一个有效个人义项的词条比例（{{report.words-report.wordsWithoutSenses}} / {{report.words}}），与实际掌握程度分开。</p>
+  <h3>个人义项星级（自评）</h3>
+  <div class="sense-grid"><div v-for="level in levels" :key="level.key"><strong>{{report.mastery[level.key]??0}}</strong><span>{{level.label}}</span></div></div>
+  <h3>客观题表现</h3>
+  <div v-for="skill in report.skills" :key="skill.kind" class="skill">
+   <div class="section-title"><strong>{{skill.kind==='meaning'?'同词多义辨析':'语境原形填空'}}</strong><span>{{skill.accuracy===null?'未评估':Math.round(skill.accuracy*100)+'%'}}</span></div>
+   <progress v-if="skill.accuracy!==null" :value="skill.correct" :max="skill.attempts" :aria-label="'答对 '+skill.correct+' / '+skill.attempts"/>
+   <p class="sub">{{skill.correct}} / {{skill.attempts}} 次答对 · 近期有作答的义项 {{skill.recentAssessed}} · 最近作答错误 {{skill.recentWrong}} 个</p>
+  </div>
+  <p class="sub">正确率依据当前有效义项全部已答题目；近期错误按最近 {{report.recentLimit}} 条已答记录中每个义项、题型最后一次结果统计。未作答不计入。</p>
+  <h3>FSRS 回忆与日程</h3>
+  <div class="sense-grid"><div><strong>{{report.review.due}}</strong><span>已到期</span></div><div><strong>{{report.review.fresh}}</strong><span>待学习</span></div><div><strong>{{report.review.upcoming}}</strong><span>未来复习</span></div><div><strong>{{report.review.forgotten}}</strong><span>上次自评忘记</span></div></div>
+  <p class="sub">累计 {{report.review.events}} 次真实回忆自评，涉及 {{report.review.reviewed}} 个当前有效义项。与客观正确率独立；无记录时不估算能力。</p>
+  <h3>优先处理 · {{report.priorityCount}} 个义项</h3>
+  <p v-if="!report.priorities.length" class="sub">当前没有到期、近期错题、忘记或缺例句的义项。新卡仍可在练习中心学习。</p>
+  <article v-for="item in report.priorities" :key="item.id" class="priority"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><p class="sub">{{item.reasons.map(reason=>reasons[reason]||reason).join(' · ')}}</p></article>
+  <p v-if="report.priorityCount>report.priorities.length" class="sub">显示前 {{report.priorities.length}} 个高优先级义项，练习中心可继续分轮训练。</p>
+  <div class="row"><button type="button" @click="emit('go','practice')">进入练习中心</button><button type="button" class="quiet" @click="emit('go','banks')">管理词汇资料</button></div>
+  <p class="sub">建议依据实际记录；个人语料仍需审核，诊断不生成 CEFR、IELTS 分数或自动改动星级。</p>
+ </template>
+</section>
+</template>
+<style scoped>
+.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.sense-grid>div{display:grid;gap:5px;border:1px solid #8884;padding:10px;border-radius:8px}.sense-grid strong{font-size:1.3rem;font-variant-numeric:tabular-nums}.sense-grid span{font-size:.8rem}.skill,.priority{border-bottom:1px solid #8884;padding:12px 0}.skill progress{width:100%}.priority strong{overflow-wrap:anywhere}.row{flex-wrap:wrap}@media(max-width:600px){.sense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
