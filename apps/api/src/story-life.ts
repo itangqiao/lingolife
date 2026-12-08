@@ -26,9 +26,11 @@ export async function loadLife(db:Db,level:PublishedLevel){
  const day=state?.day??1,version=state?.version??0,budget=lifeBudget(level,day,actions);
  const done=new Set(completed.map(c=>c.chapterIndex)),growth=progression(level,day,actions);
  const today=new Set(actions.filter(a=>a.day===day).map(a=>a.activityId));
+ const shift=places.flatMap(p=>p.activities).find(a=>{const c=a.content as unknown as ActivityContent;return c.kind==='work'&&c.cash>0});
  return {day,version,budget,growth,hasActivityToday:today.size>0,places:places.map(p=>{
   const c=p.content as unknown as PlaceContent,unlocked=done.has(c.chapterIndex);
-  return {id:p.id,...c,unlocked,activities:p.activities.map(a=>{
+  const availableActivities=growth.job&&shift&&shift.placeId!==growth.job.placeId?[...p.activities.filter(a=>a.id!==shift.id),...(p.id===growth.job.placeId?[shift]:[])]:p.activities;
+  return {id:p.id,...c,unlocked,activities:availableActivities.map(a=>{
    const original=a.content as unknown as ActivityContent;
    const ac=original.kind==='work'&&original.cash>0&&growth.job?{...original,cash:growth.job.wage,title:'工作班次 · '+growth.job.title,en:'Work a shift as '+growth.job.en+'.',outcome:'完成新职位的模拟工作班次。'}:original;
    const block=progressionBlock(ac,growth,done,day);
