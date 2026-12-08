@@ -12,6 +12,8 @@ import { importStoryBundle, validateBundle } from './story-import';
 import { publishedRevision, previousOpening, storyBoard } from './story-store';
 import { storyText, wordCount } from './story-content';
 import { generateStoryChapter } from './story-generate';
+import { importVocabularyProfiles } from './vocabulary-profile-import';
+import { auditVocabularyProfile } from './vocabulary-profile';
 
 async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
@@ -167,6 +169,34 @@ async function verify(){
    assert.equal(unchanged.mastery,'NEW');
    assert.equal(unchanged.meaning,'个人释义：收费');
    console.log('Verified shared bank lexeme links, independent sense levels, explicit evidence review, idempotent sense registration and eligible AI candidates.');
+   const oldSenseCount=await db.lexemeSense.count();
+   assert.equal((await importVocabularyProfiles(db)).total,9935);
+   assert.equal(await db.vocabularyProfileSource.count(),2);
+   assert.equal(await db.lexemeProfile.count(),9935);
+   assert.equal(await db.lexemeSense.count(),oldSenseCount);
+   assert.equal((await importVocabularyProfiles(db)).total,9935);
+   assert.equal(await db.lexemeProfile.count(),9935);
+   assert.equal(await db.lexemeSense.count(),oldSenseCount);
+   const audit=await auditVocabularyProfile(db,storyText(bundle.chapters[0]),'A2');
+   assert.equal(audit.available,true);
+   assert.equal(audit.sources.length,2);
+   assert.equal(audit.total,wordCount(storyText(bundle.chapters[0])));
+   assert.equal(audit.total,audit.atOrBelow+audit.above+audit.ambiguous+audit.unlisted);
+   assert.ok(audit.matched>0);
+   const report=await post('/validate',{format:1,seasons:[],assets:[],chapters:[bundle.chapters[0]]});
+   assert.equal(report.status,201);
+   const reportJson=await report.json() as {profile:{available:boolean}};
+   assert.equal(reportJson.profile.available,true);
+   const catalogWithProfile=await fetch(base+'/api/cms/story/dictionary?profileLevel=A1&q=about',{headers});
+   assert.equal(catalogWithProfile.status,200);
+   const profileJson=await catalogWithProfile.json() as {profileSources:{id:string}[];rows:{normalized:string;profiles:{cefr:string}[]}[]};
+   assert.equal(profileJson.profileSources.length,2);
+   assert.ok(profileJson.rows.some(w=>w.normalized==='about'&&w.profiles.some(p=>p.cefr==='A1')));
+   const afterProfile=await db.word.findUniqueOrThrow({where:{id:word.id}});
+   assert.equal(afterProfile.mastery,'NEW');
+   assert.equal(afterProfile.meaning,'个人释义：收费');
+   console.log('Verified original profile import, repeat import, separate sense evidence, profile scan and CMS filters.');
+
 
   }finally{await app.close();}
  }finally{await db.$disconnect()}
