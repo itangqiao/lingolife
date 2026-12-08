@@ -13,7 +13,7 @@ export async function topicCatalog(db:Db,level:PublishedLevel){
  const attempts=await db.topicVocabularyAttempt.findMany({where:{level},orderBy:[{createdAt:'desc'},{id:'asc'}],select:{unitId:true,answers:true,correct:true,total:true,createdAt:true,selfAssessment:true}});
  const units=topicUnits.filter(u=>u.level===level).map(u=>{
   const history=attempts.filter(a=>a.unitId===u.id),latest=history[0],answers=latest?.answers as number[]|undefined;
-  return {id:u.id,title:u.title,zh:u.zh,size:u.items.length,attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment}:null,missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
+  return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment}:null,missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
  });
  return {units,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),notice:'原创主题课程，独立于主线章节解锁。等级为编辑目标；选择题评价当前搭配语境，迁移表达由本人自评。积分、FSRS 和词汇星级不会自动改变。'};
 }
