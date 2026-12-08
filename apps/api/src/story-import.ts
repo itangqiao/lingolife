@@ -82,18 +82,22 @@ export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=fals
     const previous=await tx.storyChapter.findUnique({where:{level_chapterIndex:{level:c.level,chapterIndex:c.index-1}},include:{revisions:{where:{publishedAt:{not:null}},take:1}}});
     requireValue(previous?.revisions.length,c.id+' 前章尚未发布');
    }
-   // Each review target must have appeared in an earlier published chapter.
-   if(publish){
-    const earlier=await tx.storyRevisionTarget.findMany({where:{revision:{publishedAt:{not:null},chapter:{level:c.level,chapterIndex:{lt:c.index}}}},select:{surface:true}});
-    const seen=new Set(earlier.map(t=>normalizeStoryTerm(t.surface)));
-    for(const t of c.targets)if(t.kind==='review')requireValue(seen.has(normalizeStoryTerm(t.text)),c.id+' 复现词无前章依据：'+t.text);
-   }
    const previous=await tx.storyRevision.findFirst({where:{chapterId:c.id},orderBy:{version:'desc'},include:revisionInclude});
    if(expectedLatest&&Object.prototype.hasOwnProperty.call(expectedLatest,c.id))requireValue((previous?.id??null)===expectedLatest[c.id],c.id+' 已有更新版本，请重新载入');
    const next=canonical(c);
    for(const [position,t] of next.targets.entries()){
     const key=normalizeStoryTerm(t.text),existing=await tx.lexeme.findUnique({where:{normalized:key}});
     if(existing&&c.targets[position].forms===undefined)t.forms=[...new Set([key,...existing.forms])];
+   }
+   // Already published identical legacy content can be reimported unchanged.
+   // Newly published revisions must reference the exact prior sense ID, not just spelling.
+   if(publish&&!(previous?.publishedAt&&stable(decodeRevision(previous))===stable(next))){
+    const earlier=await tx.storyRevisionTarget.findMany({where:{revision:{publishedAt:{not:null},chapter:{level:c.level,chapterIndex:{lt:c.index}}}},select:{senseId:true}});
+    const seen=new Set(earlier.map(t=>t.senseId));
+    for(const t of next.targets)if(t.kind==='review'){
+     const e=t.evidence,key=normalizeStoryTerm(t.text),senseId=JSON.stringify([key,t.meaning,e?.level??null,e?.sense??null,e?.source??null]);
+     requireValue(seen.has(senseId),c.id+' 复现词缺少完全一致的前章义项：'+t.text+' · '+t.meaning);
+    }
    }
    // Keep previous published revisions and completed chapter references immutable.
    if(previous&&stable(decodeRevision(previous))===stable(next)){
