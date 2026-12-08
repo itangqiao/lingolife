@@ -7,6 +7,7 @@ import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
 import { ratePersonalSense, personalSenseQueue } from './personal-sense-srs';
 import { personalSenseDiagnostics } from './personal-sense-diagnostics';
+import { personalSenseDaily } from './personal-sense-daily';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { parseLegacy } from './legacy';
@@ -19,7 +20,7 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
-class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; }
+class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
@@ -131,7 +132,7 @@ export class AppController {
     return {part,meaning,example,fingerprint};
   }
   @Post('practice/personal-sense-quiz') async personalQuiz(@Body() dto:PersonalQuizDto){
-    return issuePersonalQuiz(this.db,dto.mode,dto.bankId);
+    return issuePersonalQuiz(this.db,dto.mode,dto.bankId,dto.limit);
   }
   @Post('practice/personal-sense-quiz/:id/answer') async personalQuizAnswer(@Param('id') id:string,@Body() dto:PersonalQuizAnswerDto){
     return answerPersonalQuiz(this.db,id,dto.answer);
@@ -140,9 +141,16 @@ export class AppController {
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
     return personalSenseDiagnostics(this.db,bankId);
   }
-  @Get('practice/personal-senses') async personalSensePractice(@Query('bankId') bankId?:string){
+  @Get('practice/personal-sense-daily') async personalDaily(@Query('bankId') bankId?:string,@Query('timeZone') timeZone='UTC'){
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
-    return personalSenseQueue(this.db,bankId);
+    if(typeof timeZone!=='string'||!timeZone||timeZone.length>100)throw new BadRequestException('无效时区');
+    return personalSenseDaily(this.db,bankId,timeZone);
+  }
+  @Get('practice/personal-senses') async personalSensePractice(@Query('bankId') bankId?:string,@Query('limit') rawLimit?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
+    const limit=rawLimit===undefined?10:Number(rawLimit);
+    if(rawLimit!==undefined&&(typeof rawLimit!=='string'||!Number.isInteger(limit)||limit<1||limit>10))throw new BadRequestException('每轮义项数须为 1–10');
+    return personalSenseQueue(this.db,bankId,new Date(),limit);
   }
   @Get('words/:id/senses') async wordSenses(@Param('id') id:string){
     if(!await this.db.word.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词汇不存在');
