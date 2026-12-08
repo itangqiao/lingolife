@@ -527,7 +527,7 @@ async function verify(){
    const topicBase=base+'/api/story/topics';
    const topicInitial=await fetch(topicBase+'?level=A2');assert.equal(topicInitial.status,200);
    const topicData=await topicInitial.json() as {total:number;completed:number;units:{id:string;missed:unknown[]}[]};
-   assert.equal(topicData.total,10);assert.equal(topicData.completed,0);
+   assert.equal(topicData.total,11);assert.equal(topicData.completed,0);
    const topicUrl=topicBase+'/'+encodeURIComponent('a2:housing:v1')+'?level=A2';
    const topicDetail=await fetch(topicUrl);assert.equal(topicDetail.status,200);
    const topicExercise=await topicDetail.json() as {items:Record<string,unknown>[];reference?:string};
@@ -672,7 +672,7 @@ async function verify(){
 
    for(const newLevel of ['A1','C1','C2']){
     const newCatalog=await fetch(topicBase+'?level='+newLevel);
-    assert.equal(newCatalog.status,200);assert.equal((await newCatalog.json() as {total:number}).total,2);
+    assert.equal(newCatalog.status,200);assert.equal((await newCatalog.json() as {total:number}).total,3);
    }
    assert.equal((await fetch(topicBase+'?level=C3')).status,400);
    const widerUrl=topicBase+'/'+encodeURIComponent('a1:topic-first-day:01:v1');
@@ -689,6 +689,16 @@ async function verify(){
    assert.equal(widerCapture.status,201);
    assert.equal((await (await fetch(topicBase+'/recurrence?level=A1')).json() as {summary:{total:number}}).summary.total,1);
    assert.equal((await (await fetch(topicBase+'/recurrence?level=C2')).json() as {summary:{total:number}}).summary.total,0);
+   const pathResponse=await fetch(topicBase+'/paths');assert.equal(pathResponse.status,200);
+   const pathReport=await pathResponse.json() as {paths:{completed:number;next:string;stages:{level:string;unitId:string;attempts:number;latest:{correct:number}|null}[]}[]};
+   assert.equal(pathReport.paths[0].completed,0);assert.equal(pathReport.paths[0].stages.length,6);
+   assert.deepEqual(pathReport.paths[0].stages.map(s=>s.level),['A1','A2','B1','B2','C1','C2']);
+   const spiralUrl=topicBase+'/'+encodeURIComponent(pathReport.paths[0].next)+'?level=A1';
+   const spiralSaved=await fetch(spiralUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:randomUUID(),answers:[1,0,2,1],expression:'Can I order a cup of tea?',selfAssessment:'independent'})});
+   assert.equal(spiralSaved.status,201);assert.equal((await spiralSaved.json() as {correct:number}).correct,4);
+   const pathUpdated=await (await fetch(topicBase+'/paths')).json() as typeof pathReport;
+   assert.equal(pathUpdated.paths[0].completed,1);assert.equal(pathUpdated.paths[0].stages[0].latest?.correct,4);
+   assert.equal(pathUpdated.paths[0].next,pathUpdated.paths[0].stages[1].unitId);
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
    // The published extension must retain exact prior sense identity, not merely spelling.
