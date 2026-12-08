@@ -4,7 +4,8 @@ import { coreReadingUnits } from './core-reading-content';
 import { adaptiveReadingUnits } from './adaptive-reading-content';
 import { normalizeStoryTerm } from './story-forms';
 import { widerLevelUnits } from './wider-level-content';
-const units=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits];
+import { spiralCafeUnits } from './spiral-cafe-content';
+const units=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits,...spiralCafeUnits];
 type Capture={id:string;wordId:string;unitId:string;level:string;paragraph:number;surface:string;meaning:string;context:string;createdAt:Date;word:{text:string;meaning:string;mastery:string;reviewSchedule:{dueAt:Date|null}|null}};
 type State='due'|'new'|'upcoming'|'missing';
 export function exactReadingOccurrence(text:string,surface:string){
