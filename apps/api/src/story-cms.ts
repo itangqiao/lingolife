@@ -1,0 +1,80 @@
+import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
+import { Prisma } from '@prisma/client';
+import { Database } from './routes';
+import { decodeRevision, revisionInclude } from './story-store';
+import { importStoryBundle, validateBundle } from './story-import';
+import { isPublishedLevel } from './story-seasons';
+
+export function matchesCmsToken(expected:string|undefined,provided:unknown){
+ if(!expected||expected.length<24||typeof provided!=='string')return false;
+ const a=Buffer.from(expected),b=Buffer.from(provided);
+ return a.length===b.length&&timingSafeEqual(a,b);
+}
+@Injectable()
+export class StoryCmsGuard implements CanActivate{
+ canActivate(context:ExecutionContext){
+  const request=context.switchToHttp().getRequest<{headers:Record<string,unknown>}>();
+  if(!matchesCmsToken(process.env.LINGO_CMS_TOKEN,request.headers['x-lingo-cms-token']))throw new ForbiddenException('内容管理未启用或访问密钥不正确');
+  return true;
+ }
+}
+const previewSelect={id:true,version:true,title:true,zh:true,words:true,createdAt:true,publishedAt:true} satisfies Prisma.StoryRevisionSelect;
+function bundleError(e:unknown):never{
+ if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('内容发生并发修改，请重新载入再提交');
+ if(e instanceof Error&&e.message.includes('已有更新版本'))throw new ConflictException(e.message);
+ if(e instanceof Prisma.PrismaClientKnownRequestError)throw new BadRequestException('数据库未能保存内容，请检查迁移与关联记录');
+ throw new BadRequestException(e instanceof Error?e.message:'内容格式错误');
+}
+@Controller('cms/story')
+@UseGuards(StoryCmsGuard)
+export class StoryCmsController{
+ constructor(private readonly db:Database){}
+ @Get() async catalog(){
+  const [seasons,assets,chapters]=await this.db.$transaction([
+   this.db.storySeason.findMany({orderBy:{level:'asc'},include:{volumes:{orderBy:{number:'asc'}}}}),
+   this.db.storyAsset.findMany({orderBy:{key:'asc'}}),
+   this.db.storyChapter.findMany({orderBy:[{level:'asc'},{chapterIndex:'asc'}],include:{revisions:{orderBy:{version:'desc'},select:previewSelect}}})
+  ]);
+  return {seasons:seasons.map(s=>({level:s.level,title:s.title,summary:s.summary,art:s.coverAssetKey,volumes:s.volumes.map(v=>({id:v.number,title:v.title}))})),assets,chapters:chapters.map(c=>({id:c.id,level:c.level,index:c.chapterIndex,volume:c.volumeNumber,latest:c.revisions[0]??null,published:c.revisions.find(r=>r.publishedAt!==null)??null,revisionCount:c.revisions.length}))};
+ }
+ @Get('dictionary') async dictionary(@Query('q') raw=''){
+  const q=typeof raw==='string'?raw.trim().slice(0,100):'';
+  return this.db.lexeme.findMany({where:q?{OR:[{text:{contains:q,mode:'insensitive'}},{senses:{some:{meaning:{contains:q,mode:'insensitive'}}}}]}:{},orderBy:{normalized:'asc'},take:100,include:{senses:{orderBy:{meaning:'asc'},include:{_count:{select:{targets:true}}}}}});
+ }
+ @Get('chapter/:id') async detail(@Param('id') id:string,@Query('revision') revision?:string){
+  const row=await this.db.storyChapter.findUnique({where:{id},include:{revisions:{orderBy:{version:'desc'},select:previewSelect}}});
+  if(!row)throw new NotFoundException('章节不存在');
+  const latest=row.revisions[0];
+  if(!latest)throw new NotFoundException('章节尚无版本');
+  const selected=await this.db.storyRevision.findFirst({where:{chapterId:id,id:revision||latest.id},include:revisionInclude});
+  if(!selected)throw new NotFoundException('版本不存在');
+  return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
+ }
+ @Post('validate') validate(@Body() raw:unknown){
+  try{const b=validateBundle(raw);return {valid:true,chapters:b.chapters.length,targets:b.chapters.reduce((n,c)=>n+c.targets.length,0),notice:'结构与目标词检查通过；保存及发布时还会检查数据库关联、并发与前章依赖。'};}catch(e){return bundleError(e)}
+ }
+ @Post('save') async save(@Body() raw:unknown){
+  // Reject malformed input before reading it. Every edited chapter must carry an expected latest ID.
+  try{
+   if(!raw||typeof raw!=='object')throw Error('请求格式错误');
+   const input=raw as {bundle?:unknown;expectedLatest?:unknown};
+   const bundle=validateBundle(input.bundle);
+   if(!input.expectedLatest||typeof input.expectedLatest!=='object'||Array.isArray(input.expectedLatest))throw Error('需要原版本标识');
+   const expected=input.expectedLatest as Record<string,unknown>;
+   for(const c of bundle.chapters)if(!Object.prototype.hasOwnProperty.call(expected,c.id)||(expected[c.id]!==null&&typeof expected[c.id]!=='string'))throw Error(c.id+' 缺少有效原版本标识');
+   return {results:await importStoryBundle(this.db,bundle,false,expected as Record<string,string|null>)};
+  }catch(e){return bundleError(e)}
+ }
+ @Post('chapter/:id/publish') async publish(@Param('id') id:string,@Body() raw:unknown){
+  if(!raw||typeof raw!=='object'||typeof (raw as {revisionId?:unknown}).revisionId!=='string')throw new BadRequestException('需要待发布版本 ID');
+  const revisionId=(raw as {revisionId:string}).revisionId;
+  const identity=await this.db.storyChapter.findUnique({where:{id}});
+  if(!identity||!isPublishedLevel(identity.level))throw new NotFoundException('章节不存在');
+  const row=await this.db.storyRevision.findFirst({where:{chapterId:id},orderBy:{version:'desc'},include:revisionInclude});
+  if(!row||row.id!==revisionId)throw new ConflictException('仅允许发布当前最新版本，请重新载入');
+  if(row.publishedAt)return {results:[{id,version:row.version,action:'unchanged'}]};
+  const chapter={...decodeRevision(row),level:identity.level,index:identity.chapterIndex,volume:identity.volumeNumber};
+  try{return {results:await importStoryBundle(this.db,{format:1,seasons:[],assets:[],chapters:[chapter]},true,{[id]:revisionId})};}catch(e){return bundleError(e)}
+ }
+}
