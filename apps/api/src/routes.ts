@@ -3,6 +3,8 @@ import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
+import { normalizeStoryTerm } from './story-forms';
+import { registerLexemes } from './shared-lexicon';
 import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
 import { createHash } from 'node:crypto';
@@ -110,7 +112,7 @@ export class AppController {
       return {ok:true};
     });
   }
-  @Post('words') async createWord(@Body() dto:NewWordDto) { const normalized=normalizeWord(dto.text);if(!normalized)throw new BadRequestException('请输入单词或短语');try{return await this.db.word.create({data:{text:dto.text.trim().replace(/\s+/gu,' '),normalized,meaning:dto.meaning.trim(),part:dto.part.trim(),phonetic:dto.phonetic.trim(),example:dto.example.trim(),mastery:dto.mastery}})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('这个词汇已经存在');throw e;} }
+  @Post('words') async createWord(@Body() dto:NewWordDto) { const normalized=normalizeWord(dto.text);if(!normalized)throw new BadRequestException('请输入单词或短语');try{return await this.db.$transaction(async tx=>{await registerLexemes(tx,[dto]);return tx.word.create({data:{lexemeKey:normalizeStoryTerm(dto.text),text:dto.text.trim().replace(/\s+/gu,' '),normalized,meaning:dto.meaning.trim(),part:dto.part.trim(),phonetic:dto.phonetic.trim(),example:dto.example.trim(),mastery:dto.mastery}})})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('这个词汇已经存在');throw e;} }
   @Get('words') async allWords() { return this.db.word.findMany({orderBy:{createdAt:'asc'}}); }
   @Get('journey') async journey() { return await this.db.learningJourney.findUnique({where:{id:1}}) || {id:1,spatialIndex:0,sceneIndex:0,alex:45,mia:30,choices:0}; }
   @Post('journey/spatial') async spatial(@Body() dto:SpatialDto) { const current=await this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{}}); if(current.spatialIndex!==dto.expected||dto.expected>=6)throw new BadRequestException('关卡状态已更改，请刷新后重试'); const changed=await this.db.learningJourney.updateMany({where:{id:1,spatialIndex:dto.expected},data:{spatialIndex:{increment:1}}});if(!changed.count)throw new BadRequestException('关卡状态已更改，请刷新后重试');return this.db.learningJourney.findUnique({where:{id:1}}); }
@@ -137,7 +139,8 @@ export class AppController {
     if (!await this.db.bank.findUnique({where:{id}})) throw new NotFoundException('词库不存在');
     return this.db.$transaction(async tx=>{
       const entries = [...unique.entries()];
-      await tx.word.createMany({data:entries.map(([normalized,w])=>({text:w.text.trim().replace(/\s+/gu,' '),normalized,meaning:w.meaning?.trim()||'',example:w.example?.trim()||''})),skipDuplicates:true});
+      await registerLexemes(tx,entries.map(([,w])=>w));
+      await tx.word.createMany({data:entries.map(([normalized,w])=>({lexemeKey:normalizeStoryTerm(w.text),text:w.text.trim().replace(/\s+/gu,' '),normalized,meaning:w.meaning?.trim()||'',example:w.example?.trim()||''})),skipDuplicates:true});
       const words=await tx.word.findMany({where:{normalized:{in:entries.map(([key])=>key)}},select:{id:true}});
       const result=await tx.bankWord.createMany({data:words.map(word=>({bankId:id,wordId:word.id})),skipDuplicates:true});
       return {added:result.count,duplicates:dto.words.length-unique.size,existing:unique.size-result.count};
@@ -155,7 +158,7 @@ export class AppController {
       if(await tx.legacyBackup.findUnique({where:{digest}}))throw new BadRequestException('这份备份已经导入过');
       await tx.legacyBackup.create({data:{digest,payload:payload as Prisma.InputJsonValue}});
       let createdWords=0,createdBanks=0,addedLinks=0;
-      for(let i=0;i<data.words.length;i+=1000){let batch=data.words.slice(i,i+1000);let result=await tx.word.createMany({data:batch,skipDuplicates:true});createdWords+=result.count;}
+      for(let i=0;i<data.words.length;i+=1000){let batch=data.words.slice(i,i+1000);await registerLexemes(tx,batch);let result=await tx.word.createMany({data:batch.map(w=>({...w,lexemeKey:normalizeStoryTerm(w.text)})),skipDuplicates:true});createdWords+=result.count;}
       const words=await tx.word.findMany({where:{normalized:{in:data.words.map(w=>w.normalized)}},select:{id:true,normalized:true}});const wordIds=new Map(words.map(w=>[w.normalized,w.id]));let selectedId:string|null=null;
       for(const b of data.banks){let existing=await tx.bank.findUnique({where:{nameKey:b.nameKey}});if(!existing){await tx.bank.createMany({data:[{name:b.name,nameKey:b.nameKey}],skipDuplicates:true});existing=await tx.bank.findUniqueOrThrow({where:{nameKey:b.nameKey}});createdBanks++;}if(b.sourceId===data.currentBankId)selectedId=existing.id;
         for(let i=0;i<b.words.length;i+=1000){const batch=b.words.slice(i,i+1000).map(key=>({bankId:existing!.id,wordId:wordIds.get(key)!}));if(batch.length)addedLinks+=(await tx.bankWord.createMany({data:batch,skipDuplicates:true})).count;}}
