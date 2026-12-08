@@ -24,9 +24,9 @@ test('coverage is unavailable without all exact-version source banks and consist
  const absent=verifyCoverageTarget([]);
  assert.equal(absent.status,'missing');
  const report=buildCoverage(absent,growth(),new Map());
- assert.equal(report.inventory.headwords,78);assert.equal(report.inventory.expressions,88);
- assert.equal(report.inventory.transfer,176);assert.equal(report.summary.total,null);
- assert.equal(report.summary.coveragePercent,null);assert.equal(report.rows.length,78);
+ assert.equal(report.inventory.headwords,93);assert.equal(report.inventory.expressions,104);
+ assert.equal(report.inventory.transfer,208);assert.equal(report.summary.total,null);
+ assert.equal(report.summary.coveragePercent,null);assert.equal(report.rows.length,93);
  const banks=fixture(),ready=verifyCoverageTarget(banks);
  assert.equal(ready.status,'ready');assert.equal(ready.words.length,586);
  assert.equal(verifyCoverageTarget(banks.filter(b=>b.name!==banks[4].name)).status,'missing');
@@ -38,7 +38,7 @@ test('coverage is unavailable without all exact-version source banks and consist
 test('verified target counts exact word intersections independently of actual learning',()=>{
  const target=verifyCoverageTarget(fixture()),report=buildCoverage(target,growth(),new Map([['address','住址']]));
  assert.equal(report.summary.covered,1);assert.equal(report.summary.total,586);
- assert.equal(report.summary.missing,585);assert.equal(report.summary.authoredOutsideTarget,77);
+ assert.equal(report.summary.missing,585);assert.equal(report.summary.authoredOutsideTarget,92);
  assert.equal(report.summary.coveragePercent,.2);assert.equal(report.summary.personalDefined,1);
  assert.equal(report.summary.assessed,0);assert.equal(report.summary.transferComplete,1);
  assert.equal(report.rows[0].status,'missing');
