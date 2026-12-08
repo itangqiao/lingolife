@@ -23,12 +23,14 @@ async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
  const db=new PrismaClient();
  try{
-  const bundle=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-v1.json'),'utf8')));
-  assert.equal(await db.storyChapter.count(),24);
-  assert.equal(await db.storyRevision.count(),24);
-  assert.equal(await db.storyRevisionTarget.count(),215);
-  assert.equal(await db.lexeme.count(),98);
-  assert.equal(await db.lexemeSense.count(),110);
+  const original=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-v1.json'),'utf8')));
+  const extension=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-volume3.json'),'utf8')));
+  const bundle={...original,seasons:[...original.seasons,...extension.seasons],chapters:[...original.chapters,...extension.chapters]};
+  assert.equal(await db.storyChapter.count(),28);
+  assert.equal(await db.storyRevision.count(),28);
+  assert.equal(await db.storyRevisionTarget.count(),263);
+  assert.equal(await db.lexeme.count(),106);
+  assert.equal(await db.lexemeSense.count(),118);
   assert.equal(await db.storyAsset.count(),19);
   assert.equal(await db.storyChapterCompletion.count(),0,'Verification requires an empty isolated database');
   for(const c of bundle.chapters){
@@ -40,7 +42,7 @@ async function verify(){
    assert.deepEqual(loaded.chapter.recalls,c.recalls);
    assert.deepEqual(loaded.chapter.targets.map(t=>[t.text,t.meaning,t.kind,t.evidence]),c.targets.map(t=>[t.text,t.meaning,t.kind,t.evidence]));
   }
-  for(const [level,count] of [['A2',12],['B1',6],['B2',6]] as const){
+  for(const [level,count] of [['A2',12],['B1',8],['B2',8]] as const){
    const board=await storyBoard(db,level);
    assert.equal(board.chapters.length,count);
    assert.equal(board.chapters[0].status,'ready');
@@ -48,7 +50,7 @@ async function verify(){
   }
   const repeated=await importStoryBundle(db,bundle,true);
   assert.ok(repeated.every(r=>r.action==='unchanged'));
-  assert.equal(await db.storyRevision.count(),24);
+  assert.equal(await db.storyRevision.count(),28);
   const changed=structuredClone(bundle.chapters[0]);
   changed.title+=' (editorial update)';
   const editedBundle={format:1,seasons:[],assets:[],chapters:[changed]};
@@ -67,7 +69,7 @@ async function verify(){
   const board=await storyBoard(db,'A2');
   assert.equal(board.chapters[0].status,'completed');
   assert.equal(board.chapters[1].status,'ready');
-  console.log('Verified 24 seeded chapters, idempotent import, draft/publish separation and historical revision pinning.');
+  console.log('Verified 28 seeded chapters, idempotent import, draft/publish separation and historical revision pinning.');
   // A deterministic provider fixture verifies the AI pipeline without consuming real model credits.
   const sample=structuredClone(bundle.chapters.find(c=>c.id==='a2-02')!);
   const before=await db.storyRevision.count();
@@ -116,7 +118,7 @@ async function verify(){
    const catalog=await fetch(base+'/api/cms/story',{headers});
    assert.equal(catalog.status,200);
    const listed=await catalog.json() as {chapters:unknown[]};
-   assert.equal(listed.chapters.length,24);
+   assert.equal(listed.chapters.length,28);
    const detail=await fetch(base+'/api/cms/story/chapter/a2-01',{headers});
    assert.equal(detail.status,200);
    const loaded=await detail.json() as {chapter:typeof changed;latestId:string};
@@ -321,7 +323,7 @@ async function verify(){
    assert.equal(roleDone.status,'completed');
    assert.equal((await fetch(base+'/api/story/role/'+roleSession.id)).status,200);
    assert.equal((await db.storyRoleSession.findUniqueOrThrow({where:{id:roleSession.id}})).revisionId,'a2-01:v1');
-   assert.equal(await db.storyRoleScenario.count(),24);
+   assert.equal(await db.storyRoleScenario.count(),28);
    console.log('Verified 24 role scenarios, chapter locks, revision-pinned role sessions and actual persisted dialogue with deterministic model.');
    const worldResponse=await fetch(base+'/api/story/world?level=A2');
    assert.equal(worldResponse.status,200);
@@ -498,12 +500,35 @@ async function verify(){
    assert.equal((await submitListen(listenInput)).status,201);
    assert.equal((await submitListen({...listenInput,answers:[0,0]})).status,409);
    assert.equal(await db.storyListeningAttempt.count(),1);
-   assert.equal(await db.storyListeningLesson.count(),24);
+   assert.equal(await db.storyListeningLesson.count(),28);
    assert.equal((await fetch(listenUrl.replace('level=A2','level=B1'))).status,400);
    assert.equal((await fetch(base+'/api/story/listening/'+encodeURIComponent('a2-12:listen:v1')+'?level=A2')).status,400);
    const listenDashboard=await (await fetch(base+'/api/story/dashboard?level=A2')).json() as {listening:{today:number;completed:number;correct:number;questions:number}};
    assert.deepEqual(listenDashboard.listening,{completed:1,total:12,today:1,correct:2,questions:2});
    console.log('Verified listening catalog, locked materials, concealed answers, grading, replay protection and real dashboard evidence.');
+   // The published extension must retain exact prior sense identity, not merely spelling.
+   for(const chapter of extension.chapters){
+    const row=await publishedRevision(db,chapter.id);
+    assert.equal(row.revisionId,chapter.id+':v1');
+    for(const t of chapter.targets.filter(t=>t.kind==='review')){
+     const prior=bundle.chapters.filter(c=>c.level===chapter.level&&c.index<chapter.index).find(c=>c.targets.some(x=>x.text===t.text&&x.meaning===t.meaning&&JSON.stringify(x.evidence??null)===JSON.stringify(t.evidence??null)));
+     assert.ok(prior,chapter.id+' missing previous exact sense '+t.text);
+     assert.equal(row.senseIds.get(t.text),(await publishedRevision(db,prior.id)).senseIds.get(t.text));
+    }
+    assert.equal((await fetch(base+'/api/story/'+chapter.id)).status,400);
+    assert.equal((await fetch(base+'/api/story/listening/'+encodeURIComponent(chapter.id+':listen:v1')+'?level='+chapter.level)).status,400);
+   }
+   for(const level of ['B1','B2'] as const){
+    const last=bundle.chapters.find(c=>c.level===level&&c.index===5)!;
+    for(const choice of [0,1])assert.equal(await previousOpening(db,level,6,{choice,revisionId:last.id+':v1'}),last.choices[choice].nextOpening);
+    for(let i=0;i<6;i++)await db.storyChapterCompletion.create({data:{id:randomUUID(),level,chapterIndex:i,revisionId:level.toLowerCase()+'-'+String(i+1).padStart(2,'0')+':v1',choice:0,correct:true,answer:'Integration fixture',difficulty:'right'}});
+    const expanded=await storyBoard(db,level);
+    assert.equal(expanded.chapters.length,8);assert.equal(expanded.chapters[6].status,'ready');assert.equal(expanded.chapters[7].status,'locked');
+    assert.equal((await fetch(base+'/api/story/'+level.toLowerCase()+'-07')).status,200);
+    assert.equal((await fetch(base+'/api/story/listening/'+encodeURIComponent(level.toLowerCase()+'-07:listen:v1')+'?level='+level)).status,200);
+   }
+   console.log('Verified extended volumes, exact prior sense identity, two preceding openings and chapter-linked listening gates.');
+
 
 
 
