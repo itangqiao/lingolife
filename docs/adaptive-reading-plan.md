@@ -1,0 +1,9 @@
+# Adaptive core reading
+
+Six authored supplemental readings (two per A2/B1/B2) extend the existing topic curriculum to fifteen units. Each reading has three bilingual paragraphs, two explicitly linked original core expressions and two curated relation extensions, original contextual questions and a short English output task. No new migration is needed: topic attempts and exact paragraph reading signals use existing persistence.
+
+The recommendation endpoint /api/story/topics/reading-plan?level=A2 selects only same-level supplemental readings. The planner prioritizes the latest incorrect answers in the passage, errors in exact original or relation practice records, looked-up untested targets, and unattempted passages. The existing main-story adaptive mode can emphasize consolidation, while a recent correct answer limits stale external miss priority. The UI explains each target's reason and offers the alternative reading. Returning to the topic catalog or finishing a related drill refreshes the recommendation. Main-story progression, vocabulary source membership, and FSRS remain independent.
+
+The planner is intentionally an i+1-oriented curated selection mechanism, not automatic article generation, a measured 95–98% known-token coverage algorithm, a CEFR certification, or a mastery predictor. Original anchor source tags are retained; relation extensions do not inherit unverified exam memberships. Reading lookup is not quiz correctness. Adaptive passage outcomes are stored by exact versioned lesson and item; they do not rewrite the original core atlas records.
+
+Tests cover six passage contents, exact in-text occurrences, answer redaction, selected-level isolation, actual saved attempts, reading signal validation, and changed recommendation order. CI and local browser review are required before release.
