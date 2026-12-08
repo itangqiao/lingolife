@@ -2,6 +2,7 @@ import { coreReadingUnits } from './core-reading-content';
 import { themeTransferEntries } from './core-theme-transfer';
 import { consensusTransferEntries } from './core-consensus-transfer';
 import { advancedConsensusTransfers } from './core-consensus-advanced-transfer';
+import { finalConsensusTransfers } from './core-consensus-final-transfer';
 import type { PublishedLevel } from './story-content';
 type Scenario={domain:string;sentence:string;options:[string,string,string];correct:number;translation:string;why:string};
 type Entry={itemId:string;scenes:[Scenario,Scenario]};
@@ -83,7 +84,8 @@ const entries:Entry[]=[
 ,
  ...themeTransferEntries,
  ...consensusTransferEntries,
- ...advancedConsensusTransfers
+ ...advancedConsensusTransfers,
+ ...finalConsensusTransfers
 ];
 export const transferQuestions=entries.flatMap(entry=>{
  const unit=coreReadingUnits.find(u=>u.items.some(i=>i.id===entry.itemId))!;

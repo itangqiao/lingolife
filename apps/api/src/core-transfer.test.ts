@@ -7,13 +7,13 @@ const attempt=(id:string,questionId:string,selected:number,date:string):Transfer
  const q=transferQuestions.find(q=>q.id===questionId)!;
  return {id,questionId,level:q.level,selected,correct:selected===q.correct,createdAt:new Date(date)};
 };
-test('176 original scenes cover eighty-eight expressions, two domains per expression',()=>{
- assert.equal(transferQuestions.length,176);
- assert.equal(new Set(transferQuestions.map(q=>q.id)).size,176);
- assert.equal(new Set(transferQuestions.map(q=>q.itemId)).size,88);
+test('208 original scenes cover one hundred and four expressions, two domains per expression',()=>{
+ assert.equal(transferQuestions.length,208);
+ assert.equal(new Set(transferQuestions.map(q=>q.id)).size,208);
+ assert.equal(new Set(transferQuestions.map(q=>q.itemId)).size,104);
  for(const level of ['A2','B1','B2'] as const){
   const questions=transferQuestions.filter(q=>q.level===level);
-  assert.equal(questions.length,level==='A2'?48:64);
+  assert.equal(questions.length,level==='A2'?48:level==='B1'?72:88);
   for(const q of questions){
    assert.equal(q.options[q.correct],q.phrase);
    assert.equal(new Set(q.options).size,3);
