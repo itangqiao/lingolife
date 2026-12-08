@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
-const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
+const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number}>();
 type Item={id:string;wordId:string;text:string;part:string;meaning:string;example:string;reviewDueAt:string|null;reviewVersion:number};
 type Queue={due:number;newCount:number;upcoming:number;missingExample:number;nextDueAt:string|null;items:Item[]};
 const scope=ref(props.current??''),summary=ref<Queue|null>(null),session=ref<Item[]>([]),index=ref(0),ratings=ref<number[]>([]),started=ref(false),revealed=ref(false),busy=ref(false),error=ref('');
@@ -21,8 +21,9 @@ async function run(action:()=>Promise<void>){
  try{await action()}catch(e){error.value=e instanceof Error?e.message:'请求失败'}finally{busy.value=false}
 }
 async function load(){
- const query=scope.value?'?bankId='+encodeURIComponent(scope.value):'';
- summary.value=await api<Queue>('/practice/personal-senses'+query);
+ const query=new URLSearchParams({limit:String(props.limit??10)});
+ if(scope.value)query.set('bankId',scope.value);
+ summary.value=await api<Queue>('/practice/personal-senses?'+query);
 }
 function refresh(){void run(async()=>{summary.value=null;await load()})}
 function start(){void run(async()=>{
@@ -57,7 +58,7 @@ onMounted(refresh);
     <div><strong>{{summary.upcoming}}</strong><span>未来复习</span></div>
     <div><strong>{{summary.missingExample}}</strong><span>待补例句</span></div>
    </div>
-   <p v-if="summary" class="sub">每轮最多 10 个义项，优先最早到期的卡片，再加入新卡；归档义项不参与。</p>
+   <p v-if="summary" class="sub">每轮最多 {{props.limit??10}} 个义项，优先最早到期的卡片，再加入新卡；归档义项不参与。</p>
    <p v-if="summary?.nextDueAt" class="sub">下一次计划复习：{{new Date(summary.nextDueAt).toLocaleString()}}</p>
    <p v-if="summary&&!summary.items.length" class="sub">当前范围暂无可练习的义项。可在目标词库的词汇编辑面板添加义项及例句，或等待已安排的复习到期。</p>
    <div class="row"><button type="button" :disabled="busy||!summary?.items.length" @click="start">开始一轮义项复习</button><button type="button" class="quiet" :disabled="busy" @click="refresh">刷新队列</button></div>
