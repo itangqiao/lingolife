@@ -5,6 +5,7 @@ import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
+import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
 import { createHash } from 'node:crypto';
@@ -15,7 +16,6 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
-function sourceSnapshot(name:string){return / \[(?:[a-f0-9]{40}|[a-f0-9]{64})\]$/.test(name)}
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
@@ -117,6 +117,27 @@ export class AppController {
   }
   @Post('words') async createWord(@Body() dto:NewWordDto) { const normalized=normalizeWord(dto.text);if(!normalized)throw new BadRequestException('请输入单词或短语');try{return await this.db.$transaction(async tx=>{await registerLexemes(tx,[dto]);return tx.word.create({data:{lexemeKey:normalizeStoryTerm(dto.text)||null,text:dto.text.trim().replace(/\s+/gu,' '),normalized,meaning:dto.meaning.trim(),part:dto.part.trim(),phonetic:dto.phonetic.trim(),example:dto.example.trim(),mastery:dto.mastery}})})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('这个词汇已经存在');throw e;} }
   @Get('words') async allWords() { return this.db.word.findMany({orderBy:{createdAt:'asc'}}); }
+  private async planPartBackfill(tx:Prisma.TransactionClient){
+    const words=await tx.word.findMany({where:{part:''},select:{id:true,normalized:true,part:true,lexeme:{select:{profiles:{select:{headword:true,pos:true}}}}}});
+    const candidates=words.flatMap(w=>{const part=referencePart(w,w.lexeme?.profiles||[]);return part?[{id:w.id,part}]:[]});
+    return {missing:words.length,candidates};
+  }
+  @Get('words/parts/preview') async previewParts(){
+    const {missing,candidates}=await this.planPartBackfill(this.db);
+    return {missing,fillable:candidates.length,remaining:missing-candidates.length};
+  }
+  @Post('words/parts/backfill') async backfillParts(){
+    return this.db.$transaction(async tx=>{
+      const {missing,candidates}=await this.planPartBackfill(tx);
+      const groups=new Map<string,string[]>();
+      for(const {id,part} of candidates){const ids=groups.get(part)||[];ids.push(id);groups.set(part,ids)}
+      let updated=0;
+      for(const [part,ids] of groups)for(let i=0;i<ids.length;i+=500){
+        updated+=(await tx.word.updateMany({where:{id:{in:ids.slice(i,i+500)},part:''},data:{part}})).count;
+      }
+      return {missing,updated,remaining:await tx.word.count({where:{part:''}})};
+    },{timeout:120000});
+  }
   @Get('journey') async journey() { return await this.db.learningJourney.findUnique({where:{id:1}}) || {id:1,spatialIndex:0,sceneIndex:0,alex:45,mia:30,choices:0}; }
   @Post('journey/spatial') async spatial(@Body() dto:SpatialDto) { const current=await this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{}}); if(current.spatialIndex!==dto.expected||dto.expected>=6)throw new BadRequestException('关卡状态已更改，请刷新后重试'); const changed=await this.db.learningJourney.updateMany({where:{id:1,spatialIndex:dto.expected},data:{spatialIndex:{increment:1}}});if(!changed.count)throw new BadRequestException('关卡状态已更改，请刷新后重试');return this.db.learningJourney.findUnique({where:{id:1}}); }
   @Post('journey/spatial/reset') async resetSpatial() { return this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{spatialIndex:0}}); }
@@ -240,7 +261,7 @@ export class AppController {
       const word=await tx.word.findUnique({where:{id},include:{_count:{select:{banks:true,attempts:true,encounters:true,readingCaptures:true}},reviewSchedule:true,missionAnswer:true}});
       if(!word)throw new NotFoundException('词汇不存在');
       const legacy=await tx.legacyLearningHistory.findUnique({where:{id:1},select:{mistakes:true}});
-      if(word.mastery!=='NEW'||Object.values(word._count).some(n=>n>0)||word.reviewSchedule||word.missionAnswer||(Array.isArray(legacy?.mistakes)&&legacy.mistakes.includes(id)))throw new BadRequestException('该词仍关联词库或学习历史，暂不可全局删除；可先移出自定义词库');
+      if(!canDeleteWord(word,Array.isArray(legacy?.mistakes)&&legacy.mistakes.includes(id)))throw new BadRequestException('该词仍关联词库或学习历史，暂不可全局删除；可先移出自定义词库');
       await tx.word.delete({where:{id}});return {ok:true};
     });
   }
