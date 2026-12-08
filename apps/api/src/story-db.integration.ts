@@ -913,6 +913,39 @@ async function verify(){
    assert.equal((await submitPractice('review',emptyReviewId)).status,201);
    assert.ok(await db.reviewSchedule.findUnique({where:{wordId:undefinedWord.id}}));
    console.log('Verified exam wordlist import idempotence and preserved learner data.');
+   // Personal senses are separate from reviewed story senses and existing word mastery.
+   const personalUrl=base+'/api/words/'+preserved.id+'/senses';
+   const sendSense=(url:string,method:string,data:unknown)=>fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+   const reviewedCount=await db.lexemeSense.count();
+   const noun={part:'n.',meaning:'书',example:'Read a book.'};
+   const verb={part:'v.',meaning:'预订',example:'Book a room.'};
+   const createdNoun=await sendSense(personalUrl,'POST',noun);
+   assert.equal(createdNoun.status,201);
+   const first=await createdNoun.json() as {id:string};
+   assert.equal((await sendSense(personalUrl,'POST',verb)).status,201);
+   assert.equal((await sendSense(personalUrl,'POST',{...noun,part:'   '})).status,400);
+   assert.equal((await sendSense(personalUrl,'POST',noun)).status,400);
+   assert.equal((await sendSense(base+'/api/words/'+undefinedWord.id+'/senses/'+first.id,'PATCH',noun)).status,404);
+   assert.equal((await sendSense(personalUrl+'/'+first.id,'PATCH',{...noun,meaning:'书籍'})).status,200);
+   assert.equal((await sendSense(personalUrl+'/'+first.id+'/archive','PATCH',{archived:true})).status,200);
+   assert.ok((await db.wordSense.findUniqueOrThrow({where:{id:first.id}})).archivedAt);
+   assert.equal((await sendSense(personalUrl+'/'+first.id,'PATCH',noun)).status,404);
+   assert.equal((await sendSense(personalUrl+'/'+first.id+'/archive','PATCH',{archived:false})).status,200);
+   assert.equal((await db.wordSense.findUniqueOrThrow({where:{id:first.id}})).archivedAt,null);
+   const list=await (await fetch(personalUrl)).json() as {id:string;meaning:string}[];
+   assert.equal(list.length,2);
+   assert.equal(list.find(s=>s.id===first.id)?.meaning,'书籍');
+   assert.equal((await db.word.findUniqueOrThrow({where:{id:preserved.id}})).mastery,'ACTIVE');
+   assert.equal((await db.word.findUniqueOrThrow({where:{id:preserved.id}})).meaning,'existing meaning');
+   assert.equal(await db.lexemeSense.count(),reviewedCount);
+   const independent=await db.word.create({data:{text:'integration-sense-delete-guard',normalized:'integration-sense-delete-guard'}});
+   assert.equal((await sendSense(base+'/api/words/'+independent.id+'/senses','POST',noun)).status,201);
+   assert.equal((await fetch(base+'/api/words/'+independent.id,{method:'DELETE'})).status,400);
+   const backupResponse=await fetch(base+'/api/backup/export');
+   assert.equal(backupResponse.status,200);
+   const backup=await backupResponse.json() as {data:{wordSenses:{id:string}[]}};
+   assert.ok(backup.data.wordSenses.some(s=>s.id===first.id));
+   console.log('Verified personal sense persistence, duplicate and ownership guards, archive/restore, backup and preserved learning history.');
   }finally{await app.close();}
  }finally{await db.$disconnect()}
 }
