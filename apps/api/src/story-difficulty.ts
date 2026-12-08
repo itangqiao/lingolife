@@ -4,6 +4,9 @@ type WordEvidence={text:string;mastery:string};
 export type SenseEvidence={level:'A1'|'A2'|'B1'|'B2';sense:string;source:string};
 const cambridge='https://dictionary.cambridge.org/dictionary/';
 export const targetSenseEvidence:Record<string,SenseEvidence>={
+ access:{level:'B1',sense:'名词：使用某物的机会（internet access；动词义另行审核）',source:cambridge+'learner-english/access'},
+ solution:{level:'B1',sense:'名词：解决问题的办法',source:cambridge+'learner-english/solution'},
+ opportunity:{level:'B1',sense:'名词：做某事的机会',source:cambridge+'learner-english/opportunity'},
  'reliable information':{level:'B1',sense:'reliable 为 B1：可信赖的；搭配为编辑示例',source:cambridge+'english/reliable'},
  confident:{level:'B1',sense:'形容词：对自己有信心的',source:cambridge+'english/confident'},
  schedule:{level:'B1',sense:'名词：时间安排',source:cambridge+'english/schedule'},
