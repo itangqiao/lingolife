@@ -5,6 +5,7 @@ import CoreTransferLab from './CoreTransferLab.vue';
 import CoreRelationMap from './CoreRelationMap.vue';
 import CoreReadingPlan from './CoreReadingPlan.vue';
 import CoreReadingCapture from './CoreReadingCapture.vue';
+import ReadingRecurrence from './ReadingRecurrence.vue';
 import type { StoryLevel } from './story-dashboard';
 type CoreSense={headword:string;pos:string;contrast:string;sources:string[]};
 type Series={title:string;episode:number};
@@ -15,6 +16,8 @@ type Result={id:string;correct:number;total:number;expression:string;selfAssessm
 const props=defineProps<{level:StoryLevel}>();
 const emit=defineEmits<{saved:[]}>();
 const capturePanel=ref<InstanceType<typeof CoreReadingCapture>|null>(null);
+const recurrencePanel=ref<InstanceType<typeof ReadingRecurrence>|null>(null);
+function onRecurrenceSaved(){emit('saved');void readingPlan.value?.refresh()}
 const transferLab=ref<InstanceType<typeof CoreTransferLab>|null>(null),growthMap=ref<InstanceType<typeof CoreVocabularyGrowth>|null>(null),relationLab=ref<InstanceType<typeof CoreTransferLab>|null>(null);
 const readingPlan=ref<InstanceType<typeof CoreReadingPlan>|null>(null);
 function refreshGrowth(){void growthMap.value?.refresh();void readingPlan.value?.refresh()}
@@ -56,8 +59,8 @@ let epoch=0;
 async function request<T>(path='',body?:unknown):Promise<T>{const r=await fetch('/api/story/topics'+path+'?level='+props.level,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(Array.isArray(d.message)?d.message.join('；'):d.message||'请求失败');return d}
 function reset(){showTranslation.value=false;activeReadingId.value=null;activeContext.value='';readingSignals.value=[];readingBusy.value=false;readingError.value='';unit.value=null;result.value=null;stage.value='learn';answers.value=[];expression.value='';assessment.value='';pending.value=false;requestId.value=''}
 async function load(){const e=++epoch;busy.value=true;error.value='';try{const c=await request<Catalog>();if(e===epoch)catalog.value=c}catch(err){if(e===epoch)error.value=err instanceof Error?err.message:'读取失败'}finally{if(e===epoch)busy.value=false}}
-async function open(id:string){if(busy.value||(transferLab.value&&!transferLab.value.allowLeave())||(relationLab.value&&!relationLab.value.allowLeave()))return;const e=++epoch;busy.value=true;error.value='';reset();try{const u=await request<Unit>('/'+encodeURIComponent(id));const signals=u.series?await request<ReadingSignal[]>('/'+encodeURIComponent(id)+'/reading'):[];if(e===epoch){unit.value=u;readingSignals.value=signals;answers.value=u.items.map(()=>null);requestId.value=crypto.randomUUID()}}catch(err){if(e===epoch)error.value=err instanceof Error?err.message:'读取失败'}finally{if(e===epoch)busy.value=false}}
-function allowLeave(){if(busy.value||readingBusy.value||(capturePanel.value&&!capturePanel.value.allowLeave())||(transferLab.value&&!transferLab.value.allowLeave())||(relationLab.value&&!relationLab.value.allowLeave()))return false;return !unit.value||stage.value!=='practice'||(!pending.value&&!answers.value.some(a=>a!==null)&&!expression.value.trim())||window.confirm('离开练习？未提交内容将丢失，已保存成绩会保留。')}
+async function open(id:string){if(busy.value||(recurrencePanel.value&&!recurrencePanel.value.allowLeave())||(transferLab.value&&!transferLab.value.allowLeave())||(relationLab.value&&!relationLab.value.allowLeave()))return;const e=++epoch;busy.value=true;error.value='';reset();try{const u=await request<Unit>('/'+encodeURIComponent(id));const signals=u.series?await request<ReadingSignal[]>('/'+encodeURIComponent(id)+'/reading'):[];if(e===epoch){unit.value=u;readingSignals.value=signals;answers.value=u.items.map(()=>null);requestId.value=crypto.randomUUID()}}catch(err){if(e===epoch)error.value=err instanceof Error?err.message:'读取失败'}finally{if(e===epoch)busy.value=false}}
+function allowLeave(){if(busy.value||readingBusy.value||(recurrencePanel.value&&!recurrencePanel.value.allowLeave())||(capturePanel.value&&!capturePanel.value.allowLeave())||(transferLab.value&&!transferLab.value.allowLeave())||(relationLab.value&&!relationLab.value.allowLeave()))return false;return !unit.value||stage.value!=='practice'||(!pending.value&&!answers.value.some(a=>a!==null)&&!expression.value.trim())||window.confirm('离开练习？未提交内容将丢失，已保存成绩会保留。')}
 async function back(){if(!allowLeave())return;reset();await load()}
 async function submit(){if(busy.value||!unit.value||!ready.value||result.value)return;const e=epoch;busy.value=true;pending.value=true;error.value='';try{const r=await request<Result>('/'+encodeURIComponent(unit.value.id),{id:requestId.value,answers:answers.value,expression:expression.value,selfAssessment:assessment.value});if(e===epoch){result.value=r;stage.value='result';pending.value=false}}catch(err){if(e===epoch)error.value=(err instanceof Error?err.message:'保存失败')+'。请重试同一答案。'}finally{if(e===epoch)busy.value=false}}
 watch(()=>props.level,()=>{reset();catalog.value=null;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});defineExpose({allowLeave});
@@ -68,7 +71,7 @@ watch(()=>props.level,()=>{reset();catalog.value=null;void load()});onMounted(()
 <p v-if="error" role="alert" class="sub">{{error}}</p>
 <template v-if="!unit&&catalog">
 <div class="topic-grid"><article><small>已练单元</small><h3>{{catalog.completed}} / {{catalog.total}}</h3></article><article><small>真实练习次数</small><h3>{{catalog.attempts}}</h3></article><article><small>累计正确 / 总题</small><h3>{{catalog.correct}} / {{catalog.questions}}</h3></article></div>
-<p class="sub">{{catalog.notice}}</p><CoreReadingPlan ref="readingPlan" :level="level" @open="open"/><CoreTransferLab ref="transferLab" :level="level" @saved="refreshGrowth"/><CoreVocabularyGrowth ref="growthMap" :level="level" @open="open"/><CoreRelationMap :level="level"/><CoreTransferLab ref="relationLab" mode="relations" :level="level" @saved="refreshGrowth"/><label><input type="checkbox" v-model="showMissed"> 仅显示最近有错题的单元</label>
+<p class="sub">{{catalog.notice}}</p><CoreReadingPlan ref="readingPlan" :level="level" @open="open"/><ReadingRecurrence ref="recurrencePanel" :level="level" @open="open" @saved="onRecurrenceSaved"/><CoreTransferLab ref="transferLab" :level="level" @saved="refreshGrowth"/><CoreVocabularyGrowth ref="growthMap" :level="level" @open="open"/><CoreRelationMap :level="level"/><CoreTransferLab ref="relationLab" mode="relations" :level="level" @saved="refreshGrowth"/><label><input type="checkbox" v-model="showMissed"> 仅显示最近有错题的单元</label>
 <div class="topic-grid"><article v-for="u in catalog.units.filter(u=>!showMissed||u.missed.length)" :key="u.id"><h3 lang="en">{{u.title}}</h3><p>{{u.zh}} · {{u.size}} 项搭配</p><p v-if="u.series" class="sub">{{u.series.title}} · 第 {{u.series.episode}} 幕</p><p class="sub">{{u.latest?'最近 '+u.latest.correct+' / '+u.latest.total:'尚未练习'}}</p><details v-if="u.missed.length"><summary>最近错题 {{u.missed.length}} 项</summary><p v-for="m in u.missed" :key="m.id">{{m.phrase}} · {{m.meaning}}</p></details><button :disabled="busy" @click="open(u.id)">{{u.latest?'再次练习':'开始学习'}}</button></article></div>
 <p v-if="showMissed&&!catalog.units.some(u=>u.missed.length)" class="sub">最近没有错题。</p>
 </template>
