@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { topicUnits,topicExamSources,topicVocabularyTags } from './topic-vocabulary-content';
-import { gradeTopic, topicLesson } from './topic-vocabulary';
+import { gradeTopic, topicLesson, topicSourceCounts } from './topic-vocabulary';
 
 test('topic curriculum is level-specific, versioned and fully authored',()=>{
  assert.equal(topicUnits.length,50);
@@ -59,7 +59,13 @@ test('every vocabulary item receives truthful exam-source, overlap and extension
  const sourceIds=new Set(topicExamSources.map(s=>s.id));
  assert.equal(sourceIds.size,6);
  let sourced=0,extended=0;
- for(const unit of topicUnits)for(const item of unit.items){
+ for(const unit of topicUnits){
+  const counts=topicSourceCounts(unit);
+  assert.equal(counts.ielts,unit.items.filter(i=>topicVocabularyTags(i).includes('雅思词表收录')).length);
+  assert.equal(counts.graduate,unit.items.filter(i=>topicVocabularyTags(i).includes('考研词表收录')).length);
+  assert.equal(counts.overlap,unit.items.filter(i=>topicVocabularyTags(i).includes('雅思×考研交集')).length);
+  assert.equal(counts.extension,unit.items.filter(i=>topicVocabularyTags(i).includes('主题扩展')).length);
+  for(const item of unit.items){
   const tags=topicVocabularyTags(item);
   assert.ok(tags.includes('搭配训练'));
   if(!item.core){extended++;assert.deepEqual(tags,['搭配训练','主题扩展','考试词表待核验']);continue}
