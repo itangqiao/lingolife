@@ -1,0 +1,715 @@
+{
+  "format": 1,
+  "seasons": [],
+  "assets": [],
+  "chapters": [
+    {
+      "id": "b2-09",
+      "level": "B2",
+      "index": 8,
+      "volume": 3,
+      "title": "When the Plan Meets Reality",
+      "zh": "当计划遇到现实",
+      "topic": "Project management & workload · 项目管理与工作负荷",
+      "scenes": [
+        {
+          "art": "office",
+          "caption": "The first week of the trial begins.",
+          "paragraphs": [
+            "On Monday morning, you arrive at the office ready to begin the four-week trial. Claire has confirmed the written agreement, and Alex has agreed to take over two of your previous development tasks. You have kept Wednesday evenings free for your course and arranged a weekly meeting with the customer support team. The plan looks reasonable on paper. Your first responsibility is to find out whether the arrangement works when several people need your attention at the same time.",
+            "During the first customer meeting, Nina introduces a request from a clinic manager. The clinic would like the system to send a second message when a patient changes an appointment. The manager believes this would reduce the number of calls to the reception desk. A member of the sales team sees an opportunity to demonstrate a new feature and asks whether it could be included in the next release.",
+            "You ask the manager to explain the circumstances in which a second message would be useful. She describes a particular difficulty: some patients receive a confirmation but misunderstand which appointment has been changed. Nina adds that the support team has received similar feedback from another clinic. However, there is no clear evidence that sending an additional message would solve the problem. It might even create further confusion if both messages contain different details.",
+            "You suggest reviewing the wording of the existing confirmation first. A clearer message might meet the requirement with less development work. You ask Nina to collect a few examples of the questions received by the support team, without including any private patient information. The manager agrees to discuss the matter again once the team has examined the examples. The sales representative looks disappointed, but he accepts that a quick solution would be more useful than a feature that creates new problems.",
+            "After the meeting, Alex tells you that the technical team is already working on an urgent issue for another customer. He worries that any new feature will interfere with the priorities agreed at the start of the week. You explain that you have made no promise about the release date. You ask him to estimate the effort needed to review the current message, so that the group can make a realistic decision."
+          ]
+        },
+        {
+          "art": "meeting",
+          "caption": "A new request tests the agreement.",
+          "paragraphs": [
+            "By Thursday, the situation has become more complicated. The manager of another clinic has asked for a demonstration of the new appointment process. Claire thinks the meeting could help strengthen the customer relationship. Unfortunately, the suggested time is when you normally prepare for your course. She asks whether you could move the preparation session just this once.",
+            "You are tempted to agree immediately. It is only one meeting, and you want to demonstrate that you can handle the new role. Yet you remember the reason for the trial. You and Claire need to understand whether the amount of work is sustainable under normal conditions. If you repeatedly make up the difference by using your personal time, the review will give an inaccurate picture of the role.",
+            "You tell Claire that you can attend the demonstration if you move one of the other project meetings or ask a colleague to handle part of it. You show her the schedule and explain which work would need to be delayed. Claire considers the alternatives and suggests that Nina lead the first half of the demonstration. You can join later to answer technical questions. This solution gives the customer useful information without requiring you to cancel your preparation session.",
+            "Afterwards, you record the decision in the project notes. You include the original request, the alternative arrangement and the time saved. The purpose is to gather evidence that will help the team discuss the conditions of the role. You want the four-week review to reflect the actual work rather than the impression that everyone managed somehow."
+          ]
+        },
+        {
+          "art": "evening",
+          "caption": "The first weekly review is approaching.",
+          "paragraphs": [
+            "At home on Friday, you review the week. You have handled several new tasks, but you have also noticed how easily commitments can become unclear. A short conversation can turn into a promise if nobody confirms the next step. A request that sounds simple may require cooperation from several teams. You decide to prepare a brief record of requests, decisions and unresolved questions for the next weekly meeting.",
+            "An email from Rebecca arrives with a reminder about the external hiring process. Her company is still interested in discussing your experience. You appreciate the message, but you are careful to check your own availability before replying. You do not want your search for better long-term prospects to undermine the commitments you have already made.",
+            "You have two options for the next project review. You can bring the record of requests and discuss the workload with Claire, or you can ask Alex and Nina to review the record with you first. In either case, you want the discussion to be based on explicit evidence and agreed criteria. The first week has taught you that a plan becomes useful when people can adjust it without losing sight of its purpose."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "agreement",
+          "meaning": "协议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "responsibility",
+          "meaning": "责任",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职责",
+            "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
+          }
+        },
+        {
+          "text": "feedback",
+          "meaning": "反馈",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：意见反馈",
+            "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
+          }
+        },
+        {
+          "text": "requirement",
+          "meaning": "要求",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "priorities",
+          "meaning": "优先事项",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：优先处理的事项",
+            "source": "https://dictionary.cambridge.org/dictionary/english/priority"
+          }
+        },
+        {
+          "text": "amount of work",
+          "meaning": "工作量",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "sustainable",
+          "meaning": "可持续的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "conditions",
+          "meaning": "条件",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "cooperation",
+          "meaning": "合作",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：合作",
+            "source": "https://dictionary.cambridge.org/dictionary/english/cooperation"
+          }
+        },
+        {
+          "text": "long-term prospects",
+          "meaning": "长期前景",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "prospects 为 B2：未来成功的可能性；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prospect"
+          }
+        },
+        {
+          "text": "explicit",
+          "meaning": "明确的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "criteria",
+          "meaning": "标准；准则",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "unresolved",
+          "meaning": "尚未解决的",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "estimate",
+          "meaning": "估算",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why does the learner propose a different demonstration arrangement?",
+      "options": [
+        "To avoid all customer contact.",
+        "To protect agreed study time and assess the actual workload.",
+        "To promise an earlier release."
+      ],
+      "correct": 1,
+      "prompt": "Respond to an additional meeting request and suggest an alternative.",
+      "reference": "I can join the technical discussion, but the proposed time conflicts with an existing commitment. Could Nina lead the first part while I prepare the technical answers?",
+      "choices": [
+        {
+          "label": "Bring the record directly to Claire.",
+          "effect": "You arrange a workload discussion.",
+          "nextOpening": "Claire sets aside time to review the requests with you."
+        },
+        {
+          "label": "Review the record with Alex and Nina first.",
+          "effect": "You ask your colleagues to check the details.",
+          "nextOpening": "Alex and Nina join you to check whether the notes reflect the team's experience."
+        }
+      ],
+      "recalls": [
+        {
+          "from": 7,
+          "choices": [
+            "You arranged time for the external discussion while protecting existing commitments.",
+            "You focused on the internal trial and requested a later hiring discussion."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b2-10",
+      "level": "B2",
+      "index": 9,
+      "volume": 3,
+      "title": "What the Numbers Leave Out",
+      "zh": "数字没有说明什么",
+      "topic": "Data interpretation & responsible reporting · 数据解读与汇报",
+      "scenes": [
+        {
+          "art": "report",
+          "caption": "Nina brings the latest figures.",
+          "paragraphs": [
+            "At the beginning of the third week, Nina brings a report from the support team. It contains information about appointment questions received by three clinics during the previous month. The number of calls concerning changed appointments appears to have fallen since the revised message was introduced. The clinic managers are pleased, and the sales team would like to include the improvement in a presentation to other customers.",
+            "You examine the report before preparing the presentation. The total number of calls has decreased, but the number of appointments handled by the clinics has also changed. One clinic was closed for several days while staff attended training. Another has introduced a different booking procedure. You are concerned that a simple comparison of call totals might give an inaccurate impression of the effect of the new message.",
+            "You ask Nina whether the report includes the number of appointment changes made during each period. She says that she can obtain the figures, but the data from the smallest clinic is incomplete. You suggest comparing calls with the number of appointment changes where reliable figures are available. This would provide a more useful measure of the difficulty experienced by customers, although it would still have limits.",
+            "Alex points out that the technical team also changed the layout of the booking screen during the same period. The new layout makes it easier for reception staff to identify which appointment they are editing. This improvement could have contributed to the reduction in calls. You agree that the report should recognise both changes. It would be premature to attribute the entire result to the wording of the message.",
+            "The team spends some time discussing what it can reasonably claim. Nina has collected feedback from several reception staff who say that the new wording is easier to explain to patients. This is useful evidence of their experience. However, it does not establish that every patient understands the message. You decide to present the feedback alongside the available figures and clearly distinguish observation from interpretation."
+          ]
+        },
+        {
+          "art": "meeting",
+          "caption": "The sales representative asks for a stronger claim.",
+          "paragraphs": [
+            "At the next meeting, a sales representative suggests describing the project as a proven way to reduce appointment problems. He explains that the company is under financial pressure and needs clear examples of successful work. Customers may lose interest if the presentation contains too many qualifications. You understand his concern, especially because the project could help secure an important contract.",
+            "You explain that a strong presentation can still be precise about the evidence. You propose saying that the initial results are encouraging and that the team observed a reduction in appointment-related calls at clinics with usable data. The presentation can describe the revised wording and the improved screen layout, then explain what the team plans to investigate next. This gives customers a concrete example of improvement without claiming more than the evidence supports.",
+            "The representative asks whether you could include a percentage in the first slide. You say that you need to check the denominator before agreeing to a percentage. If the number of appointment changes is missing, the figure may be difficult to interpret. Nina offers to prepare a separate table showing the available data and its limits. Claire agrees that the presentation should use only figures that the team can explain clearly.",
+            "After the meeting, the representative speaks to you privately. He says that he had assumed the reduction in calls came directly from the message change. He appreciates the explanation and asks whether you can help him prepare answers to likely customer questions. You agree to work with him, provided the answers reflect the actual findings. This cooperation is useful because it helps the business explain its work without creating expectations that the team cannot meet."
+          ]
+        },
+        {
+          "art": "notebook",
+          "caption": "You prepare an evidence-based review.",
+          "paragraphs": [
+            "Later that afternoon, you return to the notes from your own project trial. The same problem applies to the review of your performance. A list of completed meetings may show that you have been busy, but it cannot establish the value of your contribution. You want the review to consider whether your work helped the team make better decisions, maintain a reliable schedule and respond to customers without making conflicting promises.",
+            "You ask Claire whether the review can include feedback from the colleagues involved in the project. She agrees and suggests using the criteria discussed at the start of the trial. You prepare examples of situations in which you clarified a requirement, identified a risk or helped arrange a realistic alternative. You also record one situation where your own communication could have been clearer. The aim is to evaluate the role and improve the process.",
+            "Before sending the report, you check the wording of the main conclusion. The evidence supports further use of the revised process and more observation. It does not establish that the change will produce the same result at every clinic. You write this distinction in the summary and include an explicit recommendation for the next stage.",
+            "You can ask Claire to review the report before it is shared with the customer, or you can arrange a short discussion with the sales representative and Nina to check that everyone understands the conclusion. Both routes will help the team communicate a consistent message. You choose the option that seems most useful given the time available."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "feedback",
+          "meaning": "反馈",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：意见反馈",
+            "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
+          }
+        },
+        {
+          "text": "measure",
+          "meaning": "衡量",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "limits",
+          "meaning": "局限",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "financial pressure",
+          "meaning": "财务压力",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "contract",
+          "meaning": "合同",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：合同",
+            "source": "https://dictionary.cambridge.org/dictionary/english/contract"
+          }
+        },
+        {
+          "text": "cooperation",
+          "meaning": "合作",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：合作",
+            "source": "https://dictionary.cambridge.org/dictionary/english/cooperation"
+          }
+        },
+        {
+          "text": "performance",
+          "meaning": "表现",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：完成工作或活动的表现",
+            "source": "https://dictionary.cambridge.org/dictionary/english/performance"
+          }
+        },
+        {
+          "text": "criteria",
+          "meaning": "标准；准则",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "requirement",
+          "meaning": "要求",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "conflicting",
+          "meaning": "相互冲突的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "explicit",
+          "meaning": "明确的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "attribute",
+          "meaning": "把……归因于",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "denominator",
+          "meaning": "分母",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why do the raw call totals provide insufficient evidence of causation?",
+      "options": [
+        "Other changes and the number of appointments may affect them.",
+        "The clinics have no appointment records at all.",
+        "The sales team refuses to discuss results."
+      ],
+      "correct": 0,
+      "prompt": "Summarise a promising result, a limitation and a next step.",
+      "reference": "The initial results suggest that the revised process may help. Other changes occurred during the same period, so we should collect comparable data before drawing a stronger conclusion.",
+      "choices": [
+        {
+          "label": "Ask Claire to review the report.",
+          "effect": "You request an editorial check.",
+          "nextOpening": "Claire returns the report with questions about the next step."
+        },
+        {
+          "label": "Discuss the conclusion with Nina and sales.",
+          "effect": "You arrange a discussion of the evidence.",
+          "nextOpening": "You and Nina meet the sales representative to prepare a consistent explanation."
+        }
+      ],
+      "recalls": [
+        {
+          "from": 8,
+          "choices": [
+            "You brought the workload record directly to Claire.",
+            "You checked the workload record with Alex and Nina first."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b2-11",
+      "level": "B2",
+      "index": 10,
+      "volume": 3,
+      "title": "The Review Meeting",
+      "zh": "试行复盘会议",
+      "topic": "Performance review & negotiation · 绩效复盘与协商",
+      "scenes": [
+        {
+          "art": "meeting",
+          "caption": "Claire reviews the four-week arrangement.",
+          "paragraphs": [
+            "Four weeks after the internal trial began, Claire invites you to a meeting with Alex. She explains that the company wants to understand whether the customer project should become a permanent part of your role. You have prepared a short record of the work, the original agreement and the questions that remain unresolved. You also have the dates of your course sessions, because the arrangement was intended to protect time for professional development.",
+            "Claire begins by recognising several improvements in the way the team handles customer requests. She says that the recent report helped the sales team present the results with greater confidence. She also appreciates that the team has agreed on clearer priorities instead of making promises independently. Alex adds that the weekly request record has helped him plan development tasks more reliably.",
+            "You are pleased with the feedback, but you ask how the company intends to evaluate the amount of work involved. During the trial, several tasks were transferred to Alex, and Nina led part of the customer demonstration. You explain that those changes were important to the success of the arrangement. If the original development responsibilities return, the new project may no longer be sustainable.",
+            "Claire agrees that the transfer of duties should be recorded as part of the role. She suggests that you continue coordinating the customer project for another three months, with a review at the end of that period. She also wants you to take responsibility for preparing the monthly customer summary. You ask whether the team can agree on a standard format and identify who will provide the necessary information. Without that cooperation, you would spend a considerable amount of time collecting details that other teams already hold.",
+            "Alex offers to provide a technical summary each month. Nina has already agreed to share the customer support figures in a consistent format. Claire suggests adding these responsibilities to the written agreement. The three of you review the proposed conditions and identify the points that need to be confirmed with the customer support manager. You welcome the specific arrangements and ask for written confirmation rather than relying on a general assurance."
+          ]
+        },
+        {
+          "art": "office",
+          "caption": "Salary and professional development enter the discussion.",
+          "paragraphs": [
+            "When the workload discussion is finished, you ask about the criteria for a salary adjustment. Claire says that she recognises the additional responsibility, but the company's financial pressure limits what she can approve immediately. She proposes reviewing your salary at the next formal performance meeting. You explain that you would like to know the date and the evidence that will be considered, rather than leave the matter open indefinitely.",
+            "Claire checks the calendar and suggests a review in three months. She agrees that the discussion will consider customer feedback, the reliability of the project schedule and the responsibilities included in the new role. She cannot promise a particular increase today, and you understand that the outcome is uncertain. You ask her to record the review date in writing so that both sides can prepare for the conversation.",
+            "You also explain that your course will continue during the next term. The current schedule has allowed you to attend the sessions and complete most of the preparation. You want to preserve that balance. Claire says that she is willing to protect the existing arrangement, provided that any exceptional customer commitments are discussed in advance. You agree that the team should identify alternatives when a request conflicts with a course session.",
+            "After the meeting, Alex asks whether you are satisfied with the outcome. You tell him that several important conditions have become clearer. The salary question remains unresolved, and you will need to consider that uncertainty alongside the external opportunity. Alex says that he understands why you want a definite date. He also reminds you that the next three months will provide more evidence about the role than a single successful trial."
+          ]
+        },
+        {
+          "art": "evening",
+          "caption": "You compare the two professional directions.",
+          "paragraphs": [
+            "At home, you read a message from Rebecca. The external company has arranged a further discussion for the following week. She says that the team would like to hear how you would approach a complex customer problem. You decide that the interview process is also an opportunity to learn about the company, as long as you can manage the additional commitment without interfering with your course.",
+            "You open the notebook and compare the two options again. The external position might provide a higher income and attractive long-term prospects, but you still have questions about the practical working arrangements. The internal role offers familiar colleagues and a defined trial, but its future salary is uncertain. Neither choice removes every risk. You need to decide which uncertainty fits your priorities and which commitments you can reasonably accept.",
+            "You write a message to Claire summarising the points agreed during the meeting. You include the transferred duties, the monthly summary, the salary review date and the protected course schedule. You invite her to correct anything that you have misunderstood. The purpose is to make the agreement explicit so that the next review can be based on a shared understanding.",
+            "You can accept the three-month extension while continuing to gather information about the other company, or you can request a short period to consider the proposal before confirming your commitment. You want to respond professionally and keep the conversation open. You have learned that a careful decision can require both confidence and patience."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "agreement",
+          "meaning": "协议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "priorities",
+          "meaning": "优先事项",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：优先处理的事项",
+            "source": "https://dictionary.cambridge.org/dictionary/english/priority"
+          }
+        },
+        {
+          "text": "feedback",
+          "meaning": "反馈",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：意见反馈",
+            "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
+          }
+        },
+        {
+          "text": "amount of work",
+          "meaning": "工作量",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "sustainable",
+          "meaning": "可持续的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "responsibility",
+          "meaning": "责任",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职责",
+            "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
+          }
+        },
+        {
+          "text": "cooperation",
+          "meaning": "合作",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：合作",
+            "source": "https://dictionary.cambridge.org/dictionary/english/cooperation"
+          }
+        },
+        {
+          "text": "criteria",
+          "meaning": "标准；准则",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "salary",
+          "meaning": "薪资",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "unresolved",
+          "meaning": "尚未解决的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "performance",
+          "meaning": "表现",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：完成工作或活动的表现",
+            "source": "https://dictionary.cambridge.org/dictionary/english/performance"
+          }
+        },
+        {
+          "text": "financial pressure",
+          "meaning": "财务压力",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "assurance",
+          "meaning": "保证；承诺",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "indefinitely",
+          "meaning": "无限期地",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why request a written review date?",
+      "options": [
+        "To guarantee an immediate salary increase.",
+        "To make the future discussion concrete and prepare evidence.",
+        "To avoid working on the project."
+      ],
+      "correct": 1,
+      "prompt": "Write a follow-up email confirming the responsibilities and review date.",
+      "reference": "Thank you for today's discussion. My understanding is that the transferred duties will remain with Alex and we will review my workload and salary in three months. Please confirm that this reflects our agreement.",
+      "choices": [
+        {
+          "label": "Accept the extension and keep gathering information.",
+          "effect": "You confirm the limited arrangement.",
+          "nextOpening": "You begin planning the next three months while keeping the external discussion open."
+        },
+        {
+          "label": "Request time to consider the proposal.",
+          "effect": "You ask for a clear decision deadline.",
+          "nextOpening": "Claire agrees to give you a few days to review the conditions."
+        }
+      ],
+      "recalls": [
+        {
+          "from": 9,
+          "choices": [
+            "Claire reviewed your report and discussed the next step.",
+            "You checked the report with Nina and the sales representative before sharing it."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b2-12",
+      "level": "B2",
+      "index": 11,
+      "volume": 3,
+      "title": "A Decision You Can Explain",
+      "zh": "一个能够解释的决定",
+      "topic": "Career choices & professional identity · 职业选择与成长",
+      "scenes": [
+        {
+          "art": "interview",
+          "caption": "The final hiring discussion explores a customer problem.",
+          "paragraphs": [
+            "You prepare for the final discussion with Rebecca's team by reviewing the questions that remain unanswered. You want to understand the position well enough to make a decision, rather than simply demonstrate that you are a strong candidate. You have also written down a few examples from the clinic project, because they show how you deal with uncertainty, communication and competing priorities.",
+            "During the discussion, Rebecca introduces a developer named Daniel. He describes a situation in which a customer requested a major change to a system shortly before an important deadline. The customer's request was understandable, but the development team did not have enough time to deliver the entire change safely. Daniel asks how you would handle the situation.",
+            "You explain that you would first clarify the requirement and ask which part of the request was most important to the customer. You would then discuss the available alternatives with the technical team. If a smaller change could solve the immediate problem, you would propose it and explain the limits. You would also agree on what evidence would be needed to decide whether further development was justified.",
+            "Daniel asks what you would do if a project manager promised the full change before consulting the developers. You say that you would try to clarify the amount of work and the consequences for the agreed schedule. You would avoid making conflicting promises to the customer. You might propose a short meeting involving the project manager and the technical team, so that everyone could discuss the priorities and agree on a realistic response.",
+            "Rebecca says that the example reflects some of the challenges her team faces. You take the opportunity to ask how often developers must provide support outside normal hours. Daniel explains that the situation varies between projects. His team has experienced several busy periods, but members normally arrange cover in advance. He adds that employees need to discuss their development plans with project managers to ensure that training time is available.",
+            "You appreciate the practical explanation. It gives you a more detailed picture of the conditions than the written policy alone. At the end of the discussion, Rebecca explains that the hiring team will review the interviews and contact candidates later. You thank her and ask for the details of any eventual offer in writing. You leave the conversation with more information, but without assuming that an offer is guaranteed."
+          ]
+        },
+        {
+          "art": "notebook",
+          "caption": "You compare the opportunities against your priorities.",
+          "paragraphs": [
+            "Over the next few days, you consider what you have learned. The current project has given you a chance to take on more responsibility while working with colleagues you know. Claire has agreed to review your performance, workload and salary in three months. The arrangement has explicit conditions, although the financial result remains uncertain. The external company may offer stronger long-term prospects, but its working arrangements will depend partly on the project you join.",
+            "You decide to make a comparison using three criteria. The first is whether the role offers useful professional experience. The second is whether the expected income and benefits are reasonable for the responsibilities involved. The third is whether you can maintain a sustainable balance between work, study and your personal life. You do not assign a precise number to each criterion, because you cannot yet measure every part of the decision reliably.",
+            "Instead, you write a short explanation of how each option meets your criteria. You also list the risks and unresolved questions. For the internal role, the most obvious risk is that the promised salary review may not lead to an increase. For the external role, the main uncertainty concerns the daily amount of work and the time required to adjust to a different environment. You notice that your decision depends on both the conditions of the roles and your own willingness to accept uncertainty.",
+            "Mia reads your comparison and asks what would make you reconsider your decision after three months. You realise that having a review point could be useful regardless of the role you choose. You could examine the quality of the work, the time available for learning and the actual demands on your energy. You would then have a clearer basis for adjusting your plans. A career decision does not need to settle every question about the future."
+          ]
+        },
+        {
+          "art": "evening",
+          "caption": "The notebook records a plan for the next stage.",
+          "paragraphs": [
+            "You meet Claire briefly and explain that you are ready to work within the agreed responsibilities during the next stage, subject to the confirmed conditions. You also explain that you are keeping your professional options open. Claire appreciates the clear communication and reminds you that the team will review the arrangement at the agreed time. You ask Alex to continue recording changes to the project schedule, so that the review will reflect what actually happens.",
+            "That evening, you write a short reflection on the past few months. When the company first announced the project review, you felt uncertain about your job security. You now understand more about the customer's needs, the value of cooperation and the importance of a clear agreement. Your English has helped you participate in discussions that affect your work. You still have difficulty expressing complex ideas under pressure, but you can ask a question, clarify a condition and explain a decision with greater confidence.",
+            "You decide to continue your course and reserve time each week for practice. You want to become more effective at explaining technical decisions and listening to different points of view. You will also keep reviewing the evidence behind your career plans. The next step is to choose a direction you can explain and live with.",
+            "You can focus on the internal project and review its long-term prospects at the agreed date, or you can remain in the external hiring process and evaluate any written offer when it arrives. Both choices require careful communication and a realistic assessment of your commitments. You close the notebook with a plan, a set of questions and a reason to keep learning."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "candidate",
+          "meaning": "候选人",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职位的申请人",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/candidate"
+          }
+        },
+        {
+          "text": "requirement",
+          "meaning": "要求",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "priorities",
+          "meaning": "优先事项",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：优先处理的事项",
+            "source": "https://dictionary.cambridge.org/dictionary/english/priority"
+          }
+        },
+        {
+          "text": "amount of work",
+          "meaning": "工作量",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "conflicting",
+          "meaning": "相互冲突的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "conditions",
+          "meaning": "条件",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "responsibility",
+          "meaning": "责任",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：职责",
+            "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
+          }
+        },
+        {
+          "text": "performance",
+          "meaning": "表现",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "名词：完成工作或活动的表现",
+            "source": "https://dictionary.cambridge.org/dictionary/english/performance"
+          }
+        },
+        {
+          "text": "salary",
+          "meaning": "薪资",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "criteria",
+          "meaning": "标准；准则",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "sustainable",
+          "meaning": "可持续的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "long-term prospects",
+          "meaning": "长期前景",
+          "kind": "review",
+          "evidence": {
+            "level": "B2",
+            "sense": "prospects 为 B2：未来成功的可能性；搭配为编辑示例",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prospect"
+          }
+        },
+        {
+          "text": "explicit",
+          "meaning": "明确的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "reconsider",
+          "meaning": "重新考虑",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "adjust",
+          "meaning": "调整",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why does Mia ask what would make you reconsider the decision?",
+      "options": [
+        "To encourage future review based on evidence.",
+        "To insist that both jobs be accepted.",
+        "To discourage career planning."
+      ],
+      "correct": 0,
+      "prompt": "Explain a career decision with two criteria, an uncertainty and a review plan.",
+      "reference": "I intend to continue the internal project because it offers relevant experience and protects my study time. The salary outcome is uncertain. I will review the actual workload and development goals in three months.",
+      "choices": [
+        {
+          "label": "Focus on the internal project and its scheduled review.",
+          "effect": "You prioritise agreed work and learning.",
+          "nextOpening": "You return to the project with clear goals and a scheduled career review."
+        },
+        {
+          "label": "Continue the external process without assuming an offer.",
+          "effect": "You maintain commitments and await written terms.",
+          "nextOpening": "You gather further evidence while maintaining your existing work and study arrangements."
+        }
+      ],
+      "recalls": [
+        {
+          "from": 10,
+          "choices": [
+            "You accepted the limited extension while keeping your options open.",
+            "You asked for time to consider the conditions before confirming."
+          ]
+        }
+      ]
+    }
+  ]
+}
