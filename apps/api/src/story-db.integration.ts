@@ -403,8 +403,38 @@ async function verify(){
    assert.equal(newLife.life.budget.remaining,6);
    assert.equal(newLife.life.places.find(p=>p.id==='A2:library')?.activities.find(a=>a.id==='A2:study')?.status,'ready');
    assert.equal(await db.storyLifePlace.count(),15);
-   assert.equal(await db.storyLifeActivity.count(),24);
+   assert.equal(await db.storyLifeActivity.count(),45);
    console.log('Verified persistent virtual activities, simulated budget, rent, day reset, level isolation and replay protection.');
+   // Test-only completions unlock later locations without modifying the real learner's database.
+   for(let i=1;i<=5;i++)await db.storyChapterCompletion.create({data:{id:randomUUID(),level:'A2',chapterIndex:i,revisionId:'a2-'+String(i+1).padStart(2,'0')+':v1',choice:0,correct:true,answer:'Integration fixture',difficulty:'right'}});
+   type GrowthWorld={day:number;version:number;life:{growth:{job:{wage:number}|null;work:number;study:number;home:{rent:number}|null};budget:{balance:number;remaining:number;rent:number;dailyRent:number};places:{activities:{id:string;status:string;cash:number}[]}[]}};
+   let progress=await (await fetch(base+'/api/story/world?level=A2')).json() as GrowthWorld;
+   const activityStatus=(id:string)=>progress.life.places.flatMap(p=>p.activities).find(a=>a.id===id)?.status;
+   const doActivity=async(id:string)=>{const response=await act({id:randomUUID(),activityId:id,version:progress.version});assert.equal(response.status,201);progress=await response.json() as GrowthWorld;};
+   const advance=async()=>{const response=await fetch(base+'/api/story/world/day?level=A2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:progress.version})});assert.equal(response.status,201);progress=await response.json() as GrowthWorld;};
+   assert.equal(activityStatus('A2:supervisor:apply'),'skills');
+   await doActivity('A2:shift');await advance();await doActivity('A2:shift');
+   assert.equal(progress.life.growth.work,2);
+   await doActivity('A2:supervisor:apply');
+   assert.equal(activityStatus('A2:supervisor:interview'),'waiting');
+   await advance();
+   await doActivity('A2:supervisor:interview');await doActivity('A2:supervisor:accept');
+   assert.equal(progress.life.growth.job?.wage,95);
+   assert.equal(activityStatus('A2:service:apply'),'alternate');
+   const beforeShift=progress.life.budget.balance;
+   await doActivity('A2:shift');
+   assert.equal(progress.life.budget.balance,beforeShift+95);
+   await advance();
+   const rentBeforeMove=progress.life.budget.rent,balanceBeforeMove=progress.life.budget.balance;
+   await doActivity('A2:move');
+   assert.equal(progress.life.budget.balance,balanceBeforeMove-100);
+   assert.equal(progress.life.budget.rent,rentBeforeMove);
+   assert.equal(progress.life.budget.dailyRent,38);
+   await advance();
+   assert.equal(progress.life.budget.rent,rentBeforeMove+38);
+   assert.equal(activityStatus('A2:move'),'completed');
+   console.log('Verified end-to-end job progression, changed wages, housing upgrade and prospective rent.');
+
 
 
 
