@@ -55,7 +55,7 @@ export class StoryController{
   const body=storyText(chapter),evidence=lexicalEvidence([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const rule=levelRules[level];
   const limit=previous?.difficulty==='hard'||evidence.newPercent>5?rule.focus[0]:previous?.difficulty==='easy'?rule.focus[2]:rule.focus[1];
-  const focus=targets.filter(t=>t.mastery!=='ACTIVE').sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.needsReview)-Number(a.needsReview)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
+  const focus=targets.filter(t=>t.mastery!=='ACTIVE'||t.needsReview).sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.needsReview)-Number(a.needsReview)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
   const {correct,reference,choices,...publicChapter}=chapter;
   return {...publicChapter,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
  }
