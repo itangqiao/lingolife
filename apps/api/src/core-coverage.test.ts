@@ -49,3 +49,18 @@ test('verified target counts exact word intersections independently of actual le
  const fallback=buildCoverage(verifyCoverageTarget([]),growth(),new Map());
  assert.equal(fallback.rows.find(r=>r.headword==='climate')?.status,'relation-gap');
 });
+
+test('relation coverage identifies individual expression gaps within multi-sense words',()=>{
+ const report=buildCoverage(verifyCoverageTarget([]),growth(),new Map());
+ assert.equal(report.inventory.relations,60);
+ const range=report.rows.find(r=>r.headword==='range')!;
+ assert.equal(range.expressions,2);assert.equal(range.relationExpressions,1);
+ assert.equal(range.status,'relation-gap');
+ assert.deepEqual(range.relationMissing.map(e=>e.phrase),['a range of activities']);
+ const capacity=report.rows.find(r=>r.headword==='capacity')!;
+ assert.equal(capacity.senses,2);assert.equal(capacity.relationExpressions,2);
+ assert.equal(capacity.status,'built');
+ assert.equal(capacity.relations,4);assert.equal(capacity.relationMissing.length,0);
+ assert.equal(capacity.relationAssessed,0);assert.equal(capacity.relationMissed,0);
+ assert.equal(report.summary.relationComplete,report.rows.filter(w=>w.status==='built').length);
+});
