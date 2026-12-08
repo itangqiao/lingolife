@@ -30,7 +30,7 @@ test('memory risk uses FSRS retrievability and separates unreviewed cards',()=>{
  const report=summarizeMemoryEvidence([
   {id:'a',text:'forget',part:'v.',meaning:'忘记',stability:2,difficulty:8,retrievability:.62,elapsedDays:4,scheduledDays:2,reps:4,lapses:2,lastReviewedAt:new Date('2026-12-05'),dueAt:new Date('2026-12-07')},
   {id:'b',text:'retain',part:'v.',meaning:'保持',stability:12,difficulty:4,retrievability:.94,elapsedDays:1,scheduledDays:12,reps:3,lapses:0,lastReviewedAt:new Date('2026-12-08'),dueAt:new Date('2026-12-20')},
-  {id:'c',text:'approach',part:'v.',meaning:'接近',stability:5,difficulty:6,retrievability:.82,elapsedDays:5,scheduledDays:5,reps:2,lapses:1,lastReviewedAt:new Date('2026-12-04'),dueAt:new Date('2026-12-09')}
+  {id:'c',text:'approach',part:'v.',meaning:'接近',stability:5,difficulty:6,retrievability:.82,elapsedDays:5,scheduledDays:5,reps:2,lapses:1,lastReviewedAt:new Date('2026-12-04'),dueAt:new Date('2026-12-10')}
  ],4,now);
  assert.equal(report.reviewed,3);
  assert.equal(report.new,1);
