@@ -17,5 +17,17 @@ export function findStoryChapter(id:string){
  return null;
 }
 export function seasonOpening(level:PublishedLevel,index:number,previousChoice:number|null){return index>0&&previousChoice!==null?storySeasons[level].chapters[index-1]?.choices[previousChoice]?.nextOpening||'':''}
-export function seasonRecall(level:PublishedLevel,index:number,history:{chapterIndex:number;choice:number}[]){return level==='A2'?chapterRecall(index,history):''}
+export function seasonRecall(level:PublishedLevel,index:number,history:{chapterIndex:number;choice:number}[]){
+ if(level==='A2')return chapterRecall(index,history);
+ const chosen=(i:number)=>history.find(h=>h.chapterIndex===i)?.choice;
+ if(level==='B1'&&index===3){
+  const choice=chosen(1);
+  return choice===0?'You remember how nervous you were about leading the phone lesson. Now you feel ready to lead part of the final session.':choice===1?'You remember helping visitors in a small practice group. Today you use the same approach to give each person time to speak.':'';
+ }
+ if(level==='B2'&&index===3){
+  const choice=chosen(0);
+  return choice===0?'When you agreed to lead the review, you knew you would be responsible for explaining both the good and the difficult results. Today you prepare the report with that promise in mind.':choice===1?'You remember choosing to gather evidence with Alex before accepting the full responsibility. You ask him to review the report with you once more, as agreed.':'';
+ }
+ return '';
+}
 export function chapterVolume(level:PublishedLevel,index:number){return level==='A2'&&index>=4?2:1}
