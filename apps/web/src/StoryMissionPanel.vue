@@ -16,6 +16,8 @@ async function submit(body:{id:string;missionId:string;period:string}){if(busy.v
 function claim(m:Mission){if(m.status==='ready'&&!pending.value&&!busy.value)void submit({id:crypto.randomUUID(),missionId:m.id,period:m.periodKey})}
 function retry(){if(pending.value)void submit(pending.value)}
 watch(()=>props.level,()=>{board.value=null;tab.value='daily';void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});
+function allowLeave(){if(busy.value)return false;return !(!!pending.value)||window.confirm('离开此练习？已经保存的记录会保留，当前未提交内容将丢失。')}
+defineExpose({allowLeave});
 </script>
 <template>
 <section class="panel missions">
