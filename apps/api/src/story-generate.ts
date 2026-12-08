@@ -94,10 +94,12 @@ export async function generateStoryChapter(db:PrismaClient,raw:unknown,model:Mod
   const feedback=input.personalize?await readAdaptivePlan(db,input.level,index):null;
   if(input.personalize){
    const progress=await readSenseProgress(db,[...candidates.values()].flatMap(c=>c.senseId?[c.senseId]:[]),{level:input.level});
+   const due=new Set((await db.senseReviewCard.findMany({where:{level:input.level,senseId:{in:[...progress.keys()]},dueAt:{lte:new Date()}},select:{senseId:true}})).map(c=>c.senseId));
    for(const c of candidates.values()){
     const p=c.senseId?progress.get(c.senseId):undefined;
     // Word-level history is a fallback for unassessed senses only, never a claim about a meaning.
     if(p&&p.status!=='unassessed')c.priority=(c.kind==='review'?1:2)+sensePriority(p);
+    if(c.senseId&&due.has(c.senseId))c.priority+=20;
    }
   }
   const ordered=[...candidates.values()].sort((a,b)=>b.priority-a.priority);
