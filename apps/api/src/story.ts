@@ -12,6 +12,7 @@ import { senseDueQueue, rateSense } from './sense-srs';
 import { usageQueue, submitUsage } from './sense-usage';
 import { roleCatalog, createRoleSession, getRoleSession, sendRoleTurn, finishRoleSession } from './story-role';
 import { getStoryWorld, chooseWorldEvent, advanceWorldDay } from './story-world';
+import { doStoryLifeAction } from './story-life';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -73,6 +74,11 @@ class WorldChoiceDto {
  @IsInt() @Min(0) @Max(2) choice!:number;
  @IsInt() @Min(0) version!:number;
 }
+class LifeActionDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(200) activityId!:string;
+ @IsInt() @Min(0) version!:number;
+}
 class WorldDayDto { @IsInt() @Min(0) version!:number; }
 
 @Controller('story')
@@ -120,6 +126,10 @@ export class StoryController{
  @Post('world/choice') async worldChoice(@Query('level') level:string,@Body() dto:WorldChoiceDto,@Headers('origin') origin?:string){
   roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return chooseWorldEvent(this.db,level,dto);
+ }
+ @Post('world/activity') async worldActivity(@Query('level') level:string,@Body() dto:LifeActionDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  await doStoryLifeAction(this.db,level,dto);return getStoryWorld(this.db,level);
  }
  @Post('world/day') async worldDay(@Query('level') level:string,@Body() dto:WorldDayDto,@Headers('origin') origin?:string){
   roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
