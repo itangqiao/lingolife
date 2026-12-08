@@ -1,6 +1,7 @@
 import type { TopicUnit, CoreSense } from './topic-vocabulary-content';
 import { expansionCoreUnits } from './core-reading-expansion';
 import { themeCoreUnits } from './core-theme-content';
+import { consensusCoreUnits } from './core-consensus-content';
 
 // Original editorial examples. Source membership was checked against the six
 // supplied word-only lists on 2026-12-09; it applies to headwords, not senses.
@@ -64,5 +65,6 @@ export const coreReadingUnits:TopicUnit[]=[
  ],prompt:'Explain what evidence is needed before expanding the community room and suggest a fair booking policy.',reference:'We should measure the effect of the trial by counting distinct visitors, not just occupied seats. We also need to account for changes in opening hours. If the centre regularly reaches its seating capacity, it should take measures to improve access before investing in expansion.'
  }
  ,...expansionCoreUnits,
- ...themeCoreUnits
+ ...themeCoreUnits,
+ ...consensusCoreUnits
 ];
