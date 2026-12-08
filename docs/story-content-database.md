@@ -44,7 +44,7 @@ The importer uses a serializable transaction. The administrative CLI is retained
 - Existing `Word` and vocabulary encounter tables remain the learner's personal records. The story engine matches shared dictionary entries to those records by normalized spelling/curated forms; it does not promote mastery or create personal vocabulary automatically.
 - `StoryChapterCompletion`: pinned content revision, original level/index, choice, score, answer and difficulty.
 
-No Redis or separate object-storage service is needed for this migration. The original non-story life-event and other practice content, independent character management and AI authoring are outside the first migration. Database export now includes curriculum data.
+No Redis or separate object-storage service is needed for this migration. The original non-story life-event and other practice content, independent character management is outside the first migration. Database export now includes curriculum data.
 
 ## Verification
 
@@ -69,3 +69,15 @@ Add the result to the API's local root `.env` as `LINGO_CMS_TOKEN`, restart the 
 - The editor warns about unsaved chapter edits on chapter changes, sidebar navigation and page reload.
 
 The HTTP integration test runs the real Nest API on loopback against the isolated CI PostgreSQL database; it checks missing/incorrect token rejection, catalog access, validation, stale revision rejection, saving drafts, publishing the latest revision, and historical learner content. The browser still needs manual interaction acceptance testing.
+
+## AI chapter authoring
+
+In Content Studio choose A2, B1 or B2, choose the existing local Codex CLI or configured OpenAI-compatible API provider, and optionally enter a story direction (up to 500 characters). The existing provider login/configuration is reused; there is no separate model credential input. Select **生成下一章草稿候选** to generate a single chapter.
+
+The server determines the next stable chapter ID and uses the latest registered volume. It requires the earlier chapter sequence to have published versions. Context contains the two most recent published chapters, both of their choice outcomes and next openings, up to 30 previous chapter titles/topics, registered asset keys, level-specific word/target limits, and at most 24 review and 12 new candidate senses. The prose must work with either choice; the engine does not bind a shared chapter to one learner's personal plot selection.
+
+Optional personalization uses at most 500 current-bank word records (or the latest 500 words if no bank is selected) and up to 2,000 recent relevant lookup/recall events to prioritize review candidates. New dictionary candidates must have an existing level-eligible sense/source. Raw learner answers, account identity, record IDs and credentials are not included in the model prompt. Existing story data and candidate terms are sent to the selected model provider; the user explicitly confirms generation. The default is no personal vocabulary context.
+
+The model returns JSON. Server validation enforces the chapter identity, level-specific length and target counts, exact target occurrences, same-sense previous candidates for review, registered art, comprehension/branch structures, and at least two review targets when available. Model-supplied CEFR/source fields are discarded; exact matches to already stored candidate senses retain their existing evidence. Unmatched new terms carry no evidence. This remains editorial validation, not full CEFR certification or a measured i+1 guarantee. Coverage is a sample of recorded vocabulary, not actual knowledge.
+
+A successful result is a read-only preview in the editor. Saving uses the existing optimistic-concurrency draft endpoint; publishing is separate and explicit. Failed JSON or structural checks do not save data. A process-wide generation lock prevents multiple concurrent AI chapter requests. Generation is synchronous and uses existing provider timeout limits; retry manually after a failure. Generated prose and difficulty need human review. Automated tests use deterministic mock model responses and do not consume actual provider credits.
