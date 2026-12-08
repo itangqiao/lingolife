@@ -527,7 +527,7 @@ async function verify(){
    const topicBase=base+'/api/story/topics';
    const topicInitial=await fetch(topicBase+'?level=A2');assert.equal(topicInitial.status,200);
    const topicData=await topicInitial.json() as {total:number;completed:number;units:{id:string;missed:unknown[]}[]};
-   assert.equal(topicData.total,3);assert.equal(topicData.completed,0);
+   assert.equal(topicData.total,5);assert.equal(topicData.completed,0);
    const topicUrl=topicBase+'/'+encodeURIComponent('a2:housing:v1')+'?level=A2';
    const topicDetail=await fetch(topicUrl);assert.equal(topicDetail.status,200);
    const topicExercise=await topicDetail.json() as {items:Record<string,unknown>[];reference?:string};
@@ -607,6 +607,23 @@ async function verify(){
    assert.equal(addressGrowth.senses.find(s=>s.id==='address:n:postal')!.expressions[0].attempts,0);
    assert.equal(addressGrowth.senses.find(s=>s.id==='address:v:deal-with')!.expressions[0].latestCorrect,true);
 
+   const adaptiveUrl=topicBase+'/reading-plan?level=B1';
+   const readingPlanResponse=await fetch(adaptiveUrl);assert.equal(readingPlanResponse.status,200);
+   const readingPlan=await readingPlanResponse.json() as {recommended:{unitId:string;level:string;targets:{id:string;sourceMisses:number}[]};alternatives:{unitId:string;level:string}[]};
+   assert.equal(readingPlan.recommended.unitId,'b1:adaptive:deliveries:v1');
+   assert.equal(readingPlan.recommended.level,'B1');assert.equal(readingPlan.alternatives.length,1);
+   assert.ok(readingPlan.recommended.targets.some(t=>t.id==='review:address-issue'&&t.sourceMisses>0));
+   const adaptiveLessonUrl=topicBase+'/'+encodeURIComponent(readingPlan.recommended.unitId)+'?level=B1';
+   const adaptiveLesson=await (await fetch(adaptiveLessonUrl)).json() as {items:Record<string,unknown>[];series:{reading:unknown[]}};
+   assert.equal(adaptiveLesson.series.reading.length,3);assert.ok(adaptiveLesson.items.every(i=>!('correct' in i)));
+   const adaptiveSignalUrl=topicBase+'/'+encodeURIComponent(readingPlan.recommended.unitId)+'/reading?level=B1';
+   assert.equal((await sendCoreReading({id:randomUUID(),itemId:'extend:address-raise',contextId:'p1',kind:'lookup'},adaptiveSignalUrl)).status,201);
+   const adaptiveSaved=await fetch(adaptiveLessonUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:randomUUID(),answers:[1,2,0,1],expression:'We need to address the issue and develop a plan.',selfAssessment:'independent'})});
+   assert.equal(adaptiveSaved.status,201);assert.equal((await adaptiveSaved.json() as {correct:number}).correct,4);
+   const nextReadingPlan=await (await fetch(adaptiveUrl)).json() as {recommended:{unitId:string};alternatives:{unitId:string;attempts:number;correct:number}[]};
+   assert.equal(nextReadingPlan.recommended.unitId,'b1:adaptive:library:v1');
+   assert.equal(nextReadingPlan.alternatives[0].correct,4);
+   assert.equal((await fetch(adaptiveUrl.replace('level=B1','level=C1'))).status,400);
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
    // The published extension must retain exact prior sense identity, not merely spelling.
