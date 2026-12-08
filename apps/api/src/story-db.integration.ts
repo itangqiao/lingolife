@@ -946,6 +946,42 @@ async function verify(){
    const backup=await backupResponse.json() as {data:{wordSenses:{id:string}[]}};
    assert.ok(backup.data.wordSenses.some(s=>s.id===first.id));
    console.log('Verified personal sense persistence, duplicate and ownership guards, archive/restore, backup and preserved learning history.');
+   // FSRS ratings are separate from personal and word-level mastery.
+   const currentSense=await db.wordSense.findUniqueOrThrow({where:{id:first.id}});
+   const ratingUrl=personalUrl+'/'+first.id+'/review';
+   const ratingInput={id:randomUUID(),version:currentSense.reviewVersion,rating:3};
+   assert.equal((await sendSense(personalUrl+'/'+first.id+'/mastery','PATCH',{mastery:'LEARNING'})).status,200);
+   const rated=await sendSense(ratingUrl,'POST',ratingInput);
+   assert.equal(rated.status,201);
+   const resultRating=await rated.json() as {version:number;dueAt:string};
+   assert.equal(resultRating.version,currentSense.reviewVersion+1);
+   assert.ok(Date.parse(resultRating.dueAt)>Date.now());
+   const duplicateRating=await sendSense(ratingUrl,'POST',ratingInput);
+   assert.equal(duplicateRating.status,201);
+   assert.deepEqual(await duplicateRating.json(),resultRating);
+   assert.equal(await db.wordSenseReview.count({where:{senseId:first.id}}),1);
+   assert.equal((await sendSense(ratingUrl,'POST',{...ratingInput,rating:4})).status,409);
+   assert.equal((await sendSense(ratingUrl,'POST',{...ratingInput,id:randomUUID()})).status,409);
+   assert.equal((await sendSense(ratingUrl,'POST',{...ratingInput,id:randomUUID(),version:resultRating.version})).status,409);
+   assert.equal((await sendSense(base+'/api/words/'+undefinedWord.id+'/senses/'+first.id+'/review','POST',ratingInput)).status,404);
+   const ratedSense=await db.wordSense.findUniqueOrThrow({where:{id:first.id}});
+   assert.equal(ratedSense.mastery,'LEARNING');
+   assert.equal((await db.word.findUniqueOrThrow({where:{id:preserved.id}})).mastery,'ACTIVE');
+   assert.equal((await sendSense(personalUrl+'/'+first.id,'PATCH',{...noun,meaning:'完全不同的义项'})).status,409);
+   const other=await db.wordSense.findFirstOrThrow({where:{wordId:preserved.id,id:{not:first.id}}});
+   assert.equal(other.mastery,'NEW');assert.equal(other.reviewDueAt,null);
+   assert.equal((await sendSense(personalUrl+'/'+first.id+'/archive','PATCH',{archived:true})).status,200);
+   const archivedSense=await db.wordSense.findUniqueOrThrow({where:{id:first.id}});
+   assert.equal((await sendSense(ratingUrl,'POST',{id:randomUUID(),version:archivedSense.reviewVersion,rating:1})).status,409);
+   assert.equal((await sendSense(personalUrl+'/'+first.id+'/archive','PATCH',{archived:false})).status,200);
+   assert.equal((await db.wordSense.findUniqueOrThrow({where:{id:first.id}})).reviewDueAt?.toISOString(),ratedSense.reviewDueAt?.toISOString());
+   const noExampleResponse=await sendSense(personalUrl,'POST',{part:'v.',meaning:'记录',example:''});
+   assert.equal(noExampleResponse.status,201);
+   const noExampleSense=await noExampleResponse.json() as {id:string;reviewVersion:number};
+   assert.equal((await sendSense(personalUrl+'/'+noExampleSense.id+'/review','POST',{id:randomUUID(),version:noExampleSense.reviewVersion,rating:3})).status,400);
+   const reviewBackup=await (await fetch(base+'/api/backup/export')).json() as {data:{wordSenseReviews:{id:string;meaning:string}[]}};
+   assert.equal(reviewBackup.data.wordSenseReviews.find(row=>row.id===ratingInput.id)?.meaning,'书籍');
+   console.log('Verified independent personal FSRS scheduling, mastery, idempotence, version checks, archival and evidence backup.');
   }finally{await app.close();}
  }finally{await db.$disconnect()}
 }
