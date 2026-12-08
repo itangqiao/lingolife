@@ -568,6 +568,41 @@ async function verify(){
     assert.equal(catalog.scenarios.length,12);assert.equal(catalog.scenarios.find(x=>x.id===level.toLowerCase()+'-12:role')?.unlocked,false);
    }
    console.log('Verified complete 12-chapter B1/B2 arcs, companion target validity, direct answer evidence and final chapter unlocks.');
+   const reviewQueueResponse=await fetch(base+'/api/cms/story/quality/senses',{headers});assert.equal(reviewQueueResponse.status,200);
+   const queue=await reviewQueueResponse.json() as {total:number;items:{senseId:string;occurrences:number;levels:string[];contexts:{excerpt:string}[];status:string;profiles:unknown[]}[]};
+   assert.equal(queue.items.length,queue.total);
+   assert.equal(new Set(queue.items.map(i=>i.senseId)).size,queue.total);
+   assert.ok(queue.items.some(i=>i.occurrences>1&&i.contexts.length>0));
+   assert.ok(queue.items.every(i=>i.levels.length>0&&i.contexts.length<=4));
+   assert.equal((await fetch(base+'/api/cms/story/quality/senses')).status,403);
+   const beforeRepair=await readCurriculumAudit(db);
+   const flagged=beforeRepair.chapters.filter(c=>c.issues.some(i=>i.kind==='review-without-prior'));
+   assert.equal(flagged.length,10);
+   const attemptsBefore=await db.storyChapterCompletion.count();
+   const senseCountBefore=await db.lexemeSense.count();
+   let corrections=0;
+   for(const c of flagged){
+    const old=await publishedRevision(db,c.id,c.revisionId);
+    const input={chapterId:c.id,revisionId:c.revisionId,confirmed:true};
+    assert.equal((await post('/quality/repair',{...input,confirmed:false})).status,400);
+    const repaired=await post('/quality/repair',input);assert.equal(repaired.status,201);
+    const result=await repaired.json() as {revisionId:string;changed:{senseId:string}[]};corrections+=result.changed.length;
+    assert.notEqual(result.revisionId,c.revisionId);
+    const next=await publishedRevision(db,c.id);
+    assert.equal(next.revisionId,result.revisionId);
+    assert.equal(storyText(next.chapter),storyText(old.chapter));
+    assert.deepEqual(next.senseIds,old.senseIds);
+    assert.deepEqual((await publishedRevision(db,c.id,c.revisionId)).chapter.targets,old.chapter.targets);
+    assert.equal((await post('/quality/repair',input)).status,409);
+   }
+   assert.equal(corrections,12);
+   assert.equal(await db.storyChapterCompletion.count(),attemptsBefore);
+   assert.equal(await db.lexemeSense.count(),senseCountBefore);
+   const afterRepair=await readCurriculumAudit(db);
+   assert.equal(afterRepair.chapters.flatMap(c=>c.issues).filter(i=>i.kind==='review-without-prior').length,0);
+   assert.equal(afterRepair.levels.reduce((n,l)=>n+l.verifiedReviews,0),226);
+   console.log('Verified all twelve editorial label corrections in new revisions, old content and learning record preservation, contextual review queue and stale-version protection.');
+
 
 
 
