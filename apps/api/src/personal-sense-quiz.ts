@@ -1,0 +1,86 @@
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { randomInt, randomUUID } from 'node:crypto';
+
+export type QuizKind='meaning'|'blank';
+export type QuizMode=QuizKind|'mixed';
+export type QuizSense={id:string;wordId:string;part:string;meaning:string;example:string;word:{text:string}};
+const normalized=(s:string)=>s.trim().replace(/\s+/gu,' ').toLocaleLowerCase('en-US');
+export function maskHeadword(example:string,headword:string){
+  const text=headword.trim();
+  if(!text)return null;
+  const escaped=text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const pattern=new RegExp('(?<![\\p{L}\\p{N}_’\\x27-])'+escaped+'(?![\\p{L}\\p{N}_’\\x27-])','giu');
+  const matches=[...example.matchAll(pattern)];
+  if(matches.length!==1)return null;
+  const hit=matches[0],i=hit.index!;
+  return example.slice(0,i)+'_____'+example.slice(i+hit[0].length);
+}
+function shuffled<T>(items:readonly T[]){
+  const copy=[...items];
+  for(let i=copy.length-1;i>0;i--){const j=randomInt(i+1);[copy[i],copy[j]]=[copy[j],copy[i]]}
+  return copy;
+}
+export function makeQuiz(sense:QuizSense,siblings:QuizSense[],kind:QuizKind){
+  const {id,part,meaning,example,word}=sense;
+  if(!part.trim()||!meaning.trim()||!example.trim())return null;
+  const base={senseId:id,kind,wordText:word.text,part,meaning,example};
+  const masked=maskHeadword(example,word.text);
+  if(kind==='blank'){
+    if(!masked)return null;
+    return {...base,prompt:masked,options:[] as string[],answer:word.text};
+  }
+  if(!masked)return null;
+  const alternatives=new Map<string,string>();
+  for(const sibling of siblings){
+    if(sibling.id===id||sibling.wordId!==sense.wordId||!sibling.meaning.trim()||!sibling.example.trim()||normalized(sibling.example)===normalized(example))continue;
+    const key=normalized(sibling.meaning);
+    if(key!==normalized(meaning))alternatives.set(key,sibling.meaning);
+  }
+  if(!alternatives.size)return null;
+  return {...base,prompt:example,options:shuffled([meaning,...shuffled([...alternatives.values()]).slice(0,3)]),answer:meaning};
+}
+export async function issuePersonalQuiz(db:PrismaClient,mode:QuizMode,bankId?:string){
+  if(!['meaning','blank','mixed'].includes(mode))throw new BadRequestException('无效训练模式');
+  return db.$transaction(async tx=>{
+    if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
+    const scope:Prisma.WordSenseWhereInput={archivedAt:null,...(bankId?{word:{banks:{some:{bankId}}}}:{})};
+    const senses=await tx.wordSense.findMany({where:scope,select:{id:true,wordId:true,part:true,meaning:true,example:true,word:{select:{text:true}}},orderBy:[{createdAt:'asc'},{id:'asc'}]});
+    const groups=new Map<string,QuizSense[]>();
+    for(const sense of senses){const items=groups.get(sense.wordId)??[];items.push(sense);groups.set(sense.wordId,items)}
+    const recent=await tx.wordSenseQuiz.findMany({where:{answeredAt:{not:null},sense:scope},select:{senseId:true,kind:true,correct:true},orderBy:[{answeredAt:'desc'},{id:'desc'}],take:500});
+    const latest=new Map<string,boolean|null>();
+    for(const row of recent){const key=row.senseId+':'+row.kind;if(!latest.has(key))latest.set(key,row.correct)}
+    const rank=(id:string,kind:QuizKind)=>{const status=latest.get(id+':'+kind);return status===false?0:status===undefined?1:2};
+    const kinds:QuizKind[]=mode==='mixed'?['meaning','blank']:[mode];
+    const queues=kinds.map(kind=>senses.map(s=>makeQuiz(s,groups.get(s.wordId)??[],kind)).filter(q=>q!==null).sort((a,b)=>rank(a.senseId,kind)-rank(b.senseId,kind)));
+    const candidates:NonNullable<ReturnType<typeof makeQuiz>>[]=[];
+    const seen=new Set<string>();
+    while(candidates.length<10&&queues.some(q=>q.length)){
+      for(const queue of queues){
+        let next=queue.shift();
+        while(next&&seen.has(next.senseId))next=queue.shift();
+        if(next&&candidates.length<10){candidates.push(next);seen.add(next.senseId)}
+      }
+    }
+    const rows=candidates.map(q=>({...q,id:randomUUID()}));
+    if(rows.length)await tx.wordSenseQuiz.createMany({data:rows});
+    return {items:rows.map(({id,kind,prompt,options,wordText,part,meaning})=>({id,kind,prompt,options,part,...(kind==='meaning'?{wordText}:{clue:meaning})}))};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
+}
+
+export async function answerPersonalQuiz(db:PrismaClient,id:string,response:string){
+  const submitted=response.trim();
+  if(!submitted||submitted.length>2000)throw new BadRequestException('请输入有效答案');
+  return db.$transaction(async tx=>{
+    await tx.$queryRaw`SELECT id FROM "WordSenseQuiz" WHERE id = ${id} FOR UPDATE`;
+    const row=await tx.wordSenseQuiz.findUnique({where:{id}});
+    if(!row)throw new NotFoundException('题目不存在');
+    const options=Array.isArray(row.options)?row.options:[];
+    if(row.kind==='meaning'&&!options.includes(submitted))throw new BadRequestException('请选择题目提供的释义');
+    if(row.response!==null&&row.response!==submitted)throw new ConflictException('此题已提交，请使用原答案重试');
+    const correct=row.kind==='blank'?normalized(submitted)===normalized(row.answer):submitted===row.answer;
+    if(row.response===null)await tx.wordSenseQuiz.update({where:{id},data:{response:submitted,correct,answeredAt:new Date()}});
+    return {correct:row.correct??correct,answer:row.answer,wordText:row.wordText,meaning:row.meaning,example:row.example,part:row.part};
+  });
+}
