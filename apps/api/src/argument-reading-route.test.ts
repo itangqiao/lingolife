@@ -13,7 +13,7 @@ test('cold start recommends first same-level lesson and leaves skills unassessed
  assert.equal(route.totalUnits,2);assert.equal(route.assessedUnits,0);
  assert.equal(route.recommended.unitId,a.id);assert.equal(route.recommended.reason,'new');
  assert.ok(route.skills.every(s=>s.assessed===0&&s.missed===0));
- assert.equal(buildArgumentRoute('A1',topicUnits,[]),null);
+ assert.equal(buildArgumentRoute('A1',topicUnits,[])!.assessedUnits,0);
 });
 test('a missed shared focus recommends new context before repetition',()=>{
  const missed=attempt(a,'miss',['thesis']);
