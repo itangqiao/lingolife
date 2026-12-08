@@ -1,7 +1,11 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { topicUnits, type TopicUnit,type TopicLevel } from './topic-vocabulary-content';
+import { topicUnits, topicVocabularyTags, type TopicUnit,type TopicLevel } from './topic-vocabulary-content';
 import { spiralCafeUnits } from './spiral-cafe-content';
+export function topicSourceCounts(unit:TopicUnit<TopicLevel>){
+ const rows=unit.items.map(topicVocabularyTags);
+ return {ielts:rows.filter(t=>t.includes('雅思词表收录')).length,graduate:rows.filter(t=>t.includes('考研词表收录')).length,overlap:rows.filter(t=>t.includes('雅思×考研交集')).length,extension:rows.filter(t=>t.includes('主题扩展')).length};
+}
 export type PathAttempt={unitId:string;level:string;answers:unknown;createdAt:Date;id:string};
 export function buildTopicPaths(attempts:PathAttempt[]){
  const stages=spiralCafeUnits.map(u=>{
@@ -27,13 +31,13 @@ export async function topicCatalog(db:Db,level:TopicLevel){
  const attempts=await db.topicVocabularyAttempt.findMany({where:{level},orderBy:[{createdAt:'desc'},{id:'asc'}],select:{unitId:true,answers:true,correct:true,total:true,createdAt:true,selfAssessment:true}});
  const units=topicUnits.filter(u=>u.level===level).map(u=>{
   const history=attempts.filter(a=>a.unitId===u.id),latest=history[0],answers=latest?.answers as number[]|undefined;
-  return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment}:null,missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
+  return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,sourceCounts:topicSourceCounts(u),attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment}:null,missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
  });
  return {units,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),notice:'原创主题课程，独立于主线章节解锁。等级为编辑目标；选择题评价当前搭配语境，迁移表达由本人自评。积分、FSRS 和词汇星级不会自动改变。'};
 }
 export function topicLesson(level:TopicLevel,id:string){
  const u=findUnit(level,id);
- return {...u,reference:undefined,items:u.items.map(({correct,explanation,...i})=>i)};
+ return {...u,reference:undefined,items:u.items.map(({correct,explanation,...i})=>({...i,tags:topicVocabularyTags(i)}))};
 }
 export async function submitTopic(db:PrismaClient,level:TopicLevel,id:string,input:Input){
  const unit=findUnit(level,id),score=gradeTopic(unit,input.answers);
@@ -43,6 +47,6 @@ export async function submitTopic(db:PrismaClient,level:TopicLevel,id:string,inp
   const prior=await tx.topicVocabularyAttempt.findUnique({where:{id:input.id}});
   if(prior&&(prior.level!==level||prior.unitId!==id||prior.expression!==expression||prior.selfAssessment!==input.selfAssessment||JSON.stringify(prior.answers)!==JSON.stringify(input.answers)))throw new ConflictException('请求标识已使用');
   const saved=prior??await tx.topicVocabularyAttempt.create({data:{id:input.id,unitId:id,level,answers:input.answers,expression,selfAssessment:input.selfAssessment,...score}});
-  return {id:saved.id,correct:saved.correct,total:saved.total,expression:saved.expression,selfAssessment:saved.selfAssessment,reference:unit.reference,items:unit.items.map((item,i)=>({...item,selected:input.answers[i]}))};
+  return {id:saved.id,correct:saved.correct,total:saved.total,expression:saved.expression,selfAssessment:saved.selfAssessment,reference:unit.reference,items:unit.items.map((item,i)=>({...item,selected:input.answers[i],tags:topicVocabularyTags(item)}))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('保存冲突，请重试同一请求');throw e}
 }
