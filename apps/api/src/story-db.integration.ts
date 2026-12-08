@@ -15,6 +15,7 @@ import { generateStoryChapter } from './story-generate';
 import { importVocabularyProfiles } from './vocabulary-profile-import';
 import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
+import { readAdaptivePlan } from './story-adaptive';
 
 async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
@@ -210,6 +211,25 @@ async function verify(){
    assert.equal(enhanced.learner.total,wordCount(storyText(bundle.chapters[0])));
    assert.equal(enhanced.profile.matched,enhanced.profile.exact+enhanced.profile.inferred);
    console.log('Verified personal lexical evidence and inferred forms with live database records.');
+   const firstTarget=bundle.chapters[0].targets[0].text;
+   const firstFeedback=await fetch(base+'/api/story/a2-01/encounter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revisionId:'a2-01:v1',target:firstTarget,kind:'story_recall_missed'})});
+   assert.equal(firstFeedback.status,201);
+   const feedbackResult=await firstFeedback.json() as {recorded:boolean};
+   assert.equal(feedbackResult.recorded,true);
+   const persisted=await db.storyTargetFeedback.findUniqueOrThrow({where:{revisionId_target:{revisionId:'a2-01:v1',target:firstTarget}}});
+   assert.equal(persisted.recall,'missed');
+   const adaptive=await readAdaptivePlan(db,'A2');
+   assert.ok(adaptive.plan.recallCount>=1);
+   assert.ok(adaptive.missedTerms.includes(firstTarget));
+   const other=await readAdaptivePlan(db,'B1');
+   assert.equal(other.plan.recallCount,0);
+   const boardWithPlan=await fetch(base+'/api/story?level=A2');
+   assert.equal(boardWithPlan.status,200);
+   const adaptiveBoard=await boardWithPlan.json() as {adaptive:{level:string;recallCount:number}};
+   assert.equal(adaptiveBoard.adaptive.level,'A2');
+   assert.ok(adaptiveBoard.adaptive.recallCount>=1);
+   console.log('Verified revision-scoped target feedback, level isolation and adaptive board delivery.');
+
 
 
 
