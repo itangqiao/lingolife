@@ -434,6 +434,33 @@ async function verify(){
    assert.equal(progress.life.budget.rent,rentBeforeMove+38);
    assert.equal(activityStatus('A2:move'),'completed');
    console.log('Verified end-to-end job progression, changed wages, housing upgrade and prospective rent.');
+   type MissionBoard={date:string;day:number;items:{id:string;periodKey:string;status:string}[];points:{learning:number;world:number}};
+   const missionBoard=async(level='A2')=>{const r=await fetch(base+'/api/story/missions?level='+level);assert.equal(r.status,200);return await r.json() as MissionBoard};
+   const missions=await missionBoard();
+   assert.equal(missions.items.length,19);
+   assert.equal(missions.items.find(m=>m.id==='first-chapter')?.status,'ready');
+   assert.equal(missions.items.find(m=>m.id==='three-chapters')?.status,'locked');
+   const claim=(body:unknown,level='A2')=>fetch(base+'/api/story/missions/claim?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const firstClaim={id:randomUUID(),missionId:'first-chapter',period:'lifetime'};
+   assert.equal((await claim({...firstClaim,id:randomUUID()},'B1')).status,400);
+   assert.equal((await claim({...firstClaim,id:randomUUID(),missionId:'three-chapters'})).status,400);
+   assert.equal((await claim({...firstClaim,id:randomUUID(),period:'expired'})).status,400);
+   const claimed=await claim(firstClaim);assert.equal(claimed.status,201);
+   const claimedBoard=await claimed.json() as MissionBoard;
+   assert.equal(claimedBoard.points.learning,30);
+   assert.equal(claimedBoard.points.world,0);
+   assert.equal(claimedBoard.items.find(m=>m.id==='three-chapters')?.status,'ready');
+   assert.equal((await claim(firstClaim)).status,201);
+   assert.equal((await claim({...firstClaim,id:randomUUID()})).status,400);
+   assert.equal(await db.storyMissionClaim.count(),1);
+   assert.equal((await claim({id:randomUUID(),missionId:'new-job',period:'lifetime'})).status,201);
+   const earned=await missionBoard();
+   assert.deepEqual(earned.points,{learning:30,world:80});
+   assert.deepEqual((await missionBoard('B1')).points,{learning:0,world:0});
+   const afterRewards=await (await fetch(base+'/api/story/world?level=A2')).json() as GrowthWorld;
+   assert.equal(afterRewards.life.budget.balance,progress.life.budget.balance);
+   console.log('Verified mission chains, reward claims, duplicate protection, level isolation and independent economy.');
+
 
 
 
