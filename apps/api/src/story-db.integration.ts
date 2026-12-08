@@ -997,6 +997,16 @@ async function verify(){
    assert.deepEqual(queued.items.map(x=>x.id),[otherPersonalSense.id]);
    // The synthetic test clock deliberately moves one reviewed card into the past.
    await db.wordSense.update({where:{id:first.id},data:{reviewDueAt:new Date(Date.now()-60000)}});
+   const memoryDiagnostic=await (await fetch(base+'/api/practice/personal-sense-diagnostics?bankId='+encodeURIComponent(queueBank.id))).json() as {memory:{reviewed:number;new:number;overdue:number;meanRetrievability:number|null;medianStabilityDays:number|null;riskItems:{id:string;retrievability:number;stability:number;dueAt:string;overdueDays:number}[]}};
+   assert.equal(memoryDiagnostic.memory.reviewed,1);
+   assert.equal(memoryDiagnostic.memory.overdue,1);
+   assert.ok((memoryDiagnostic.memory.meanRetrievability??0)>0);
+   assert.ok((memoryDiagnostic.memory.medianStabilityDays??0)>0);
+   const memoryItem=memoryDiagnostic.memory.riskItems.find(item=>item.id===first.id);
+   assert.ok(memoryItem);
+   assert.ok(memoryItem.retrievability>0&&memoryItem.retrievability<=1);
+   assert.equal(memoryItem.overdueDays,0);
+
    const dueQueue=await (await fetch(scopedQueueUrl)).json() as {due:number;items:{id:string}[]};
    assert.equal(dueQueue.due,1);
    assert.deepEqual(dueQueue.items.map(x=>x.id),[first.id,otherPersonalSense.id]);
