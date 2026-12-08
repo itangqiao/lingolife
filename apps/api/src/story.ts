@@ -19,6 +19,7 @@ import { listeningCatalog, getListeningLesson, submitListening } from './story-l
 import { topicCatalog, topicLesson, submitTopic } from './topic-vocabulary';
 import { readCoreGrowth } from './core-vocabulary-growth';
 import { transferCatalog, submitTransfer } from './core-transfer';
+import { relationNodes } from './core-relations';
 import { listCoreReading, recordCoreReading } from './core-reading-signals';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
@@ -185,6 +186,9 @@ export class StoryController{
   return topicCatalog(this.db,level);
  }
  @Get('topics/growth') async topicGrowth(){return readCoreGrowth(this.db)}
+ @Get('topics/relations') async relations(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return {nodes:relationNodes.filter(n=>n.level===level),notice:'关联词为原创编辑学习内容；来源标签仅对应核心词头。'}}
+ @Get('topics/relations/practice') async relationPractice(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return transferCatalog(this.db,level,'relations')}
+ @Post('topics/relations/practice') async relationSubmit(@Query('level') level:string,@Body() dto:CoreTransferDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return submitTransfer(this.db,level,dto,'relations')}
  @Get('topics/transfer') async transfer(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return transferCatalog(this.db,level)}
  @Post('topics/transfer') async transferSubmit(@Query('level') level:string,@Body() dto:CoreTransferDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return submitTransfer(this.db,level,dto)}
  @Get('topics/:id/reading') async coreReading(@Query('level') level:string,@Param('id') id:string){return listCoreReading(this.db,id,level)}
