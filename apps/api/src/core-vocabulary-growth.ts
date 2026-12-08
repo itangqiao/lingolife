@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { coreReadingUnits } from './core-reading-content';
+import { transferEvidence } from './core-transfer';
 import type { ReadingSignal } from './core-reading-signals';
 import type { TopicUnit } from './topic-vocabulary-content';
 
@@ -61,5 +62,7 @@ export function buildCoreGrowth(attempts:GrowthAttempt[],units:TopicUnit[]=coreR
 export async function readCoreGrowth(db:PrismaClient){
  const rows=await db.topicVocabularyAttempt.findMany({where:{unitId:{in:coreReadingUnits.map(u=>u.id)}},select:{id:true,unitId:true,level:true,answers:true,expression:true,selfAssessment:true,createdAt:true}});
  const signals=await db.coreReadingSignal.findMany({where:{unitId:{in:coreReadingUnits.map(u=>u.id)}},select:{unitId:true,itemId:true,level:true,contextId:true,kind:true,createdAt:true}});
- return buildCoreGrowth(rows,coreReadingUnits,signals);
+ const growth=buildCoreGrowth(rows,coreReadingUnits,signals);
+ const transfers=transferEvidence(await db.coreTransferAttempt.findMany());
+ return {...growth,transfer:{total:transfers.length,attempted:transfers.filter(e=>e.attempts>0).length,latestCorrect:transfers.filter(e=>e.latestCorrect===true).length,missed:transfers.filter(e=>e.latestCorrect===false).length},items:growth.items.map(word=>({...word,senses:word.senses.map(sense=>({...sense,expressions:sense.expressions.map(e=>({...e,transfer:transfers.filter(t=>t.unitId===e.unitId&&e.id===t.unitId+':'+t.itemId)}))}))}))};
 }
