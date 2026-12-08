@@ -1,6 +1,21 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { topicUnits, type TopicUnit,type TopicLevel } from './topic-vocabulary-content';
+import { spiralCafeUnits } from './spiral-cafe-content';
+export type PathAttempt={unitId:string;level:string;answers:unknown;createdAt:Date;id:string};
+export function buildTopicPaths(attempts:PathAttempt[]){
+ const stages=spiralCafeUnits.map(u=>{
+  const valid=attempts.filter(a=>a.unitId===u.id&&a.level===u.level&&Array.isArray(a.answers)&&a.answers.length===u.items.length&&a.answers.every((x,i)=>Number.isInteger(x)&&x>=0&&x<u.items[i].options.length));
+  const ordered=[...new Map(valid.map(a=>[a.id,a])).values()].sort((a,b)=>b.createdAt.getTime()-a.createdAt.getTime()||a.id.localeCompare(b.id));
+  const latest=ordered[0];
+  return {unitId:u.id,level:u.level,episode:u.series!.episode,title:u.title,zh:u.zh,words:u.series!.reading.map(p=>p.en).join(' ').split(/\s+/).length,expressions:u.items.map(i=>i.phrase),attempts:ordered.length,latest:latest?{correct:gradeTopic(u,latest.answers as number[]).correct,total:u.items.length}:null};
+ });
+ return {paths:[{id:'spiral-cafe',title:spiralCafeUnits[0].series!.title,stages,completed:stages.filter(s=>s.attempts>0).length,total:stages.length,next:stages.find(s=>!s.attempts)?.unitId??null}],notice:'六个等级共享人物和主题，按语言复杂度逐渐深入。各阶段可独立学习，完成表示已有真实提交，不代表已掌握或通过等级认证。'};
+}
+export async function topicPaths(db:Db){
+ const rows=await db.topicVocabularyAttempt.findMany({where:{unitId:{in:spiralCafeUnits.map(u=>u.id)}},select:{unitId:true,level:true,answers:true,createdAt:true,id:true}});
+ return buildTopicPaths(rows);
+}
 type Input={id:string;answers:number[];expression:string;selfAssessment:string};
 type Db=PrismaClient|Prisma.TransactionClient;
 function findUnit(level:TopicLevel,id:string){const u=topicUnits.find(u=>u.level===level&&u.id===id);if(!u)throw new BadRequestException('该主题课程不存在或不属于当前等级');return u}
