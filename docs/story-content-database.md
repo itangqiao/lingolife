@@ -91,3 +91,22 @@ Content Studio's dictionary can filter by personal bank (IELTS, graduate exam or
 Personalized AI generation retrieves up to 120 manually reviewed, level-eligible senses from the selected bank, independent of the 500-word coverage sample; at most 12 new candidates enter the prompt. Existing story reviews continue to use their historical sense evidence and word-level recall ranking. An IELTS or graduate-exam bank name is not itself CEFR evidence. Sense review does not update personal mastery. No comprehensive external CEFR corpus is bundled, and full-text CEFR or i+1 measurement still requires separate work.
 
 The integration suite checks two banks sharing one lexeme, independent levels, explicit review, idempotent sense registration, correct bank/level filtering, and AI selection that excludes above-level reviewed senses. Test-only sources are synthetic, not real grading claims.
+
+## External CEFR vocabulary profiles
+
+The original CSV files in `packages/db/content/cefr/` are preserved byte-for-byte from Open Language Profiles, including source duplicates, POS, themes and notes. Source versions and Git blob SHA-1 values are checked before importing. Attribution and original terms are retained in `UPSTREAM-README.md` and the database source registry.
+
+- CEFR-J Wordlist 1.5, Yukio Tono, Tokyo University of Foreign Studies: 7,799 original rows (A1 1,164; A2 1,411; B1 2,446; B2 2,778). The upstream repository permits research/commercial use with proper citation. The official site also provides 1.6; this package deliberately pins the available CSV 1.5, not 1.6. Review the applicable source terms before redistribution or commercial deployment.
+- Octanove Vocabulary Profile C1/C2 1.0, Octanove Labs: 2,136 original rows (C1 1,111; C2 1,025), CC BY-SA 4.0. Original data is unchanged; keep its attribution and license on redistribution of the dataset and its adaptations. This license applies to the imported data, not an assertion about every other project component.
+
+After applying the new Prisma migration and generating the client, run:
+
+```sh
+npm run profile:import
+```
+
+The import registers 9,935 source rows under separate source/version records in PostgreSQL, preserves raw metadata and is repeatable without duplicating records. The shared Lexeme keys are normalized; original headwords, multiple POS/level rows and source duplicates are retained. The external profiles contain no independently verified specific Chinese meanings; this import never creates reviewed LexemeSense records, never promotes mastery, and never adds thousands of words to a learner's personal banks.
+
+Content Studio → Vocabulary dictionary displays source-specific headword/POS grades and their licenses. The word-profile level filter is separate from the sense-level filter. The chapter validation/AI preview includes a conservative exact-surface lexical audit. All matching levels at or below target, all matching levels above target, mixed levels, and unlisted forms are counted separately. This is a screening report only: there is no automatic lemmatization, POS disambiguation or contextual sense classification. Multiword/variant headwords are kept intact and not split into inferred levels. No source rows means the audit is unavailable. Edits invalidate the displayed scan until revalidation. The AI's reviewed-sense eligibility remains unchanged; word-level profiles are not promoted into reviewed meanings.
+
+The isolated PostgreSQL integration test imports both pinned sources twice and checks row counts, unchanged sense counts/mastery, exact-surface scan accounting and CMS filter responses. The original CSV data is independent of the runtime application logic.
