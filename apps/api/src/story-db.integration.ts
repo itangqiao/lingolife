@@ -555,6 +555,13 @@ async function verify(){
    assert.equal(coreSaved.status,201);
    const coreResult=await coreSaved.json() as {correct:number;total:number};assert.equal(coreResult.correct,4);assert.equal(coreResult.total,4);
    assert.equal((await (await fetch(topicBase+'?level=B1')).json() as {completed:number}).completed,1);
+   const coreGrowthResponse=await fetch(topicBase+'/growth');assert.equal(coreGrowthResponse.status,200);
+   const coreGrowth=await coreGrowthResponse.json() as {summary:{assessed:number;latestCorrect:number;expressionMatches:number};items:{headword:string;senses:{id:string;expressions:{attempts:number;latestCorrect:boolean|null;expressionMatches:number}[]}[]}[]};
+   assert.equal(coreGrowth.summary.assessed,4);assert.equal(coreGrowth.summary.latestCorrect,4);assert.equal(coreGrowth.summary.expressionMatches,1);
+   const addressGrowth=coreGrowth.items.find(w=>w.headword==='address')!;
+   assert.equal(addressGrowth.senses.find(s=>s.id==='address:n:postal')!.expressions[0].attempts,0);
+   assert.equal(addressGrowth.senses.find(s=>s.id==='address:v:deal-with')!.expressions[0].latestCorrect,true);
+
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
    // The published extension must retain exact prior sense identity, not merely spelling.
