@@ -968,8 +968,8 @@ async function verify(){
    assert.equal(ratedSense.mastery,'LEARNING');
    assert.equal((await db.word.findUniqueOrThrow({where:{id:preserved.id}})).mastery,'ACTIVE');
    assert.equal((await sendSense(personalUrl+'/'+first.id,'PATCH',{...noun,meaning:'完全不同的义项'})).status,409);
-   const other=await db.wordSense.findFirstOrThrow({where:{wordId:preserved.id,id:{not:first.id}}});
-   assert.equal(other.mastery,'NEW');assert.equal(other.reviewDueAt,null);
+   const otherPersonalSense=await db.wordSense.findFirstOrThrow({where:{wordId:preserved.id,id:{not:first.id}}});
+   assert.equal(otherPersonalSense.mastery,'NEW');assert.equal(otherPersonalSense.reviewDueAt,null);
    assert.equal((await sendSense(personalUrl+'/'+first.id+'/archive','PATCH',{archived:true})).status,200);
    const archivedSense=await db.wordSense.findUniqueOrThrow({where:{id:first.id}});
    assert.equal((await sendSense(ratingUrl,'POST',{id:randomUUID(),version:archivedSense.reviewVersion,rating:1})).status,409);
