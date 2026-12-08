@@ -1,8 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chapters, chapterOpening, chapterRecall, storyText, wordCount } from './story-content';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { storyText, wordCount, recallText, type ImportedChapter, type PublishedLevel } from './story-content';
+import { validateBundle } from './story-import';
 import { matchVocabulary } from './recurrence';
 import { lexicalEvidence, textAudit } from './story-difficulty';
+import { publishedLevels, levelRules, isPublishedLevel } from './story-seasons';
+const bundle=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-v1.json'),'utf8')));
+const storySeasons=Object.fromEntries(publishedLevels.map(level=>[level,{volumes:bundle.seasons.find(s=>s.level===level)!.volumes,chapters:bundle.chapters.filter(c=>c.level===level)}])) as Record<PublishedLevel,{volumes:{id:number;title:string}[];chapters:ImportedChapter[]}>;
+const chapters=storySeasons.A2.chapters;
+const findStoryChapter=(id:string)=>bundle.chapters.find(c=>c.id===id);
+const seasonOpening=(level:PublishedLevel,index:number,choice:number)=>storySeasons[level].chapters[index-1]?.choices[choice]?.nextOpening||'';
+const seasonRecall=(level:PublishedLevel,index:number,history:{chapterIndex:number;choice:number}[])=>recallText(storySeasons[level].chapters[index]?.recalls||[],history);
+const chapterOpening=(index:number,choice:number)=>seasonOpening('A2',index,choice);
+const chapterRecall=(index:number,history:{chapterIndex:number;choice:number}[])=>seasonRecall('A2',index,history);
+const chapterVolume=(level:PublishedLevel,index:number)=>storySeasons[level].chapters[index]?.volume;
+
 test('A2 three volumes have substantial chapters, images and real vocabulary occurrences',()=>{
  assert.equal(chapters.length,12);
  for(const chapter of chapters){
@@ -38,8 +52,7 @@ test('source-checked target words do not certify whole-text CEFR',()=>{
  assert.equal(audit.reviewStatus,'editorial-draft');assert.equal(audit.lengthPass,true);assert.equal(audit.missing.length,0);assert.equal(audit.sourceCheckedTargets+audit.sourceUncheckedTargets,audit.targetCount);
 });
 
-import { publishedLevels, storySeasons, levelRules, findStoryChapter, seasonOpening, seasonRecall, chapterVolume, isPublishedLevel } from './story-seasons';
-import { targetSenseEvidence } from './story-difficulty';
+
 test('each published level has an independent continuous arc and follows its own editorial limits',()=>{
  const ids=new Set<string>();
  const rank={A1:0,A2:1,B1:2,B2:3};
@@ -52,7 +65,7 @@ test('each published level has an independent continuous arc and follows its own
    const audit=textAudit(storyText(chapter),chapter.targets,matchVocabulary,level);
    assert.ok(audit.lengthPass,chapter.id);assert.ok(audit.targetCountPass,chapter.id);assert.deepEqual(audit.missing,[]);
    assert.equal(audit.minWords,rule.minWords);assert.equal(audit.reviewStatus,'editorial-draft');
-   for(const t of chapter.targets){if(t.kind==='review')assert.ok(seen.has(t.text),chapter.id+': '+t.text);seen.add(t.text);const e=targetSenseEvidence[t.text];if(e)assert.ok(rank[e.level]<=rank[level],chapter.id+': '+t.text)}
+   for(const t of chapter.targets){if(t.kind==='review')assert.ok(seen.has(t.text),chapter.id+': '+t.text);seen.add(t.text);const e=t.evidence;if(e)assert.ok(rank[e.level]<=rank[level],chapter.id+': '+t.text)}
    if(index>0){assert.ok(seasonOpening(level,index,0));assert.notEqual(seasonOpening(level,index,0),seasonOpening(level,index,1))}
   }
  }
@@ -77,15 +90,13 @@ test('B1 and B2 first volumes reach their fourth chapter and retain earlier deci
  }
 });
 
-import { storyForms, storyBankCandidates, storyTermMatch } from './story-forms';
-test('curated inflections preserve boundaries and support reverse bank matching',()=>{
- assert.ok(storyForms('improve').includes('improved'));
- assert.ok(storyBankCandidates('mistake').includes('mistakes'));
- assert.ok(storyBankCandidates('includes').includes('include'));
- assert.ok(storyTermMatch('She improved her English.','improve',matchVocabulary));
- assert.equal(storyTermMatch('The important word is improvement.','improve',matchVocabulary),false);
- assert.equal(storyTermMatch('We are looking forward to it.','looking for',matchVocabulary),false);
- assert.deepEqual(storyForms('constructor'),['constructor']);
+test('curated forms in the portable bundle preserve boundaries',()=>{
+ const improve=bundle.chapters.flatMap(c=>c.targets).find(t=>t.text==='improve');
+ assert.ok(improve?.forms?.includes('improved'));
+ const mistakes=bundle.chapters.flatMap(c=>c.targets).find(t=>t.text==='mistakes');
+ assert.ok(mistakes?.forms?.includes('mistake'));
+ assert.equal(matchVocabulary('The important word is improvement.','improve'),false);
+ assert.equal(matchVocabulary('We are looking forward to it.','looking for'),false);
 });
 test('third A2 volume retains earlier choices and index compatibility',()=>{
  assert.equal(storySeasons.A2.chapters[8].id,'a2-09');
@@ -107,4 +118,13 @@ test('second B1 and B2 volumes preserve indices and first volume decisions',()=>
   assert.notEqual(seasonOpening(level,4,0),seasonOpening(level,4,1));
   assert.notEqual(seasonRecall(level,5,[{chapterIndex:3,choice:0}]),seasonRecall(level,5,[{chapterIndex:3,choice:1}]));
  }
+});
+
+test('initial import fixture retains every original chapter and recurrence link',()=>{
+ assert.equal(bundle.chapters.length,24);
+ assert.equal(bundle.chapters.reduce((sum,c)=>sum+wordCount(storyText(c)),0),12155);
+ assert.equal(bundle.chapters.flatMap(c=>c.targets).length,215);
+ assert.equal(bundle.chapters.flatMap(c=>c.targets).filter(t=>t.kind==='review').length,113);
+ const invalid=structuredClone(bundle);invalid.chapters[0].targets[0].text='not-in-body';
+ assert.throws(()=>validateBundle(invalid));
 });

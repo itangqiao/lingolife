@@ -172,5 +172,95 @@ model StoryChapterCompletion {
   answer String
   difficulty String
   createdAt DateTime @default(now())
+  revisionId String?
+  revision StoryRevision? @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   @@unique([level, chapterIndex])
+  @@index([revisionId])
+}
+
+// Curriculum identities are stable. Published revisions are immutable.
+model StorySeason {
+  level String @id
+  title String
+  summary String
+  coverAssetKey String
+  coverAsset StoryAsset @relation(fields: [coverAssetKey], references: [key], onDelete: Restrict)
+  volumes StoryVolume[]
+}
+
+model StoryVolume {
+  level String
+  number Int
+  title String
+  season StorySeason @relation(fields: [level], references: [level], onDelete: Restrict)
+  chapters StoryChapter[]
+  @@id([level, number])
+}
+
+model StoryChapter {
+  id String @id
+  level String
+  chapterIndex Int
+  volumeNumber Int
+  volume StoryVolume @relation(fields: [level, volumeNumber], references: [level, number], onDelete: Restrict)
+  revisions StoryRevision[]
+  @@unique([level, chapterIndex])
+  @@index([level, volumeNumber])
+}
+
+model StoryRevision {
+  id String @id
+  chapterId String
+  version Int
+  title String
+  zh String
+  topic String
+  words Int
+  payload Json
+  createdAt DateTime @default(now())
+  publishedAt DateTime?
+  chapter StoryChapter @relation(fields: [chapterId], references: [id], onDelete: Restrict)
+  targets StoryRevisionTarget[]
+  completions StoryChapterCompletion[]
+  @@unique([chapterId, version])
+  @@index([chapterId, publishedAt])
+}
+
+// Dictionary content is shared; Word remains the learner's own vocabulary record.
+model Lexeme {
+  normalized String @id
+  text String
+  forms String[] @default([])
+  senses LexemeSense[]
+}
+
+model LexemeSense {
+  id String @id
+  lexemeKey String
+  meaning String
+  cefr String?
+  evidence String?
+  source String?
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  targets StoryRevisionTarget[]
+  @@index([lexemeKey])
+}
+
+model StoryRevisionTarget {
+  revisionId String
+  position Int
+  senseId String
+  surface String
+  kind String
+  revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  sense LexemeSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  @@id([revisionId, position])
+  @@index([senseId])
+}
+
+model StoryAsset {
+  key String @id
+  kind String
+  locator String
+  seasons StorySeason[]
 }
