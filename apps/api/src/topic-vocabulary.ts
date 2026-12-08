@@ -43,6 +43,6 @@ export async function submitTopic(db:PrismaClient,level:TopicLevel,id:string,inp
   const prior=await tx.topicVocabularyAttempt.findUnique({where:{id:input.id}});
   if(prior&&(prior.level!==level||prior.unitId!==id||prior.expression!==expression||prior.selfAssessment!==input.selfAssessment||JSON.stringify(prior.answers)!==JSON.stringify(input.answers)))throw new ConflictException('请求标识已使用');
   const saved=prior??await tx.topicVocabularyAttempt.create({data:{id:input.id,unitId:id,level,answers:input.answers,expression,selfAssessment:input.selfAssessment,...score}});
-  return {id:saved.id,correct:saved.correct,total:saved.total,expression:saved.expression,selfAssessment:saved.selfAssessment,reference:unit.reference,items:unit.items.map((item,i)=>({...item,selected:input.answers[i]}))};
+  return {id:saved.id,correct:saved.correct,total:saved.total,expression:saved.expression,selfAssessment:saved.selfAssessment,reference:unit.reference,items:unit.items.map((item,i)=>({...item,selected:input.answers[i],tags:topicVocabularyTags(item)}))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('保存冲突，请重试同一请求');throw e}
 }
