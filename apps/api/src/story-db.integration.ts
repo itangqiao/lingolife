@@ -625,6 +625,32 @@ async function verify(){
    assert.equal(nextReadingPlan.recommended.unitId,'b1:adaptive:library:v1');
    assert.equal(nextReadingPlan.alternatives[0].correct,4);
    assert.equal((await fetch(adaptiveUrl.replace('level=B1','level=C1'))).status,400);
+   const captureUrl=topicBase+'/'+encodeURIComponent('a2:adaptive:parcel:v1')+'/capture?level=A2';
+   const captureBody={paragraph:1,surface:'home address',meaning:'住宅地址'};
+   const sendCapture=(body:unknown,url=captureUrl)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   assert.equal((await sendCapture({...captureBody,paragraph:2})).status,400);
+   assert.equal((await sendCapture(captureBody,captureUrl.replace('level=A2','level=B1'))).status,400);
+   const captureResponse=await sendCapture(captureBody);assert.equal(captureResponse.status,201);
+   const captured=await captureResponse.json() as {wordId:string;bankId:string;reviewReady:boolean;created:boolean};
+   assert.equal(captured.reviewReady,true);assert.equal(captured.created,true);
+   const wordBefore=await db.word.findUniqueOrThrow({where:{id:captured.wordId}});
+   await db.word.update({where:{id:captured.wordId},data:{mastery:'ACTIVE',meaning:'自定义住所'}});
+   assert.equal((await sendCapture(captureBody)).status,201);
+   const secondCapture=await sendCapture({...captureBody,meaning:'邮寄住址'});assert.equal(secondCapture.status,201);
+   const preserved=await db.word.findUniqueOrThrow({where:{id:captured.wordId}});
+   assert.equal(preserved.meaning,'自定义住所');assert.equal(preserved.mastery,'ACTIVE');assert.equal(preserved.example,wordBefore.example);
+   assert.equal(await db.coreReadingCapture.count({where:{wordId:captured.wordId}}),2);
+   assert.equal(await db.bankWord.count({where:{wordId:captured.wordId,bankId:captured.bankId}}),1);
+   const pendingCapture=await sendCapture({paragraph:1,surface:'shoes',meaning:''});assert.equal(pendingCapture.status,201);
+   const pendingWord=await pendingCapture.json() as {wordId:string};
+   const pendingBefore=await db.word.findUniqueOrThrow({where:{id:pendingWord.wordId}});
+   assert.equal((await sendCapture({paragraph:1,surface:'shoes',meaning:'鞋子'})).status,201);
+   const pendingAfter=await db.word.findUniqueOrThrow({where:{id:pendingWord.wordId}});
+   assert.equal(pendingAfter.meaning,pendingBefore.meaning.trim()?pendingBefore.meaning:'鞋子');
+   const captures=await (await fetch(topicBase+'/captures?level=A2&unitId='+encodeURIComponent('a2:adaptive:parcel:v1'))).json() as {total:number};
+   assert.equal(captures.total,4);
+   console.log('Verified reading capture preserves context, personal definitions and mastery.');
+
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
    // The published extension must retain exact prior sense identity, not merely spelling.
