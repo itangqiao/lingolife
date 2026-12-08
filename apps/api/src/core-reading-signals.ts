@@ -1,12 +1,14 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { coreReadingUnits } from './core-reading-content';
+import { adaptiveReadingUnits } from './adaptive-reading-content';
+const readingUnits=[...coreReadingUnits,...adaptiveReadingUnits];
 import { includesExpression } from './core-vocabulary-growth';
 export type ReadingSignal={unitId:string;itemId:string;level:string;contextId:string;kind:string;createdAt:Date};
 export function readingContexts(unitId:string,itemId:string,level:string){
- const unit=coreReadingUnits.find(u=>u.id===unitId&&u.level===level);
+ const unit=readingUnits.find(u=>u.id===unitId&&u.level===level);
  const item=unit?.items.find(i=>i.id===itemId);
- if(!unit?.series||!item?.core)return [];
+ if(!unit?.series||!item)return [];
  return unit.series.reading.flatMap((p,i)=>includesExpression(p.en,item.phrase)?['p'+(i+1)]:[]);
 }
 export async function recordCoreReading(db:PrismaClient,unitId:string,level:string,input:{id:string;itemId:string;contextId:string;kind:string}){
@@ -21,6 +23,6 @@ export async function recordCoreReading(db:PrismaClient,unitId:string,level:stri
  return {saved:true,contextId:saved.contextId,kind:saved.kind};
 }
 export async function listCoreReading(db:PrismaClient,unitId:string,level:string){
- if(!coreReadingUnits.some(u=>u.id===unitId&&u.level===level))throw new BadRequestException('无效的核心阅读课程');
+ if(!readingUnits.some(u=>u.id===unitId&&u.level===level))throw new BadRequestException('无效的核心阅读课程');
  return db.coreReadingSignal.findMany({where:{unitId,level},select:{itemId:true,contextId:true,kind:true,createdAt:true}});
 }
