@@ -468,7 +468,7 @@ async function verify(){
    assert.equal(dashboard.story.nextChapter?.id,'a2-07');
    assert.equal(dashboard.daily.total,5);assert.equal(dashboard.role.unlocked,6);
    assert.deepEqual(dashboard.points,{learning:30,world:80});
-   assert.equal(dashboard.route.steps.length,4);
+   assert.equal(dashboard.route.steps.length,5);
    assert.ok(!('turns' in dashboard));assert.ok(!('items' in dashboard.review));
    const b1DashboardResponse=await fetch(base+'/api/story/dashboard?level=B1');
    assert.equal(b1DashboardResponse.status,200);
@@ -477,6 +477,34 @@ async function verify(){
    assert.deepEqual(b1Dashboard.points,{learning:0,world:0});
    assert.equal((await fetch(base+'/api/story/dashboard?level=C1')).status,400);
    console.log('Verified real dashboard counts, level isolation, next chapter and privacy-minimized route.');
+   const listening=await fetch(base+'/api/story/listening?level=A2');
+   assert.equal(listening.status,200);
+   const listenCatalog=await listening.json() as {total:number;completed:number;items:{id:string;unlocked:boolean;latest:unknown}[]};
+   assert.equal(listenCatalog.total,12);assert.equal(listenCatalog.completed,0);
+   assert.equal(listenCatalog.items.find(i=>i.id==='a2-01:listen:v1')?.unlocked,true);
+   assert.equal(listenCatalog.items.find(i=>i.id==='a2-12:listen:v1')?.unlocked,false);
+   const listenUrl=base+'/api/story/listening/'+encodeURIComponent('a2-01:listen:v1')+'?level=A2';
+   const lesson=await fetch(listenUrl);assert.equal(lesson.status,200);
+   const lessonData=await lesson.json() as {questions:Record<string,unknown>[];revisionId:string};
+   assert.equal(lessonData.revisionId,'a2-01:v1');assert.equal(lessonData.questions.length,2);
+   assert.ok(lessonData.questions.every(q=>!('correct' in q)&&!('evidence' in q)));
+   const submitListen=(body:unknown,url=listenUrl)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const listenInput={id:randomUUID(),answers:[1,0]};
+   assert.equal((await submitListen({...listenInput,answers:[3,0]})).status,400);
+   const listened=await submitListen(listenInput);assert.equal(listened.status,201);
+   const listenedData=await listened.json() as {correct:number;total:number;questions:{evidence:string}[]};
+   assert.equal(listenedData.correct,2);assert.equal(listenedData.total,2);
+   assert.ok(listenedData.questions.every(q=>q.evidence.length>0));
+   assert.equal((await submitListen(listenInput)).status,201);
+   assert.equal((await submitListen({...listenInput,answers:[0,0]})).status,409);
+   assert.equal(await db.storyListeningAttempt.count(),1);
+   assert.equal(await db.storyListeningLesson.count(),24);
+   assert.equal((await fetch(listenUrl.replace('level=A2','level=B1'))).status,400);
+   assert.equal((await fetch(base+'/api/story/listening/'+encodeURIComponent('a2-12:listen:v1')+'?level=A2')).status,400);
+   const listenDashboard=await (await fetch(base+'/api/story/dashboard?level=A2')).json() as {listening:{today:number;completed:number;correct:number;questions:number}};
+   assert.deepEqual(listenDashboard.listening,{completed:1,total:12,today:1,correct:2,questions:2});
+   console.log('Verified listening catalog, locked materials, concealed answers, grading, replay protection and real dashboard evidence.');
+
 
 
 
