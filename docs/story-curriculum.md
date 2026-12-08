@@ -37,6 +37,12 @@ A2 A New Beginning：初到奥克兰，以住处、工作、朋友和学习为�
 
 ## A2–B2 分级实现（本轮）
 
-首页及主线目录支持 A2/B1/B2 直接切换。服务端按章节所属等级读取和写入 `(level, chapterIndex)` 独立存档；保留原 A2 存档。章节长度、目标词数、学习重点数量及朗读速度按等级配置。当前 B1 和 B2 各两章，属于独立故事季开篇，尚未完成整季。
+首页及主线目录支持 A2/B1/B2 直接切换。服务端按章节所属等级读取和写入 `(level, chapterIndex)` 独立存档；保留原 A2 存档。章节长度、目标词数、学习重点数量及朗读速度按等级配置。当前 B1 和 B2 各四章，第一卷各有阶段性结局，完整故事季尚未完成。
 
 本轮核对 Cambridge Dictionary 部分义项：B1 中 volunteer、resident、community、helper、feedback、demonstration 等 B2 或更高词项替换为较易表达；B2 中 allocate、revenue、limitations、assumption、uncertainty 等 C1 词项替换为较易表达。实际词条参考及义项说明存放于 `story-difficulty.ts`。带搭配的等级证据仅指明确标注的核心词，不能自动推广到整个搭配。针对已核查的超纲词添加正文回归测试，全文义项、语法和篇章难度仍为编辑稿，需人工审核。固定正文保持不变，i+1 目前只对学习重点和提示数量适配。
+
+## 第一卷结局与跨章记忆
+
+B1 第三章处理网络故障并改变教学方案，第四章以公益项目结业、Leila 帮助其他人和新的工作机会收束；B2 第三章达成试行协议，第四章通过呈现正反证据完成客户续约，同时引出职业学习与项目责任的下一卷冲突。B1 第2章的教学角色选择和 B2 第1章的责任选择、第3章的试行范围在第4章触发不同回顾文本；保持共同主线，未实现全树状分支。
+
+本轮为 B1 的 access（名词）、solution、opportunity 添加具体义项出处，参考 Cambridge Learner’s Dictionary；完整 CEFR 审核仍待完成。新增 GitHub Actions 工作流，使用 Node 22、独立 PostgreSQL 服务，执行 npm ci、完整构建、API 单测及迁移验证；实际运行结果以 Actions 为准。
