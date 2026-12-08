@@ -9,6 +9,7 @@ import { learnerDifficulty } from './learner-difficulty';
 import { readAdaptivePlan, persistTargetFeedback } from './story-adaptive';
 import { readSenseProgress, sensePriority, senseReviewQueue, summarizeSense } from './sense-progress';
 import { senseDueQueue, rateSense } from './sense-srs';
+import { usageQueue, submitUsage } from './sense-usage';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -35,6 +36,15 @@ class SenseRatingDto {
  @IsInt() @Min(1) @Max(4) rating!:number;
 }
 
+class SenseUsageDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(10000) senseId!:string;
+ @IsString() @MaxLength(200) revisionId!:string;
+ @IsIn(['choice','expression']) kind!:'choice'|'expression';
+ @IsString() @MaxLength(2000) answer!:string;
+ @IsOptional() @IsIn(['independent','assisted','uncertain']) selfAssessment?:string;
+}
+
 @Controller('story')
 export class StoryController{
  constructor(private readonly db:Database){}
@@ -53,6 +63,14 @@ export class StoryController{
  @Post('sense-review') async reviewSense(@Query('level') level:string,@Body() dto:SenseRatingDto){
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return rateSense(this.db,level,dto);
+ }
+ @Get('sense-usage') async usage(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return usageQueue(this.db,level);
+ }
+ @Post('sense-usage') async practiceUsage(@Query('level') level:string,@Body() dto:SenseUsageDto){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return submitUsage(this.db,level,dto);
  }
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
