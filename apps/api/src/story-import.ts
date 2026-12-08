@@ -90,6 +90,10 @@ export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=fals
    }
    const previous=await tx.storyRevision.findFirst({where:{chapterId:c.id},orderBy:{version:'desc'},include:revisionInclude});
    const next=canonical(c);
+   for(const [position,t] of next.targets.entries()){
+    const key=normalizeStoryTerm(t.text),existing=await tx.lexeme.findUnique({where:{normalized:key}});
+    if(existing&&c.targets[position].forms===undefined)t.forms=[...new Set([key,...existing.forms])];
+   }
    // Keep previous published revisions and completed chapter references immutable.
    if(previous&&stable(decodeRevision(previous))===stable(next)){
     if(publish&&!previous.publishedAt){await tx.storyRevision.update({where:{id:previous.id},data:{publishedAt:new Date()}});results.push({id:c.id,version:previous.version,action:'published'});}
