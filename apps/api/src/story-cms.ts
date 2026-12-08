@@ -12,6 +12,7 @@ import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
+import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
  if(!expected||expected.length<24||typeof provided!=='string')return false;
@@ -45,6 +46,8 @@ export class StoryCmsController{
   ]);
   return {seasons:seasons.map(s=>({level:s.level,title:s.title,summary:s.summary,art:s.coverAssetKey,volumes:s.volumes.map(v=>({id:v.number,title:v.title}))})),assets,chapters:chapters.map(c=>({id:c.id,level:c.level,index:c.chapterIndex,volume:c.volumeNumber,latest:c.revisions[0]??null,published:c.revisions.find(r=>r.publishedAt!==null)??null,revisionCount:c.revisions.length}))};
  }
+ @Get('quality/senses') async qualitySenses(){return this.db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000})}
+ @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown}){
   return dictionaryCatalog(this.db,query);
