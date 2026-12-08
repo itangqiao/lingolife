@@ -1,6 +1,6 @@
 import type { ArgumentFocus, TopicLevel, TopicUnit } from './topic-vocabulary-content';
 export type ArgumentAttempt={id:string;unitId:string;level:string;analysisAnswers:unknown;analysisCorrect:number|null;analysisTotal:number|null;createdAt:Date};
-const focuses:ArgumentFocus[]=['thesis','evidence','concession','counterargument','inference','implication'];
+const focuses:ArgumentFocus[]=['detail','sequence','purpose','main-idea','cause','thesis','evidence','concession','counterargument','inference','implication'];
 type Evidence={questionId:string;focus:ArgumentFocus;correct:boolean;unitId:string};
 export function buildArgumentRoute(level:TopicLevel,catalog:TopicUnit<TopicLevel>[],attempts:ArgumentAttempt[]){
  const units=catalog.filter(u=>u.level===level&&u.argument?.questions.length);
@@ -26,5 +26,5 @@ export function buildArgumentRoute(level:TopicLevel,catalog:TopicUnit<TopicLevel
   const priority=reason==='transfer'?3:reason==='retry'?2:reason==='new'?1:0;
   return {unitId:s.unitId,title:s.title,zh:s.zh,episode:s.episode,attempts:s.attempts,latest:s.latest,missed:s.missed,reason,priority,focuses:reason==='transfer'?sharedWeak:reason==='retry'?ownWeak:s.focuses};
  }).sort((a,b)=>b.priority-a.priority||b.missed.length-a.missed.length||b.focuses.length*(b.reason==='transfer'?1:0)-a.focuses.length*(a.reason==='transfer'?1:0)||a.attempts-b.attempts||(a.latest?.createdAt??'').localeCompare(b.latest?.createdAt??'')||a.episode-b.episode||a.unitId.localeCompare(b.unitId));
- return {level,skills,assessedUnits:stages.filter(s=>s.latest).length,totalUnits:units.length,recommended:ranked[0],alternatives:ranked.slice(1),notice:'仅统计每篇最近一次有效论证作答；未提交论证的历史练习保留为未评估。同等级新语境优先复现薄弱技能，再安排原文回练。技能标签描述题目类型，答题结果属于阅读练习证据。'};
+ return {level,skills,assessedUnits:stages.filter(s=>s.latest).length,totalUnits:units.length,recommended:ranked[0],alternatives:ranked.slice(1),notice:'仅统计每篇最近一次有效阅读理解作答；未提交阅读理解的历史练习保留为未评估。同等级新语境优先复现薄弱技能，再安排原文回练。题目类型按等级设置，结果属于阅读练习证据。'};
 }
