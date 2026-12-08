@@ -121,7 +121,8 @@ export class AppController {
   private senseData(dto:WordSenseDto){
     const part=dto.part.trim(),meaning=dto.meaning.trim(),example=dto.example.trim();
     if(!part||!meaning)throw new BadRequestException('词性和具体释义不能为空');
-    return {part,meaning,example};
+    const fingerprint=createHash('sha256').update(JSON.stringify([part,meaning])).digest('hex');
+    return {part,meaning,example,fingerprint};
   }
   @Get('words/:id/senses') async wordSenses(@Param('id') id:string){
     if(!await this.db.word.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词汇不存在');
