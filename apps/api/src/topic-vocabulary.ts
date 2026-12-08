@@ -3,6 +3,8 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { topicUnits, topicVocabularyTags, type TopicUnit,type TopicLevel } from './topic-vocabulary-content';
 import { spiralCafeUnits } from './spiral-cafe-content';
 import { buildArgumentRoute } from './argument-reading-route';
+import {spiralGrammar} from './spiral-grammar';
+import {buildTopicDiagnostic} from './topic-diagnostic';
 export function topicSourceCounts(unit:TopicUnit<TopicLevel>){
  const rows=unit.items.map(topicVocabularyTags);
  return {ielts:rows.filter(t=>t.includes('雅思词表收录')).length,graduate:rows.filter(t=>t.includes('考研词表收录')).length,overlap:rows.filter(t=>t.includes('雅思×考研交集')).length,extension:rows.filter(t=>t.includes('主题扩展')).length};
@@ -36,6 +38,8 @@ export function gradeTopicArgument(unit:TopicUnit<TopicLevel>,answers:number[]){
 }
 export async function topicCatalog(db:Db,level:TopicLevel){
  const attempts=await db.topicVocabularyAttempt.findMany({where:{level},orderBy:[{createdAt:'desc'},{id:'asc'}],select:{id:true,unitId:true,level:true,answers:true,correct:true,total:true,createdAt:true,selfAssessment:true,analysisAnswers:true,analysisCorrect:true,analysisTotal:true}});
+ const grammarAttempts=await db.spiralGrammarAttempt.findMany({where:{level}});
+ const diagnostic=buildTopicDiagnostic(level,topicUnits,attempts,spiralGrammar,grammarAttempts);
  const argumentRoute=buildArgumentRoute(level,topicUnits,attempts);
  const argumentStages=argumentRoute?[argumentRoute.recommended,...argumentRoute.alternatives]:[];
  const units=topicUnits.filter(u=>u.level===level).map(u=>{
@@ -43,7 +47,7 @@ export async function topicCatalog(db:Db,level:TopicLevel){
   const argumentStage=argumentStages.find(s=>s.unitId===u.id);
   return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,sourceCounts:topicSourceCounts(u),attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment,argument:argumentStage?.latest?{correct:argumentStage.latest.correct,total:argumentStage.latest.total}:null}:null,argumentMissed:argumentStage?.missed??[],missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
  });
- return {units,argumentRoute,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),argumentCorrect:attempts.reduce((n,a)=>n+(a.analysisCorrect??0),0),argumentQuestions:attempts.reduce((n,a)=>n+(a.analysisTotal??0),0),notice:'原创主题课程，独立于主线章节解锁。搭配题与分级阅读理解分别计分；迁移表达采用学习者自评。积分、FSRS 和词汇星级不会自动改变。'};
+ return {units,argumentRoute,diagnostic,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),argumentCorrect:attempts.reduce((n,a)=>n+(a.analysisCorrect??0),0),argumentQuestions:attempts.reduce((n,a)=>n+(a.analysisTotal??0),0),notice:'原创主题课程，独立于主线章节解锁。搭配题与分级阅读理解分别计分；迁移表达采用学习者自评。积分、FSRS 和词汇星级不会自动改变。'};
 }
 export function topicLesson(level:TopicLevel,id:string){
  const u=findUnit(level,id);
