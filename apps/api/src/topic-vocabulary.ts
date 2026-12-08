@@ -33,7 +33,7 @@ export async function topicCatalog(db:Db,level:TopicLevel){
 }
 export function topicLesson(level:TopicLevel,id:string){
  const u=findUnit(level,id);
- return {...u,reference:undefined,items:u.items.map(({correct,explanation,...i})=>i)};
+ return {...u,reference:undefined,items:u.items.map(({correct,explanation,...i})=>({...i,tags:topicVocabularyTags(i)}))};
 }
 export async function submitTopic(db:PrismaClient,level:TopicLevel,id:string,input:Input){
  const unit=findUnit(level,id),score=gradeTopic(unit,input.answers);
