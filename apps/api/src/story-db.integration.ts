@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
+import { AppModule } from './module';
 import { PrismaClient } from '@prisma/client';
 import { importStoryBundle, validateBundle } from './story-import';
 import { publishedRevision, previousOpening, storyBoard } from './story-store';
@@ -57,6 +61,40 @@ async function verify(){
   assert.equal(board.chapters[0].status,'completed');
   assert.equal(board.chapters[1].status,'ready');
   console.log('Verified 24 seeded chapters, idempotent import, draft/publish separation and historical revision pinning.');
+  // Exercise the real CMS HTTP surface on loopback with the isolated database.
+  process.env.LINGO_CMS_TOKEN=randomUUID()+randomUUID();
+  const app=await NestFactory.create(AppModule,{logger:false});
+  try{
+   app.setGlobalPrefix('api');
+   app.useGlobalPipes(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true}));
+   await app.listen(0,'127.0.0.1');
+   const base=await app.getUrl(),headers={'Content-Type':'application/json','X-Lingo-Cms-Token':process.env.LINGO_CMS_TOKEN!};
+   assert.equal((await fetch(base+'/api/cms/story')).status,403);
+   assert.equal((await fetch(base+'/api/cms/story',{headers:{'X-Lingo-Cms-Token':'wrong'}})).status,403);
+   const catalog=await fetch(base+'/api/cms/story',{headers});
+   assert.equal(catalog.status,200);
+   const listed=await catalog.json() as {chapters:unknown[]};
+   assert.equal(listed.chapters.length,24);
+   const detail=await fetch(base+'/api/cms/story/chapter/a2-01',{headers});
+   assert.equal(detail.status,200);
+   const loaded=await detail.json() as {chapter:typeof changed;latestId:string};
+   assert.equal(loaded.latestId,'a2-01:v2');
+   loaded.chapter.title+=' (CMS edit)';
+   const draftBundle={format:1,seasons:[],assets:[],chapters:[loaded.chapter]};
+   const post=(path:string,body:unknown)=>fetch(base+'/api/cms/story'+path,{method:'POST',headers,body:JSON.stringify(body)});
+   assert.equal((await post('/validate',draftBundle)).status,201);
+   assert.equal((await post('/save',{bundle:draftBundle,expectedLatest:{'a2-01':'a2-01:v1'}})).status,409);
+   assert.equal((await post('/save',{bundle:draftBundle,expectedLatest:{'a2-01':loaded.latestId}})).status,201);
+   assert.equal((await publishedRevision(db,'a2-01')).version,2);
+   assert.equal((await post('/chapter/a2-01/publish',{revisionId:'a2-01:v2'})).status,409);
+   assert.equal((await post('/chapter/a2-01/publish',{revisionId:'a2-01:v3'})).status,201);
+   assert.equal((await publishedRevision(db,'a2-01')).version,3);
+   const historical=await fetch(base+'/api/story/a2-01');
+   assert.equal(historical.status,200);
+   assert.equal((await historical.json() as {revisionId:string}).revisionId,'a2-01:v1');
+   assert.equal((await fetch(base+'/api/cms/story/dictionary?q=address',{headers})).status,200);
+   console.log('Verified protected CMS HTTP routes, stale version rejection, draft publication and pinned learner history.');
+  }finally{await app.close();}
  }finally{await db.$disconnect()}
 }
 void verify().catch(e=>{console.error(e);process.exitCode=1});
