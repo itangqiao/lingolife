@@ -670,6 +670,25 @@ async function verify(){
 
    console.log('Verified reading capture preserves context, personal definitions and mastery.');
 
+   for(const newLevel of ['A1','C1','C2']){
+    const newCatalog=await fetch(topicBase+'?level='+newLevel);
+    assert.equal(newCatalog.status,200);assert.equal((await newCatalog.json() as {total:number}).total,2);
+   }
+   assert.equal((await fetch(topicBase+'?level=C3')).status,400);
+   const widerUrl=topicBase+'/'+encodeURIComponent('a1:topic-first-day:01:v1');
+   const widerLesson=await fetch(widerUrl+'?level=A1');assert.equal(widerLesson.status,200);
+   assert.equal((await fetch(widerUrl+'?level=C1')).status,400);
+   const widerInput={id:randomUUID(),answers:[0,1,2,0],expression:'I get up at seven.',selfAssessment:'independent'};
+   const widerSubmit=()=>fetch(widerUrl+'?level=A1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(widerInput)});
+   const widerSaved=await widerSubmit();assert.equal(widerSaved.status,201);
+   assert.equal((await widerSaved.json() as {correct:number}).correct,4);assert.equal((await widerSubmit()).status,201);
+   assert.equal((await (await fetch(topicBase+'?level=C1')).json() as {completed:number}).completed,0);
+   const widerSignal=await sendCoreReading({id:randomUUID(),itemId:'a1-get-up',contextId:'p1',kind:'lookup'},widerUrl+'/reading?level=A1');
+   assert.equal(widerSignal.status,201);
+   const widerCapture=await fetch(widerUrl+'/capture?level=A1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({surface:'get up',paragraph:1,meaning:'起床'})});
+   assert.equal(widerCapture.status,201);
+   assert.equal((await (await fetch(topicBase+'/recurrence?level=A1')).json() as {summary:{total:number}}).summary.total,1);
+   assert.equal((await (await fetch(topicBase+'/recurrence?level=C2')).json() as {summary:{total:number}}).summary.total,0);
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
    // The published extension must retain exact prior sense identity, not merely spelling.
