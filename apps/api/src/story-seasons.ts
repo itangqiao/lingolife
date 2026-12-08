@@ -26,7 +26,10 @@ export function seasonRecall(level:PublishedLevel,index:number,history:{chapterI
  }
  if(level==='B2'&&index===3){
   const choice=chosen(0);
-  return choice===0?'When you agreed to lead the review, you knew you would be responsible for explaining both the good and the difficult results. Today you prepare the report with that promise in mind.':choice===1?'You remember choosing to gather evidence with Alex before accepting the full responsibility. You ask him to review the report with you once more, as agreed.':'';
+  const lead=choice===0?'When you agreed to lead the review, you knew you would be responsible for explaining both the good and the difficult results. Today you prepare the report with that promise in mind.':choice===1?'You remember choosing to gather evidence with Alex before accepting the full responsibility. You ask him to review the report with you once more, as agreed.':'';
+  const trial=chosen(2);
+  const result=trial===0?'Your choice to study one clinic gave you detailed examples of its daily routine. You have no direct comparison with other clinics yet.':trial===1?'The two clinics gave you a useful comparison. Staff in the busier clinic faced more interruptions, so you know that the average time alone cannot explain their experience.':'';
+  return [lead,result].filter(Boolean).join(' ');
  }
  return '';
 }
