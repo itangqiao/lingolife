@@ -527,7 +527,7 @@ async function verify(){
    const topicBase=base+'/api/story/topics';
    const topicInitial=await fetch(topicBase+'?level=A2');assert.equal(topicInitial.status,200);
    const topicData=await topicInitial.json() as {total:number;completed:number;units:{id:string;missed:unknown[]}[]};
-   assert.equal(topicData.total,10);assert.equal(topicData.completed,0);
+   assert.equal(topicData.total,11);assert.equal(topicData.completed,0);
    const topicUrl=topicBase+'/'+encodeURIComponent('a2:housing:v1')+'?level=A2';
    const topicDetail=await fetch(topicUrl);assert.equal(topicDetail.status,200);
    const topicExercise=await topicDetail.json() as {items:Record<string,unknown>[];reference?:string};
@@ -672,7 +672,7 @@ async function verify(){
 
    for(const newLevel of ['A1','C1','C2']){
     const newCatalog=await fetch(topicBase+'?level='+newLevel);
-    assert.equal(newCatalog.status,200);assert.equal((await newCatalog.json() as {total:number}).total,2);
+    assert.equal(newCatalog.status,200);assert.equal((await newCatalog.json() as {total:number}).total,3);
    }
    assert.equal((await fetch(topicBase+'?level=C3')).status,400);
    const widerUrl=topicBase+'/'+encodeURIComponent('a1:topic-first-day:01:v1');
