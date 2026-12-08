@@ -4,6 +4,10 @@ type WordEvidence={text:string;mastery:string};
 export type SenseEvidence={level:'A1'|'A2'|'B1'|'B2';sense:string;source:string};
 const cambridge='https://dictionary.cambridge.org/dictionary/';
 export const targetSenseEvidence:Record<string,SenseEvidence>={
+ routine:{level:'B1',sense:'名词：平时经常遵循的做事方式',source:cambridge+'english/routine'},
+ commitment:{level:'B2',sense:'名词：承诺、承担的责任或投入',source:cambridge+'learner-english/commitment'},
+ candidate:{level:'B2',sense:'名词：职位的申请人',source:cambridge+'learner-english/candidate'},
+ performance:{level:'B2',sense:'名词：完成工作或活动的表现',source:cambridge+'english/performance'},
  classmate:{level:'A2',sense:'名词：同班学习的人',source:cambridge+'english/classmate'},
  notebook:{level:'A2',sense:'名词：纸质笔记本',source:cambridge+'english/notebook'},
  directions:{level:'A2',sense:'复数名词：到达某地的路线指引',source:cambridge+'english/directions'},
