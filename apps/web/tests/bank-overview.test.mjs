@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewWords, masteryCounts, filterOverview } from '../src/bank-overview.ts';
+import { overviewWords, masteryCounts, filterOverview, qualityCounts, filterQuality, vocabularyReviewExport } from '../src/bank-overview.ts';
 import { buildVocabularyTags } from '../src/vocabulary-tags.ts';
 
 const apple={id:'a',text:'apple',meaning:'苹果',mastery:'NEW'};
@@ -35,4 +35,32 @@ test('mastery and trimmed case-insensitive word or meaning search combine',()=>{
   assert.deepEqual(filterOverview(words,'all','猫').map(w=>w.id),['c']);
   assert.deepEqual(filterOverview(words,'ACTIVE','猫'),[]);
   assert.equal(filterOverview(words,'all',' ').length,4);
+});
+
+const complete={...apple,part:'n.',phonetic:'æpəl',example:'An apple.'};
+const incomplete={...book,part:'  ',phonetic:'',example:'A book.'};
+const noMeaning={...cat,meaning:'',part:'n.',phonetic:'kæt',example:''};
+const qualityWords=[complete,incomplete,noMeaning];
+test('quality audit counts fields independently and incomplete words once',()=>{
+  assert.deepEqual(qualityCounts(qualityWords),{missing:{part:1,meaning:1,phonetic:1,example:1},incomplete:2,complete:1});
+  assert.deepEqual(qualityCounts([]),{missing:{part:0,meaning:0,phonetic:0,example:0},incomplete:0,complete:0});
+});
+test('quality filters compose with search and mastery',()=>{
+  assert.deepEqual(filterQuality(qualityWords,'incomplete').map(w=>w.id),['b','c']);
+  assert.deepEqual(filterQuality(filterOverview(qualityWords,'ACTIVE','book'),'part').map(w=>w.id),['b']);
+  assert.deepEqual(filterQuality(qualityWords,'meaning').map(w=>w.id),['c']);
+  assert.equal(filterQuality(qualityWords,'all').length,3);
+});
+test('review export preserves raw fields and collection provenance for every matching word',()=>{
+  const all=Array.from({length:101},(_,i)=>({...complete,id:i===0?'a':String(i)}));
+  const result=vocabularyReviewExport(all,'all',tags);
+  assert.equal(result.count,101);
+  assert.equal(result.words.length,101);
+  assert.equal(result.words[0].collections.length,2);
+  assert.equal(result.words[0].phonetic,complete.phonetic);
+  assert.deepEqual(result.words[0].missing,[]);
+  const review=vocabularyReviewExport([incomplete],'exam:考研',tags);
+  assert.deepEqual(review.words[0].missing,['part','phonetic']);
+  assert.equal(review.words[0].part,'  ');
+  assert.equal(review.words[0].mastery,'ACTIVE');
 });
