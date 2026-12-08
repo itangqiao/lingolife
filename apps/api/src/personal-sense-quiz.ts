@@ -31,6 +31,7 @@ export function makeQuiz(sense:QuizSense,siblings:QuizSense[],kind:QuizKind){
     return {...base,prompt:masked,options:[] as string[],answer:word.text};
   }
   if(!masked)return null;
+  if(siblings.some(other=>other.id!==id&&other.wordId===sense.wordId&&normalized(other.example)===normalized(example)&&normalized(other.meaning)!==normalized(meaning)))return null;
   const alternatives=new Map<string,string>();
   for(const sibling of siblings){
     if(sibling.id===id||sibling.wordId!==sense.wordId||!sibling.meaning.trim()||!sibling.example.trim()||normalized(sibling.example)===normalized(example))continue;
@@ -73,12 +74,19 @@ export async function answerPersonalQuiz(db:PrismaClient,id:string,response:stri
   const submitted=response.trim();
   if(!submitted||submitted.length>2000)throw new BadRequestException('请输入有效答案');
   return db.$transaction(async tx=>{
+    const issued=await tx.wordSenseQuiz.findUnique({where:{id},select:{senseId:true}});
+    if(!issued)throw new NotFoundException('题目不存在');
+    await tx.$queryRaw`SELECT id FROM "WordSense" WHERE id = ${issued.senseId} FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM "WordSenseQuiz" WHERE id = ${id} FOR UPDATE`;
     const row=await tx.wordSenseQuiz.findUnique({where:{id}});
     if(!row)throw new NotFoundException('题目不存在');
     const options=Array.isArray(row.options)?row.options:[];
     if(row.kind==='meaning'&&!options.includes(submitted))throw new BadRequestException('请选择题目提供的释义');
     if(row.response!==null&&row.response!==submitted)throw new ConflictException('此题已提交，请使用原答案重试');
+    if(row.response===null){
+      const sense=await tx.wordSense.findUnique({where:{id:row.senseId},select:{archivedAt:true,part:true,meaning:true,example:true}});
+      if(!sense||sense.archivedAt||sense.part!==row.part||sense.meaning!==row.meaning||sense.example!==row.example)throw new ConflictException('义项已修改或归档，请重新出题');
+    }
     const correct=row.kind==='blank'?normalized(submitted)===normalized(row.answer):submitted===row.answer;
     if(row.response===null)await tx.wordSenseQuiz.update({where:{id},data:{response:submitted,correct,answeredAt:new Date()}});
     return {correct:row.correct??correct,answer:row.answer,wordText:row.wordText,meaning:row.meaning,example:row.example,part:row.part};
