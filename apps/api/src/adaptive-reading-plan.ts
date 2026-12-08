@@ -6,7 +6,6 @@ import { relationNodes } from './core-relations';
 import { readCoreGrowth } from './core-vocabulary-growth';
 import { readAdaptivePlan } from './story-adaptive';
 type Growth=Awaited<ReturnType<typeof readCoreGrowth>>;
-type Entry=Growth['items'][number]['senses'][number]['expressions'][number];
 type Attempt={id:string;unitId:string;level:string;answers:unknown;createdAt:Date};
 type ReadingSignal={unitId:string;itemId:string;level:string;kind:string};
 type Difficulty='insufficient'|'consolidate'|'steady'|'stretch';
@@ -28,14 +27,14 @@ export function planCoreReading(level:PublishedLevel,growth:Growth,attempts:Atte
    const tested=review?anchor?.latestCorrect!==null&&anchor?.latestCorrect!==undefined||!!anchor?.transfer.some(t=>t.attempts>0):!!anchor?.relations.some(t=>t.questionId==='relation:'+ref+':v1'&&t.attempts>0);
    const latestCorrect=last?(last.answers as number[])[index]===item.correct:null;
    const lookedUp=signals.some(s=>s.unitId===unit.id&&s.itemId===item.id&&s.level===level&&s.kind==='lookup');
-   const reason=latestCorrect===false?'本篇最近答错':sourceMisses?'原课程或对应练习最近答错':latestCorrect===true?'本篇最近答对':tested?'已有练习记录':lookedUp?'本篇已查词，待检验':'待首次检验';
+   const reason=latestCorrect===false?'本篇最近答错':latestCorrect===true?(sourceMisses?'本篇最近答对，其他场景仍有错题':'本篇最近答对'):sourceMisses?'原课程或对应练习最近答错':lookedUp?'本篇已查词，待检验':tested?'已有练习记录':'待首次检验';
    // Recent evidence in the current passage gets priority. Source misses remain a
    // separate signal; do not promote a correct answer to mastery elsewhere.
-   priority+=latestCorrect===false?9:sourceMisses?Math.min(6,sourceMisses*3):latestCorrect===true?0:tested?1:2;
+   priority+=latestCorrect===false?9:latestCorrect===true?Math.min(2,sourceMisses):sourceMisses?Math.min(6,sourceMisses*3):lookedUp?3:tested?1:2;
    return {id:item.id,phrase:item.phrase,meaning:item.meaning,kind:review?'review':'extension',reason,latestCorrect,sourceMisses,lookedUp,sources:item.core?.sources||[]};
   });
   if(!last)priority+=4;
-  if(difficulty==='consolidate')priority+=targets.filter(t=>t.kind==='review'&&(t.sourceMisses||t.latestCorrect===false)).length*2;
+  if(difficulty==='consolidate')priority+=targets.filter(t=>t.kind==='review'&&t.latestCorrect!==true&&(t.sourceMisses||t.latestCorrect===false)).length*2;
   const words=unit.series!.reading.map(p=>p.en).join(' ').trim().split(/\s+/).length;
   const correct=last?unit.items.filter((item,i)=>(last.answers as number[])[i]===item.correct).length:null;
   return {unitId:unit.id,title:unit.title,zh:unit.zh,level,words,targets,attempts:history.length,lastAttempt:last?.createdAt.toISOString()??null,correct,priority,estimatedMinutes:Math.max(5,Math.ceil(words/70)+4)};
