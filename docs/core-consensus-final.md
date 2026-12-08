@@ -1,0 +1,5 @@
+# Six-source consensus headword coverage
+
+The final batch covers the fifteen remaining six-source headwords and a distinct ability sense of capacity. The full authored curriculum now contains all 60 exact headwords in the six pinned source word-only snapshots. The authored inventory is 93 headwords, 101 explicit sense identities, 104 expression entries, 26 core readings, 38 topic lessons and 208 transfer questions. The larger 586-word dual-side multi-source target remains incomplete.
+
+The Family Workshop is a B1–B2 sequence, and A Voice for Everyone is a B2 sequence with more abstract stretch expressions. Four original bilingual readings and 32 independent transfer questions are integrated with existing capture, growth, recurrence and coverage functions. Course levels are editorial targets; advanced expressions require independent language review. No migration or source-list redistribution is needed. Existing lesson IDs remain unchanged. The regression tests check exact passage occurrence, two-domain transfer coverage, the total six-source authored inventory and independent capacity senses. Local browser acceptance is pending.
