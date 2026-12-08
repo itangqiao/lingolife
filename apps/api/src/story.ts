@@ -118,6 +118,7 @@ class MissionClaimDto {
 class TopicVocabularyDto {
  @IsUUID() id!:string;
  @IsArray() @ArrayMaxSize(20) @IsInt({each:true}) answers!:number[];
+ @IsOptional() @IsArray() @ArrayMaxSize(8) @IsInt({each:true}) @Min(0,{each:true}) @Max(2,{each:true}) analysisAnswers?:number[];
  @IsString() @MaxLength(2000) expression!:string;
  @IsIn(['independent','assisted','uncertain']) selfAssessment!:string;
 }

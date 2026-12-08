@@ -500,6 +500,9 @@ model TopicVocabularyAttempt {
   total Int
   expression String
   selfAssessment String
+  analysisAnswers Json?
+  analysisCorrect Int?
+  analysisTotal Int?
   createdAt DateTime @default(now())
   @@index([level,createdAt])
   @@index([unitId,createdAt])
