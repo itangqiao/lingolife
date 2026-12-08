@@ -509,6 +509,30 @@ async function verify(){
    const listenDashboard=await (await fetch(base+'/api/story/dashboard?level=A2')).json() as {listening:{today:number;completed:number;correct:number;questions:number}};
    assert.deepEqual(listenDashboard.listening,{completed:1,total:12,today:1,correct:2,questions:2});
    console.log('Verified listening catalog, locked materials, concealed answers, grading, replay protection and real dashboard evidence.');
+   const topicBase=base+'/api/story/topics';
+   const topicInitial=await fetch(topicBase+'?level=A2');assert.equal(topicInitial.status,200);
+   const topicData=await topicInitial.json() as {total:number;completed:number;units:{id:string;missed:unknown[]}[]};
+   assert.equal(topicData.total,2);assert.equal(topicData.completed,0);
+   const topicUrl=topicBase+'/'+encodeURIComponent('a2:housing:v1')+'?level=A2';
+   const topicDetail=await fetch(topicUrl);assert.equal(topicDetail.status,200);
+   const topicExercise=await topicDetail.json() as {items:Record<string,unknown>[];reference?:string};
+   assert.ok(!topicExercise.reference);assert.equal(topicExercise.items.length,4);
+   assert.ok(topicExercise.items.every(i=>!('correct' in i)&&!('explanation' in i)));
+   const submitTopicExercise=(body:unknown)=>fetch(topicUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const topicInput={id:randomUUID(),answers:[0,1,2,2],expression:'We share the bills and pay the rent on Friday.',selfAssessment:'independent'};
+   assert.equal((await submitTopicExercise({...topicInput,answers:[0]})).status,400);
+   const topicSaved=await submitTopicExercise(topicInput);assert.equal(topicSaved.status,201);
+   const topicResult=await topicSaved.json() as {correct:number;total:number;reference:string};assert.equal(topicResult.correct,3);assert.equal(topicResult.total,4);assert.ok(topicResult.reference);
+   assert.equal((await submitTopicExercise(topicInput)).status,201);
+   assert.equal((await submitTopicExercise({...topicInput,answers:[0,1,2,0]})).status,409);
+   assert.equal(await db.topicVocabularyAttempt.count(),1);
+   assert.equal((await fetch(topicUrl.replace('level=A2','level=B1'))).status,400);
+   const topicUpdated=await (await fetch(topicBase+'?level=A2')).json() as {completed:number;correct:number;questions:number;units:{id:string;missed:{phrase:string}[]}[]};
+   assert.equal(topicUpdated.completed,1);assert.equal(topicUpdated.correct,3);assert.equal(topicUpdated.questions,4);
+   assert.equal(topicUpdated.units.find(u=>u.id==='a2:housing:v1')?.missed[0].phrase,'save money');
+   const topicB1=await (await fetch(topicBase+'?level=B1')).json() as {completed:number};assert.equal(topicB1.completed,0);
+   console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
+
    // The published extension must retain exact prior sense identity, not merely spelling.
    for(const chapter of [...extension.chapters,...finalChapters]){
     const row=await publishedRevision(db,chapter.id);
