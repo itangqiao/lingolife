@@ -5,7 +5,7 @@ import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
-import { ratePersonalSense } from './personal-sense-srs';
+import { ratePersonalSense, personalSenseQueue } from './personal-sense-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
@@ -125,6 +125,10 @@ export class AppController {
     if(!part||!meaning)throw new BadRequestException('词性和具体释义不能为空');
     const fingerprint=createHash('sha256').update(JSON.stringify([part,meaning])).digest('hex');
     return {part,meaning,example,fingerprint};
+  }
+  @Get('practice/personal-senses') async personalSensePractice(@Query('bankId') bankId?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
+    return personalSenseQueue(this.db,bankId);
   }
   @Get('words/:id/senses') async wordSenses(@Param('id') id:string){
     if(!await this.db.word.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词汇不存在');
