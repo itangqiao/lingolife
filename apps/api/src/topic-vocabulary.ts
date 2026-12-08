@@ -1,6 +1,10 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { topicUnits, type TopicUnit,type TopicLevel } from './topic-vocabulary-content';
+import { topicUnits, topicVocabularyTags, type TopicUnit,type TopicLevel } from './topic-vocabulary-content';
+export function topicSourceCounts(unit:TopicUnit<TopicLevel>){
+ const rows=unit.items.map(topicVocabularyTags);
+ return {ielts:rows.filter(t=>t.includes('雅思词表收录')).length,graduate:rows.filter(t=>t.includes('考研词表收录')).length,overlap:rows.filter(t=>t.includes('雅思×考研交集')).length,extension:rows.filter(t=>t.includes('主题扩展')).length};
+}
 import { spiralCafeUnits } from './spiral-cafe-content';
 export type PathAttempt={unitId:string;level:string;answers:unknown;createdAt:Date;id:string};
 export function buildTopicPaths(attempts:PathAttempt[]){
