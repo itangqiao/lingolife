@@ -4,6 +4,13 @@ type WordEvidence={text:string;mastery:string};
 export type SenseEvidence={level:'A1'|'A2'|'B1'|'B2';sense:string;source:string};
 const cambridge='https://dictionary.cambridge.org/dictionary/';
 export const targetSenseEvidence:Record<string,SenseEvidence>={
+ classmate:{level:'A2',sense:'名词：同班学习的人',source:cambridge+'english/classmate'},
+ notebook:{level:'A2',sense:'名词：纸质笔记本',source:cambridge+'english/notebook'},
+ directions:{level:'A2',sense:'复数名词：到达某地的路线指引',source:cambridge+'english/directions'},
+ notice:{level:'A2',sense:'名词：提供信息的公告',source:cambridge+'english/notice'},
+ instead:{level:'A2',sense:'副词：代替、改为',source:cambridge+'english/instead'},
+ homework:{level:'A1',sense:'名词：家庭作业',source:cambridge+'english/homework'},
+ asks:{level:'A2',sense:'动词 ask：邀请某人参加活动',source:cambridge+'english/ask'},
  access:{level:'B1',sense:'名词：使用某物的机会（internet access；动词义另行审核）',source:cambridge+'learner-english/access'},
  solution:{level:'B1',sense:'名词：解决问题的办法',source:cambridge+'learner-english/solution'},
  opportunity:{level:'B1',sense:'名词：做某事的机会',source:cambridge+'learner-english/opportunity'},
