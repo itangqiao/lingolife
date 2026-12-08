@@ -16,6 +16,7 @@ import { importVocabularyProfiles } from './vocabulary-profile-import';
 import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { readAdaptivePlan } from './story-adaptive';
+import { readSenseProgress } from './sense-progress';
 
 async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
@@ -229,6 +230,26 @@ async function verify(){
    assert.equal(adaptiveBoard.adaptive.level,'A2');
    assert.ok(adaptiveBoard.adaptive.recallCount>=1);
    console.log('Verified revision-scoped target feedback, level isolation and adaptive board delivery.');
+   const sourceTarget=await db.storyRevisionTarget.findFirstOrThrow({where:{revisionId:'a2-01:v1',surface:firstTarget},include:{sense:true}});
+   const alternate=await db.lexemeSense.create({data:{id:randomUUID(),lexemeKey:sourceTarget.sense.lexemeKey,meaning:'Synthetic alternate sense for isolation test'}});
+   const senseEvidence=await readSenseProgress(db,[sourceTarget.senseId,alternate.id],{level:'A2'});
+   assert.equal(senseEvidence.get(sourceTarget.senseId)?.status,'needs-review');
+   assert.equal(senseEvidence.get(alternate.id)?.status,'unassessed');
+   const queue=await fetch(base+'/api/story/senses?level=A2');
+   assert.equal(queue.status,200);
+   const queueJson=await queue.json() as {items:{senseId:string}[]};
+   assert.ok(queueJson.items.some(item=>item.senseId===sourceTarget.senseId));
+   assert.ok(!queueJson.items.some(item=>item.senseId===alternate.id));
+   const knownAgain=await fetch(base+'/api/story/a2-01/encounter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revisionId:'a2-01:v1',target:firstTarget,kind:'story_recall_known'})});
+   assert.equal(knownAgain.status,201);
+   const updated=await readSenseProgress(db,[sourceTarget.senseId,alternate.id],{level:'A2'});
+   assert.equal(updated.get(sourceTarget.senseId)?.status,'recalled');
+   assert.equal(updated.get(alternate.id)?.status,'unassessed');
+   const afterRecallQueue=await fetch(base+'/api/story/senses?level=A2');
+   assert.equal(afterRecallQueue.status,200);
+   assert.ok(!(await afterRecallQueue.json() as {items:{senseId:string}[]}).items.some(item=>item.senseId===sourceTarget.senseId));
+   console.log('Verified actual sense identity isolation, missed-sense queue and recall update with live PostgreSQL.');
+
 
 
 
