@@ -16,7 +16,7 @@ export function lifeBudget(level:PublishedLevel,day:number,actions:Action[]){
  const spentToday=snapshots.filter(a=>a.day===day).reduce((n,a)=>n+a.slots,0);
  return {initial:rule.initial,income,spending,rent,balance:rule.initial+income-spending-rent,slots:DAILY_SLOTS,spentToday,remaining:Math.max(0,DAILY_SLOTS-spentToday),housing:rule.housing,dailyRent:rule.rent,work:rule.work};
 }
-async function loadLife(db:Db,level:PublishedLevel){
+export async function loadLife(db:Db,level:PublishedLevel){
  const [state,places,completed,actions]=await Promise.all([
   db.storyWorldState.findUnique({where:{level}}),
   db.storyLifePlace.findMany({where:{level},include:{activities:{orderBy:{id:'asc'}}},orderBy:{id:'asc'}}),
@@ -26,7 +26,7 @@ async function loadLife(db:Db,level:PublishedLevel){
  const day=state?.day??1,version=state?.version??0,budget=lifeBudget(level,day,actions);
  const done=new Set(completed.map(c=>c.chapterIndex));
  const today=new Set(actions.filter(a=>a.day===day).map(a=>a.activityId));
- return {day,version,budget,places:places.map(p=>{
+ return {day,version,budget,hasActivityToday:today.size>0,places:places.map(p=>{
   const c=p.content as unknown as PlaceContent,unlocked=done.has(c.chapterIndex);
   return {id:p.id,...c,unlocked,activities:p.activities.map(a=>{
    const ac=a.content as unknown as ActivityContent;
