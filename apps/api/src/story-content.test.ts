@@ -76,3 +76,20 @@ test('B1 and B2 first volumes reach their fourth chapter and retain earlier deci
   assert.ok(final.choices.every(c=>c.effect&&c.nextOpening));
  }
 });
+
+import { storyForms, storyBankCandidates, storyTermMatch } from './story-forms';
+test('curated inflections preserve boundaries and support reverse bank matching',()=>{
+ assert.ok(storyForms('improve').includes('improved'));
+ assert.ok(storyBankCandidates('mistake').includes('mistakes'));
+ assert.ok(storyBankCandidates('includes').includes('include'));
+ assert.ok(storyTermMatch('She improved her English.','improve',matchVocabulary));
+ assert.equal(storyTermMatch('The important word is improvement.','improve',matchVocabulary),false);
+ assert.equal(storyTermMatch('We are looking forward to it.','looking for',matchVocabulary),false);
+ assert.deepEqual(storyForms('constructor'),['constructor']);
+});
+test('third A2 volume retains earlier choices and index compatibility',()=>{
+ assert.equal(storySeasons.A2.chapters[8].id,'a2-09');
+ assert.equal(storySeasons.A2.chapters[11].id,'a2-12');
+ assert.notEqual(chapterRecall(11,[{chapterIndex:7,choice:0}]),chapterRecall(11,[{chapterIndex:7,choice:1}]));
+ assert.equal(chapterRecall(11,[]),'');
+});
