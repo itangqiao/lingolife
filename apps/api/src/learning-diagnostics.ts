@@ -8,13 +8,13 @@ export async function learningDiagnostics(db:PrismaClient,level:TopicLevel){
   db.spiralGrammarAttempt.findMany({where:{level},orderBy:{createdAt:'desc'}})
  ]);
  const vocabulary=topicUnits.filter(u=>u.level===level).map(u=>{
-  const rows=topicAttempts.filter(a=>a.unitId===u.id),a=rows[0];
+  const rows=topicAttempts.filter(a=>a.unitId===u.id&&Array.isArray(a.answers)&&(a.answers as number[]).length===u.items.length&&(a.answers as number[]).every((v,i)=>Number.isInteger(v)&&v>=0&&v<u.items[i].options.length)&&a.total===u.items.length&&a.correct===(a.answers as number[]).filter((v,i)=>v===u.items[i].correct).length),a=rows[0];
   const answers=Array.isArray(a?.answers)?a.answers as number[]:[];
-  const valid=a&&answers.length===u.items.length&&answers.every((v,i)=>Number.isInteger(v)&&v>=0&&v<u.items[i].options.length)&&a.total===u.items.length&&a.correct===answers.filter((v,i)=>v===u.items[i].correct).length;
+  const valid=!!a;
   return {unitId:u.id,title:u.title,attempts:rows.length,latest:valid?{correct:a.correct,total:a.total,createdAt:a.createdAt.toISOString()}:null,missed:valid?u.items.filter((item,i)=>answers[i]!==item.correct).map(i=>i.id):[]};
  });
  const readingUnits=topicUnits.filter(u=>u.level===level&&u.argument?.questions.length);
- const reading=readingUnits.flatMap(u=>{const rows=topicAttempts.filter(a=>a.unitId===u.id&&Array.isArray(a.analysisAnswers)&&a.analysisAnswers.length===u.argument!.questions.length&&a.analysisTotal===u.argument!.questions.length&&a.analysisCorrect===(a.analysisAnswers as number[]).filter((v,i)=>v===u.argument!.questions[i].correct).length);const a=rows[0];return a?u.argument!.questions.map((q,i)=>({focus:q.focus,correct:(a.analysisAnswers as number[])[i]===q.correct})):[]});
+ const reading=readingUnits.flatMap(u=>{const rows=topicAttempts.filter(a=>a.unitId===u.id&&Array.isArray(a.analysisAnswers)&&a.analysisAnswers.length===u.argument!.questions.length&&(a.analysisAnswers as number[]).every((v,i)=>Number.isInteger(v)&&v>=0&&v<u.argument!.questions[i].options.length)&&a.analysisTotal===u.argument!.questions.length&&a.analysisCorrect===(a.analysisAnswers as number[]).filter((v,i)=>v===u.argument!.questions[i].correct).length);const a=rows[0];return a?u.argument!.questions.map((q,i)=>({focus:q.focus,correct:(a.analysisAnswers as number[])[i]===q.correct})):[]});
  const readingSkills=Object.entries(focusLabels).map(([focus,label])=>{const rows=reading.filter(x=>x.focus===focus);return {focus,label,assessed:rows.length,correct:rows.filter(x=>x.correct).length,missed:rows.filter(x=>!x.correct).length}}).filter(x=>x.assessed);
  const grammar=spiralGrammar.filter(g=>g.level===level).map(g=>{const rows=grammarAttempts.filter(a=>a.unitId===g.unitId&&g.questions[a.question]&&a.selected>=0&&a.selected<g.questions[a.question].options.length&&a.correct===(a.selected===g.questions[a.question].correct));const latestByQuestion=new Map<number,typeof rows[number]>();for(const a of rows){if(!latestByQuestion.has(a.question))latestByQuestion.set(a.question,a)}return {unitId:g.unitId,title:g.title,assessed:latestByQuestion.size,total:g.questions.length,missed:[...latestByQuestion.values()].filter(a=>!a.correct).length,correct:[...latestByQuestion.values()].filter(a=>a.correct).length}});
  const weakReading=readingSkills.filter(x=>x.missed>0).sort((a,b)=>b.missed-a.missed);
