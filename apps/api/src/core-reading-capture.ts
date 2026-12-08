@@ -7,7 +7,8 @@ import { normalizeWord,normalizeName } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
 import { widerLevelUnits } from './wider-level-content';
-const units=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits];
+import { spiralCafeUnits } from './spiral-cafe-content';
+const units=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits,...spiralCafeUnits];
 type Input={surface:string;paragraph:number;meaning:string};
 const tokenPattern=/[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
 export function resolveCapture(unitId:string,level:string,input:Input){
