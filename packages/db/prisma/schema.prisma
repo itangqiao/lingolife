@@ -572,6 +572,7 @@ model WordSense {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
-  @@unique([wordId, part, meaning])
+  fingerprint String
+  @@unique([wordId, fingerprint])
   @@index([wordId, archivedAt])
 }
