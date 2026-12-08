@@ -1,0 +1,32 @@
+BEGIN;
+-- Correct explanatory citations only; scores, questions, answer indices and attempts remain untouched.
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('Yes, but get off one stop before the library and walk for five minutes.'::text),false) WHERE "id"='a2-10:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('Good. We can offer the phone activity next week if the connection is working again.'::text),false) WHERE "id"='b1-03:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('I''ve already promised a friend that I''ll attend an event at the library. I could help in the morning, or I could work an extra shift on Tuesday instead.'::text),false) WHERE "id"='b1-06:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('The director''s email says that several projects will be reviewed, but it doesn''t identify which activities might be affected. I understand why people are worried.'::text),false) WHERE "id"='b2-01:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('I''d suggest extending the trial to another clinic while we investigate the remaining problems.'::text),false) WHERE "id"='b2-04:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('However, one of them was unsure whether to answer the employment question because she had never worked before.'::text),false) WHERE "id"='b1-08:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('At the next workshop, let''s ask for anonymous feedback about the instructions and review it together.'::text),false) WHERE "id"='b1-08:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('The arrangements depend partly on the project, so I recommend speaking with someone who works in the team before deciding.'::text),false) WHERE "id"='b2-07:listen:v1';
+-- Preserve exact capitalization when quoting a substring.
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('we share the electricity bill.'::text),false) WHERE "id"='a2-03:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('no butter on the sandwich.'::text),false) WHERE "id"='a2-04:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('get apples at the small shop.'::text),false) WHERE "id"='a2-06:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('bring it back on Friday.'::text),false) WHERE "id"='a2-07:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('my sister is bringing food.'::text),false) WHERE "id"='a2-11:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('practise at the library every week.'::text),false) WHERE "id"='a2-12:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('help people who have recently moved to the city.'::text),false) WHERE "id"='b1-01:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('tell Hana in advance so she can arrange cover.'::text),false) WHERE "id"='b1-01:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('someone told me the route has changed.'::text),false) WHERE "id"='b1-02:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('they needed more time to speak without interruption.'::text),false) WHERE "id"='b1-04:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('whether we can use the room and afford the materials.'::text),false) WHERE "id"='b1-04:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('prepare a clear account of the customer''s needs and the value our current work delivers.'::text),false) WHERE "id"='b2-01:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('observe how reception staff handle interruptions during a booking.'::text),false) WHERE "id"='b2-02:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('how we will judge it.'::text),false) WHERE "id"='b2-03:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('reduce your existing responsibilities for the first month.'::text),false) WHERE "id"='b2-05:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('whether employees have enough time to use the development budget.'::text),false) WHERE "id"='b2-06:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('without collecting private information.'::text),false) WHERE "id"='b1-07:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('which questions are required and which are optional.'::text),false) WHERE "id"='b1-07:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,0,evidence}',to_jsonb('replacing the current reporting meeting rather than adding another commitment.'::text),false) WHERE "id"='b2-08:listen:v1';
+UPDATE "StoryListeningLesson" SET "content"=jsonb_set("content",'{questions,1,evidence}',to_jsonb('using customer feedback and the reliability of the project schedule as criteria.'::text),false) WHERE "id"='b2-08:listen:v1';
+COMMIT;
