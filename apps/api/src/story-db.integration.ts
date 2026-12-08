@@ -612,7 +612,7 @@ async function verify(){
    const readingPlan=await readingPlanResponse.json() as {recommended:{unitId:string;level:string;targets:{id:string;sourceMisses:number}[];audit:{total:number;counts:{active:number;developing:number;new:number;unassessed:number};targetCount:number;targetTotal:number}};alternatives:{unitId:string;level:string}[]};
    assert.equal(readingPlan.recommended.unitId,'b1:adaptive:deliveries:v1');
    assert.equal(readingPlan.recommended.level,'B1');assert.equal(readingPlan.alternatives.length,1);
-   const audit=readingPlan.recommended.audit;assert.ok(audit.total>0);assert.equal(Object.values(audit.counts).reduce((n,v)=>n+v,0),audit.total);assert.equal(audit.targetCount,audit.targetTotal);assert.equal(audit.targetTotal,4);
+   const readingAudit=readingPlan.recommended.audit;assert.ok(readingAudit.total>0);assert.equal(Object.values(readingAudit.counts).reduce((n,v)=>n+v,0),readingAudit.total);assert.equal(readingAudit.targetCount,readingAudit.targetTotal);assert.equal(readingAudit.targetTotal,4);
    assert.ok(readingPlan.recommended.targets.some(t=>t.id==='review:address-issue'&&t.sourceMisses>0));
    const adaptiveLessonUrl=topicBase+'/'+encodeURIComponent(readingPlan.recommended.unitId)+'?level=B1';
    const adaptiveLesson=await (await fetch(adaptiveLessonUrl)).json() as {items:Record<string,unknown>[];series:{reading:unknown[]}};
