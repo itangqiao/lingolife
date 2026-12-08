@@ -39,3 +39,6 @@ jobs:
       - run: npm run test
       - name: Verify database migrations on an isolated PostgreSQL instance
         run: npx prisma migrate deploy --schema packages/db/prisma/schema.prisma
+
+      - name: Verify seeded curriculum, repeat import and historical version pinning
+        run: npm run story:verify-db
