@@ -1,3 +1,4 @@
+import { sendRoleTurn, finishRoleSession } from './story-role';
 // Runs only on a newly migrated isolated database in CI.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -296,6 +297,33 @@ async function verify(){
    assert.equal(expressionResult.targetPresent,true);
    assert.equal((await db.senseReviewCard.findUniqueOrThrow({where:{senseId_level:{senseId:sourceTarget.senseId,level:'A2'}}})).version,card.version);
    console.log('Verified contextual practice, server-side reconstruction scoring, idempotence, expression self-assessment and independent FSRS state.');
+   const roleCatalogResponse=await fetch(base+'/api/story/role?level=A2');
+   assert.equal(roleCatalogResponse.status,200);
+   const roleCatalogJson=await roleCatalogResponse.json() as {scenarios:{id:string;unlocked:boolean}[]};
+   assert.equal(roleCatalogJson.scenarios.length,12);
+   assert.equal(roleCatalogJson.scenarios.find(s=>s.id==='a2-01:role')?.unlocked,true);
+   assert.equal(roleCatalogJson.scenarios.find(s=>s.id==='a2-12:role')?.unlocked,false);
+   const roleStart=(body:unknown,level='A2')=>fetch(base+'/api/story/role?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const roleInput={id:randomUUID(),scenarioId:'a2-01:role',provider:'api'};
+   assert.equal((await roleStart({...roleInput,id:randomUUID(),scenarioId:'a2-12:role'})).status,400);
+   assert.equal((await roleStart({...roleInput,id:randomUUID()},'B1')).status,400);
+   const roleCreated=await roleStart(roleInput);
+   assert.equal(roleCreated.status,201);
+   const roleSession=await roleCreated.json() as {id:string;revisionId:string;rounds:number;version:number;scenario:{targets:{text:string}[]}};
+   assert.equal(roleSession.revisionId,'a2-01:v1');
+   assert.equal(roleSession.rounds,0);
+   assert.ok(roleSession.scenario.targets.length>0);
+   const turn={id:randomUUID(),version:0,content:'Could you tell me the rent?'};
+   const roleTurn=await sendRoleTurn(db,roleSession.id,turn,async()=> 'Yes, you pay it each week.');
+   assert.equal(roleTurn.rounds,1);
+   assert.equal(roleTurn.targetPresence.find(t=>t.text==='rent')?.occurrences,1);
+   const roleDone=await finishRoleSession(db,roleSession.id,{id:randomUUID(),version:1,goals:[0],reflection:'I asked about rent.',aiReview:false},async()=>{throw Error('Unexpected model call')});
+   assert.equal(roleDone.status,'completed');
+   assert.equal((await fetch(base+'/api/story/role/'+roleSession.id)).status,200);
+   assert.equal((await db.storyRoleSession.findUniqueOrThrow({where:{id:roleSession.id}})).revisionId,'a2-01:v1');
+   assert.equal(await db.storyRoleScenario.count(),24);
+   console.log('Verified 24 role scenarios, chapter locks, revision-pinned role sessions and actual persisted dialogue with deterministic model.');
+
 
 
 
