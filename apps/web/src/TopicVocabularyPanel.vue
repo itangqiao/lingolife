@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 import CoreVocabularyGrowth from './CoreVocabularyGrowth.vue';
+import CoreCoverageDashboard from './CoreCoverageDashboard.vue';
 import CoreTransferLab from './CoreTransferLab.vue';
 import CoreRelationMap from './CoreRelationMap.vue';
 import CoreReadingPlan from './CoreReadingPlan.vue';
@@ -17,10 +18,11 @@ const props=defineProps<{level:StoryLevel}>();
 const emit=defineEmits<{saved:[]}>();
 const capturePanel=ref<InstanceType<typeof CoreReadingCapture>|null>(null);
 const recurrencePanel=ref<InstanceType<typeof ReadingRecurrence>|null>(null);
-function onRecurrenceSaved(){emit('saved');void readingPlan.value?.refresh()}
+function onRecurrenceSaved(){emit('saved');void readingPlan.value?.refresh();void coveragePanel.value?.refresh()}
 const transferLab=ref<InstanceType<typeof CoreTransferLab>|null>(null),growthMap=ref<InstanceType<typeof CoreVocabularyGrowth>|null>(null),relationLab=ref<InstanceType<typeof CoreTransferLab>|null>(null);
 const readingPlan=ref<InstanceType<typeof CoreReadingPlan>|null>(null);
-function refreshGrowth(){void growthMap.value?.refresh();void readingPlan.value?.refresh()}
+const coveragePanel=ref<InstanceType<typeof CoreCoverageDashboard>|null>(null);
+function refreshGrowth(){void growthMap.value?.refresh();void readingPlan.value?.refresh();void coveragePanel.value?.refresh()}
 const catalog=ref<Catalog|null>(null),unit=ref<Unit|null>(null),result=ref<Result|null>(null),stage=ref<'learn'|'practice'|'result'>('learn'),answers=ref<(number|null)[]>([]),expression=ref(''),assessment=ref(''),busy=ref(false),pending=ref(false),error=ref(''),requestId=ref(''),showMissed=ref(false);
 const ready=computed(()=>answers.value.every(a=>a!==null)&&!!expression.value.trim()&&!!assessment.value);
 const showTranslation=ref(false),activeReadingId=ref<string|null>(null),activeContext=ref('');
@@ -71,7 +73,7 @@ watch(()=>props.level,()=>{reset();catalog.value=null;void load()});onMounted(()
 <p v-if="error" role="alert" class="sub">{{error}}</p>
 <template v-if="!unit&&catalog">
 <div class="topic-grid"><article><small>已练单元</small><h3>{{catalog.completed}} / {{catalog.total}}</h3></article><article><small>真实练习次数</small><h3>{{catalog.attempts}}</h3></article><article><small>累计正确 / 总题</small><h3>{{catalog.correct}} / {{catalog.questions}}</h3></article></div>
-<p class="sub">{{catalog.notice}}</p><CoreReadingPlan ref="readingPlan" :level="level" @open="open"/><ReadingRecurrence ref="recurrencePanel" :level="level" @open="open" @saved="onRecurrenceSaved"/><CoreTransferLab ref="transferLab" :level="level" @saved="refreshGrowth"/><CoreVocabularyGrowth ref="growthMap" :level="level" @open="open"/><CoreRelationMap :level="level"/><CoreTransferLab ref="relationLab" mode="relations" :level="level" @saved="refreshGrowth"/><label><input type="checkbox" v-model="showMissed"> 仅显示最近有错题的单元</label>
+<p class="sub">{{catalog.notice}}</p><CoreReadingPlan ref="readingPlan" :level="level" @open="open"/><ReadingRecurrence ref="recurrencePanel" :level="level" @open="open" @saved="onRecurrenceSaved"/><CoreTransferLab ref="transferLab" :level="level" @saved="refreshGrowth"/><CoreVocabularyGrowth ref="growthMap" :level="level" @open="open"/><CoreCoverageDashboard ref="coveragePanel" :level="level" @open="open"/><CoreRelationMap :level="level"/><CoreTransferLab ref="relationLab" mode="relations" :level="level" @saved="refreshGrowth"/><label><input type="checkbox" v-model="showMissed"> 仅显示最近有错题的单元</label>
 <div class="topic-grid"><article v-for="u in catalog.units.filter(u=>!showMissed||u.missed.length)" :key="u.id"><h3 lang="en">{{u.title}}</h3><p>{{u.zh}} · {{u.size}} 项搭配</p><p v-if="u.series" class="sub">{{u.series.title}} · 第 {{u.series.episode}} 幕</p><p class="sub">{{u.latest?'最近 '+u.latest.correct+' / '+u.latest.total:'尚未练习'}}</p><details v-if="u.missed.length"><summary>最近错题 {{u.missed.length}} 项</summary><p v-for="m in u.missed" :key="m.id">{{m.phrase}} · {{m.meaning}}</p></details><button :disabled="busy" @click="open(u.id)">{{u.latest?'再次练习':'开始学习'}}</button></article></div>
 <p v-if="showMissed&&!catalog.units.some(u=>u.missed.length)" class="sub">最近没有错题。</p>
 </template>
