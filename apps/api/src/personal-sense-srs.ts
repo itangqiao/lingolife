@@ -35,3 +35,23 @@ export async function ratePersonalSense(db:PrismaClient,wordId:string,senseId:st
     throw e;
   }
 }
+
+export async function personalSenseQueue(db:PrismaClient,bankId?:string,now=new Date()){
+  return db.$transaction(async tx=>{
+    if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
+    const scope:Prisma.WordSenseWhereInput={archivedAt:null,...(bankId?{word:{banks:{some:{bankId}}}}:{})};
+    const eligible:Prisma.WordSenseWhereInput={...scope,example:{not:''}};
+    const scheduled:Prisma.WordSenseWhereInput={...eligible,reviewDueAt:{lte:now}};
+    const fresh:Prisma.WordSenseWhereInput={...eligible,reviewDueAt:null};
+    const future:Prisma.WordSenseWhereInput={...eligible,reviewDueAt:{gt:now}};
+    const select={id:true,wordId:true,part:true,meaning:true,example:true,mastery:true,reviewDueAt:true,reviewVersion:true,word:{select:{text:true}}} as const;
+    const [due,newCount,upcoming,missingExample,itemsDue,firstFuture]=await Promise.all([
+      tx.wordSense.count({where:scheduled}),tx.wordSense.count({where:fresh}),tx.wordSense.count({where:future}),
+      tx.wordSense.count({where:{...scope,example:''}}),
+      tx.wordSense.findMany({where:scheduled,select,orderBy:[{reviewDueAt:'asc'},{id:'asc'}],take:10}),
+      tx.wordSense.findFirst({where:future,select:{reviewDueAt:true},orderBy:{reviewDueAt:'asc'}})
+    ]);
+    const itemsNew=itemsDue.length<10?await tx.wordSense.findMany({where:fresh,select,orderBy:[{createdAt:'asc'},{id:'asc'}],take:10-itemsDue.length}):[];
+    return {due,newCount,upcoming,missingExample,nextDueAt:firstFuture?.reviewDueAt??null,items:[...itemsDue,...itemsNew].map(({word,...item})=>({...item,text:word.text}))};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+}
