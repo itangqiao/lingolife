@@ -6,7 +6,7 @@ type Catalog={questions:Question[];summary:{total:number;attempted:number;correc
 type Result={id:string;questionId:string;selected:number;correct:boolean;answer:string;phrase:string;meaning:string;headword:string;sources:string[];translation:string;why:string};
 const props=defineProps<{level:StoryLevel}>();
 const emit=defineEmits<{saved:[]}>();
-const catalog=ref<Catalog|null>(null),queue=ref<Question[]>([]),index=ref(0),result=ref<Result|null>(null),selected=ref<number|null>(null),requestId=ref(''),busy=ref(false),error=ref(''),active=ref(false),correctCount=ref(0);
+const catalog=ref<Catalog|null>(null),queue=ref<Question[]>([]),index=ref(0),result=ref<Result|null>(null),selected=ref<number|null>(null),requestId=ref(''),busy=ref(false),error=ref(''),active=ref(false),pending=ref(false),correctCount=ref(0);
 const current=computed(()=>queue.value[index.value]);
 const sourceLabels:Record<string,string>={'liu-2025':'刘晓艳 2025','tang-2025':'词汇的逻辑 2025','red-2025':'红宝书 2025','ielts-core':'7天雅思高频','ielts-reading':'雅思阅读考点词真经','ielts-duck':'鸭圈雅思核心词'};
 let epoch=0;
@@ -19,11 +19,11 @@ async function load(start=false){
  try{const data=await api<Catalog>();if(e!==epoch)return;catalog.value=data;if(start){queue.value=data.questions;index.value=0;correctCount.value=0;active.value=true;prepare()}}
  catch(err){if(e===epoch)error.value=err instanceof Error?err.message:'读取失败'}finally{if(e===epoch)busy.value=false}
 }
-function prepare(){result.value=null;selected.value=null;requestId.value=crypto.randomUUID();error.value=''}
+function prepare(){pending.value=false;result.value=null;selected.value=null;requestId.value=crypto.randomUUID();error.value=''}
 async function answer(){
  if(!current.value||selected.value===null||busy.value||result.value)return;
- const e=epoch;busy.value=true;error.value='';
- try{const data=await api<Result>({id:requestId.value,questionId:current.value.id,selected:selected.value});if(e!==epoch)return;result.value=data;if(data.correct)correctCount.value++;emit('saved')}
+ const e=epoch;busy.value=true;pending.value=true;error.value='';
+ try{const data=await api<Result>({id:requestId.value,questionId:current.value.id,selected:selected.value});if(e!==epoch)return;result.value=data;pending.value=false;if(data.correct)correctCount.value++;emit('saved')}
  catch(err){if(e===epoch)error.value=(err instanceof Error?err.message:'保存失败')+'。请重试同一答案。'}finally{if(e===epoch)busy.value=false}
 }
 function next(){if(!result.value)return;index.value++;prepare();if(!current.value)void load()}
@@ -43,8 +43,8 @@ defineExpose({allowLeave});
 <template v-else-if="active&&current">
 <p class="sub">第 {{index+1}} / {{queue.length}} 题 · {{current.domain}}</p>
 <h3 lang="en">{{current.sentence}}</h3>
-<button v-for="(option,i) in current.options" :key="i" class="quiet transfer-option" :class="{selected:selected===i}" :aria-pressed="selected===i" :disabled="busy||!!result" @click="selected=i">{{option}}</button>
-<button v-if="!result" :disabled="busy||selected===null" @click="answer">提交答案</button>
+<button v-for="(option,i) in current.options" :key="i" class="quiet transfer-option" :class="{selected:selected===i}" :aria-pressed="selected===i" :disabled="busy||pending||!!result" @click="selected=i">{{option}}</button>
+<button v-if="!result" :disabled="busy||selected===null" @click="answer">{{pending?'重试同一答案':'提交答案'}}</button>
 <article v-else class="transfer-feedback" role="status">
 <strong>{{result.correct?'答对':'待回练'}} · {{result.answer}}</strong><p>{{result.translation}}</p><p>{{result.why}}</p><p class="sub">{{result.headword}} · {{result.meaning}}</p>
 <div class="transfer-tags"><span>雅思</span><span>考研</span><span v-for="s in result.sources" :key="s">{{sourceLabels[s]||s}}</span></div>
