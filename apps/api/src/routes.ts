@@ -1,10 +1,11 @@
-import { BadRequestException, Body, Controller, Delete, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
+import { ratePersonalSense } from './personal-sense-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
@@ -16,6 +17,7 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
+class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
@@ -46,7 +48,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -126,7 +128,7 @@ export class AppController {
   }
   @Get('words/:id/senses') async wordSenses(@Param('id') id:string){
     if(!await this.db.word.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词汇不存在');
-    return this.db.wordSense.findMany({where:{wordId:id},orderBy:[{createdAt:'asc'},{id:'asc'}]});
+    return this.db.wordSense.findMany({where:{wordId:id},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,part:true,meaning:true,example:true,archivedAt:true,mastery:true,reviewDueAt:true,reviewVersion:true}});
   }
   @Post('words/:id/senses') async addWordSense(@Param('id') id:string,@Body() dto:WordSenseDto){
     const data=this.senseData(dto);
@@ -136,15 +138,27 @@ export class AppController {
   @Patch('words/:id/senses/:senseId') async editWordSense(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:WordSenseDto){
     const data=this.senseData(dto);
     try{
-      const result=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id,archivedAt:null},data});
-      if(!result.count)throw new NotFoundException('当前词条的有效义项不存在');
+      const result=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id,archivedAt:null,OR:[{reviewDueAt:null},{fingerprint:data.fingerprint}]},data:{...data,reviewVersion:{increment:1}}});
+      if(!result.count){
+        const sense=await this.db.wordSense.findFirst({where:{id:senseId,wordId:id,archivedAt:null},select:{id:true}});
+        if(sense)throw new ConflictException('该义项已有复习记录，修改词性或释义请归档后另建义项');
+        throw new NotFoundException('当前词条的有效义项不存在');
+      }
       return {ok:true};
     }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('该词性及释义已存在（包括归档义项）');throw e}
   }
   @Patch('words/:id/senses/:senseId/archive') async archiveWordSense(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:SenseArchiveDto){
-    const changed=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id},data:{archivedAt:dto.archived?new Date():null}});
+    const changed=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id},data:{archivedAt:dto.archived?new Date():null,reviewVersion:{increment:1}}});
     if(!changed.count)throw new NotFoundException('当前词条的义项不存在');
     return {ok:true};
+  }
+  @Patch('words/:id/senses/:senseId/mastery') async personalSenseMastery(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:MasteryDto){
+    const changed=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id,archivedAt:null},data:{mastery:dto.mastery}});
+    if(!changed.count)throw new NotFoundException('当前词条的有效义项不存在');
+    return {ok:true};
+  }
+  @Post('words/:id/senses/:senseId/review') async personalSenseReview(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:PersonalSenseRatingDto){
+    return ratePersonalSense(this.db,id,senseId,dto);
   }
   @Get('words') async allWords() { return this.db.word.findMany({orderBy:{createdAt:'asc'}}); }
   private async planPartBackfill(tx:Prisma.TransactionClient){
@@ -276,10 +290,12 @@ export class AppController {
   @Post('words/:id/mission') async missionSave(@Param('id') id:string,@Body() dto:MissionDto) { return this.db.$transaction(async tx=>{const word=await tx.word.findUnique({where:{id}});if(!word)throw new NotFoundException('词汇不存在');await tx.missionAnswer.upsert({where:{wordId:id},create:{wordId:id,answer:dto.answer},update:{answer:dto.answer}});await tx.word.update({where:{id},data:{mastery:dto.mastery}});return {ok:true};}); }
   @Patch('words/:id') async editWord(@Param('id') id:string,@Body() dto:EditWordDto) {
     try{return await this.db.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT id FROM "Word" WHERE id = ${id} FOR UPDATE`;
       const word=await tx.word.findUnique({where:{id},include:{banks:{include:{bank:true}}}});if(!word)throw new NotFoundException('词汇不存在');
       const text=dto.spelling===undefined?word.text:dto.spelling.trim().replace(/\s+/gu,' '),normalized=normalizeWord(text);
       if(!normalized)throw new BadRequestException('词汇不能为空');
       if(normalized!==word.normalized&&word.banks.some(b=>sourceSnapshot(b.bank.name)))throw new BadRequestException('来源快照的原始词形受保护，可编辑词性和释义');
+      if(normalized!==word.normalized&&await tx.wordSense.count({where:{wordId:id}}))throw new BadRequestException('该词已有个人义项，请保留原词形并另建词条');
       if(text!==word.text){await registerLexemes(tx,[{text}]);}
       return tx.word.update({where:{id},data:{text,normalized,...(text!==word.text?{lexemeKey:normalizeStoryTerm(text)||null}:{}),meaning:dto.meaning.trim(),part:dto.part.trim(),phonetic:dto.phonetic.trim(),example:dto.example.trim()}});
     })}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('同名词汇已存在');if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2025')throw new NotFoundException('词汇不存在');throw e;}
