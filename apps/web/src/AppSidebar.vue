@@ -5,7 +5,7 @@ const props=defineProps<{active:Page}>();
 const emit=defineEmits<{navigate:[page:Page]}>();
 const open=ref(false);
 const groups=[
-{title:'学习概览',items:[{page:'home',label:'学习首页',icon:'home'},{page:'story',label:'主线故事',icon:'book'},{page:'progress',label:'学习进度',icon:'chart'}]},
+{title:'学习概览',items:[{page:'home',label:'学习首页',icon:'home'},{page:'story',label:'英语人生工作台',icon:'book'},{page:'progress',label:'学习进度',icon:'chart'}]},
 {title:'词汇与训练',items:[{page:'words',label:'我的词汇',icon:'words'},{page:'banks',label:'目标词库',icon:'bank'},{page:'practice',label:'练习中心',icon:'practice'}]},
 {title:'沉浸学习',items:[{page:'reading',label:'故事阅读',icon:'book'},{page:'chat',label:'英语对话',icon:'chat'},{page:'spatial',label:'闯关挑战',icon:'compass'},{page:'life',label:'人生模拟',icon:'life'},{page:'events',label:'人生事件',icon:'compass'}]},
 {title:'内容管理',items:[{page:'cms',label:'内容工作台',icon:'practice'}]}
