@@ -6,7 +6,8 @@ import { adaptiveReadingUnits } from './adaptive-reading-content';
 import { normalizeWord,normalizeName } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
-const units=[...coreReadingUnits,...adaptiveReadingUnits];
+import { widerLevelUnits } from './wider-level-content';
+const units=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits];
 type Input={surface:string;paragraph:number;meaning:string};
 const tokenPattern=/[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
 export function resolveCapture(unitId:string,level:string,input:Input){
