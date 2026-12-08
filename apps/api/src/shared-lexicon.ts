@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { normalizeStoryTerm } from './story-forms';
+import { readSenseProgress, summarizeSense } from './sense-progress';
 
 export const cefrLevels=['A1','A2','B1','B2','C1','C2'] as const;
 export async function registerLexemes(tx:Prisma.TransactionClient,words:{text:string}[]){
@@ -55,5 +56,6 @@ export async function dictionaryCatalog(db:PrismaClient,query:{q?:unknown;bankId
   db.bank.findMany({orderBy:{name:'asc'},select:{id:true,name:true}}),
   db.vocabularyProfileSource.findMany({orderBy:{id:'asc'},select:{id:true,title:true,version:true,sourceUrl:true,license:true,attribution:true,_count:{select:{entries:true}}}})
  ]);
- return {total,page,pageSize:50,banks,profileSources,rows:rows.map(w=>({...w,senses:w.senses.map(s=>({...s,status:senseReviewStatus(s)}))}))};
+ const learning=await readSenseProgress(db,rows.flatMap(w=>w.senses.map(s=>s.id)));
+ return {total,page,pageSize:50,banks,profileSources,rows:rows.map(w=>({...w,senses:w.senses.map(s=>({...s,status:senseReviewStatus(s),learning:learning.get(s.id)||summarizeSense([])}))}))};
 }
