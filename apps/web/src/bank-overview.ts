@@ -26,3 +26,35 @@ export function filterOverview<W extends OverviewWord>(words:W[],mastery:Mastery
   const query=search.trim().toLowerCase();
   return words.filter(w=>(mastery==='all'||w.mastery===mastery)&&`${w.text} ${w.meaning}`.toLowerCase().includes(query));
 }
+
+export const qualityFields = ['part','meaning','phonetic','example'] as const;
+export type QualityField = typeof qualityFields[number];
+export type QualityWord = OverviewWord & Record<QualityField,string>;
+
+export function missingQuality(word:QualityWord,field:QualityField){
+  return !word[field].trim();
+}
+
+export function qualityCounts(words:readonly QualityWord[]){
+  const missing:Record<QualityField,number>={part:0,meaning:0,phonetic:0,example:0};
+  let incomplete=0;
+  for(const word of words){
+    let hasGap=false;
+    for(const field of qualityFields)if(missingQuality(word,field)){missing[field]++;hasGap=true}
+    if(hasGap)incomplete++;
+  }
+  return {missing,incomplete,complete:words.length-incomplete};
+}
+
+export function filterQuality<W extends QualityWord>(words:W[],field:QualityField|'all'|'incomplete'){
+  return field==='all'?words:words.filter(w=>field==='incomplete'?qualityFields.some(f=>missingQuality(w,f)):missingQuality(w,field));
+}
+
+// A read-only review export, distinct from a full database backup or import format.
+export function vocabularyReviewExport(words:readonly QualityWord[],scope:string,tags:ReadonlyMap<string,VocabularyTag[]>){
+  return {format:'lingolife-vocabulary-review-v1',scope,count:words.length,words:words.map(w=>({
+    id:w.id,text:w.text,part:w.part,meaning:w.meaning,phonetic:w.phonetic,example:w.example,mastery:w.mastery,
+    collections:(tags.get(w.id)??[]).filter(t=>t.kind!=='exam').map(t=>({key:t.key,name:t.detail})),
+    missing:qualityFields.filter(f=>missingQuality(w,f))
+  }))};
+}
