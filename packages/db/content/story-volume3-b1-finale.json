@@ -1,0 +1,595 @@
+{
+  "format": 1,
+  "seasons": [],
+  "assets": [],
+  "chapters": [
+    {
+      "id": "b1-09",
+      "level": "B1",
+      "index": 8,
+      "volume": 3,
+      "title": "A Report People Can Use",
+      "zh": "一份有用的汇报",
+      "topic": "Presenting results & answering questions · 汇报与答疑",
+      "scenes": [
+        {
+          "art": "meeting",
+          "caption": "The group prepares a short report before the meeting.",
+          "paragraphs": [
+            "Before the community meeting, you read through the notes from the project. The new examples beside the registration questions have helped two volunteers, but Sarah has not yet collected enough information to know whether the changes will help most visitors. You want your report to be accurate, so you write down what happened and what you still need to find out.",
+            "Tom suggests starting with a short story about a visitor who did not know whether a temporary address was acceptable. You agree that this is clearer than beginning with a long list of problems. You decide to leave out the visitor's name and any personal details. The story can explain the difficulty without identifying anyone.",
+            "You prepare a simple diagram showing three steps: read the question, look at the example, and choose whether to answer. Tom reminds you that optional questions should look different from required ones. You add a small note to the diagram. The report will explain how the new instructions help people register for the workshop.",
+            "At the meeting, Hana introduces the project. She explains that the community group has been working with Sarah to improve access to an existing service. The room is quieter than you expected. You feel nervous when you notice several people looking at the notes on your desk. You take a breath and begin with the story of the unfinished form."
+          ]
+        },
+        {
+          "art": "community",
+          "caption": "Visitors ask practical questions about the next steps.",
+          "paragraphs": [
+            "After the report, a volunteer asks whether the new form is now suitable for everyone. You explain that the first test was small. Two people tried the form, and both understood the new address example. One of them still had a question about employment history. You say that the group needs more feedback before it can make a stronger statement about the result.",
+            "Another volunteer asks whether the group could translate the whole form into several languages. Hana says that translations might help, but the group would need people who could check their quality. You suggest discussing this with Sarah after collecting anonymous comments from the next workshop. The group agrees to start with a manageable improvement and consider other suggestions later.",
+            "Sarah thanks everyone for their help. She says that the report will make it easier for her team to explain the change to the workshop organiser. She asks whether you can prepare a short written version, including the original problem, the solution and the next step. You check your schedule and offer to send it on Friday.",
+            "On the bus home, you think about the questions people asked. You had expected to feel embarrassed if someone challenged your report. Instead, their questions helped you explain the project more clearly. Good communication includes being able to say what you know and what you do not yet know. You decide to keep practising this skill.",
+            "At home, you have two possible ways to write the summary. You can draft it yourself and ask Sarah to check it, or you can invite Tom to review the notes with you before writing. Both options will give you an opportunity to learn. You choose the approach that fits your available time."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "accurate",
+          "meaning": "准确的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "optional",
+          "meaning": "可选的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "register",
+          "meaning": "登记报名",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "prepare",
+          "meaning": "准备",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "动词：准备",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prepare"
+          }
+        },
+        {
+          "text": "suggestions",
+          "meaning": "建议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "anonymous",
+          "meaning": "匿名的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "solution",
+          "meaning": "解决办法",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：解决问题的办法",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/solution"
+          }
+        },
+        {
+          "text": "communication",
+          "meaning": "沟通",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：信息交流",
+            "source": "https://dictionary.cambridge.org/dictionary/english/communication"
+          }
+        },
+        {
+          "text": "schedule",
+          "meaning": "日程",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "diagram",
+          "meaning": "示意图",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "statement",
+          "meaning": "陈述",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What makes the report accurate?",
+      "options": [
+        "It claims that every visitor now understands the form.",
+        "It describes the small test and explains what remains uncertain.",
+        "It uses real personal information to make the story interesting."
+      ],
+      "correct": 1,
+      "prompt": "Summarise the result of a small test and identify one question that remains unanswered.",
+      "reference": "Both volunteers understood the new address example. However, one person still had difficulty with the employment question. We need further feedback before making a final decision.",
+      "choices": [
+        {
+          "label": "Write the summary and ask Sarah to check it.",
+          "effect": "You agree to send a short draft on Friday.",
+          "nextOpening": "Sarah sends you comments on the draft before the next workshop."
+        },
+        {
+          "label": "Review the notes with Tom before writing.",
+          "effect": "You arrange a short meeting to check the details together.",
+          "nextOpening": "You and Tom compare your notes and agree on the main points of the summary."
+        }
+      ],
+      "recalls": [
+        {
+          "from": 7,
+          "choices": [
+            "You prepared to present the report yourself.",
+            "You prepared the report with Tom and shared the speaking time."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b1-10",
+      "level": "B1",
+      "index": 9,
+      "volume": 3,
+      "title": "The First Busy Workshop",
+      "zh": "第一次忙碌的工作坊",
+      "topic": "Service, listening & unexpected problems · 服务与应变",
+      "scenes": [
+        {
+          "art": "community",
+          "caption": "The registration desk opens for a new workshop.",
+          "paragraphs": [
+            "On Saturday morning, you arrive at the community centre before the visitors. Sarah has printed the revised form and placed a sign beside the registration desk. The sign explains that people may ask for help. You and Hana agree to observe the process without looking at private answers. They will use a short anonymous question at the end of the workshop to collect comments.",
+            "At first, the new instructions seem to work well. One visitor reads the example and writes the address of the friend she is staying with. Another notices that a question is optional and decides to leave it empty. You are pleased to see that people can register without asking a volunteer to explain every line.",
+            "Then a man arrives with a young child. He has difficulty hearing the volunteer because several people are talking near the door. The volunteer repeats the instructions, but the child is tired and keeps asking to sit down. You ask whether the man would prefer to read the information in a quieter corner. Sarah finds a chair and brings a blank form.",
+            "The man explains that he has an appointment later and cannot stay for the whole workshop. You check the schedule and ask Sarah which activities he could join. She says that the first part covers job applications and that the interview practice takes place after lunch. He decides to join the morning session and return another time for the rest."
+          ]
+        },
+        {
+          "art": "notebook",
+          "caption": "The group records what helped without storing private details.",
+          "paragraphs": [
+            "During the break, Hana asks whether the team should add more information to the form. You explain that the man's main problem was the noise and the limited time available. A longer form would probably make things harder. You suggest a clear sign showing the order of the activities and a quieter place for anyone who needs extra help.",
+            "At the end of the workshop, Sarah counts the feedback slips. Several people say that the examples were useful. One person writes that the room was too noisy near the entrance. Another asks for more time to practise speaking. Sarah explains that the suggestions may come from different needs. The team will discuss them before deciding which changes to try.",
+            "You help Hana prepare a short record of the day. You describe the problem and the solution without recording the man's name or address. You also write down the number of completed slips, so that the group can remember how much evidence it collected. It is important to keep the information accurate.",
+            "Before leaving, Sarah offers you the opportunity to help with the next workshop. You have enjoyed the experience, but you need to make time for your English course and work. She says that you can choose one small task. You could prepare the sign showing the schedule, or you could help arrange a quieter registration area. You think about which task would be most useful and how much time you can offer."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "optional",
+          "meaning": "可选的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "register",
+          "meaning": "登记报名",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "anonymous",
+          "meaning": "匿名的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "accurate",
+          "meaning": "准确的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "schedule",
+          "meaning": "日程",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "difficulty",
+          "meaning": "困难",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "suggestions",
+          "meaning": "建议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "opportunity",
+          "meaning": "机会",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：做某事的机会",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/opportunity"
+          }
+        },
+        {
+          "text": "solution",
+          "meaning": "解决办法",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：解决问题的办法",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/solution"
+          }
+        },
+        {
+          "text": "entrance",
+          "meaning": "入口",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "observe",
+          "meaning": "观察",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "Why does the learner suggest a sign and a quieter area?",
+      "options": [
+        "The visitor's difficulty involves noise and time.",
+        "The new examples have failed completely.",
+        "The group wants to remove the morning session."
+      ],
+      "correct": 0,
+      "prompt": "Explain a visitor's difficulty and suggest a practical change in two or three sentences.",
+      "reference": "The entrance is noisy, so some visitors cannot hear the instructions. We could offer a quieter place to register and display the activity schedule clearly.",
+      "choices": [
+        {
+          "label": "Prepare the schedule sign.",
+          "effect": "You agree to create a short sign with the activity times.",
+          "nextOpening": "You bring a simple schedule sign for Sarah to check."
+        },
+        {
+          "label": "Help organise the quiet area.",
+          "effect": "You agree to help Sarah arrange a quieter space.",
+          "nextOpening": "You and Sarah look for a suitable corner away from the entrance."
+        }
+      ],
+      "recalls": [
+        {
+          "from": 8,
+          "choices": [
+            "Sarah checked your written report before the workshop.",
+            "You and Tom checked the notes together before writing the report."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b1-11",
+      "level": "B1",
+      "index": 10,
+      "volume": 3,
+      "title": "An Invitation to Speak",
+      "zh": "一次发言邀请",
+      "topic": "Confidence, feedback & learning together · 自信与交流",
+      "scenes": [
+        {
+          "art": "classroom",
+          "caption": "Grace invites learners to share a useful experience.",
+          "paragraphs": [
+            "At your next English class, Grace asks everyone to describe an experience that has helped them communicate more effectively. Some learners talk about ordering food or making a phone call. Eva describes her recent interview at the hotel. She says that she was able to explain her previous experience, but she found it difficult to answer a question about dealing with an unhappy customer.",
+            "You tell the class about the community project. You explain how you helped people register for a workshop and how the group improved the instructions. Grace asks what you learned from the visitors. You tell her about the man who needed a quieter place to read the form. The class discusses how communication changes when people are tired, busy or worried.",
+            "Grace suggests that you and Eva prepare a short presentation together for the final class of the month. It could include one example from the community project and one from Eva's interview. You are interested, but you remember how nervous you felt during the report at the community centre. Eva says that working together might help both of you feel more confident.",
+            "You agree to meet at the library. Before the meeting, you write a few notes instead of a complete script. You want to explain the ideas in your own words. Eva brings a list of useful questions, including how to ask someone to repeat a sentence and how to check that you have understood a request."
+          ]
+        },
+        {
+          "art": "notebook",
+          "caption": "Two friends practise speaking and give specific feedback.",
+          "paragraphs": [
+            "During the practice, you notice that Eva sometimes gives very long answers. She includes many details but does not always explain why they matter. You suggest starting with the main point and then giving one example. Eva tries again. Her second answer is shorter, and you can follow it more easily.",
+            "When it is your turn, you have difficulty explaining the difference between a required question and an optional one. You know the meaning, but you cannot find a clear sentence quickly. Eva asks you to imagine that she is a visitor holding the form. You say that she must answer the first question and may leave the second one empty. The explanation feels much more natural.",
+            "After practising, you ask Eva for suggestions about your speaking. She says that you speak clearly when you use a specific example. She also notices that you often stop in the middle of a sentence because you are looking for a more accurate word. She suggests finishing the idea with simpler language and checking the word later.",
+            "You write her feedback in the blue notebook. You do not need to remember every possible expression before speaking. A simple explanation can be useful if it gives the listener the information they need. You and Eva agree to practise once more before the final class.",
+            "Grace has given you two options for the presentation. You can explain the community project first and let Eva discuss her interview afterwards, or you can create a short conversation in which you ask each other questions. You check your schedule and choose a format that gives both of you enough speaking time."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "experience",
+          "meaning": "经历",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "register",
+          "meaning": "登记报名",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "interview",
+          "meaning": "面试",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "confident",
+          "meaning": "有信心的",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "形容词：对自己有信心的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/confident"
+          }
+        },
+        {
+          "text": "optional",
+          "meaning": "可选的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "accurate",
+          "meaning": "准确的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "suggestions",
+          "meaning": "建议",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "communication",
+          "meaning": "沟通",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：信息交流",
+            "source": "https://dictionary.cambridge.org/dictionary/english/communication"
+          }
+        },
+        {
+          "text": "schedule",
+          "meaning": "日程",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "presentation",
+          "meaning": "演示；发言",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "specific",
+          "meaning": "具体的",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What helps the learner explain the optional question?",
+      "options": [
+        "Using a longer written definition.",
+        "Imagining a real visitor and giving a simple instruction.",
+        "Avoiding the question completely."
+      ],
+      "correct": 1,
+      "prompt": "Give a partner one specific suggestion for improving a spoken answer, and explain why it may help.",
+      "reference": "Start with your main point and then give one example. This will help the listener understand why the details matter.",
+      "choices": [
+        {
+          "label": "Prepare a two-part presentation with Eva.",
+          "effect": "You divide the presentation into two short reports.",
+          "nextOpening": "You and Eva practise your individual parts before the final class."
+        },
+        {
+          "label": "Prepare a question-and-answer conversation.",
+          "effect": "You plan to ask each other questions about your experiences.",
+          "nextOpening": "You and Eva practise asking clear questions and giving short answers."
+        }
+      ],
+      "recalls": [
+        {
+          "from": 9,
+          "choices": [
+            "You prepared a sign to help visitors understand the workshop schedule.",
+            "You helped arrange a quieter area for visitors who needed extra support."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "b1-12",
+      "level": "B1",
+      "index": 11,
+      "volume": 3,
+      "title": "A Place in the City",
+      "zh": "在这座城市找到位置",
+      "topic": "Reflection, commitments & future plans · 回顾与未来规划",
+      "scenes": [
+        {
+          "art": "classroom",
+          "caption": "The final class brings together familiar voices.",
+          "paragraphs": [
+            "On the evening of the final class, you arrive early with Eva. The tables have been moved into a circle so that everyone can see one another. Grace explains that the presentation is a chance to share experiences rather than a formal test. Each learner can ask a question or offer a suggestion after listening.",
+            "You and Eva begin by describing the situations you have chosen. Eva explains how she prepared for an interview and learned to give a clear example of her work. You describe the unfinished form, the new instructions and the feedback from the workshop. When someone asks why the group chose a small solution, you explain that the team wanted to test one useful change before doing more.",
+            "A learner from the back of the room asks how you became confident enough to speak to a workshop organiser. You remember the first project meeting and the questions you prepared in your notebook. You explain that you were nervous, but you understood the purpose of the meeting. Having a clear reason to speak helped you continue even when you could not find every word.",
+            "After the presentation, Grace asks everyone to write down one thing they can now do in English and one thing they still want to improve. You write that you can explain a practical problem and discuss a possible solution. You also write that you need more practice understanding fast conversations, especially when several people speak at once."
+          ]
+        },
+        {
+          "art": "evening",
+          "caption": "You decide how to continue learning after the course.",
+          "paragraphs": [
+            "Later, you meet Lucy and Ben at home. You tell them that the course has finished for the month, but you have an opportunity to join another group. The new group will focus on work and community communication. Lucy asks whether you want to take on more responsibility at the community centre as well. You say that you would like to help, provided you can keep a manageable schedule.",
+            "You look back at the promises you made during the past few weeks. You helped Alex at the café, prepared a report and practised with Eva. Some plans changed when unexpected tasks appeared. You learned that saying yes to every request can make it difficult to keep earlier promises. You also learned that a polite explanation can help people agree on a different arrangement.",
+            "The next morning, Sarah sends a message thanking the group for its work. She says that the new examples will remain on the form and that the team will review the anonymous suggestions after another workshop. You are happy that your small contribution will continue to help visitors. There is still more to learn, but the experience has given you a clearer idea of what useful English means.",
+            "You open the blue notebook and prepare a plan for the next month. You want to practise listening, continue your work and meet friends regularly. You can choose to help the community group with a small monthly task, or you can focus on your course and return when you have more time. Both choices allow you to continue learning. You no longer feel like a visitor who is waiting for life to begin. You are making decisions about your own place in the city."
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "text": "experience",
+          "meaning": "经历",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "interview",
+          "meaning": "面试",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "solution",
+          "meaning": "解决办法",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：解决问题的办法",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/solution"
+          }
+        },
+        {
+          "text": "confident",
+          "meaning": "有信心的",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "形容词：对自己有信心的",
+            "source": "https://dictionary.cambridge.org/dictionary/english/confident"
+          }
+        },
+        {
+          "text": "opportunity",
+          "meaning": "机会",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：做某事的机会",
+            "source": "https://dictionary.cambridge.org/dictionary/learner-english/opportunity"
+          }
+        },
+        {
+          "text": "communication",
+          "meaning": "沟通",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：信息交流",
+            "source": "https://dictionary.cambridge.org/dictionary/english/communication"
+          }
+        },
+        {
+          "text": "schedule",
+          "meaning": "日程",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "名词：时间安排",
+            "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
+          }
+        },
+        {
+          "text": "promises",
+          "meaning": "承诺",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "anonymous",
+          "meaning": "匿名的",
+          "kind": "review",
+          "evidence": null
+        },
+        {
+          "text": "prepare",
+          "meaning": "准备",
+          "kind": "review",
+          "evidence": {
+            "level": "B1",
+            "sense": "动词：准备",
+            "source": "https://dictionary.cambridge.org/dictionary/english/prepare"
+          }
+        },
+        {
+          "text": "contribution",
+          "meaning": "贡献",
+          "kind": "new",
+          "evidence": null
+        },
+        {
+          "text": "arrangement",
+          "meaning": "安排",
+          "kind": "new",
+          "evidence": null
+        }
+      ],
+      "question": "What does the learner identify as a future learning need?",
+      "options": [
+        "Understanding fast conversations with several speakers.",
+        "Learning to fill in every form without help.",
+        "Taking on every available task."
+      ],
+      "correct": 0,
+      "prompt": "Write a short reflection on what you can now do in English and one realistic goal for next month.",
+      "reference": "I can explain a practical problem and suggest a solution. Next month, I want to practise listening to conversations with several speakers while keeping time for work and friends.",
+      "choices": [
+        {
+          "label": "Help the community group with a monthly task.",
+          "effect": "You offer limited regular help while protecting study time.",
+          "nextOpening": "You arrange a manageable monthly task with Sarah and keep your listening practice."
+        },
+        {
+          "label": "Focus on the next English course.",
+          "effect": "You thank the group and plan to return when your schedule allows.",
+          "nextOpening": "You register for the next course and stay in touch with the community group."
+        }
+      ],
+      "recalls": [
+        {
+          "from": 10,
+          "choices": [
+            "You and Eva shared a two-part presentation.",
+            "You and Eva used a question-and-answer format to share your experiences."
+          ]
+        }
+      ]
+    }
+  ]
+}
