@@ -29,7 +29,8 @@ function saveSense(){
  void run(async()=>{await api('/dictionary/sense',{lexemeKey:d.lexemeKey,meaning:d.meaning,cefr:d.cefr,evidence:d.evidence,source:d.source,confirmed:d.confirmed});senseDraft.value=null;await fetchDictionary();message.value='义项已保存，历史章节关联保持原版本。'});
 }
 type AiReport={words:number;targets:number;reviews:number;sourceChecked:number;candidateCount:number;previousChapters:number;profile:ProfileAudit;personalized:boolean;coverage:{recordedPercent:number;recognizedPercent:number;newPercent:number;unassessedPercent:number}|null;notice:string};
-const aiProvider=ref<'codex'|'api'>('codex'),aiTheme=ref(''),aiPersonalize=ref(false),aiReport=ref<AiReport|null>(null),aiGenerating=ref(false);
+type AiGenerationReport=AiReport;
+const aiProvider=ref<'codex'|'api'>('codex'),aiTheme=ref(''),aiPersonalize=ref(false),aiReport=ref<AiGenerationReport|null>(null),aiGenerating=ref(false);
 function generateChapter(){
  if(!allowLeave())return;
  if(!window.confirm('将使用所选模型生成原创章节。会发送近期剧情和候选词汇；勾选个性化时还会使用个人词库与学习记录计算候选词优先级。生成会消耗模型额度，结果仅供审核。继续？'))return;
