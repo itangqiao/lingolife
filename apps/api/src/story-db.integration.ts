@@ -12,6 +12,9 @@ import { importStoryBundle, validateBundle } from './story-import';
 import { publishedRevision, previousOpening, storyBoard } from './story-store';
 import { storyText, wordCount } from './story-content';
 import { generateStoryChapter } from './story-generate';
+import { importVocabularyProfiles } from './vocabulary-profile-import';
+import { auditVocabularyProfile } from './vocabulary-profile';
+import { auditLearnerDifficulty } from './learner-difficulty';
 
 async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
@@ -130,6 +133,86 @@ async function verify(){
    assert.equal((await historical.json() as {revisionId:string}).revisionId,'a2-01:v1');
    assert.equal((await fetch(base+'/api/cms/story/dictionary?q=address',{headers})).status,200);
    console.log('Verified protected CMS HTTP routes, stale version rejection, draft publication and pinned learner history.');
+   // Use synthetic test-only evidence; no assertion about a real dictionary's CEFR grading.
+   const bankA=await db.bank.create({data:{name:'IELTS fixture',nameKey:'ielts fixture'}});
+   const bankB=await db.bank.create({data:{name:'Graduate exam fixture',nameKey:'graduate exam fixture'}});
+   const importBank=(id:string)=>fetch(base+'/api/banks/'+id+'/words',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({words:[{text:'charge',meaning:'个人释义：收费'}]})});
+   assert.equal((await importBank(bankA.id)).status,201);
+   assert.equal((await importBank(bankB.id)).status,201);
+   const word=await db.word.findUniqueOrThrow({where:{normalized:'charge'},include:{banks:true}});
+   assert.equal(word.lexemeKey,'charge');
+   assert.equal(word.banks.length,2);
+   const fresh=await db.lexeme.findUniqueOrThrow({where:{normalized:'charge'},include:{senses:true}});
+   assert.equal(fresh.senses.length,0);
+   const sense={lexemeKey:'charge',meaning:'测试义项：收费',cefr:'A2',evidence:'Synthetic fixture, not a real dictionary claim',source:'https://example.invalid/fixture',confirmed:true};
+   assert.equal((await post('/dictionary/sense',{...sense,confirmed:false})).status,400);
+   assert.equal((await post('/dictionary/sense',{...sense,source:'javascript:alert(1)'})).status,400);
+   assert.equal((await post('/dictionary/sense',sense)).status,201);
+   assert.equal((await post('/dictionary/sense',{...sense,meaning:'测试义项：指控',cefr:'C1'})).status,201);
+   assert.equal((await post('/dictionary/sense',sense)).status,201);
+   const checked=await db.lexeme.findUniqueOrThrow({where:{normalized:'charge'},include:{senses:true}});
+   assert.equal(checked.senses.length,2);
+   assert.ok(checked.senses.every(s=>s.reviewedAt));
+   const filters=await fetch(base+'/api/cms/story/dictionary?bankId='+bankB.id+'&status=reviewed&level=C1',{headers});
+   assert.equal(filters.status,200);
+   const result=await filters.json() as {total:number;rows:{normalized:string}[]};
+   assert.equal(result.total,1);
+   assert.equal(result.rows[0].normalized,'charge');
+   await db.appSetting.upsert({where:{id:1},create:{id:1,currentBankId:bankA.id},update:{currentBankId:bankA.id}});
+   await generateStoryChapter(db,{level:'A2',provider:'api',theme:'',personalize:true},async(_provider,_system,prompt)=>{
+    const p=JSON.parse(prompt),charge=p.context.candidates.filter((c:{text:string})=>c.text==='charge');
+    assert.equal(charge.length,1);
+    assert.equal(charge[0].meaning,sense.meaning);
+    assert.ok(!prompt.includes('个人释义：收费'));
+    return JSON.stringify(sample);
+   });
+   const unchanged=await db.word.findUniqueOrThrow({where:{id:word.id}});
+   assert.equal(unchanged.mastery,'NEW');
+   assert.equal(unchanged.meaning,'个人释义：收费');
+   console.log('Verified shared bank lexeme links, independent sense levels, explicit evidence review, idempotent sense registration and eligible AI candidates.');
+   const oldSenseCount=await db.lexemeSense.count();
+   assert.equal((await importVocabularyProfiles(db)).total,9935);
+   assert.equal(await db.vocabularyProfileSource.count(),2);
+   assert.equal(await db.lexemeProfile.count(),9935);
+   assert.equal(await db.lexemeSense.count(),oldSenseCount);
+   assert.equal((await importVocabularyProfiles(db)).total,9935);
+   assert.equal(await db.lexemeProfile.count(),9935);
+   assert.equal(await db.lexemeSense.count(),oldSenseCount);
+   const audit=await auditVocabularyProfile(db,storyText(bundle.chapters[0]),'A2');
+   assert.equal(audit.available,true);
+   assert.equal(audit.sources.length,2);
+   assert.equal(audit.total,wordCount(storyText(bundle.chapters[0])));
+   assert.equal(audit.total,audit.atOrBelow+audit.above+audit.ambiguous+audit.unlisted);
+   assert.ok(audit.matched>0);
+   const report=await post('/validate',{format:1,seasons:[],assets:[],chapters:[bundle.chapters[0]]});
+   assert.equal(report.status,201);
+   const reportJson=await report.json() as {profile:{available:boolean}};
+   assert.equal(reportJson.profile.available,true);
+   const catalogWithProfile=await fetch(base+'/api/cms/story/dictionary?profileLevel=A1&q=about',{headers});
+   assert.equal(catalogWithProfile.status,200);
+   const profileJson=await catalogWithProfile.json() as {profileSources:{id:string}[];rows:{normalized:string;profiles:{cefr:string}[]}[]};
+   assert.equal(profileJson.profileSources.length,2);
+   assert.ok(profileJson.rows.some(w=>w.normalized==='about'&&w.profiles.some(p=>p.cefr==='A1')));
+   const afterProfile=await db.word.findUniqueOrThrow({where:{id:word.id}});
+   assert.equal(afterProfile.mastery,'NEW');
+   assert.equal(afterProfile.meaning,'个人释义：收费');
+   console.log('Verified original profile import, repeat import, separate sense evidence, profile scan and CMS filters.');
+   const masteryBefore=await db.word.findUniqueOrThrow({where:{id:word.id}});
+   const learnerReport=await auditLearnerDifficulty(db,'The charge is clear. The charges are clear.');
+   assert.equal(learnerReport.newTokens,1);
+   assert.equal(learnerReport.inferredNew,1);
+   assert.equal(learnerReport.total,8);
+   assert.equal(learnerReport.total,learnerReport.recognized+learnerReport.newTokens+learnerReport.inferredRecognized+learnerReport.inferredNew+learnerReport.conflicting+learnerReport.unassessed);
+   assert.equal((await db.word.findUniqueOrThrow({where:{id:word.id}})).mastery,masteryBefore.mastery);
+   const enhancedReport=await post('/validate',{format:1,seasons:[],assets:[],chapters:[bundle.chapters[0]]});
+   assert.equal(enhancedReport.status,201);
+   const enhanced=await enhancedReport.json() as {learner:{total:number};profile:{exact:number;inferred:number;matched:number}};
+   assert.equal(enhanced.learner.total,wordCount(storyText(bundle.chapters[0])));
+   assert.equal(enhanced.profile.matched,enhanced.profile.exact+enhanced.profile.inferred);
+   console.log('Verified personal lexical evidence and inferred forms with live database records.');
+
+
+
   }finally{await app.close();}
  }finally{await db.$disconnect()}
 }

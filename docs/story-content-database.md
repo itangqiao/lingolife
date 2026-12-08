@@ -81,3 +81,46 @@ Optional personalization uses at most 500 current-bank word records (or the late
 The model returns JSON. Server validation enforces the chapter identity, level-specific length and target counts, exact target occurrences, same-sense previous candidates for review, registered art, comprehension/branch structures, and at least two review targets when available. Model-supplied CEFR/source fields are discarded; exact matches to already stored candidate senses retain their existing evidence. Unmatched new terms carry no evidence. This remains editorial validation, not full CEFR certification or a measured i+1 guarantee. Coverage is a sample of recorded vocabulary, not actual knowledge.
 
 A successful result is a read-only preview in the editor. Saving uses the existing optimistic-concurrency draft endpoint; publishing is separate and explicit. Failed JSON or structural checks do not save data. A process-wide generation lock prevents multiple concurrent AI chapter requests. Generation is synchronous and uses existing provider timeout limits; retry manually after a failure. Generated prose and difficulty need human review. Automated tests use deterministic mock model responses and do not consume actual provider credits.
+
+## Unified vocabulary and sense-level review
+
+Migration `20261209010000_shared_lexicon` backfills shared lexeme links for existing personal vocabulary records. Manual word creation, bank imports and legacy imports register shared spelling keys in the same database transaction. Normalized NFKC spelling and apostrophe normalization are used for the shared dictionary; original personal words, meanings, bank memberships and mastery remain intact. A spelling link is not a claim of equivalent sense or mastery.
+
+Content Studio's dictionary can filter by personal bank (IELTS, graduate exam or any other bank), search English/Chinese meanings, filter A1–C2 and review status, and paginate at 50 lexemes per page. A lexeme may have several meanings at different levels. Statuses distinguish ungraded, existing source supplied but pending confirmation, and manually confirmed source/level. The administrator must explicitly confirm a specific meaning, CEFR level and HTTPS source; the server does not independently verify that source's content. New imported spellings are left ungraded. Existing seed citations are not automatically marked reviewed. Editing a sense creates a separate immutable record when its meaning, grade or source changes; existing story revisions retain their original associations.
+
+Personalized AI generation retrieves up to 120 manually reviewed, level-eligible senses from the selected bank, independent of the 500-word coverage sample; at most 12 new candidates enter the prompt. Existing story reviews continue to use their historical sense evidence and word-level recall ranking. An IELTS or graduate-exam bank name is not itself CEFR evidence. Sense review does not update personal mastery. No comprehensive external CEFR corpus is bundled, and full-text CEFR or i+1 measurement still requires separate work.
+
+The integration suite checks two banks sharing one lexeme, independent levels, explicit review, idempotent sense registration, correct bank/level filtering, and AI selection that excludes above-level reviewed senses. Test-only sources are synthetic, not real grading claims.
+
+## External CEFR vocabulary profiles
+
+The original CSV files in `packages/db/content/cefr/` are preserved byte-for-byte from Open Language Profiles, including source duplicates, POS, themes and notes. Source versions and Git blob SHA-1 values are checked before importing. Attribution and original terms are retained in `UPSTREAM-README.md` and the database source registry.
+
+- CEFR-J Wordlist 1.5, Yukio Tono, Tokyo University of Foreign Studies: 7,799 original rows (A1 1,164; A2 1,411; B1 2,446; B2 2,778). The upstream repository permits research/commercial use with proper citation. The official site also provides 1.6; this package deliberately pins the available CSV 1.5, not 1.6. Review the applicable source terms before redistribution or commercial deployment.
+- Octanove Vocabulary Profile C1/C2 1.0, Octanove Labs: 2,136 original rows (C1 1,111; C2 1,025), CC BY-SA 4.0. Original data is unchanged; keep its attribution and license on redistribution of the dataset and its adaptations. This license applies to the imported data, not an assertion about every other project component.
+
+After applying the new Prisma migration and generating the client, run:
+
+```sh
+npm run profile:import
+```
+
+The import registers 9,935 source rows under separate source/version records in PostgreSQL, preserves raw metadata and is repeatable without duplicating records. The shared Lexeme keys are normalized; original headwords, multiple POS/level rows and source duplicates are retained. The external profiles contain no independently verified specific Chinese meanings; this import never creates reviewed LexemeSense records, never promotes mastery, and never adds thousands of words to a learner's personal banks.
+
+Content Studio → Vocabulary dictionary displays source-specific headword/POS grades and their licenses. The word-profile level filter is separate from the sense-level filter. The chapter validation/AI preview includes a conservative exact-surface lexical audit. All matching levels at or below target, all matching levels above target, mixed levels, and unlisted forms are counted separately. This is a screening report only: there is no automatic lemmatization, POS disambiguation or contextual sense classification. Multiword/variant headwords are kept intact and not split into inferred levels. No source rows means the audit is unavailable. Edits invalidate the displayed scan until revalidation. The AI's reviewed-sense eligibility remains unchanged; word-level profiles are not promoted into reviewed meanings.
+
+The isolated PostgreSQL integration test imports both pinned sources twice and checks row counts, unchanged sense counts/mastery, exact-surface scan accounting and CMS filter responses. The original CSV data is independent of the runtime application logic.
+
+## Morphology and personal reading difficulty
+
+The API pins the MIT-licensed Compromise 14.14.4 English NLP package (https://github.com/spencermountain/compromise). The adapter keeps original token positions and uses contextual POS tags plus the library's noun/verb/adjective transforms to suggest inflection roots. The exact source surface match takes precedence. If only a predicted root matches, its reference POS must be compatible; source level ambiguity is kept. The adapter uses pinned internal transform methods, with fallback to original tokens if token alignment or NLP fails. This is an advisory screening tool: names, contractions, uncommon inflections and contextual meanings may remain unresolved.
+
+Chapter validation and AI preview report exact and inferred profile matches, candidate roots, POS hints, level ambiguity and unlisted forms. Personal difficulty analysis queries every relevant personal vocabulary key, independently of the previous 500-word candidate-ranking sample. It separates exact recognized records, exact marked-new records, inferred recognized/new, conflicting normalized records, and unassessed forms. No mastery records are changed. The story reader also shows the analysis for the actual selected opening, recall and chapter body.
+
+Review suggestions use editorial heuristics: more than 5% explicitly marked new word occurrences triggers a pre-study suggestion, while more than 10% uncertain/inferred occurrences triggers additional assessment. These thresholds do not certify real comprehension, CEFR level, or i+1. A full sense-disambiguation model and adaptive text revision remain future work.
+
+The updated tests cover original token counts, plural/irregular and past-tense forms, ambiguity, exact-source precedence, POS compatibility, coverage accounting, uncapped relevant word lookup and database-backed report delivery.
+
+## AI difficulty revision
+In Content Studio, open a valid chapter, choose the existing AI provider, optionally give an editorial direction and opt into personal vocabulary hints, then generate a rewrite preview. The server recomputes the original and revised lexical reports, and only accepts replacement paragraphs for each existing scene. Identity, exact target expressions, target meanings, scene captions/assets, exercises, answer key, recall and narrative choices are preserved structurally. A rewrite must pass the existing bundle validation and change the text. Preserving semantic continuity and exercise answerability still requires editorial review.
+The comparison reports word count, above-level and ambiguous source-profile indicators, unlisted forms, and (if opted in) personal marked-new and recognized indicators. A lower flagged rate is a heuristic improvement, not proof of easier comprehension. Before adopting, compare the original and candidate scene text. Adoption edits only the local editor; draft saving and explicit publication remain separate. Stale revision checks happen before generation and again at saving. There is one model call per preview, no automatic multi-pass consumption and no database writes during preview.
