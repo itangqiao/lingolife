@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {widerLevelUnits} from './wider-level-content';
 import {isTopicLevel,topicLevels} from './topic-vocabulary-content';
-import {topicLesson,gradeTopic} from './topic-vocabulary';
+import {topicLesson,gradeTopic,gradeTopicArgument} from './topic-vocabulary';
 import {isPublishedLevel} from './story-seasons';
 import {readingContexts} from './core-reading-signals';
 import {resolveCapture} from './core-reading-capture';
@@ -36,4 +36,28 @@ test('new levels keep independent capture recurrence and real paragraph referenc
  const capture={id:c.id,wordId:'test',unitId:c.unitId,level:c.level,paragraph:c.paragraph,surface:c.surface,meaning:c.meaning,context:c.context,createdAt:new Date('2026-12-09'),word:{text:i.phrase,meaning:i.meaning,mastery:'NEW',reviewSchedule:null}};
  assert.equal(planReadingRecurrence('A1',[capture]).summary.total,1);
  assert.equal(planReadingRecurrence('C1',[capture]).summary.total,0);
+});
+
+test('C1–C2 argument labs cite exact passage evidence and hide answers before submission',()=>{
+ const units=widerLevelUnits.filter(u=>u.level==='C1'||u.level==='C2');
+ assert.equal(units.length,4);
+ for(const unit of units){
+  const lab=unit.argument;
+  assert.ok(lab,unit.id);
+  assert.equal(lab.questions.length,4);
+  const text=unit.series!.reading.map(p=>p.en).join(' ');
+  for(const q of lab.questions){
+   assert.ok(text.includes(q.quote),unit.id+' '+q.id+' quote must occur verbatim');
+   assert.equal(new Set(q.options).size,3,q.id);
+   assert.ok(q.prompt&&q.explanation,q.id);
+   assert.ok(q.correct>=0&&q.correct<3,q.id);
+  }
+  assert.deepEqual(gradeTopicArgument(unit,lab.questions.map(q=>q.correct)),{correct:4,total:4});
+  assert.throws(()=>gradeTopicArgument(unit,[]));
+  assert.throws(()=>gradeTopicArgument(unit,[0,0,0,3]));
+  const publicUnit=topicLesson(unit.level,unit.id);
+  assert.ok(publicUnit.argument);
+  assert.ok(publicUnit.argument.questions.every(q=>!('correct' in q)&&!('explanation' in q)));
+ }
+ assert.ok(widerLevelUnits.filter(u=>u.level==='A1').every(u=>!u.argument));
 });
