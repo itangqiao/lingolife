@@ -27,7 +27,7 @@ export function adaptivePlan(level:PublishedLevel,completions:CompletionSignal[]
  const wordSpan=rule.maxWords-rule.minWords,targetSpan=rule.maxTargets-rule.minTargets;
  const wordRange:[number,number]=mode==='consolidate'?[rule.minWords,rule.minWords+Math.floor(wordSpan*.5)]:mode==='stretch'?[rule.minWords+Math.floor(wordSpan*.5),rule.maxWords]:[rule.minWords,rule.maxWords];
  const targetRange:[number,number]=mode==='consolidate'?[rule.minTargets,rule.minTargets+Math.floor(targetSpan*.5)]:mode==='stretch'?[rule.minTargets+Math.floor(targetSpan*.5),rule.maxTargets]:[rule.minTargets,rule.maxTargets];
- return {level,mode,chapters:recent.length,correct,accuracy,hard,easy,recallCount:recalls.length,recallRate,missedCount:missed.length,lookupHeavy,lookupTargets:signals.filter(f=>f.lookedUp).length,feedbackTargets:signals.length,focusLimit:rule.focus[index],recallLimit:Math.min(rule.focus[index],level==='A2'?4:level==='B1'?6:7),wordRange,targetRange,reasons,notice:'基于最近最多5章已完成记录与对应版本的目标词反馈。回忆为自评，查词为去重目标词数；没有记录的项目保持未知。等级保持不变。'};
+ return {level,mode,chapters:recent.length,correct,accuracy,hard,easy,recallCount:recalls.length,recallRate,missedCount:missed.length,lookupHeavy,lookupTargets:signals.filter(f=>f.lookedUp).length,feedbackTargets:signals.length,focusLimit:rule.focus[index],recallLimit:Math.min(rule.focus[index],({A2:[2,3,4],B1:[3,4,5],B2:[4,5,6]}[level])[index]),wordRange,targetRange,reasons,notice:'基于最近最多5章已完成记录与对应版本的目标词反馈。回忆为自评，查词为去重目标词数；没有记录的项目保持未知。等级保持不变。'};
 }
 export type AdaptivePlan=ReturnType<typeof adaptivePlan>;
 export async function readAdaptivePlan(db:PrismaClient,level:PublishedLevel,beforeIndex?:number){
