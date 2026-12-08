@@ -2,6 +2,7 @@ import type { TopicUnit, CoreSense } from './topic-vocabulary-content';
 import { expansionCoreUnits } from './core-reading-expansion';
 import { themeCoreUnits } from './core-theme-content';
 import { consensusCoreUnits } from './core-consensus-content';
+import { advancedConsensusUnits } from './core-consensus-advanced';
 
 // Original editorial examples. Source membership was checked against the six
 // supplied word-only lists on 2026-12-09; it applies to headwords, not senses.
@@ -66,5 +67,6 @@ export const coreReadingUnits:TopicUnit[]=[
  }
  ,...expansionCoreUnits,
  ...themeCoreUnits,
- ...consensusCoreUnits
+ ...consensusCoreUnits,
+ ...advancedConsensusUnits
 ];
