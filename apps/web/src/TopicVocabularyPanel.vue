@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 import CoreVocabularyGrowth from './CoreVocabularyGrowth.vue';
+import TopicSpiralPaths from './TopicSpiralPaths.vue';
 import CoreCoverageDashboard from './CoreCoverageDashboard.vue';
 import CoreTransferLab from './CoreTransferLab.vue';
 import CoreRelationMap from './CoreRelationMap.vue';
@@ -19,6 +20,7 @@ const topicLevel=ref<TopicLevel>(props.level);
 const topicLevels:TopicLevel[]=['A1','A2','B1','B2','C1','C2'];
 const legacyLevel=computed<StoryLevel|null>(()=>topicLevel.value==='A2'||topicLevel.value==='B1'||topicLevel.value==='B2'?topicLevel.value:null);
 function selectLevel(next:TopicLevel){if(next===topicLevel.value||!allowLeave())return;topicLevel.value=next;reset();catalog.value=null;showMissed.value=false;void load()}
+function openPath(next:TopicLevel,id:string){if(!allowLeave())return;if(next!==topicLevel.value){topicLevel.value=next;catalog.value=null;showMissed.value=false}void open(id)}
 const emit=defineEmits<{saved:[]}>();
 const capturePanel=ref<InstanceType<typeof CoreReadingCapture>|null>(null);
 const recurrencePanel=ref<InstanceType<typeof ReadingRecurrence>|null>(null);
@@ -77,7 +79,7 @@ watch(()=>props.level,next=>{topicLevel.value=next;reset();catalog.value=null;sh
 <div class="topic-levels" role="group" aria-label="主题课程等级"><button v-for="l in topicLevels" :key="l" class="quiet" :class="{selected:l===topicLevel}" :aria-pressed="l===topicLevel" :disabled="busy||readingBusy" @click="selectLevel(l)">{{l}}</button></div><p class="sub">主题等级独立切换；主线故事仍使用 {{level}}。新等级提供原创阅读、词卡、语境收藏与练习，A2–B2 另有核心词专属训练模块。</p><p v-if="error" role="alert" class="sub">{{error}}</p>
 <template v-if="!unit&&catalog">
 <div class="topic-grid"><article><small>已练单元</small><h3>{{catalog.completed}} / {{catalog.total}}</h3></article><article><small>真实练习次数</small><h3>{{catalog.attempts}}</h3></article><article><small>累计正确 / 总题</small><h3>{{catalog.correct}} / {{catalog.questions}}</h3></article></div>
-<p class="sub">{{catalog.notice}}</p><ReadingRecurrence ref="recurrencePanel" :level="topicLevel" @open="open" @saved="onRecurrenceSaved"/><template v-if="legacyLevel"><CoreReadingPlan ref="readingPlan" :level="legacyLevel" @open="open"/><CoreTransferLab ref="transferLab" :level="legacyLevel" @saved="refreshGrowth"/><CoreVocabularyGrowth ref="growthMap" :level="legacyLevel" @open="open"/><CoreCoverageDashboard ref="coveragePanel" :level="legacyLevel" @open="open"/><CoreRelationMap :level="legacyLevel"/><CoreTransferLab ref="relationLab" mode="relations" :level="legacyLevel" @saved="refreshGrowth"/></template><label><input type="checkbox" v-model="showMissed"> 仅显示最近有错题的单元</label>
+<p class="sub">{{catalog.notice}}</p><TopicSpiralPaths :level="topicLevel" :disabled="busy||readingBusy" @open="openPath"/><ReadingRecurrence ref="recurrencePanel" :level="topicLevel" @open="open" @saved="onRecurrenceSaved"/><template v-if="legacyLevel"><CoreReadingPlan ref="readingPlan" :level="legacyLevel" @open="open"/><CoreTransferLab ref="transferLab" :level="legacyLevel" @saved="refreshGrowth"/><CoreVocabularyGrowth ref="growthMap" :level="legacyLevel" @open="open"/><CoreCoverageDashboard ref="coveragePanel" :level="legacyLevel" @open="open"/><CoreRelationMap :level="legacyLevel"/><CoreTransferLab ref="relationLab" mode="relations" :level="legacyLevel" @saved="refreshGrowth"/></template><label><input type="checkbox" v-model="showMissed"> 仅显示最近有错题的单元</label>
 <div class="topic-grid"><article v-for="u in catalog.units.filter(u=>!showMissed||u.missed.length)" :key="u.id"><h3 lang="en">{{u.title}}</h3><p>{{u.zh}} · {{u.size}} 项搭配</p><p v-if="u.series" class="sub">{{u.series.title}} · 第 {{u.series.episode}} 幕</p><p class="sub">{{u.latest?'最近 '+u.latest.correct+' / '+u.latest.total:'尚未练习'}}</p><details v-if="u.missed.length"><summary>最近错题 {{u.missed.length}} 项</summary><p v-for="m in u.missed" :key="m.id">{{m.phrase}} · {{m.meaning}}</p></details><button :disabled="busy" @click="open(u.id)">{{u.latest?'再次练习':'开始学习'}}</button></article></div>
 <p v-if="showMissed&&!catalog.units.some(u=>u.missed.length)" class="sub">最近没有错题。</p>
 </template>
