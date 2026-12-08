@@ -19,6 +19,6 @@ ALTER TABLE "TopicVocabularyAttempt"
       AND "analysisTotal" > 0
       AND "analysisCorrect" >= 0
       AND "analysisCorrect" <= "analysisTotal"
-      AND jsonb_array_length("analysisAnswers") = "analysisTotal"
+      AND CASE WHEN jsonb_typeof("analysisAnswers") = 'array' THEN jsonb_array_length("analysisAnswers") = "analysisTotal" ELSE false END
     )
   );
