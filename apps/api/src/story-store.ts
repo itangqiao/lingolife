@@ -20,7 +20,7 @@ export async function chapterIdentity(db:StoryDb,id:string){
 export async function publishedRevision(db:StoryDb,chapterId:string,revisionId?:string|null){
  const row=await db.storyRevision.findFirst({where:{chapterId,publishedAt:{not:null},...(revisionId?{id:revisionId}:{})},orderBy:{version:'desc'},include:revisionInclude});
  if(!row)throw new BadRequestException('章节版本不存在或尚未发布');
- return {revisionId:row.id,version:row.version,chapter:decodeRevision(row)};
+ return {revisionId:row.id,version:row.version,chapter:decodeRevision(row),senseIds:new Map(row.targets.map(t=>[t.surface,t.senseId]))};
 }
 export async function previousOpening(db:StoryDb,level:PublishedLevel,index:number,previous:{choice:number;revisionId:string|null}|undefined){
  if(!previous||index<1)return '';
