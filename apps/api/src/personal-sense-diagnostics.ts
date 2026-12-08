@@ -1,11 +1,25 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
+import { senseMemorySnapshot } from './sense-srs';
 
 const kinds=['meaning','blank'] as const;
 type Kind=typeof kinds[number];
-type Sense={id:string;wordId:string;part:string;meaning:string;example:string;mastery:string;reviewDueAt:Date|null;word:{text:string};reviewLogs:{rating:number;reviewedAt:Date}[]};
+type Sense={id:string;wordId:string;part:string;meaning:string;example:string;mastery:string;reviewDueAt:Date|null;reviewCard?:Prisma.JsonValue|null;word:{text:string};reviewLogs:{rating:number;reviewedAt:Date}[]};
 type Answer={senseId:string;kind:string;correct:boolean|null;answeredAt:Date|null};
 type Count={kind:string;correct:boolean|null;_count:{_all:number}};
+export type MemoryEvidence={id:string;text:string;part:string;meaning:string;stability:number;difficulty:number;retrievability:number;elapsedDays:number;scheduledDays:number;reps:number;lapses:number;lastReviewedAt:Date;dueAt:Date};
+export function summarizeMemoryEvidence(rows:MemoryEvidence[],senseCount:number,now:Date){
+ const values=(key:'retrievability'|'stability'|'difficulty')=>rows.map(r=>r[key]).filter(Number.isFinite).sort((a,b)=>a-b);
+ const median=(items:number[])=>items.length?(items.length%2?items[(items.length-1)/2]:(items[items.length/2-1]+items[items.length/2])/2):null;
+ const average=(items:number[])=>items.length?items.reduce((sum,n)=>sum+n,0)/items.length:null;
+ const riskItems=rows.map(row=>{
+  const risk=row.retrievability<0.7?'critical':row.retrievability<0.9?'below-target':'at-target';
+  const overdueDays=Math.max(0,Math.floor((now.getTime()-row.dueAt.getTime())/86400000));
+  const rank=(1-row.retrievability)*100+Math.min(overdueDays,30)*0.25+Math.min(row.lapses,5)*0.5;
+  return {...row,risk,overdueDays,rank};
+ }).sort((a,b)=>b.rank-a.rank||a.retrievability-b.retrievability||a.id.localeCompare(b.id));
+ return {reviewed:rows.length,new:senseCount-rows.length,targetRetention:0.9,belowTarget:rows.filter(r=>r.retrievability<0.9).length,critical:rows.filter(r=>r.retrievability<0.7).length,atTarget:rows.filter(r=>r.retrievability>=0.9).length,meanRetrievability:average(values('retrievability')),medianStabilityDays:median(values('stability')),meanDifficulty:average(values('difficulty')),totalLapses:rows.reduce((sum,r)=>sum+r.lapses,0),overdue:rows.filter(r=>r.dueAt<=now).length,riskItems:riskItems.slice(0,15).map(({rank,...item})=>item)};
+}
 export function summarizePersonalDiagnostics(senses:Sense[],recent:Answer[],counts:Count[],reviewCount:number,words:number,wordsWithoutSenses:number,now:Date){
   const mastery={NEW:0,PASSIVE:0,LEARNING:0,ACTIVE:0};
   const evidence=new Map<string,Map<Kind,boolean>>();
@@ -26,6 +40,8 @@ export function summarizePersonalDiagnostics(senses:Sense[],recent:Answer[],coun
     return {kind,attempts,correct,accuracy:attempts?correct/attempts:null,recentAssessed:assessed,recentWrong:wrong};
   });
   let due=0,fresh=0,upcoming=0,missingExample=0,forgotten=0,reviewed=0;
+  const memoryRows=senses.flatMap(s=>{const snapshot=senseMemorySnapshot(s.reviewCard??null,now);return snapshot?[{id:s.id,text:s.word.text,part:s.part,meaning:s.meaning,...snapshot}]:[]});
+  const memory=summarizeMemoryEvidence(memoryRows,senses.length,now);
   const priorities=senses.flatMap(s=>{
     if(Object.hasOwn(mastery,s.mastery))mastery[s.mastery as keyof typeof mastery]++;
     const reasons:string[]=[];
@@ -42,7 +58,7 @@ export function summarizePersonalDiagnostics(senses:Sense[],recent:Answer[],coun
     if(!reasons.length)return [];
     return [{id:s.id,wordId:s.wordId,text:s.word.text,part:s.part,meaning:s.meaning,reasons,lastRating:latest?.rating??null,reviewDueAt:s.reviewDueAt,rank:reasons.reduce((n,r)=>n+({'due':8,'meaning-wrong':5,'blank-wrong':5,'forgotten':4,'missing-example':2}[r]??0),0)}];
   }).sort((a,b)=>b.rank-a.rank||(a.reviewDueAt?.getTime()??Infinity)-(b.reviewDueAt?.getTime()??Infinity)||a.id.localeCompare(b.id));
-  return {words,wordsWithoutSenses,senses:senses.length,mastery,skills,review:{due,fresh,upcoming,missingExample,reviewed,forgotten,events:reviewCount},priorityCount:priorities.length,priorities:priorities.slice(0,20).map(({rank,...s})=>s),recentLimit:500};
+  return {words,wordsWithoutSenses,senses:senses.length,mastery,skills,memory,review:{due,fresh,upcoming,missingExample,reviewed,forgotten,events:reviewCount},priorityCount:priorities.length,priorities:priorities.slice(0,20).map(({rank,...s})=>s),recentLimit:500};
 }
 export async function personalSenseDiagnostics(db:PrismaClient,bankId?:string,now=new Date()){
   return db.$transaction(async tx=>{
@@ -50,7 +66,7 @@ export async function personalSenseDiagnostics(db:PrismaClient,bankId?:string,no
     const wordScope:Prisma.WordWhereInput=bankId?{banks:{some:{bankId}}}:{};
     const scope:Prisma.WordSenseWhereInput={archivedAt:null,word:wordScope};
     const [senses,recent,counts,reviewCount,words,wordsWithoutSenses]=await Promise.all([
-      tx.wordSense.findMany({where:scope,select:{id:true,wordId:true,part:true,meaning:true,example:true,mastery:true,reviewDueAt:true,word:{select:{text:true}},reviewLogs:{orderBy:[{reviewedAt:'desc'},{id:'desc'}],take:1,select:{rating:true,reviewedAt:true}}}}),
+      tx.wordSense.findMany({where:scope,select:{id:true,wordId:true,part:true,meaning:true,example:true,mastery:true,reviewDueAt:true,reviewCard:true,word:{select:{text:true}},reviewLogs:{orderBy:[{reviewedAt:'desc'},{id:'desc'}],take:1,select:{rating:true,reviewedAt:true}}}}),
       tx.wordSenseQuiz.findMany({where:{sense:scope,answeredAt:{not:null}},orderBy:[{answeredAt:'desc'},{id:'desc'}],take:500,select:{senseId:true,kind:true,correct:true,answeredAt:true}}),
       tx.wordSenseQuiz.groupBy({by:['kind','correct'],where:{sense:scope,answeredAt:{not:null}},_count:{_all:true}}),
       tx.wordSenseReview.count({where:{sense:scope}}),
