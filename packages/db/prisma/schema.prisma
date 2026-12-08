@@ -208,6 +208,7 @@ model StoryChapter {
   volume StoryVolume @relation(fields: [level, volumeNumber], references: [level, number], onDelete: Restrict)
   revisions StoryRevision[]
   roleScenarios StoryRoleScenario[]
+  worldEvents StoryWorldEvent[]
   @@unique([level, chapterIndex])
   @@index([level, volumeNumber])
 }
@@ -229,6 +230,7 @@ model StoryRevision {
   feedback StoryTargetFeedback[]
   usageAttempts SenseUsageAttempt[]
   roleSessions StoryRoleSession[]
+  worldDecisions StoryWorldDecision[]
   @@unique([chapterId, version])
   @@index([chapterId, publishedAt])
 }
@@ -385,4 +387,43 @@ model StoryRoleSession {
   scenario StoryRoleScenario @relation(fields: [scenarioId], references: [id], onDelete: Restrict)
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   @@index([level,updatedAt])
+}
+
+model StoryWorldCharacter {
+  id String @id
+  level String
+  name String
+  profile Json
+  events StoryWorldEvent[]
+  @@unique([level,name])
+}
+model StoryWorldEvent {
+  id String @id
+  chapterId String
+  characterId String
+  content Json
+  chapter StoryChapter @relation(fields: [chapterId], references: [id], onDelete: Restrict)
+  character StoryWorldCharacter @relation(fields: [characterId], references: [id], onDelete: Restrict)
+  decision StoryWorldDecision?
+  @@index([chapterId])
+  @@index([characterId])
+}
+model StoryWorldState {
+  level String @id
+  day Int @default(1)
+  version Int @default(0)
+  updatedAt DateTime @updatedAt
+}
+model StoryWorldDecision {
+  id String @id
+  eventId String @unique
+  level String
+  revisionId String
+  day Int
+  choice Int
+  snapshot Json
+  createdAt DateTime @default(now())
+  event StoryWorldEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  @@index([level,day])
 }
