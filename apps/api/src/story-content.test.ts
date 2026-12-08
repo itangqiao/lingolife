@@ -93,3 +93,7 @@ test('third A2 volume retains earlier choices and index compatibility',()=>{
  assert.notEqual(chapterRecall(11,[{chapterIndex:7,choice:0}]),chapterRecall(11,[{chapterIndex:7,choice:1}]));
  assert.equal(chapterRecall(11,[]),'');
 });
+
+test('A2 third volume excludes reviewed B1 senses in body text',()=>{
+ for(const c of chapters.slice(8))for(const term of ['aloud','route','continue'])assert.equal(matchVocabulary(storyText(c),term),false,c.id+': '+term);
+});
