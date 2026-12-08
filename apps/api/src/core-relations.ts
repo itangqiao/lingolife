@@ -1,6 +1,7 @@
 import { coreReadingUnits } from './core-reading-content';
+import { polysemyRelations } from './core-polysemy-relations';
 type RelationKind='collocation'|'contrast'|'family'|'antonym'|'grammar';
-type Relation={id:string;itemId:string;kind:RelationKind;related:string;meaning:string;note:string;example:string;translation:string;question:{sentence:string;options:[string,string,string];correct:number}};
+export type Relation={id:string;itemId:string;kind:RelationKind;related:string;meaning:string;note:string;example:string;translation:string;question:{sentence:string;options:[string,string,string];correct:number}};
 function rel(id:string,itemId:string,kind:RelationKind,related:string,meaning:string,note:string,example:string,translation:string,sentence:string,options:[string,string,string],correct:number):Relation{return {id,itemId,kind,related,meaning,note,example,translation,question:{sentence,options,correct}}}
 export const coreRelations:Relation[]=[
  rel('postal-delivery','address-home','contrast','delivery address','收货地址','home address 是住址；delivery address 是本次收货地点，可以是办公室。','Please use my office as the delivery address.','请使用我的办公室作为收货地址。','I live far away, but I want the parcel sent to my office. I should give the shop my ____.',['home address','delivery address','email address'],1),
@@ -26,7 +27,8 @@ export const coreRelations:Relation[]=[
  rel('capacity-limit','capacity-limit','contrast','maximum occupancy','最大允许容纳人数','seating capacity 是座位数；maximum occupancy 指场所允许容纳的人数，可能包含站立者。','The maximum occupancy of the hall is 400 people, including standing guests.','大厅最多允许容纳400人，包括站立的客人。','The fire safety notice includes both seated and standing guests. It states the ____.',['seating capacity','maximum occupancy','production capacity'],1),
  rel('capacity-seats','capacity-limit','collocation','a capacity of','容量为','a capacity of + 数量；seating capacity 说明数量为座位数。','The venue has a seating capacity of 500.','场馆拥有500个座位。','The venue has a seating capacity ____ 500.',['of','for','at'],0),
  rel('measure-action-steps','measure-action','contrast','take steps','采取行动','take steps to do 与 take measures to do 常可互换；measures 常用于正式政策、安全等语境。','The agency will take steps to improve data protection.','该机构将采取行动加强数据保护。','Which phrase is closest in meaning to take measures to improve safety?',['take notes','take steps','take turns'],1),
- rel('measure-action-prevent','measure-action','collocation','preventive measures','预防措施','preventive 修饰 measures，表示旨在防止问题发生的行动。','The hospital introduced preventive measures to reduce infection.','医院引入预防措施以减少感染。','Measures taken before a problem occurs are called ____.',['temporary results','preventive measures','final conclusions'],1)
+ rel('measure-action-prevent','measure-action','collocation','preventive measures','预防措施','preventive 修饰 measures，表示旨在防止问题发生的行动。','The hospital introduced preventive measures to reduce infection.','医院引入预防措施以减少感染。','Measures taken before a problem occurs are called ____.',['temporary results','preventive measures','final conclusions'],1),
+ ...polysemyRelations
 ];
 export const relationNodes=coreRelations.map(({question,...relation})=>{
  const unit=coreReadingUnits.find(u=>u.items.some(i=>i.id===relation.itemId))!;
