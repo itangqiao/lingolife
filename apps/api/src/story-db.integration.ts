@@ -460,6 +460,24 @@ async function verify(){
    const afterRewards=await (await fetch(base+'/api/story/world?level=A2')).json() as GrowthWorld;
    assert.equal(afterRewards.life.budget.balance,progress.life.budget.balance);
    console.log('Verified mission chains, reward claims, duplicate protection, level isolation and independent economy.');
+   const dashboardResponse=await fetch(base+'/api/story/dashboard?level=A2');
+   assert.equal(dashboardResponse.status,200);
+   type DashboardSnapshot={level:string;story:{completed:number;total:number;nextChapter:{id:string}|null};daily:{completed:number;total:number};review:{due:number;newCount:number};usage:{available:number};role:{unlocked:number};points:{learning:number;world:number};route:{steps:{id:string;status:string}[];next:string|null}};
+   const dashboard=await dashboardResponse.json() as DashboardSnapshot;
+   assert.equal(dashboard.level,'A2');assert.equal(dashboard.story.completed,6);
+   assert.equal(dashboard.story.nextChapter?.id,'a2-07');
+   assert.equal(dashboard.daily.total,5);assert.equal(dashboard.role.unlocked,6);
+   assert.deepEqual(dashboard.points,{learning:30,world:80});
+   assert.equal(dashboard.route.steps.length,4);
+   assert.ok(!('turns' in dashboard));assert.ok(!('items' in dashboard.review));
+   const b1DashboardResponse=await fetch(base+'/api/story/dashboard?level=B1');
+   assert.equal(b1DashboardResponse.status,200);
+   const b1Dashboard=await b1DashboardResponse.json() as DashboardSnapshot;
+   assert.equal(b1Dashboard.story.completed,0);assert.equal(b1Dashboard.route.next,'reading');
+   assert.deepEqual(b1Dashboard.points,{learning:0,world:0});
+   assert.equal((await fetch(base+'/api/story/dashboard?level=C1')).status,400);
+   console.log('Verified real dashboard counts, level isolation, next chapter and privacy-minimized route.');
+
 
 
 
