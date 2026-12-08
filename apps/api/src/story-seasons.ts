@@ -2,7 +2,7 @@ import { chapters, chapterRecall, type Chapter, type PublishedLevel } from './st
 import { b1Chapters, b2Chapters } from './story-advanced-content';
 export const publishedLevels=['A2','B1','B2'] as const;
 export const storySeasons:Record<PublishedLevel,{title:string;summary:string;art:string;volumes:{id:number;title:string}[];chapters:Chapter[]}>={
- A2:{title:'A New Beginning',summary:'初到奥克兰，从寻找住处和第一份工作开始，建立自己的生活。',art:'arrival',volumes:[{id:1,title:'第一卷 · The First Week'},{id:2,title:'第二卷 · A Place to Grow'}],chapters},
+ A2:{title:'A New Beginning',summary:'初到奥克兰，从寻找住处和第一份工作开始，建立自己的生活。',art:'arrival',volumes:[{id:1,title:'第一卷 · The First Week'},{id:2,title:'第二卷 · A Place to Grow'},{id:3,title:'第三卷 · Finding My Voice'}],chapters},
  B1:{title:'Finding My Place',summary:'在奥克兰生活半年后，参与社区志愿服务，用英语帮助新居民，建立新的社会关系。',art:'community',volumes:[{id:1,title:'第一卷 · A City of Strangers'}],chapters:b1Chapters},
  B2:{title:'The Turning Point',summary:'进入职场数年后，面对公司重组、客户需求与职业前景的不确定性，在压力中做出选择。',art:'office',volumes:[{id:1,title:'第一卷 · Under Pressure'}],chapters:b2Chapters}
 };
@@ -33,4 +33,4 @@ export function seasonRecall(level:PublishedLevel,index:number,history:{chapterI
  }
  return '';
 }
-export function chapterVolume(level:PublishedLevel,index:number){return level==='A2'&&index>=4?2:1}
+export function chapterVolume(level:PublishedLevel,index:number){return level==='A2'?Math.floor(index/4)+1:1}
