@@ -4,10 +4,10 @@ import { buildCoreGrowth,includesExpression,type GrowthAttempt } from './core-vo
 const make=(id:string,unitId:string,level:string,answers:number[],expression:string,date:string):GrowthAttempt=>({id,unitId,level,answers,expression,selfAssessment:'independent',createdAt:new Date(date)});
 test('initial evidence is empty, while authored senses and expressions remain visible',()=>{
  const r=buildCoreGrowth([]);
- assert.deepEqual(r.summary,{headwords:9,senses:11,expressions:12,assessed:0,needsReview:0,latestCorrect:0,expressionMatches:0});
+ assert.deepEqual(r.summary,{headwords:17,senses:23,expressions:24,assessed:0,needsReview:0,latestCorrect:0,expressionMatches:0});
  const address=r.items.find(w=>w.headword==='address')!;
  assert.equal(address.senses.length,2);
- assert.equal(r.items.find(w=>w.headword==='form')!.senses[0].expressions.length,2);
+ assert.equal(r.items.find(w=>w.headword==='form')!.senses.find(s=>s.id==='form:n:document')!.expressions.length,2);
 });
 test('same spelling does not transfer practice evidence across meanings or levels',()=>{
  const a=make('1','a2:core-community:01:v1','A2',[0,1,2,0],'My home address is here.','2026-01-01');
