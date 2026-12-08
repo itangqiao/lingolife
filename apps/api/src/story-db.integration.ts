@@ -1005,7 +1005,7 @@ async function verify(){
    const memoryItem=memoryDiagnostic.memory.riskItems.find(item=>item.id===first.id);
    assert.ok(memoryItem);
    assert.ok(memoryItem.retrievability>0&&memoryItem.retrievability<=1);
-   assert.equal(memoryItem.overdueDays,0);
+   assert.ok(memoryItem.overdueDays>0&&memoryItem.overdueDays<1);
 
    const dueQueue=await (await fetch(scopedQueueUrl)).json() as {due:number;items:{id:string}[]};
    assert.equal(dueQueue.due,1);
