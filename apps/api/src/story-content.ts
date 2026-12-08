@@ -1,7 +1,7 @@
 export type SeasonLevel='A2'|'B1'|'B2'|'C1';
 export type PublishedLevel=Exclude<SeasonLevel,'C1'>;
 type Target={text:string;meaning:string;kind:'new'|'review'};
-type Scene={art:'arrival'|'cafe'|'home'|'notice'|'work'|'evening'|'kitchen'|'repair'|'budget'|'classroom'|'community'|'station'|'office'|'meeting'|'report'|'harbour'|'notebook'|'empty-chair';caption:string;paragraphs:string[]};
+type Scene={art:'arrival'|'cafe'|'home'|'notice'|'work'|'evening'|'kitchen'|'repair'|'budget'|'classroom'|'community'|'station'|'office'|'meeting'|'report'|'harbour'|'notebook'|'empty-chair'|'training'|'interview';caption:string;paragraphs:string[]};
 export type Chapter={id:string;title:string;zh:string;topic:string;scenes:Scene[];targets:Target[];question:string;options:string[];correct:number;prompt:string;reference:string;choices:{label:string;effect:string;nextOpening:string}[]};
 const t=(text:string,meaning:string,kind:'new'|'review'='new'):Target=>({text,meaning,kind});
 export const chapters:Chapter[]=[
