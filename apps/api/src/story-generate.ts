@@ -13,7 +13,7 @@ import { readSenseProgress, sensePriority } from './sense-progress';
 
 type Provider='api'|'codex';
 export type GenerationInput={level:PublishedLevel;provider:Provider;theme:string;personalize:boolean};
-type Candidate={text:string;meaning:string;kind:'new'|'review';evidence:SenseEvidence|null;priority:number;senseId?:string};
+type Candidate={text:string;meaning:string;kind:'new'|'review';evidence:SenseEvidence|null;priority:number;senseId?:string;chapterGap?:number;occurrences?:number};
 export type Context={id:string;level:PublishedLevel;index:number;volume:number;assets:string[];previous:ReturnType<typeof decodeRevision>[];earlier:{id:string;title:string;topic:string}[];candidates:Candidate[];theme:string;personalize:boolean;adaptive?:AdaptivePlan};
 export type Model=(provider:Provider,system:string,prompt:string)=>Promise<string>;
 const rank=['A1','A2','B1','B2'];
@@ -25,9 +25,20 @@ export function parseGenerationInput(raw:unknown):GenerationInput{
  if(!isPublishedLevel(x.level)||!['api','codex'].includes(x.provider||'')||typeof x.theme!=='string'||x.theme.length>500||typeof x.personalize!=='boolean')throw new BadRequestException('请选择等级和模型，主题不超过500字符');
  return {level:x.level,provider:x.provider!,theme:x.theme.trim(),personalize:x.personalize};
 }
+// Chapter distance is an editorial priority, independent of FSRS time.
+export function recurrenceBonus(gap:number,occurrences:number){return Math.min(8,Math.max(0,gap-1))+Math.max(0,3-occurrences)}
+export function selectReviewCandidates<T extends {priority:number;chapterGap?:number}>(items:T[],limit=24){
+ const ranked=[...items].sort((a,b)=>b.priority-a.priority);
+ const distant=ranked.filter(c=>(c.chapterGap??0)>=4);
+ // Preserve high-priority learner evidence first; then reserve up to 6 distant candidates.
+ const result=ranked.slice(0,Math.min(12,limit));
+ for(const c of distant){if(result.length>=Math.min(limit,18))break;if(!result.includes(c))result.push(c)}
+ for(const c of ranked){if(result.length>=limit)break;if(!result.includes(c))result.push(c)}
+ return result;
+}
 export function generationPrompt(c:Context){
  const rule=levelRules[c.level],style={A2:'short concrete sentences, everyday situations, familiar grammar and vocabulary',B1:'connected everyday and workplace narrative, clear cause and effect, moderate sentence complexity',B2:'developed arguments and realistic decisions, nuanced but accessible vocabulary, clear evidence and consequences'}[c.level];
- return JSON.stringify({task:'Write the next chapter as one JSON object. Use both previous choices as possible openings; body must work with either. Keep chronological continuity. Use actual earlier targets for reviews. Select at least two review targets if available. Reuse candidate meanings exactly when selecting a candidate. All target strings must occur verbatim in the English paragraphs. For new targets not in the supplied candidates use no evidence or CEFR assertion. Do not force unfamiliar or above-level terms. Include two or more scenes with registered asset keys, a three-option comprehension question, a short English response task, a reference answer and two meaningful next choices. Recalls are optional and may refer only to earlier zero-based chapter indices. Do not repeat an earlier chapter. No answer key outside the JSON.',level:c.level,style,wordRange:c.adaptive?.wordRange??[rule.minWords,rule.maxWords],targetRange:c.adaptive?.targetRange??[rule.minTargets,rule.maxTargets],adaptiveGuidance:c.adaptive?{mode:c.adaptive.mode,style:c.adaptive.mode==='consolidate'?'Use simpler expressions within the level, emphasize repeated useful vocabulary and make plot relations explicit.':c.adaptive.mode==='stretch'?'Use richer connected expression within the same level, with clear context and opportunities to apply vocabulary.':'Keep the standard level pace.'}:null,schema:{title:'English title',zh:'Chinese title',topic:'English and Chinese theme',scenes:[{art:'registered key',caption:'English caption',paragraphs:['English paragraph']}],targets:[{text:'exact English target',meaning:'Chinese contextual meaning',kind:'new or review'}],question:'English question',options:['option 1','option 2','option 3'],correct:0,prompt:'English response task',reference:'English sample response',choices:[{label:'English choice',effect:'English consequence',nextOpening:'English next opening'},{label:'English choice',effect:'English consequence',nextOpening:'English next opening'}],recalls:[{from:0,choices:['recall for choice 0','recall for choice 1']}]},context:{id:c.id,level:c.level,index:c.index,volume:c.volume,assets:c.assets,earlier:c.earlier,theme:c.theme,personalize:c.personalize,previous:c.previous.map(p=>({id:p.id,title:p.title,body:storyText(p),choices:p.choices,recalls:p.recalls})),candidates:c.candidates.map(({text,meaning,kind,priority})=>({text,meaning,kind,priority}))}});
+ return JSON.stringify({task:'Write the next chapter as one JSON object. Use both previous choices as possible openings; body must work with either. Keep chronological continuity. Use actual earlier targets for reviews. Select at least two review targets if available. Prefer naturally fitting targets not seen for four or more chapters, alongside recent useful vocabulary. Chapter distance is editorial spacing, not a claim about memory. Reuse candidate meanings exactly when selecting a candidate. All target strings must occur verbatim in the English paragraphs. For new targets not in the supplied candidates use no evidence or CEFR assertion. Do not force unfamiliar or above-level terms. Include two or more scenes with registered asset keys, a three-option comprehension question, a short English response task, a reference answer and two meaningful next choices. Recalls are optional and may refer only to earlier zero-based chapter indices. Do not repeat an earlier chapter. No answer key outside the JSON.',level:c.level,style,wordRange:c.adaptive?.wordRange??[rule.minWords,rule.maxWords],targetRange:c.adaptive?.targetRange??[rule.minTargets,rule.maxTargets],adaptiveGuidance:c.adaptive?{mode:c.adaptive.mode,style:c.adaptive.mode==='consolidate'?'Use simpler expressions within the level, emphasize repeated useful vocabulary and make plot relations explicit.':c.adaptive.mode==='stretch'?'Use richer connected expression within the same level, with clear context and opportunities to apply vocabulary.':'Keep the standard level pace.'}:null,schema:{title:'English title',zh:'Chinese title',topic:'English and Chinese theme',scenes:[{art:'registered key',caption:'English caption',paragraphs:['English paragraph']}],targets:[{text:'exact English target',meaning:'Chinese contextual meaning',kind:'new or review'}],question:'English question',options:['option 1','option 2','option 3'],correct:0,prompt:'English response task',reference:'English sample response',choices:[{label:'English choice',effect:'English consequence',nextOpening:'English next opening'},{label:'English choice',effect:'English consequence',nextOpening:'English next opening'}],recalls:[{from:0,choices:['recall for choice 0','recall for choice 1']}]},context:{id:c.id,level:c.level,index:c.index,volume:c.volume,assets:c.assets,earlier:c.earlier,theme:c.theme,personalize:c.personalize,previous:c.previous.map(p=>({id:p.id,title:p.title,body:storyText(p),choices:p.choices,recalls:p.recalls})),candidates:c.candidates.map(({text,meaning,kind,priority,chapterGap,occurrences})=>({text,meaning,kind,priority,chapterGap,occurrences}))}});
 }
 export function validateGenerated(raw:string,c:Context){
  if(raw.length>150000)throw Error('模型输出过长');
@@ -68,7 +79,10 @@ export async function generateStoryChapter(db:PrismaClient,raw:unknown,model:Mod
   const candidates=new Map<string,Candidate>();
   for(const [i,p] of previous.entries())for(const t of p.targets){
    if(t.evidence&&rank.indexOf(t.evidence.level)>rank.indexOf(input.level))continue;
-   candidates.set(key(t),{text:t.text,meaning:t.meaning,kind:'review',evidence:t.evidence??null,priority:1,senseId:identities[i].revisions[0].targets.find(row=>row.surface===t.text)?.senseId});
+   const senseId=identities[i].revisions[0].targets.find(row=>row.surface===t.text)?.senseId;
+   const prior=candidates.get(key(t));
+   const occurrences=prior?.senseId===senseId?(prior.occurrences??1)+1:1;
+   candidates.set(key(t),{text:t.text,meaning:t.meaning,kind:'review',evidence:t.evidence??null,priority:1,senseId,chapterGap:index-i,occurrences});
   }
   // Only send selected, bounded vocabulary context. Never send learner answers, notes, identity or credentials.
   let words:{id:string;text:string;meaning:string;mastery:string}[]=[];
@@ -102,12 +116,13 @@ export async function generateStoryChapter(db:PrismaClient,raw:unknown,model:Mod
     if(c.senseId&&due.has(c.senseId))c.priority+=20;
    }
   }
+  for(const c of candidates.values())if(c.kind==='review')c.priority+=recurrenceBonus(c.chapterGap??1,c.occurrences??1);
   const ordered=[...candidates.values()].sort((a,b)=>b.priority-a.priority);
   // Keep the prompt bounded while reserving space for review and new terms.
-  const context:Context={id,level:input.level,index,volume:season.volumes[0].number,assets,previous:previous.slice(-2),earlier:previous.map(p=>({id:p.id,title:p.title,topic:p.topic})).slice(-30),candidates:[...ordered.filter(t=>t.kind==='review').slice(0,24),...ordered.filter(t=>t.kind==='new').slice(0,12)],theme:input.theme,personalize:input.personalize,adaptive:feedback?.plan};
+  const context:Context={id,level:input.level,index,volume:season.volumes[0].number,assets,previous:previous.slice(-2),earlier:previous.map(p=>({id:p.id,title:p.title,topic:p.topic})).slice(-30),candidates:[...selectReviewCandidates(ordered.filter(t=>t.kind==='review')),...ordered.filter(t=>t.kind==='new').slice(0,12)],theme:input.theme,personalize:input.personalize,adaptive:feedback?.plan};
   const response=await model(input.provider,system,generationPrompt(context));
   let chapter:ImportedChapter;
   try{chapter=validateGenerated(response,context)}catch(e){throw new BadGatewayException('生成内容校验失败：'+(e instanceof SyntaxError?'JSON 格式错误':e instanceof Error?e.message:'内容不完整')+'。请调整主题后重试。')}
-  return {chapter,expectedLatest:null,report:{words:wordCount(storyText(chapter)),targets:chapter.targets.length,reviews:chapter.targets.filter(t=>t.kind==='review').length,sourceChecked:chapter.targets.filter(t=>t.evidence).length,candidateCount:context.candidates.length,previousChapters:context.previous.length,adaptive:feedback?.plan??null,profile:await auditVocabularyProfile(db,storyText(chapter),chapter.level),personalized:input.personalize,coverage:input.personalize?await auditLearnerDifficulty(db,storyText(chapter)):null,notice:'生成结果尚未保存。等级为编辑目标，正文覆盖分析查询全部相关个人词库记录，词形推断和未评估分别报告；新候选义项需人工确认等级出处，旧章来源记录不等于完整审核。请人工审核后保存草稿。'}};
+  return {chapter,expectedLatest:null,report:{words:wordCount(storyText(chapter)),targets:chapter.targets.length,reviews:chapter.targets.filter(t=>t.kind==='review').length,sourceChecked:chapter.targets.filter(t=>t.evidence).length,candidateCount:context.candidates.length,previousChapters:context.previous.length,distantReviewCandidates:context.candidates.filter(t=>t.kind==='review'&&(t.chapterGap??0)>=4).length,distantReviews:chapter.targets.filter(t=>t.kind==='review'&&context.candidates.some(c=>key(c)===key(t)&&(c.chapterGap??0)>=4)).length,adaptive:feedback?.plan??null,profile:await auditVocabularyProfile(db,storyText(chapter),chapter.level),personalized:input.personalize,coverage:input.personalize?await auditLearnerDifficulty(db,storyText(chapter)):null,notice:'生成结果尚未保存。等级为编辑目标，正文覆盖分析查询全部相关个人词库记录，词形推断和未评估分别报告；新候选义项需人工确认等级出处，旧章来源记录不等于完整审核。请人工审核后保存草稿。'}};
  }finally{generating=false}
 }
