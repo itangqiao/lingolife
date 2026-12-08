@@ -597,6 +597,13 @@ async function verify(){
    assert.equal((await sendTransfer(relationBody,relationPracticeUrl)).status,201);
    assert.equal((await sendTransfer({...relationBody,selected:0},relationPracticeUrl)).status,409);
    assert.equal((await (await fetch(transferUrl)).json() as {summary:{attempts:number}}).summary.attempts,1);
+   const coverageResponse=await fetch(topicBase+'/coverage');assert.equal(coverageResponse.status,200);
+   const coverageReport=await coverageResponse.json() as {target:{status:string;referenceTotal:number};inventory:{headwords:number;senses:number;expressions:number;transfer:number};summary:{total:number|null;coveragePercent:number|null};rows:{headword:string;assessed:number;transferMissed:number;sourceIds:string[]}[]};
+   assert.equal(coverageReport.target.status,'missing');assert.equal(coverageReport.target.referenceTotal,586);
+   assert.equal(coverageReport.summary.total,null);assert.equal(coverageReport.summary.coveragePercent,null);
+   assert.deepEqual(coverageReport.inventory,{headwords:38,senses:45,expressions:48,transfer:96,relations:24});
+   const coverageAddress=coverageReport.rows.find(w=>w.headword==='address')!;
+   assert.equal(coverageAddress.assessed,1);assert.equal(coverageAddress.transferMissed,1);assert.ok(coverageAddress.sourceIds.length>=4);
    const coreGrowthResponse=await fetch(topicBase+'/growth');assert.equal(coreGrowthResponse.status,200);
    const coreGrowth=await coreGrowthResponse.json() as {relations:{total:number;attempted:number;missed:number};transfer:{total:number;attempted:number;missed:number};reading:{lookedUp:number;understood:number};summary:{assessed:number;latestCorrect:number;expressionMatches:number};items:{headword:string;senses:{id:string;expressions:{attempts:number;latestCorrect:boolean|null;expressionMatches:number}[]}[]}[]};
    assert.deepEqual(coreGrowth.reading,{lookedUp:1,understood:1});
