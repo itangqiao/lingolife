@@ -4,7 +4,7 @@ import { buildCoreGrowth,includesExpression,type GrowthAttempt } from './core-vo
 const make=(id:string,unitId:string,level:string,answers:number[],expression:string,date:string):GrowthAttempt=>({id,unitId,level,answers,expression,selfAssessment:'independent',createdAt:new Date(date)});
 test('initial evidence is empty, while authored senses and expressions remain visible',()=>{
  const r=buildCoreGrowth([]);
- assert.deepEqual(r.summary,{headwords:78,senses:85,expressions:88,assessed:0,needsReview:0,latestCorrect:0,expressionMatches:0});
+ assert.deepEqual(r.summary,{headwords:93,senses:101,expressions:104,assessed:0,needsReview:0,latestCorrect:0,expressionMatches:0});
  const address=r.items.find(w=>w.headword==='address')!;
  assert.equal(address.senses.length,2);
  assert.equal(r.items.find(w=>w.headword==='form')!.senses.find(s=>s.id==='form:n:document')!.expressions.length,2);
