@@ -40,7 +40,7 @@ export function summarizePersonalDiagnostics(senses:Sense[],recent:Answer[],coun
     return {kind,attempts,correct,accuracy:attempts?correct/attempts:null,recentAssessed:assessed,recentWrong:wrong};
   });
   let due=0,fresh=0,upcoming=0,missingExample=0,forgotten=0,reviewed=0;
-  const memoryRows=senses.flatMap(s=>{const snapshot=senseMemorySnapshot(s.reviewCard??null,now);return snapshot?[{id:s.id,text:s.word.text,part:s.part,meaning:s.meaning,...snapshot}]:[]});
+  const memoryRows=senses.flatMap(s=>{const snapshot=senseMemorySnapshot(s.reviewCard??null,now);return snapshot?[{id:s.id,text:s.word.text,part:s.part,meaning:s.meaning,...snapshot,dueAt:s.reviewDueAt??snapshot.dueAt}]:[]});
   const memory=summarizeMemoryEvidence(memoryRows,senses.length,now);
   const priorities=senses.flatMap(s=>{
     if(Object.hasOwn(mastery,s.mastery))mastery[s.mastery as keyof typeof mastery]++;
