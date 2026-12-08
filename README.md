@@ -99,3 +99,5 @@ A2–B2 主线的 24 章内容由 PostgreSQL 提供，初始内容通过 Prisma 
 内容工作台已加入侧边栏：在本机 `.env` 设置随机 `LINGO_CMS_TOKEN`（至少 24 字符）并重启 API 后，可通过图形界面编辑章节、查看版本、导入草稿及审核发布。具体操作参见上述内容数据库文档。
 
 内容工作台支持使用已有 Codex CLI 或第三方 API 生成下一章候选，按 A2/B1/B2 规则检查结构、词汇复现与素材引用，可选个人词库排序。生成仅进入待编辑预览，需手动保存草稿并审核发布；全文 CEFR 和 i+1 难度仍需审核。
+
+CEFR 词表参考数据：迁移并生成 Prisma 客户端后运行 `npm run profile:import`，导入 CEFR-J 1.5 与 Octanove 1.0 共 9,935 条原始记录。词表等级与具体义项审核独立，内容工作台可筛选词表等级并扫描章节词汇难度；许可及署名见 `packages/db/content/cefr/UPSTREAM-README.md` 和内容数据库文档。
