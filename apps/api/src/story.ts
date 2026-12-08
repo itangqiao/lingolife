@@ -16,6 +16,7 @@ import { doStoryLifeAction } from './story-life';
 import { readMissions, claimMission } from './story-missions';
 import { readStoryDashboard } from './story-dashboard';
 import { listeningCatalog, getListeningLesson, submitListening } from './story-listening';
+import { topicCatalog, topicLesson, submitTopic } from './topic-vocabulary';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -89,6 +90,12 @@ class MissionClaimDto {
  @IsString() @MaxLength(100) missionId!:string;
  @IsString() @MaxLength(100) period!:string;
 }
+class TopicVocabularyDto {
+ @IsUUID() id!:string;
+ @IsArray() @ArrayMaxSize(20) @IsInt({each:true}) answers!:number[];
+ @IsString() @MaxLength(2000) expression!:string;
+ @IsIn(['independent','assisted','uncertain']) selfAssessment!:string;
+}
 class ListeningDto {
  @IsUUID() id!:string;
  @IsArray() @ArrayMaxSize(10) @IsInt({each:true}) answers!:number[];
@@ -158,6 +165,18 @@ export class StoryController{
  @Get('dashboard') async dashboard(@Query('level') level='A2'){
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return readStoryDashboard(this.db,level);
+ }
+ @Get('topics') async topics(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return topicCatalog(this.db,level);
+ }
+ @Get('topics/:id') async topic(@Query('level') level:string,@Param('id') id:string){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return topicLesson(level,id);
+ }
+ @Post('topics/:id') async topicSubmit(@Query('level') level:string,@Param('id') id:string,@Body() dto:TopicVocabularyDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return submitTopic(this.db,level,id,dto);
  }
  @Get('listening') async listening(@Query('level') level='A2'){
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');

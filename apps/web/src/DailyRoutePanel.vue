@@ -33,7 +33,7 @@ watch(()=>props.level,()=>{board.value=null;void load()});onMounted(()=>void loa
   <p class="note">{{board.notice}}</p>
  </template>
  <p v-else-if="busy" class="note">读取学习记录…</p>
- <div class="route-shortcuts"><button class="quiet" @click="emit('go','reading')">章节目录</button><button class="quiet" @click="emit('go','review')">复习中心</button><button class="quiet" @click="emit('go','listening')">听力训练</button><button class="quiet" @click="emit('go','usage')">语境练习</button><button class="quiet" @click="emit('go','role')">角色对话</button><button class="quiet" @click="emit('go','world')">开放世界</button><button class="quiet" @click="emit('go','missions')">任务成就</button></div>
+ <div class="route-shortcuts"><button class="quiet" @click="emit('go','reading')">章节目录</button><button class="quiet" @click="emit('go','review')">复习中心</button><button class="quiet" @click="emit('go','listening')">听力训练</button><button class="quiet" @click="emit('go','topics')">主题词汇</button><button class="quiet" @click="emit('go','usage')">语境练习</button><button class="quiet" @click="emit('go','role')">角色对话</button><button class="quiet" @click="emit('go','world')">开放世界</button><button class="quiet" @click="emit('go','missions')">任务成就</button></div>
 </section>
 </template>
 <style scoped>
