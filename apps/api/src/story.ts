@@ -6,6 +6,7 @@ import { storyText, wordCount, recallText } from './story-content';
 import { levelRules, isPublishedLevel } from './story-seasons';
 import { encounterId, matchVocabulary } from './recurrence';
 import { learnerDifficulty } from './learner-difficulty';
+import { readAdaptivePlan, persistTargetFeedback } from './story-adaptive';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -30,7 +31,7 @@ export class StoryController{
  constructor(private readonly db:Database){}
  @Get() async list(@Query('level') requested='A2'){
   if(!isPublishedLevel(requested))throw new BadRequestException('该等级尚未发布');
-  return storyBoard(this.db,requested);
+  return {...await storyBoard(this.db,requested),adaptive:(await readAdaptivePlan(this.db,requested)).plan};
  }
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
@@ -53,37 +54,42 @@ export class StoryController{
    if((e.kind==='story_lookup'||e.kind==='reading_lookup')&&!lookup.has(e.wordId))lookup.set(e.wordId,e.createdAt);
    if((e.kind==='story_understood'||e.kind==='reading_understood')&&!understood.has(e.wordId))understood.set(e.wordId,e.createdAt);
   }
-  const targets=targetWords.map(t=>({...t,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,recallMissed:!!t.wordId&&recallResult.get(t.wordId)==='story_recall_missed',needsReview:!!t.wordId&&!!lookup.get(t.wordId)&&(!understood.get(t.wordId)||lookup.get(t.wordId)!.getTime()>understood.get(t.wordId)!.getTime())}));
+  const {plan:adaptive,missedTerms}=await readAdaptivePlan(this.db,level,index);
+  const missedSet=new Set(missedTerms.map(normalizeStoryTerm));
+  const targets=targetWords.map(t=>({...t,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,recallMissed:missedSet.has(normalizeStoryTerm(t.text))||!!t.wordId&&recallResult.get(t.wordId)==='story_recall_missed',needsReview:!!t.wordId&&!!lookup.get(t.wordId)&&(!understood.get(t.wordId)||lookup.get(t.wordId)!.getTime()>understood.get(t.wordId)!.getTime())}));
   const opening=await previousOpening(this.db,level,index,previous),recall=recallText(chapter.recalls,history);
   const body=storyText(chapter),evidence=lexicalEvidence([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const learner=learnerDifficulty([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const rule=levelRules[level];
-  const limit=previous?.difficulty==='hard'||evidence.newPercent>5?rule.focus[0]:previous?.difficulty==='easy'?rule.focus[2]:rule.focus[1];
+  const limit=previous?.difficulty==='hard'||evidence.newPercent>5?rule.focus[0]:adaptive.focusLimit;
   const focus=targets.filter(t=>t.mastery!=='ACTIVE'||t.needsReview||t.recallMissed).sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.recallMissed)-Number(a.recallMissed)||Number(b.needsReview)-Number(a.needsReview)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
   const {correct,reference,choices,recalls,...publicChapter}=chapter;
-  return {...publicChapter,scenes:await resolveSceneAssets(this.db,chapter),revisionId,version,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,learner,audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
+  return {...publicChapter,scenes:await resolveSceneAssets(this.db,chapter),revisionId,version,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,learner,adaptive:{...adaptive,focusLimit:limit,recallLimit:Math.min(adaptive.recallLimit,limit)},audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
  }
  @Post(':id/encounter') async encounter(@Param('id') id:string,@Body() dto:StoryEncounterDto){
   const {level,index}=await chapterIdentity(this.db,id);
   if(index>0&&!await this.db.storyChapterCompletion.findUnique({where:{level_chapterIndex:{level,chapterIndex:index-1}}}))throw new BadRequestException('请先完成上一章');
   const saved=await this.db.storyChapterCompletion.findUnique({where:{level_chapterIndex:{level,chapterIndex:index}}});
-  const {chapter}=await publishedRevision(this.db,id,saved?(saved.revisionId||id+':v1'):dto.revisionId);
+  const {chapter,revisionId}=await publishedRevision(this.db,id,saved?(saved.revisionId||id+':v1'):dto.revisionId);
   const target=chapter.targets.find(t=>t.text===dto.target);
   if(!target||!matchVocabulary(storyText(chapter),target.text))throw new BadRequestException('该词不属于本章目标词');
   const candidates=target.forms||[normalizeStoryTerm(target.text)];
   const words=await this.db.word.findMany({select:{id:true,text:true}});
   const bank=new Map(words.map(w=>[normalizeStoryTerm(w.text),w]));
   const word=candidates.map(t=>bank.get(t)).find(Boolean);
-  if(!word)return {recorded:false,reason:'not-in-bank'};
   const day=new Date().toISOString().slice(0,10);
-  if(dto.kind==='story_recall_known'||dto.kind==='story_recall_missed'){
-   const recallId=encounterId(['story-recall',id,word.id,day]);
-   await this.db.vocabularyEncounter.upsert({where:{id:recallId},create:{id:recallId,wordId:word.id,kind:dto.kind},update:{kind:dto.kind,createdAt:new Date()}});
-   return {recorded:true};
-  }
-  const kinds=dto.kind==='story_understood'?['story_lookup','story_understood']:['story_lookup'];
-  await this.db.vocabularyEncounter.createMany({data:kinds.map(kind=>({id:encounterId(['story',id,word.id,kind,day]),wordId:word.id,kind})),skipDuplicates:true});
-  return {recorded:true};
+  return this.db.$transaction(async tx=>{
+   await persistTargetFeedback(tx,revisionId,target.text,dto.kind);
+   if(!word)return {recorded:true,linkedWord:false};
+   if(dto.kind==='story_recall_known'||dto.kind==='story_recall_missed'){
+    const recallId=encounterId(['story-recall',id,word.id,day]);
+    await tx.vocabularyEncounter.upsert({where:{id:recallId},create:{id:recallId,wordId:word.id,kind:dto.kind},update:{kind:dto.kind,createdAt:new Date()}});
+   }else{
+    const kinds=dto.kind==='story_understood'?['story_lookup','story_understood']:['story_lookup'];
+    await tx.vocabularyEncounter.createMany({data:kinds.map(kind=>({id:encounterId(['story',id,word.id,kind,day]),wordId:word.id,kind})),skipDuplicates:true});
+   }
+   return {recorded:true,linkedWord:true};
+  });
  }
  @Post(':id/complete') async complete(@Param('id') id:string,@Body() dto:CompleteDto){
   const {level,index}=await chapterIdentity(this.db,id),answer=dto.answer.trim();
