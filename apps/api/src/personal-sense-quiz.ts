@@ -41,7 +41,7 @@ export function makeQuiz(sense:QuizSense,siblings:QuizSense[],kind:QuizKind){
   if(!alternatives.size)return null;
   return {...base,prompt:example,options:shuffled([meaning,...shuffled([...alternatives.values()]).slice(0,3)]),answer:meaning};
 }
-export async function issuePersonalQuiz(db:PrismaClient,mode:QuizMode,bankId?:string){
+export async function issuePersonalQuiz(db:PrismaClient,mode:QuizMode,bankId?:string,limit=10){
   if(!['meaning','blank','mixed'].includes(mode))throw new BadRequestException('无效训练模式');
   return db.$transaction(async tx=>{
     if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
@@ -57,11 +57,11 @@ export async function issuePersonalQuiz(db:PrismaClient,mode:QuizMode,bankId?:st
     const queues=kinds.map(kind=>senses.map(s=>makeQuiz(s,groups.get(s.wordId)??[],kind)).filter(q=>q!==null).sort((a,b)=>rank(a.senseId,kind)-rank(b.senseId,kind)));
     const candidates:NonNullable<ReturnType<typeof makeQuiz>>[]=[];
     const seen=new Set<string>();
-    while(candidates.length<10&&queues.some(q=>q.length)){
+    while(candidates.length<limit&&queues.some(q=>q.length)){
       for(const queue of queues){
         let next=queue.shift();
         while(next&&seen.has(next.senseId))next=queue.shift();
-        if(next&&candidates.length<10){candidates.push(next);seen.add(next.senseId)}
+        if(next&&candidates.length<limit){candidates.push(next);seen.add(next.senseId)}
       }
     }
     const rows=candidates.map(q=>({...q,id:randomUUID()}));
