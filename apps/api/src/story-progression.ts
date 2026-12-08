@@ -8,10 +8,10 @@ export const lifeRules={A2:{initial:250,housing:'合租住所',rent:25,work:'咖
 export function progression(level:PublishedLevel,day:number,actions:LifeRecord[]){
  const base=lifeRules[level],ordered=[...actions].sort((a,b)=>a.day-b.day||(a.createdAt?.getTime()??0)-(b.createdAt?.getTime()??0)||a.id.localeCompare(b.id));
  const records=ordered.map(a=>({day:a.day,...a.snapshot as LifeSnapshot}));
- let job:{path:string;title:string;en:string;wage:number}|null=null,home:HousingChange|null=null,rent=0,chargeFrom=2,currentRent:number=base.rent;
+ let job:{path:string;title:string;en:string;wage:number;placeId:string}|null=null,home:HousingChange|null=null,rent=0,chargeFrom=2,currentRent:number=base.rent;
  const stages:Record<string,{step:'apply'|'interview'|'accept';day:number}>={};
  for(const r of records){
-  if(r.career){const c=r.career;stages[c.path]={step:c.step,day:r.day};if(c.step==='accept')job={path:c.path,title:c.title,en:c.en,wage:c.wage}}
+  if(r.career){const c=r.career;stages[c.path]={step:c.step,day:r.day};if(c.step==='accept')job={path:c.path,title:c.title,en:c.en,wage:c.wage,placeId:level==='B2'?'B2:office':c.path==='coordinator'?'B1:centre':level+':cafe'}}
   if(r.housing){const effective=r.day+1;rent+=Math.max(0,effective-chargeFrom)*currentRent;chargeFrom=effective;currentRent=r.housing.rent;home=r.housing}
  }
  rent+=Math.max(0,day-chargeFrom+1)*currentRent;
