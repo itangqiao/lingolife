@@ -6,6 +6,7 @@ import { storyText, wordCount } from './story-content';
 import { publishedLevels, storySeasons, levelRules, isPublishedLevel, findStoryChapter, seasonOpening, seasonRecall, chapterVolume } from './story-seasons';
 import { encounterId, matchVocabulary } from './recurrence';
 import { lexicalEvidence, textAudit, targetSenseEvidence } from './story-difficulty';
+import { normalizeStoryTerm, storyForms, storyBankCandidates, storyTermMatch } from './story-forms';
 
 class CompleteDto {
  @IsUUID() id!:string;
@@ -14,8 +15,11 @@ class CompleteDto {
  @IsString() @MaxLength(2000) answer!:string;
  @IsIn(['easy','right','hard']) difficulty!:string;
 }
-const aliases:Record<string,string[]>={'includes':['include'],'looking for':['look for'],'mistakes':['mistake'],'share a flat':['share a flat']};
-const normalize=(s:string)=>s.toLowerCase().trim().replace(/\s+/g,' ');
+class StoryEncounterDto {
+ @IsString() @MaxLength(200) target!:string;
+ @IsIn(['story_lookup','story_understood']) kind!:string;
+}
+
 function getChapter(id:string){const result=findStoryChapter(id);if(!result)throw new BadRequestException('该章节尚未发布');return result}
 @Controller('story')
 export class StoryController{
@@ -36,15 +40,39 @@ export class StoryController{
   const words=await this.db.word.findMany({select:{id:true,text:true,mastery:true,banks:{select:{bankId:true}}}});
   const selected=words.filter(w=>!settings?.currentBankId||w.banks.some(b=>b.bankId===settings.currentBankId));
   const selectedIds=new Set(selected.map(w=>w.id));
-  const bank=new Map(words.map(w=>[normalize(w.text),w]));
-  const targets=chapter.targets.map(t=>{const w=[t.text,...(aliases[t.text]||[])].map(s=>bank.get(normalize(s))).find(Boolean);return {...t,wordId:w?.id??null,mastery:w?.mastery??null,inTargetBank:!!w&&selectedIds.has(w.id),senseEvidence:targetSenseEvidence[t.text]??null}});
+  const bank=new Map(words.map(w=>[normalizeStoryTerm(w.text),w]));
+  const targetWords=chapter.targets.map(t=>{const w=storyBankCandidates(t.text).map(s=>bank.get(s)).find(Boolean);return {...t,forms:storyForms(t.text),wordId:w?.id??null,bankTerm:w?.text??null,matchKind:w?(normalizeStoryTerm(w.text)===normalizeStoryTerm(t.text)?'exact':'form'):null,mastery:w?.mastery??null,inTargetBank:!!w&&selectedIds.has(w.id),senseEvidence:targetSenseEvidence[t.text]??null}});
+  const ids=[...new Set(targetWords.flatMap(t=>t.wordId?[t.wordId]:[]))];
+  const encounters=ids.length?await this.db.vocabularyEncounter.findMany({where:{wordId:{in:ids},kind:{in:['story_lookup','story_understood','story_used','reading_lookup','reading_understood','chat_used']}},orderBy:{createdAt:'desc'},select:{wordId:true,kind:true,createdAt:true}}):[];
+  const latest=new Map<string,Date>(),lookup=new Map<string,Date>(),understood=new Map<string,Date>();
+  for(const e of encounters){
+   if(!latest.has(e.wordId))latest.set(e.wordId,e.createdAt);
+   if((e.kind==='story_lookup'||e.kind==='reading_lookup')&&!lookup.has(e.wordId))lookup.set(e.wordId,e.createdAt);
+   if((e.kind==='story_understood'||e.kind==='reading_understood')&&!understood.has(e.wordId))understood.set(e.wordId,e.createdAt);
+  }
+  const targets=targetWords.map(t=>({...t,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,needsReview:!!t.wordId&&!!lookup.get(t.wordId)&&(!understood.get(t.wordId)||lookup.get(t.wordId)!.getTime()>understood.get(t.wordId)!.getTime())}));
   const opening=seasonOpening(level,index,previous?.choice??null),recall=seasonRecall(level,index,history);
   const body=storyText(chapter),evidence=lexicalEvidence([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const rule=levelRules[level];
   const limit=previous?.difficulty==='hard'||evidence.newPercent>5?rule.focus[0]:previous?.difficulty==='easy'?rule.focus[2]:rule.focus[1];
-  const focus=targets.filter(t=>t.mastery!=='ACTIVE').sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(!!b.wordId)-Number(!!a.wordId)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(b.kind==='new')-Number(a.kind==='new')).slice(0,limit).map(t=>t.text);
+  const focus=targets.filter(t=>t.mastery!=='ACTIVE').sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.needsReview)-Number(a.needsReview)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
   const {correct,reference,choices,...publicChapter}=chapter;
   return {...publicChapter,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
+ }
+ @Post(':id/encounter') async encounter(@Param('id') id:string,@Body() dto:StoryEncounterDto){
+  const {level,index,chapter}=getChapter(id);
+  if(index>0&&!await this.db.storyChapterCompletion.findUnique({where:{level_chapterIndex:{level,chapterIndex:index-1}}}))throw new BadRequestException('请先完成上一章');
+  const target=chapter.targets.find(t=>t.text===dto.target);
+  if(!target||!storyTermMatch(storyText(chapter),target.text,matchVocabulary))throw new BadRequestException('该词不属于本章目标词');
+  const candidates=storyBankCandidates(target.text);
+  const words=await this.db.word.findMany({select:{id:true,text:true}});
+  const bank=new Map(words.map(w=>[normalizeStoryTerm(w.text),w]));
+  const word=candidates.map(t=>bank.get(t)).find(Boolean);
+  if(!word)return {recorded:false,reason:'not-in-bank'};
+  const day=new Date().toISOString().slice(0,10);
+  const kinds=dto.kind==='story_understood'?['story_lookup','story_understood']:['story_lookup'];
+  await this.db.vocabularyEncounter.createMany({data:kinds.map(kind=>({id:encounterId(['story',id,word.id,kind,day]),wordId:word.id,kind})),skipDuplicates:true});
+  return {recorded:true};
  }
  @Post(':id/complete') async complete(@Param('id') id:string,@Body() dto:CompleteDto){
   const {level,index,chapter}=getChapter(id),answer=dto.answer.trim();
