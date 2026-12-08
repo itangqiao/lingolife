@@ -56,7 +56,7 @@ test('core reading episodes have real target occurrences, bilingual paragraphs a
 });
 
 test('every vocabulary item receives truthful exam-source, overlap and extension tags',()=>{
- const sourceIds=new Set(topicExamSources.map(s=>s.id));
+ const sourceIds=new Set<string>(topicExamSources.map(s=>s.id));
  assert.equal(sourceIds.size,6);
  let sourced=0,extended=0;
  for(const unit of topicUnits){
