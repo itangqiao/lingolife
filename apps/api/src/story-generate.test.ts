@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { validateBundle } from './story-import';
-import { generationPrompt, parseGenerationInput, validateGenerated, type Context } from './story-generate';
+import { generationPrompt, parseGenerationInput, validateGenerated, recurrenceBonus, selectReviewCandidates, type Context } from './story-generate';
 const bundle=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-v1.json'),'utf8')));
 const prior=bundle.chapters.filter(c=>c.level==='A2').slice(0,1);
 const sample=bundle.chapters.find(c=>c.id==='a2-02')!;
@@ -41,4 +41,27 @@ test('malformed output, unregistered assets and fake review terms are rejected',
  assert.throws(()=>validateGenerated(JSON.stringify(bad),context));
  const fake=generated();const target=fake.targets.find(t=>!prior[0].targets.some(p=>p.text===t.text));assert.ok(target);target.kind='review';
  assert.throws(()=>validateGenerated(JSON.stringify(fake),context));
+});
+
+test('distant and infrequent vocabulary receives bounded editorial priority',()=>{
+ assert.ok(recurrenceBonus(6,1)>recurrenceBonus(1,5));
+ assert.equal(recurrenceBonus(100,1),10);
+ const recent=Array.from({length:24},(_,i)=>({id:'r'+i,priority:100-i,chapterGap:2}));
+ const distant=Array.from({length:24},(_,i)=>({id:'d'+i,priority:10-i,chapterGap:6}));
+ const selected=selectReviewCandidates([...recent,...distant]);
+ assert.equal(selected.length,24);assert.equal(new Set(selected.map(x=>x.id)).size,24);
+ assert.ok(selected.filter(x=>x.chapterGap>=4).length>=6);
+ assert.ok(selected.some(x=>x.chapterGap===2));
+ assert.equal(selected[0].id,'r0');
+ const reverse=selectReviewCandidates([...distant.map(d=>({...d,priority:d.priority+200})),...recent]);
+ assert.ok(reverse.some(x=>x.chapterGap===2));
+});
+test('full previous history validates unoffered true recurrence without sending the full pool',()=>{
+ const c=generated();
+ const allReviews=context.candidates;
+ const removed=allReviews.find(t=>c.targets.some(x=>x.text===t.text&&x.kind==='review'))!;
+ const limited={...context,candidates:context.candidates.filter(t=>t!==removed),allReviews};
+ const result=validateGenerated(JSON.stringify(c),limited);
+ assert.equal(result.targets.find(t=>t.text===removed.text)?.kind,'review');
+ assert.ok(!JSON.parse(generationPrompt(limited)).context.candidates.some((t:{text:string})=>t.text===removed.text));
 });
