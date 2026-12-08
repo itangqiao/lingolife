@@ -20,7 +20,7 @@ type ProfileSource={id:string;title:string;version:string;sourceUrl:string;licen
 type ProfileAudit={total:number;atOrBelow:number;above:number;ambiguous:number;unlisted:number;matched:number;exact:number;inferred:number;posHints:number;lemmaExamples:{text:string;lemma:string;pos:string|null;count:number}[];available:boolean;top:{text:string;count:number;status:'above'|'ambiguous'|'unlisted';levels:string[];pos:string[];lemma:string|null;match:'exact'|'inferred'|'none';predictedPos:string|null}[];notice:string;sources:ProfileSource[]};
 type Dictionary={normalized:string;text:string;forms:string[];profiles:{headword:string;pos:string;cefr:string;sourceId:string;rowNumber:number}[];senses:{id:string;meaning:string;cefr:string|null;evidence:string|null;source:string|null;reviewedAt:string|null;status:'reviewed'|'source-provided'|'ungraded';learning:SenseProgress;_count:{targets:number}}[];words:{id:string;text:string;meaning:string;part:string;mastery:string;banks:{bank:{id:string;name:string}}[]}[]};
 type DictionaryPage={total:number;page:number;pageSize:number;banks:{id:string;name:string}[];profileSources:ProfileSource[];rows:Dictionary[]};
-const token=ref(''),connected=ref(false),busy=ref(false),error=ref(''),message=ref(''),catalog=ref<Catalog|null>(null),detail=ref<Detail|null>(null),chapter=ref<Chapter|null>(null),snapshot=ref(''),level=ref<Level>('A2'),search=ref(''),tab=ref<'edit'|'preview'|'dictionary'|'assets'|'import'>('edit'),importText=ref(''),dictionary=ref<Dictionary[]>([]),dictSearch=ref('');
+const connected=ref(false),busy=ref(false),error=ref(''),message=ref(''),catalog=ref<Catalog|null>(null),detail=ref<Detail|null>(null),chapter=ref<Chapter|null>(null),snapshot=ref(''),level=ref<Level>('A2'),search=ref(''),tab=ref<'edit'|'preview'|'dictionary'|'assets'|'import'>('edit'),importText=ref(''),dictionary=ref<Dictionary[]>([]),dictSearch=ref('');
 const dictionaryPage=ref(1),dictionaryTotal=ref(0),dictionaryPageSize=ref(50),dictionaryBanks=ref<{id:string;name:string}[]>([]),dictBank=ref(''),dictLevel=ref(''),dictStatus=ref(''),dictProfileLevel=ref(''),profileSources=ref<ProfileSource[]>([]),profileAudit=ref<ProfileAudit|null>(null),profileSnapshot=ref(''),learnerAudit=ref<LearnerEvidence|null>(null);
 const senseDraft=ref<{lexemeKey:string;text:string;meaning:string;cefr:string;evidence:string;source:string;confirmed:boolean}|null>(null);
 const senseStatusLabels={reviewed:'人工确认来源','source-provided':'已有来源 · 待确认',ungraded:'待分级'};
@@ -76,16 +76,16 @@ function allowLeave(){return !busy.value&&((!dirty.value&&!senseDraft.value)||wi
 defineExpose({allowLeave});
 function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
- const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Cms-Token':token.value},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  let data;try{data=await r.json()}catch{throw Error('内容服务不可用')}
- if(r.status===403){connected.value=false;token.value='';catalog.value=null;chapter.value=null;detail.value=null;dictionary.value=[];senseDraft.value=null}
+ if(r.status===403){connected.value=false;catalog.value=null;chapter.value=null;detail.value=null;dictionary.value=[];senseDraft.value=null}
  if(!r.ok)throw Error(Array.isArray(data.message)?data.message.join('；'):data.message||'操作失败');
  return data;
 }
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';message.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
 async function refresh(){catalog.value=await api<Catalog>('')}
 function connect(){void run(async()=>{await refresh();connected.value=true;tab.value='edit'})}
-function disconnect(){if(!allowLeave())return;rewritePreview.value=null;aiReport.value=null;token.value='';connected.value=false;catalog.value=null;chapter.value=null;detail.value=null;dictionary.value=[];senseDraft.value=null;snapshot.value='';importText.value='';error.value='';message.value=''}
+
 async function load(id:string,revision?:string){aiReport.value=null;profileAudit.value=null;learnerAudit.value=null;rewritePreview.value=null;detail.value=await api<Detail>('/chapter/'+encodeURIComponent(id)+(revision?'?revision='+encodeURIComponent(revision):''));chapter.value=detail.value.chapter;snapshot.value=JSON.stringify(chapter.value);tab.value='edit'}
 function open(id:string,revision?:string){if(!allowLeave())return;void run(()=>load(id,revision))}
 function changeLevel(l:Level){if(l===level.value||!allowLeave())return;aiReport.value=null;profileAudit.value=null;learnerAudit.value=null;rewritePreview.value=null;level.value=l;chapter.value=null;detail.value=null;snapshot.value='';tab.value='edit'}
@@ -117,14 +117,14 @@ function readImport(event:Event){const input=event.target as HTMLInputElement;co
 function validateImport(){void run(async()=>{const b=JSON.parse(importText.value);const result=await api<{notice:string;chapters:number;targets:number}>('/validate',b);message.value=result.chapters+' 章 · '+result.targets+' 项词汇。'+result.notice})}
 function saveImport(){if(!allowLeave())return;void run(async()=>{const bundle=JSON.parse(importText.value) as Bundle;await api('/validate',bundle);const expectedLatest=Object.fromEntries(bundle.chapters.map(c=>[c.id,catalog.value?.chapters.find(x=>x.id===c.id)?.latest?.id??null]));if(!window.confirm('将 '+bundle.chapters.length+' 章导入为草稿？'))return;await api('/save',{bundle,expectedLatest});await refresh();detail.value=null;chapter.value=null;snapshot.value='';message.value='内容包已导入。请在章节列表逐章审核和发布。'})}
 function downloadChapter(){if(!chapter.value)return;const blob=new Blob([JSON.stringify(bundleFor(chapter.value),null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=chapter.value.id+'.json';a.click();URL.revokeObjectURL(url)}
-onMounted(()=>window.addEventListener('beforeunload',beforeUnload));
+onMounted(()=>{window.addEventListener('beforeunload',beforeUnload);connect()});
 onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 </script>
 <template>
 <main class="cms">
- <header><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理</h1><p>编辑故事、审核词汇、管理版本。学习数据与内容版本独立。</p></div><button v-if="connected" class="quiet" @click="disconnect" :disabled="busy">退出管理</button></header>
+ <header><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理</h1><p>编辑故事、审核词汇、管理版本。学习数据与内容版本独立。</p></div></header>
  <p v-if="error" class="notice error" role="alert">{{error}}</p><p v-if="message" class="notice" role="status">{{message}}</p>
- <section v-if="!connected" class="panel login"><h2>管理员入口</h2><p class="sub">在 API 的 .env 配置 LINGO_CMS_TOKEN（至少 24 字符），重启服务后输入密钥。密钥仅保留在本次页面内存中。</p><form class="row" @submit.prevent="connect"><input v-model="token" type="password" autocomplete="off" placeholder="内容管理密钥" aria-label="内容管理密钥"><button :disabled="busy||token.length<24">进入管理</button></form></section>
+ <section v-if="!connected" class="panel login"><p class="sub">{{busy?'正在打开内容工作台…':'工作台暂时无法连接，请检查本地服务。'}}</p><button v-if="!busy" class="quiet" @click="connect">重试</button></section>
  <template v-else>
  <div class="cms-metrics"><div class="panel"><small>章节总数</small><h2>{{metrics.chapters}}</h2></div><div class="panel"><small>已发布章节</small><h2>{{metrics.published}}</h2></div><div class="panel"><small>待发布草稿</small><h2>{{metrics.drafts}}</h2></div></div>
  <div class="row cms-tabs"><button v-for="item in ([['edit','章节编辑'],['preview','阅读预览'],['dictionary','词汇字典'],['assets','素材库'],['import','批量导入']] as const)" :key="item[0]" class="quiet" :class="{active:tab===item[0]}" :disabled="busy" @click="changeTab(item[0])">{{item[1]}}</button></div>
