@@ -1,0 +1,32 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildCoreGrowth,includesExpression,type GrowthAttempt } from './core-vocabulary-growth';
+const make=(id:string,unitId:string,level:string,answers:number[],expression:string,date:string):GrowthAttempt=>({id,unitId,level,answers,expression,selfAssessment:'independent',createdAt:new Date(date)});
+test('initial evidence is empty, while authored senses and expressions remain visible',()=>{
+ const r=buildCoreGrowth([]);
+ assert.deepEqual(r.summary,{headwords:9,senses:11,expressions:12,assessed:0,needsReview:0,latestCorrect:0,expressionMatches:0});
+ const address=r.items.find(w=>w.headword==='address')!;
+ assert.equal(address.senses.length,2);
+ assert.equal(r.items.find(w=>w.headword==='form')!.senses[0].expressions.length,2);
+});
+test('same spelling does not transfer practice evidence across meanings or levels',()=>{
+ const a=make('1','a2:core-community:01:v1','A2',[0,1,2,0],'My home address is here.','2026-01-01');
+ const wrong=make('2','b1:core-community:02:v1','B1',[0,1,2,1],'We need to address the issue.','2026-01-02');
+ const invalid=make('3',a.unitId,'B2',[0,1,2,0],'home address','2026-01-03');
+ const r=buildCoreGrowth([wrong,a,a,invalid]);
+ const address=r.items.find(w=>w.headword==='address')!;
+ const postal=address.senses.find(s=>s.id==='address:n:postal')!.expressions[0];
+ const deal=address.senses.find(s=>s.id==='address:v:deal-with')!.expressions[0];
+ assert.equal(postal.attempts,1);assert.equal(postal.latestCorrect,true);
+ assert.equal(deal.latestCorrect,false);assert.equal(deal.expressionMatches,1);
+ assert.equal(r.summary.assessed,8);assert.equal(r.summary.needsReview,1);
+ const recovered=make('4',wrong.unitId,'B1',[0,1,2,0],'We should act.','2026-01-04');
+ const next=buildCoreGrowth([wrong,recovered]);
+ const entry=next.items.find(w=>w.headword==='address')!.senses.find(s=>s.id==='address:v:deal-with')!.expressions[0];
+ assert.equal(entry.latestCorrect,true);assert.equal(entry.attempts,2);assert.equal(entry.correct,1);
+});
+test('literal expression matching respects word boundaries and whitespace',()=>{
+ assert.ok(includesExpression('We have ACCESS   TO books.','access to'));
+ assert.equal(includesExpression('They overmeasure the effect.','measure the effect'),false);
+ assert.equal(includesExpression('He addressed the issue.','address the issue'),false);
+});
