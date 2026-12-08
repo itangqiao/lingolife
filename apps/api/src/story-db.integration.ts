@@ -982,6 +982,7 @@ async function verify(){
    const reviewBackup=await (await fetch(base+'/api/backup/export')).json() as {data:{wordSenseReviews:{id:string;meaning:string}[]}};
    assert.equal(reviewBackup.data.wordSenseReviews.find(row=>row.id===ratingInput.id)?.meaning,'书籍');
    console.log('Verified independent personal FSRS scheduling, mastery, idempotence, version checks, archival and evidence backup.');
+   {
    // Use a dedicated bank and an overlapping bank to check queue scope and deduplication.
    const queueBank=await db.bank.create({data:{name:'integration-personal-sense-queue'}});
    const overlapBank=await db.bank.create({data:{name:'integration-personal-sense-overlap'}});
@@ -1013,6 +1014,7 @@ async function verify(){
    assert.equal(cappedQueue.items.length,10);
    assert.equal(cappedQueue.items[0].id,first.id);
    console.log('Verified personal sense queue scope, deduplication, due-first order, archive exclusion and session cap.');
+   }
   }finally{await app.close();}
  }finally{await db.$disconnect()}
 }
