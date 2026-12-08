@@ -3,6 +3,7 @@ export type CoreSense={headword:string;pos:string;contrast:string;sources:string
 export type TopicUnit={id:string;level:PublishedLevel;title:string;zh:string;series?:{title:string;episode:number;reading:{en:string;zh:string}[]};items:{id:string;phrase:string;meaning:string;example:string;translation:string;question:string;options:string[];correct:number;explanation:string;core?:CoreSense}[];prompt:string;reference:string};
 // Original editorial practice; levels are targets, not independent CEFR certification.
 import { coreReadingUnits } from './core-reading-content';
+import { adaptiveReadingUnits } from './adaptive-reading-content';
 export const topicUnits:TopicUnit[]=[
   {
     "id": "a2:housing:v1",
@@ -425,4 +426,5 @@ export const topicUnits:TopicUnit[]=[
     "reference": "I'm willing to take on responsibility for a four-week trial, provided we set clear priorities. Could we reach an agreement on the workload and arrange a review date?"
   },
   ...coreReadingUnits,
+  ...adaptiveReadingUnits,
 ];
