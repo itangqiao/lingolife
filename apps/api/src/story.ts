@@ -17,7 +17,7 @@ import { doStoryLifeAction } from './story-life';
 import { readMissions, claimMission } from './story-missions';
 import { readStoryDashboard } from './story-dashboard';
 import { listeningCatalog, getListeningLesson, submitListening } from './story-listening';
-import { topicCatalog, topicLesson, submitTopic } from './topic-vocabulary';
+import { topicCatalog, topicLesson, submitTopic, topicPaths } from './topic-vocabulary';
 import { readCoreGrowth } from './core-vocabulary-growth';
 import { readCoreCoverage } from './core-coverage';
 import { transferCatalog, submitTransfer } from './core-transfer';
@@ -195,6 +195,7 @@ export class StoryController{
   if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');
   return topicCatalog(this.db,level);
  }
+ @Get('topics/paths') async paths(){return topicPaths(this.db)}
  @Get('topics/reading-plan') async readingPlan(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return readCoreReadingPlan(this.db,level)}
  @Get('topics/coverage') async coreCoverage(){return readCoreCoverage(this.db)}
  @Get('topics/growth') async topicGrowth(){return readCoreGrowth(this.db)}
