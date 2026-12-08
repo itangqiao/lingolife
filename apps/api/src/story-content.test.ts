@@ -38,7 +38,7 @@ test('source-checked target words do not certify whole-text CEFR',()=>{
  assert.equal(audit.reviewStatus,'editorial-draft');assert.equal(audit.lengthPass,true);assert.equal(audit.missing.length,0);assert.equal(audit.sourceCheckedTargets+audit.sourceUncheckedTargets,audit.targetCount);
 });
 
-import { publishedLevels, storySeasons, levelRules, findStoryChapter, seasonOpening, seasonRecall, isPublishedLevel } from './story-seasons';
+import { publishedLevels, storySeasons, levelRules, findStoryChapter, seasonOpening, seasonRecall, chapterVolume, isPublishedLevel } from './story-seasons';
 import { targetSenseEvidence } from './story-difficulty';
 test('each published level has an independent continuous arc and follows its own editorial limits',()=>{
  const ids=new Set<string>();
@@ -67,7 +67,7 @@ test('reviewed above-level terms are absent from new chapter bodies',()=>{
 
 test('B1 and B2 first volumes reach their fourth chapter and retain earlier decisions',()=>{
  for(const level of ['B1','B2'] as const){
-  assert.equal(storySeasons[level].chapters.length,4);
+  assert.equal(storySeasons[level].chapters.length,6);
   const index=level==='B1'?1:0;
   assert.notEqual(seasonRecall(level,3,[{chapterIndex:index,choice:0}]),seasonRecall(level,3,[{chapterIndex:index,choice:1}]));
   assert.equal(seasonRecall(level,3,[]),'');
