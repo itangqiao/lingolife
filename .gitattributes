@@ -1,0 +1,2 @@
+# Pinned upstream CSV byte checksums must survive checkout on every OS.
+packages/db/content/cefr/*.csv -text
