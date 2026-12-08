@@ -1,3 +1,4 @@
+import { sendRoleTurn, finishRoleSession } from './story-role';
 // Runs only on a newly migrated isolated database in CI.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -15,6 +16,8 @@ import { generateStoryChapter } from './story-generate';
 import { importVocabularyProfiles } from './vocabulary-profile-import';
 import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
+import { readAdaptivePlan } from './story-adaptive';
+import { readSenseProgress } from './sense-progress';
 
 async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
@@ -210,6 +213,121 @@ async function verify(){
    assert.equal(enhanced.learner.total,wordCount(storyText(bundle.chapters[0])));
    assert.equal(enhanced.profile.matched,enhanced.profile.exact+enhanced.profile.inferred);
    console.log('Verified personal lexical evidence and inferred forms with live database records.');
+   const firstTarget=bundle.chapters[0].targets[0].text;
+   const firstFeedback=await fetch(base+'/api/story/a2-01/encounter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revisionId:'a2-01:v1',target:firstTarget,kind:'story_recall_missed'})});
+   assert.equal(firstFeedback.status,201);
+   const feedbackResult=await firstFeedback.json() as {recorded:boolean};
+   assert.equal(feedbackResult.recorded,true);
+   const persisted=await db.storyTargetFeedback.findUniqueOrThrow({where:{revisionId_target:{revisionId:'a2-01:v1',target:firstTarget}}});
+   assert.equal(persisted.recall,'missed');
+   const adaptive=await readAdaptivePlan(db,'A2');
+   assert.ok(adaptive.plan.recallCount>=1);
+   assert.ok(adaptive.missedTerms.includes(firstTarget));
+   const other=await readAdaptivePlan(db,'B1');
+   assert.equal(other.plan.recallCount,0);
+   const boardWithPlan=await fetch(base+'/api/story?level=A2');
+   assert.equal(boardWithPlan.status,200);
+   const adaptiveBoard=await boardWithPlan.json() as {adaptive:{level:string;recallCount:number}};
+   assert.equal(adaptiveBoard.adaptive.level,'A2');
+   assert.ok(adaptiveBoard.adaptive.recallCount>=1);
+   console.log('Verified revision-scoped target feedback, level isolation and adaptive board delivery.');
+   const sourceTarget=await db.storyRevisionTarget.findFirstOrThrow({where:{revisionId:'a2-01:v1',surface:firstTarget},include:{sense:true}});
+   const alternate=await db.lexemeSense.create({data:{id:randomUUID(),lexemeKey:sourceTarget.sense.lexemeKey,meaning:'Synthetic alternate sense for isolation test'}});
+   const senseEvidence=await readSenseProgress(db,[sourceTarget.senseId,alternate.id],{level:'A2'});
+   assert.equal(senseEvidence.get(sourceTarget.senseId)?.status,'needs-review');
+   assert.equal(senseEvidence.get(alternate.id)?.status,'unassessed');
+   const queue=await fetch(base+'/api/story/senses?level=A2');
+   assert.equal(queue.status,200);
+   const queueJson=await queue.json() as {items:{senseId:string}[]};
+   assert.ok(queueJson.items.some(item=>item.senseId===sourceTarget.senseId));
+   assert.ok(!queueJson.items.some(item=>item.senseId===alternate.id));
+   const knownAgain=await fetch(base+'/api/story/a2-01/encounter',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revisionId:'a2-01:v1',target:firstTarget,kind:'story_recall_known'})});
+   assert.equal(knownAgain.status,201);
+   const updated=await readSenseProgress(db,[sourceTarget.senseId,alternate.id],{level:'A2'});
+   assert.equal(updated.get(sourceTarget.senseId)?.status,'recalled');
+   assert.equal(updated.get(alternate.id)?.status,'unassessed');
+   const afterRecallQueue=await fetch(base+'/api/story/senses?level=A2');
+   assert.equal(afterRecallQueue.status,200);
+   assert.ok(!(await afterRecallQueue.json() as {items:{senseId:string}[]}).items.some(item=>item.senseId===sourceTarget.senseId));
+   console.log('Verified actual sense identity isolation, missed-sense queue and recall update with live PostgreSQL.');
+   const dueResponse=await fetch(base+'/api/story/sense-review?level=A2');
+   assert.equal(dueResponse.status,200);
+   const dueQueue=await dueResponse.json() as {newCount:number;items:{senseId:string;version:number}[]};
+   assert.ok(dueQueue.items.some(c=>c.senseId===sourceTarget.senseId&&c.version===0));
+   assert.equal(await db.senseReviewCard.count(),0);
+   const ratingRequest={id:randomUUID(),senseId:sourceTarget.senseId,version:0,rating:3};
+   const rate=(body:unknown,level='A2')=>fetch(base+'/api/story/sense-review?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   assert.equal((await rate(ratingRequest)).status,201);
+   assert.equal((await rate(ratingRequest)).status,201);
+   assert.equal(await db.senseReviewLog.count({where:{senseId:sourceTarget.senseId}}),1);
+   const card=await db.senseReviewCard.findUniqueOrThrow({where:{senseId_level:{senseId:sourceTarget.senseId,level:'A2'}}});
+   assert.equal(card.version,1);
+   assert.ok(card.dueAt>new Date());
+   assert.equal((await rate({...ratingRequest,id:randomUUID()})).status,409);
+   assert.equal((await rate({...ratingRequest,id:randomUUID(),version:1})).status,409);
+   assert.equal((await rate({...ratingRequest,id:randomUUID()},'B1')).status,400);
+   assert.equal((await rate({...ratingRequest,id:randomUUID(),senseId:alternate.id})).status,400);
+   const scheduled=await fetch(base+'/api/story/sense-review?level=A2');
+   assert.equal(scheduled.status,200);
+   const scheduledQueue=await scheduled.json() as {upcoming:number;items:{senseId:string}[]};
+   assert.ok(scheduledQueue.upcoming>=1);
+   assert.ok(!scheduledQueue.items.some(c=>c.senseId===sourceTarget.senseId));
+   console.log('Verified actual FSRS card state, idempotent ratings, stale-version protection and separate level eligibility.');
+   const practiceResponse=await fetch(base+'/api/story/sense-usage?level=A2');
+   assert.equal(practiceResponse.status,200);
+   const practice=await practiceResponse.json() as {items:{senseId:string;revisionId:string;options:string[];blank:string}[]};
+   const task=practice.items.find(t=>t.senseId===sourceTarget.senseId);
+   assert.ok(task);
+   assert.ok(!('answer' in task));
+   const originalChoice=task.options.find(o=>o.toLowerCase()===sourceTarget.surface.toLowerCase())!;
+   assert.ok(originalChoice);
+   const submit=(body:unknown,level='A2')=>fetch(base+'/api/story/sense-usage?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const selection={id:randomUUID(),senseId:task.senseId,revisionId:task.revisionId,kind:'choice',answer:originalChoice};
+   const choiceResponse=await submit(selection);
+   assert.equal(choiceResponse.status,201);
+   assert.equal((await choiceResponse.json() as {correct:boolean}).correct,true);
+   assert.equal((await submit(selection)).status,201);
+   assert.equal(await db.senseUsageAttempt.count({where:{id:selection.id}}),1);
+   assert.equal((await submit({...selection,id:randomUUID()},'B1')).status,400);
+   const expression={...selection,id:randomUUID(),kind:'expression',answer:'I can use '+sourceTarget.surface+' today.',selfAssessment:'uncertain'};
+   const expressionResponse=await submit(expression);
+   assert.equal(expressionResponse.status,201);
+   const expressionResult=await expressionResponse.json() as {correct:boolean|null;targetPresent:boolean};
+   assert.equal(expressionResult.correct,null);
+   assert.equal(expressionResult.targetPresent,true);
+   assert.equal((await db.senseReviewCard.findUniqueOrThrow({where:{senseId_level:{senseId:sourceTarget.senseId,level:'A2'}}})).version,card.version);
+   console.log('Verified contextual practice, server-side reconstruction scoring, idempotence, expression self-assessment and independent FSRS state.');
+   const roleCatalogResponse=await fetch(base+'/api/story/role?level=A2');
+   assert.equal(roleCatalogResponse.status,200);
+   const roleCatalogJson=await roleCatalogResponse.json() as {scenarios:{id:string;unlocked:boolean}[]};
+   assert.equal(roleCatalogJson.scenarios.length,12);
+   assert.equal(roleCatalogJson.scenarios.find(s=>s.id==='a2-01:role')?.unlocked,true);
+   assert.equal(roleCatalogJson.scenarios.find(s=>s.id==='a2-12:role')?.unlocked,false);
+   const roleStart=(body:unknown,level='A2')=>fetch(base+'/api/story/role?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const roleInput={id:randomUUID(),scenarioId:'a2-01:role',provider:'api'};
+   assert.equal((await roleStart({...roleInput,id:randomUUID(),scenarioId:'a2-12:role'})).status,400);
+   assert.equal((await roleStart({...roleInput,id:randomUUID()},'B1')).status,400);
+   const roleCreated=await roleStart(roleInput);
+   assert.equal(roleCreated.status,201);
+   const roleSession=await roleCreated.json() as {id:string;revisionId:string;rounds:number;version:number;scenario:{targets:{text:string}[]}};
+   assert.equal(roleSession.revisionId,'a2-01:v1');
+   assert.equal(roleSession.rounds,0);
+   assert.ok(roleSession.scenario.targets.length>0);
+   const turn={id:randomUUID(),version:0,content:'Could you tell me the rent?'};
+   const roleTurn=await sendRoleTurn(db,roleSession.id,turn,async()=> 'Yes, you pay it each week.');
+   assert.equal(roleTurn.rounds,1);
+   assert.equal(roleTurn.targetPresence.find(t=>t.text==='rent')?.occurrences,1);
+   const roleDone=await finishRoleSession(db,roleSession.id,{id:randomUUID(),version:1,goals:[0],reflection:'I asked about rent.',aiReview:false},async()=>{throw Error('Unexpected model call')});
+   assert.equal(roleDone.status,'completed');
+   assert.equal((await fetch(base+'/api/story/role/'+roleSession.id)).status,200);
+   assert.equal((await db.storyRoleSession.findUniqueOrThrow({where:{id:roleSession.id}})).revisionId,'a2-01:v1');
+   assert.equal(await db.storyRoleScenario.count(),24);
+   console.log('Verified 24 role scenarios, chapter locks, revision-pinned role sessions and actual persisted dialogue with deterministic model.');
+
+
+
+
+
 
 
 

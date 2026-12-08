@@ -1,0 +1,2 @@
+export type AdaptivePlan={level:'A2'|'B1'|'B2';mode:'insufficient'|'consolidate'|'steady'|'stretch';chapters:number;correct:number;accuracy:number|null;hard:number;easy:number;recallCount:number;recallRate:number|null;missedCount:number;lookupTargets:number;lookupHeavy:number;feedbackTargets:number;focusLimit:number;recallLimit:number;wordRange:[number,number];targetRange:[number,number];reasons:string[];notice:string};
+export const adaptiveLabels={insufficient:'标准节奏 · 等待反馈',consolidate:'巩固模式',steady:'稳步学习',stretch:'适度挑战'} as const;
