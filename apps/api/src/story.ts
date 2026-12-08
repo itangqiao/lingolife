@@ -1,5 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
-import { IsIn, IsInt, IsString, IsUUID, Max, MaxLength, Min, IsOptional } from 'class-validator';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Query, ForbiddenException } from '@nestjs/common';
+import { IsIn, IsInt, IsString, IsUUID, Max, MaxLength, Min, IsOptional, IsArray, ArrayMaxSize, IsBoolean } from 'class-validator';
 import { Prisma } from '@prisma/client';
 import { Database } from './routes';
 import { storyText, wordCount, recallText } from './story-content';
@@ -10,6 +10,7 @@ import { readAdaptivePlan, persistTargetFeedback } from './story-adaptive';
 import { readSenseProgress, sensePriority, senseReviewQueue, summarizeSense } from './sense-progress';
 import { senseDueQueue, rateSense } from './sense-srs';
 import { usageQueue, submitUsage } from './sense-usage';
+import { roleCatalog, createRoleSession, getRoleSession, sendRoleTurn, finishRoleSession } from './story-role';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -45,6 +46,25 @@ class SenseUsageDto {
  @IsOptional() @IsIn(['independent','assisted','uncertain']) selfAssessment?:string;
 }
 
+class RoleCreateDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(200) scenarioId!:string;
+ @IsIn(['codex','api']) provider!:'codex'|'api';
+}
+class RoleTurnDto {
+ @IsUUID() id!:string;
+ @IsInt() @Min(0) version!:number;
+ @IsString() @MaxLength(1500) content!:string;
+}
+class RoleFinishDto {
+ @IsUUID() id!:string;
+ @IsInt() @Min(0) version!:number;
+ @IsArray() @ArrayMaxSize(3) @IsInt({each:true}) goals!:number[];
+ @IsString() @MaxLength(1000) reflection!:string;
+ @IsBoolean() aiReview!:boolean;
+}
+function roleOrigin(origin?:string){if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new ForbiddenException('不允许此来源访问角色对话')}
+
 @Controller('story')
 export class StoryController{
  constructor(private readonly db:Database){}
@@ -72,6 +92,17 @@ export class StoryController{
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return submitUsage(this.db,level,dto);
  }
+ @Get('role') async roles(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return roleCatalog(this.db,level);
+ }
+ @Post('role') async newRole(@Query('level') level:string,@Body() dto:RoleCreateDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return createRoleSession(this.db,level,dto);
+ }
+ @Get('role/:id') async role(@Param('id') id:string){return getRoleSession(this.db,id)}
+ @Post('role/:id/turn') async roleTurn(@Param('id') id:string,@Body() dto:RoleTurnDto,@Headers('origin') origin?:string){roleOrigin(origin);return sendRoleTurn(this.db,id,dto)}
+ @Post('role/:id/finish') async roleFinish(@Param('id') id:string,@Body() dto:RoleFinishDto,@Headers('origin') origin?:string){roleOrigin(origin);return finishRoleSession(this.db,id,dto)}
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
   const history=await this.db.storyChapterCompletion.findMany({where:{level},orderBy:{chapterIndex:'asc'}});
