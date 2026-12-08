@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { chapters, chapterOpening, chapterRecall, storyText, wordCount } from './story-content';
 import { matchVocabulary } from './recurrence';
 import { lexicalEvidence, textAudit } from './story-difficulty';
-test('A2 opening two volumes have substantial chapters, images and real vocabulary occurrences',()=>{
- assert.equal(chapters.length,8);
+test('A2 three volumes have substantial chapters, images and real vocabulary occurrences',()=>{
+ assert.equal(chapters.length,12);
  for(const chapter of chapters){
   assert.ok(wordCount(storyText(chapter))>=250&&wordCount(storyText(chapter))<=450,chapter.id);
   assert.ok(chapter.scenes.length>=2);
