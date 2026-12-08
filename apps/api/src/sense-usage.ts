@@ -25,7 +25,7 @@ async function exercises(db:PrismaClient|Prisma.TransactionClient,level:Publishe
  const rows=await db.storyRevisionTarget.findMany({where:{revision:{publishedAt:{not:null},chapter:{level},feedback:{some:{OR:[{understood:true},{recall:{not:null}}]}}}},select:{senseId:true,surface:true,sense:{select:{meaning:true}},revision:{select:{id:true,title:true,chapterId:true,payload:true,targets:{select:{surface:true},orderBy:{position:'asc'}},feedback:{select:{target:true,understood:true,recall:true}}}}},orderBy:[{revisionId:'desc'},{position:'asc'}]});
  return rows.filter(r=>r.revision.feedback.some(f=>f.target===r.surface&&(f.understood||f.recall!==null))).flatMap(r=>{const item=buildUsageExercise(r);return item?[item]:[]});
 }
-export async function usageQueue(db:PrismaClient,level:PublishedLevel){
+export async function usageQueue(db:PrismaClient|Prisma.TransactionClient,level:PublishedLevel){
  const rows=await exercises(db,level);
  const previous=await db.senseUsageAttempt.findMany({where:{level},orderBy:{createdAt:'desc'},select:{senseId:true,kind:true,correct:true,selfAssessment:true,createdAt:true}});
  const last=new Map<string,typeof previous[number]>(),choices=new Map<string,typeof previous[number]>(),expressions=new Map<string,typeof previous[number]>();for(const p of previous){if(!last.has(p.senseId))last.set(p.senseId,p);const byKind=p.kind==='choice'?choices:expressions;if(!byKind.has(p.senseId))byKind.set(p.senseId,p)}
