@@ -1,0 +1,5 @@
+# Core reading expansion: A New Start
+
+The new three-act storyline follows Lina from finding a full-time job, through developing English skills, to evaluating workplace training. Three original bilingual lessons (A2, B1, B2) add twelve distinct expressions with explicitly mapped editorial senses and verified headword memberships from the six pinned exam vocabulary snapshots. Twenty-four additional cross-domain questions give two further contexts for every new expression. The existing core growth atlas and topic reader include the new lessons; transfer practice now has forty-eight questions.
+
+The source labels refer to headword inclusion, not independently certified collocation frequency, sense membership or CEFR level. The articles are editorial learning materials; the level is a target. No third-party dictionary definitions or word-list files are embedded. Existing unit, item and question identifiers are unchanged. Relation and personalized adaptive supplements retain their previous coverage; no new migration is required. Tests check source overlap, passage target occurrences, lesson structure and exercise counts.
