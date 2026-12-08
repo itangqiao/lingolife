@@ -4,9 +4,9 @@ import { topicUnits } from './topic-vocabulary-content';
 import { gradeTopic, topicLesson } from './topic-vocabulary';
 
 test('topic curriculum is level-specific, versioned and fully authored',()=>{
- assert.equal(topicUnits.length,38);
- assert.equal(new Set(topicUnits.map(u=>u.id)).size,38);
- for(const level of ['A2','B1','B2'])assert.equal(topicUnits.filter(u=>u.level===level).length,level==='A2'?10:level==='B1'?13:15);
+ assert.equal(topicUnits.length,44);
+ assert.equal(new Set(topicUnits.map(u=>u.id)).size,44);
+ for(const level of ['A1','A2','B1','B2','C1','C2'])assert.equal(topicUnits.filter(u=>u.level===level).length,level==='A2'?10:level==='B1'?13:level==='B2'?15:2);
  for(const u of topicUnits){
   assert.equal(u.items.length,4);
   assert.equal(new Set(u.items.map(i=>i.id)).size,4);
@@ -29,7 +29,7 @@ test('choice grading rejects malformed answers and measures only objective quest
 });
 
 test('core reading episodes have real target occurrences, bilingual paragraphs and source overlap',()=>{
- const units=topicUnits.filter(u=>u.series&&!u.id.includes(':adaptive:')).sort((a,b)=>a.series!.episode-b.series!.episode);
+ const units=topicUnits.filter(u=>u.series&&u.items.every(i=>i.core)&&!u.id.includes(':adaptive:')).sort((a,b)=>a.series!.episode-b.series!.episode);
  assert.equal(units.length,26);
  for(const title of new Set(units.map(u=>u.series!.title))){
   const sequence=units.filter(u=>u.series!.title===title);

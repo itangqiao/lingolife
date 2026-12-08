@@ -1,15 +1,14 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { topicUnits, type TopicUnit } from './topic-vocabulary-content';
-import type { PublishedLevel } from './story-content';
+import { topicUnits, type TopicUnit,type TopicLevel } from './topic-vocabulary-content';
 type Input={id:string;answers:number[];expression:string;selfAssessment:string};
 type Db=PrismaClient|Prisma.TransactionClient;
-function findUnit(level:PublishedLevel,id:string){const u=topicUnits.find(u=>u.level===level&&u.id===id);if(!u)throw new BadRequestException('该主题课程不存在或不属于当前等级');return u}
-export function gradeTopic(unit:TopicUnit,answers:number[]){
+function findUnit(level:TopicLevel,id:string){const u=topicUnits.find(u=>u.level===level&&u.id===id);if(!u)throw new BadRequestException('该主题课程不存在或不属于当前等级');return u}
+export function gradeTopic(unit:TopicUnit<TopicLevel>,answers:number[]){
  if(answers.length!==unit.items.length||answers.some((a,i)=>!Number.isInteger(a)||a<0||a>=unit.items[i].options.length))throw new BadRequestException('请完成全部搭配题');
  return {correct:answers.filter((a,i)=>a===unit.items[i].correct).length,total:unit.items.length};
 }
-export async function topicCatalog(db:Db,level:PublishedLevel){
+export async function topicCatalog(db:Db,level:TopicLevel){
  const attempts=await db.topicVocabularyAttempt.findMany({where:{level},orderBy:[{createdAt:'desc'},{id:'asc'}],select:{unitId:true,answers:true,correct:true,total:true,createdAt:true,selfAssessment:true}});
  const units=topicUnits.filter(u=>u.level===level).map(u=>{
   const history=attempts.filter(a=>a.unitId===u.id),latest=history[0],answers=latest?.answers as number[]|undefined;
@@ -17,11 +16,11 @@ export async function topicCatalog(db:Db,level:PublishedLevel){
  });
  return {units,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),notice:'原创主题课程，独立于主线章节解锁。等级为编辑目标；选择题评价当前搭配语境，迁移表达由本人自评。积分、FSRS 和词汇星级不会自动改变。'};
 }
-export function topicLesson(level:PublishedLevel,id:string){
+export function topicLesson(level:TopicLevel,id:string){
  const u=findUnit(level,id);
  return {...u,reference:undefined,items:u.items.map(({correct,explanation,...i})=>i)};
 }
-export async function submitTopic(db:PrismaClient,level:PublishedLevel,id:string,input:Input){
+export async function submitTopic(db:PrismaClient,level:TopicLevel,id:string,input:Input){
  const unit=findUnit(level,id),score=gradeTopic(unit,input.answers);
  const expression=input.expression.trim();
  if(!expression||expression.length>2000||!/[A-Za-z]/.test(expression)||!['independent','assisted','uncertain'].includes(input.selfAssessment))throw new BadRequestException('请填写英文迁移表达并完成自评');

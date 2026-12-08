@@ -2,7 +2,8 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { coreReadingUnits } from './core-reading-content';
 import { adaptiveReadingUnits } from './adaptive-reading-content';
-const readingUnits=[...coreReadingUnits,...adaptiveReadingUnits];
+import { widerLevelUnits } from './wider-level-content';
+const readingUnits=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits];
 import { includesExpression } from './core-vocabulary-growth';
 export type ReadingSignal={unitId:string;itemId:string;level:string;contextId:string;kind:string;createdAt:Date};
 export function readingContexts(unitId:string,itemId:string,level:string){

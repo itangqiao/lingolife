@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { Database } from './routes';
 import { storyText, wordCount, recallText } from './story-content';
 import { levelRules, isPublishedLevel } from './story-seasons';
+import { isTopicLevel } from './topic-vocabulary-content';
 import { encounterId, matchVocabulary } from './recurrence';
 import { learnerDifficulty } from './learner-difficulty';
 import { readAdaptivePlan, persistTargetFeedback } from './story-adaptive';
@@ -191,7 +192,7 @@ export class StoryController{
   return readStoryDashboard(this.db,level);
  }
  @Get('topics') async topics(@Query('level') level='A2'){
-  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');
   return topicCatalog(this.db,level);
  }
  @Get('topics/reading-plan') async readingPlan(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return readCoreReadingPlan(this.db,level)}
@@ -202,17 +203,17 @@ export class StoryController{
  @Post('topics/relations/practice') async relationSubmit(@Query('level') level:string,@Body() dto:CoreTransferDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return submitTransfer(this.db,level,dto,'relations')}
  @Get('topics/transfer') async transfer(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return transferCatalog(this.db,level)}
  @Post('topics/transfer') async transferSubmit(@Query('level') level:string,@Body() dto:CoreTransferDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return submitTransfer(this.db,level,dto)}
- @Get('topics/recurrence') async readingRecurrence(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return readReadingRecurrence(this.db,level)}
- @Get('topics/captures') async captures(@Query('level') level='A2',@Query('unitId') unitId?:string){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return readingCaptureList(this.db,level,unitId)}
- @Post('topics/:id/capture') async capture(@Query('level') level:string,@Param('id') id:string,@Body() dto:CoreReadingCaptureDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return captureReadingWord(this.db,id,level,dto)}
+ @Get('topics/recurrence') async readingRecurrence(@Query('level') level='A2'){if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');return readReadingRecurrence(this.db,level)}
+ @Get('topics/captures') async captures(@Query('level') level='A2',@Query('unitId') unitId?:string){if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');return readingCaptureList(this.db,level,unitId)}
+ @Post('topics/:id/capture') async capture(@Query('level') level:string,@Param('id') id:string,@Body() dto:CoreReadingCaptureDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');return captureReadingWord(this.db,id,level,dto)}
  @Get('topics/:id/reading') async coreReading(@Query('level') level:string,@Param('id') id:string){return listCoreReading(this.db,id,level)}
  @Post('topics/:id/reading') async coreReadingSignal(@Query('level') level:string,@Param('id') id:string,@Body() dto:CoreReadingSignalDto,@Headers('origin') origin?:string){roleOrigin(origin);return recordCoreReading(this.db,id,level,dto)}
  @Get('topics/:id') async topic(@Query('level') level:string,@Param('id') id:string){
-  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');
   return topicLesson(level,id);
  }
  @Post('topics/:id') async topicSubmit(@Query('level') level:string,@Param('id') id:string,@Body() dto:TopicVocabularyDto,@Headers('origin') origin?:string){
-  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  roleOrigin(origin);if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');
   return submitTopic(this.db,level,id,dto);
  }
  @Get('listening') async listening(@Query('level') level='A2'){
