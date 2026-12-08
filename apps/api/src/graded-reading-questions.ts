@@ -1,6 +1,122 @@
 import type { ArgumentLab } from './topic-vocabulary-content';
 // Original comprehension questions keyed to immutable passage versions.
 export const gradedReadingLabs:Record<string,ArgumentLab>={
+"a1:topic-first-day:01:v1": {
+    "title": "My day",
+    "intro": "阅读短句，找出人物、时间和地点。",
+    "questions": [
+      {
+        "id": "a1:topic-first-day:01:v1:reading:1",
+        "focus": "detail",
+        "quote": "I get up at seven.",
+        "prompt": "What time does Anna get up?",
+        "options": [
+          "At six.",
+          "At seven.",
+          "At ten."
+        ],
+        "correct": 1,
+        "explanation": "at seven 表示七点。"
+      },
+      {
+        "id": "a1:topic-first-day:01:v1:reading:2",
+        "focus": "detail",
+        "quote": "I buy some bread and milk.",
+        "prompt": "What does Anna buy?",
+        "options": [
+          "Bread and milk.",
+          "Tea and cake.",
+          "Rice and eggs."
+        ],
+        "correct": 0,
+        "explanation": "bread and milk 是安娜买的两样东西。"
+      },
+      {
+        "id": "a1:topic-first-day:01:v1:reading:3",
+        "focus": "sequence",
+        "quote": "I read a book and go to bed at ten.",
+        "prompt": "What does Anna do before bed?",
+        "options": [
+          "She goes to the shop.",
+          "She has breakfast.",
+          "She reads a book."
+        ],
+        "correct": 2,
+        "explanation": "句中先读书，随后十点上床。"
+      },
+      {
+        "id": "a1:topic-first-day:01:v1:reading:4",
+        "focus": "main-idea",
+        "quote": "I am Anna. I live in a small town.",
+        "prompt": "What is the text about?",
+        "options": [
+          "Anna’s day.",
+          "Anna’s family.",
+          "Anna’s school."
+        ],
+        "correct": 0,
+        "explanation": "全文介绍安娜一天中的活动。"
+      }
+    ]
+  },
+  "a1:topic-first-day:02:v1": {
+    "title": "At the café",
+    "intro": "练习识别人物、价格和活动顺序。",
+    "questions": [
+      {
+        "id": "a1:topic-first-day:02:v1:reading:1",
+        "focus": "detail",
+        "quote": "The tea is two pounds.",
+        "prompt": "How much is the tea?",
+        "options": [
+          "Four pounds.",
+          "Five pounds.",
+          "Two pounds."
+        ],
+        "correct": 2,
+        "explanation": "two pounds 是两英镑。"
+      },
+      {
+        "id": "a1:topic-first-day:02:v1:reading:2",
+        "focus": "detail",
+        "quote": "Ben wants a sandwich.",
+        "prompt": "What does Ben want?",
+        "options": [
+          "A sandwich.",
+          "A book.",
+          "A cup of milk."
+        ],
+        "correct": 0,
+        "explanation": "wants a sandwich 表明本想要三明治。"
+      },
+      {
+        "id": "a1:topic-first-day:02:v1:reading:3",
+        "focus": "sequence",
+        "quote": "They leave the café and walk to the park.",
+        "prompt": "Where do they go after the café?",
+        "options": [
+          "The shop.",
+          "The park.",
+          "The station."
+        ],
+        "correct": 1,
+        "explanation": "leave the café 之后是 walk to the park。"
+      },
+      {
+        "id": "a1:topic-first-day:02:v1:reading:4",
+        "focus": "main-idea",
+        "quote": "Anna goes to a café with her friend Ben.",
+        "prompt": "What is the text about?",
+        "options": [
+          "A trip by train.",
+          "A day at school.",
+          "Two friends at a café."
+        ],
+        "correct": 2,
+        "explanation": "全文描述两位朋友在咖啡馆点餐和付款的经历。"
+      }
+    ]
+  },
   "a2:core-community:01:v1": {
     "title": "Read for everyday meaning",
     "intro": "先阅读全文，再回答有关人物、事件和目的的问题。",
