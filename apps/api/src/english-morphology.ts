@@ -29,7 +29,7 @@ export function analyzeMorphology(text:string):MorphToken[]{
    const doc=nlp(segment);
    // These transform methods are part of the pinned library implementation, not stable public APIs.
    // Keep access here, guarded by tests; fall back to exact matching on API or tokenization mismatch.
-   const world=doc.world as unknown as {methods:{two:{transform:Transform}};model:unknown};
+   const world=nlp.world() as unknown as {methods:{two:{transform:Transform}};model:unknown};
    const transform=world.methods.two.transform,model=world.model;
    const byOffset=new Map<number,{normal:string;tags:string[]}>();
    let cursor=0;
