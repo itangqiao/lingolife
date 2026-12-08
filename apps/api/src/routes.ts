@@ -150,15 +150,16 @@ export class AppController {
   }
   @Patch('words/:id/senses/:senseId') async editWordSense(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:WordSenseDto){
     const data=this.senseData(dto);
-    try{
-      const result=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id,archivedAt:null,OR:[{reviewDueAt:null,quizItems:{none:{answeredAt:{not:null}}}},{fingerprint:data.fingerprint}]},data:{...data,reviewVersion:{increment:1}}});
+    try{return await this.db.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT id FROM "WordSense" WHERE id = ${senseId} AND "wordId" = ${id} FOR UPDATE`;
+      const result=await tx.wordSense.updateMany({where:{id:senseId,wordId:id,archivedAt:null,OR:[{reviewDueAt:null,quizItems:{none:{answeredAt:{not:null}}}},{fingerprint:data.fingerprint}]},data:{...data,reviewVersion:{increment:1}}});
       if(!result.count){
-        const sense=await this.db.wordSense.findFirst({where:{id:senseId,wordId:id,archivedAt:null},select:{id:true}});
+        const sense=await tx.wordSense.findFirst({where:{id:senseId,wordId:id,archivedAt:null},select:{id:true}});
         if(sense)throw new ConflictException('该义项已有学习记录，修改词性或释义请归档后另建义项');
         throw new NotFoundException('当前词条的有效义项不存在');
       }
       return {ok:true};
-    }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('该词性及释义已存在（包括归档义项）');throw e}
+    })}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('该词性及释义已存在（包括归档义项）');throw e}
   }
   @Patch('words/:id/senses/:senseId/archive') async archiveWordSense(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:SenseArchiveDto){
     const changed=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id},data:{archivedAt:dto.archived?new Date():null,reviewVersion:{increment:1}}});
