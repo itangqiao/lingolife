@@ -1,0 +1,3 @@
+# Learning diagnostics
+
+The per-level diagnostics endpoint aggregates the latest valid saved vocabulary attempts, reading comprehension submissions and per-question grammar attempts. Invalid or incomplete records are excluded; an unanswered item is unassessed, not incorrect. Reading and vocabulary evidence is taken from the latest valid submission per unit. Grammar evidence uses the latest valid answer per question. Results remain separated by level and skill; no combined CEFR/IELTS score or automatic mastery/FSRS changes are inferred. Recommendations list recent missed vocabulary, grammar and reading skills for review. This is a formative evidence dashboard, not a standardised proficiency assessment. No schema change is required.
