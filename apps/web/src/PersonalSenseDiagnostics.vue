@@ -3,10 +3,11 @@ import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
 const emit=defineEmits<{go:[page:'banks'|'practice']}>();
-type Report={words:number;wordsWithoutSenses:number;senses:number;mastery:Record<string,number>;skills:{kind:string;attempts:number;correct:number;accuracy:number|null;recentAssessed:number;recentWrong:number}[];review:{due:number;fresh:number;upcoming:number;missingExample:number;reviewed:number;forgotten:number;events:number};priorityCount:number;priorities:{id:string;wordId:string;text:string;part:string;meaning:string;reasons:string[];lastRating:number|null;reviewDueAt:string|null}[];recentLimit:number};
+type Report={words:number;wordsWithoutSenses:number;senses:number;mastery:Record<string,number>;memory:{reviewed:number;new:number;targetRetention:number;belowTarget:number;critical:number;atTarget:number;meanRetrievability:number|null;medianStabilityDays:number|null;meanDifficulty:number|null;totalLapses:number;overdue:number;riskItems:{id:string;text:string;part:string;meaning:string;stability:number;difficulty:number;retrievability:number;elapsedDays:number;scheduledDays:number;reps:number;lapses:number;lastReviewedAt:string;dueAt:string;risk:string;overdueDays:number}[]};skills:{kind:string;attempts:number;correct:number;accuracy:number|null;recentAssessed:number;recentWrong:number}[];review:{due:number;fresh:number;upcoming:number;missingExample:number;reviewed:number;forgotten:number;events:number};priorityCount:number;priorities:{id:string;wordId:string;text:string;part:string;meaning:string;reasons:string[];lastRating:number|null;reviewDueAt:string|null}[];recentLimit:number};
 const scope=ref(props.current??''),report=ref<Report|null>(null),busy=ref(false),error=ref('');
 const levels=[{key:'NEW',label:'½ 星 · 生词'},{key:'PASSIVE',label:'1 星 · 能理解'},{key:'LEARNING',label:'2 星 · 正在运用'},{key:'ACTIVE',label:'3 星 · 主动使用'}];
 const reasons:Record<string,string>={'due':'复习到期','meaning-wrong':'最近辨析错误','blank-wrong':'最近填空错误','forgotten':'上次回忆忘记','missing-example':'待补例句'};
+const riskLabels:Record<string,string>={'critical':'偏低 · 低于 70%','below-target':'低于 90% 目标','at-target':'达到 90% 目标'};
 const coverage=computed(()=>report.value?.words?Math.round(100*(report.value.words-report.value.wordsWithoutSenses)/report.value.words):null);
 async function refresh(){
  if(busy.value)return;busy.value=true;error.value='';report.value=null;
@@ -40,6 +41,18 @@ onMounted(()=>void refresh());
   <h3>FSRS 回忆与日程</h3>
   <div class="sense-grid"><div><strong>{{report.review.due}}</strong><span>已到期</span></div><div><strong>{{report.review.fresh}}</strong><span>待学习</span></div><div><strong>{{report.review.upcoming}}</strong><span>未来复习</span></div><div><strong>{{report.review.forgotten}}</strong><span>上次自评忘记</span></div></div>
   <p class="sub">累计 {{report.review.events}} 次真实回忆自评，涉及 {{report.review.reviewed}} 个当前有效义项。与客观正确率独立；无记录时不估算能力。</p>
+  <h3>记忆稳定性与遗忘风险</h3>
+  <div class="sense-grid"><div><strong>{{report.memory.meanRetrievability===null?'—':Math.round(report.memory.meanRetrievability*100)+'%'}}</strong><span>平均预计回忆率</span></div><div><strong>{{report.memory.belowTarget}}</strong><span>低于 90% 目标</span></div><div><strong>{{report.memory.critical}}</strong><span>低于 70% · 高风险</span></div><div><strong>{{report.memory.new}}</strong><span>新卡 · 未评估</span></div></div>
+  <p class="sub">FSRS {{Math.round(report.memory.targetRetention*100)}}% 目标保持率 · 已学习卡片 {{report.memory.reviewed}} 张 · 中位稳定性 {{report.memory.medianStabilityDays===null?'—':report.memory.medianStabilityDays.toFixed(1)+' 天'}} · 平均难度 {{report.memory.meanDifficulty===null?'—':report.memory.meanDifficulty.toFixed(1)+' / 10'}} · 累计遗忘次数 {{report.memory.totalLapses}} · 当前已逾期 {{report.memory.overdue}} 张。</p>
+  <p class="sub">预计回忆率由现有 ts-fsrs 5.2.3 算法、卡片稳定性和上次真实复习时间计算；它是模型估计，不代表一次实际测验。新卡没有复习历史，单独显示为未评估。</p>
+  <h3>遗忘风险队列 · {{report.memory.riskItems.length}} 项</h3>
+  <p v-if="!report.memory.riskItems.length" class="sub">当前没有可计算回忆率的已学习卡片。完成义项复习后会逐步形成记忆稳定性数据。</p>
+  <article v-for="item in report.memory.riskItems" :key="item.id" class="priority">
+   <div class="section-title"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><span :class="item.risk==='critical'?'risk-critical':item.risk==='below-target'?'risk-watch':'risk-ok'">{{riskLabels[item.risk]||item.risk}}</span></div>
+   <p class="sub">预计回忆率 {{Math.round(item.retrievability*1000)/10}}% · 稳定性 {{item.stability.toFixed(1)}} 天 · 难度 {{item.difficulty.toFixed(1)}} / 10</p>
+   <p class="sub">上次复习 {{new Date(item.lastReviewedAt).toLocaleDateString()}} · {{item.overdueDays?'已逾期 '+item.overdueDays+' 天':'尚未逾期'}} · 遗忘 {{item.lapses}} 次</p>
+  </article>
+
   <h3>优先处理 · {{report.priorityCount}} 个义项</h3>
   <p v-if="!report.priorities.length" class="sub">当前没有到期、近期错题、忘记或缺例句的义项。新卡仍可在练习中心学习。</p>
   <article v-for="item in report.priorities" :key="item.id" class="priority"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><p class="sub">{{item.reasons.map(reason=>reasons[reason]||reason).join(' · ')}}</p></article>
@@ -50,5 +63,5 @@ onMounted(()=>void refresh());
 </section>
 </template>
 <style scoped>
-.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.sense-grid>div{display:grid;gap:5px;border:1px solid #8884;padding:10px;border-radius:8px}.sense-grid strong{font-size:1.3rem;font-variant-numeric:tabular-nums}.sense-grid span{font-size:.8rem}.skill,.priority{border-bottom:1px solid #8884;padding:12px 0}.skill progress{width:100%}.priority strong{overflow-wrap:anywhere}.row{flex-wrap:wrap}@media(max-width:600px){.sense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.sense-grid>div{display:grid;gap:5px;border:1px solid #8884;padding:10px;border-radius:8px}.sense-grid strong{font-size:1.3rem;font-variant-numeric:tabular-nums}.sense-grid span{font-size:.8rem}.skill,.priority{border-bottom:1px solid #8884;padding:12px 0}.skill progress{width:100%}.priority strong{overflow-wrap:anywhere}.risk-critical{color:#dc2626}.risk-watch{color:#d97706}.risk-ok{color:#16a34a}.row{flex-wrap:wrap}@media(max-width:600px){.sense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
