@@ -9,10 +9,11 @@ import { storyText, wordCount, type ImportedChapter, type PublishedLevel, type S
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { auditVocabularyProfile } from './vocabulary-profile';
 import { readAdaptivePlan, type AdaptivePlan } from './story-adaptive';
+import { readSenseProgress, sensePriority } from './sense-progress';
 
 type Provider='api'|'codex';
 export type GenerationInput={level:PublishedLevel;provider:Provider;theme:string;personalize:boolean};
-type Candidate={text:string;meaning:string;kind:'new'|'review';evidence:SenseEvidence|null;priority:number};
+type Candidate={text:string;meaning:string;kind:'new'|'review';evidence:SenseEvidence|null;priority:number;senseId?:string};
 export type Context={id:string;level:PublishedLevel;index:number;volume:number;assets:string[];previous:ReturnType<typeof decodeRevision>[];earlier:{id:string;title:string;topic:string}[];candidates:Candidate[];theme:string;personalize:boolean;adaptive?:AdaptivePlan};
 export type Model=(provider:Provider,system:string,prompt:string)=>Promise<string>;
 const rank=['A1','A2','B1','B2'];
@@ -65,9 +66,9 @@ export async function generateStoryChapter(db:PrismaClient,raw:unknown,model:Mod
   const index=identities.length,id=input.level.toLowerCase()+'-'+String(index+1).padStart(2,'0');
   const assets=(await db.storyAsset.findMany({where:{kind:'builtin-svg'},select:{key:true},orderBy:{key:'asc'}})).map(a=>a.key);
   const candidates=new Map<string,Candidate>();
-  for(const p of previous)for(const t of p.targets){
+  for(const [i,p] of previous.entries())for(const t of p.targets){
    if(t.evidence&&rank.indexOf(t.evidence.level)>rank.indexOf(input.level))continue;
-   candidates.set(key(t),{text:t.text,meaning:t.meaning,kind:'review',evidence:t.evidence??null,priority:1});
+   candidates.set(key(t),{text:t.text,meaning:t.meaning,kind:'review',evidence:t.evidence??null,priority:1,senseId:identities[i].revisions[0].targets.find(row=>row.surface===t.text)?.senseId});
   }
   // Only send selected, bounded vocabulary context. Never send learner answers, notes, identity or credentials.
   let words:{id:string;text:string;meaning:string;mastery:string}[]=[];
@@ -81,18 +82,24 @@ export async function generateStoryChapter(db:PrismaClient,raw:unknown,model:Mod
    // Query all eligible reviewed senses in the selected bank, independent of the 500-word coverage sample.
    const eligibleLevels=rank.slice(0,rank.indexOf(input.level)+1);
    const eligible=await db.lexemeSense.findMany({
-    where:{reviewedAt:{not:null},cefr:{in:eligibleLevels},evidence:{not:null},source:{not:null},lexeme:{words:{some:{mastery:{not:'ACTIVE'},...(settings?.currentBankId?{banks:{some:{bankId:settings.currentBankId}}}:{})}}}},
+    where:{reviewedAt:{not:null},cefr:{in:eligibleLevels},evidence:{not:null},source:{not:null},lexeme:{words:{some:{...(settings?.currentBankId?{banks:{some:{bankId:settings.currentBankId}}}:{})}}}},
     orderBy:[{reviewedAt:'desc'},{id:'asc'}],take:120,include:{lexeme:{select:{text:true,normalized:true}}}
    });
    for(const sense of eligible){
     if(!sense.cefr||!sense.evidence||!sense.source)continue;
     const t={text:sense.lexeme.text,meaning:sense.meaning},k=key(t),w=byText.get(sense.lexeme.normalized);
-    if(!candidates.has(k))candidates.set(k,{...t,kind:'new',evidence:{level:sense.cefr as SenseEvidence['level'],sense:sense.evidence,source:sense.source},priority:2+(w&&latest.get(w.id)==='story_recall_missed'?8:w?.mastery==='NEW'?3:0)});
+    if(!candidates.has(k))candidates.set(k,{...t,kind:'new',evidence:{level:sense.cefr as SenseEvidence['level'],sense:sense.evidence,source:sense.source},priority:2+(w?.mastery==='NEW'?3:0),senseId:sense.id});
    }
   }
   const feedback=input.personalize?await readAdaptivePlan(db,input.level,index):null;
-  const missed=new Set((feedback?.missedTerms||[]).map(normalizeStoryTerm));
-  for(const c of candidates.values())if(c.kind==='review'&&missed.has(normalizeStoryTerm(c.text)))c.priority+=10;
+  if(input.personalize){
+   const progress=await readSenseProgress(db,[...candidates.values()].flatMap(c=>c.senseId?[c.senseId]:[]),{level:input.level});
+   for(const c of candidates.values()){
+    const p=c.senseId?progress.get(c.senseId):undefined;
+    // Word-level history is a fallback for unassessed senses only, never a claim about a meaning.
+    if(p&&p.status!=='unassessed')c.priority=(c.kind==='review'?1:2)+sensePriority(p);
+   }
+  }
   const ordered=[...candidates.values()].sort((a,b)=>b.priority-a.priority);
   // Keep the prompt bounded while reserving space for review and new terms.
   const context:Context={id,level:input.level,index,volume:season.volumes[0].number,assets,previous:previous.slice(-2),earlier:previous.map(p=>({id:p.id,title:p.title,topic:p.topic})).slice(-30),candidates:[...ordered.filter(t=>t.kind==='review').slice(0,24),...ordered.filter(t=>t.kind==='new').slice(0,12)],theme:input.theme,personalize:input.personalize,adaptive:feedback?.plan};
