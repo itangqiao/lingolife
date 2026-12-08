@@ -31,7 +31,7 @@ const current=computed(()=>board.value?.chapters.find(c=>c.status==='ready'));
 const volumes=computed(()=>(board.value?.volumes||[]).map(v=>({...v,chapters:board.value?.chapters.filter(c=>c.volume===v.id)||[]})));
 const nextChapter=computed(()=>{const list=board.value?.chapters||[];const index=list.findIndex(c=>c.id===chapter.value?.id);const next=list[index+1];return index>=0&&next&&next.status!=='locked'?next:undefined});
 const matched=computed(()=>chapter.value?.targets.filter(t=>t.wordId).length??0);
-const focusTargets=computed(()=>chapter.value?.targets.filter(t=>chapter.value?.focus.includes(t.text))||[]);
+const focusTargets=computed(()=>{const c=chapter.value;return c?c.focus.flatMap(term=>c.targets.filter(t=>t.text===term)):[]});
 async function api<T>(path:string,body?:unknown):Promise<T>{const r=await fetch('/api/story'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const b=await r.json();if(!r.ok)throw Error(Array.isArray(b.message)?b.message.join('；'):b.message||'请求失败');return b}
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
 async function loadBoard(){board.value=await api<Board>('?level='+level.value)}
