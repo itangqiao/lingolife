@@ -700,6 +700,28 @@ async function verify(){
    const pathUpdated=await (await fetch(topicBase+'/paths')).json() as typeof pathReport;
    assert.equal(pathUpdated.paths[0].completed,1);assert.equal(pathUpdated.paths[0].stages[0].latest?.correct,4);
    assert.equal(pathUpdated.paths[0].next,pathUpdated.paths[0].stages[1].unitId);
+   const c1ArgumentUrl=topicBase+'/'+encodeURIComponent('c1:topic-public-decisions:01:v1');
+   const c1ArgumentLesson=await fetch(c1ArgumentUrl+'?level=C1');assert.equal(c1ArgumentLesson.status,200);
+   const c1ArgumentPublic=await c1ArgumentLesson.json() as {argument:{questions:{id:string;quote:string;options:string[];correct?:number;explanation?:string}[]} };
+   assert.equal(c1ArgumentPublic.argument.questions.length,4);
+   assert.ok(c1ArgumentPublic.argument.questions.every(q=>q.quote&&q.options.length===3&&!('correct' in q)&&!('explanation' in q)));
+   assert.equal((await fetch(c1ArgumentUrl+'?level=C2')).status,400);
+   const c1ArgumentInput={id:randomUUID(),answers:[0,1,2,0],analysisAnswers:[1,0,1,2],expression:'The authority should expand in phases and review the evidence.',selfAssessment:'independent'};
+   const c1ArgumentSubmit=()=>fetch(c1ArgumentUrl+'?level=C1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c1ArgumentInput)});
+   const c1ArgumentSaved=await c1ArgumentSubmit();assert.equal(c1ArgumentSaved.status,201);
+   const c1ArgumentResult=await c1ArgumentSaved.json() as {correct:number;total:number;argument:{correct:number;total:number;questions:{selected:number;correct:number;explanation:string}[]}};
+   assert.equal(c1ArgumentResult.correct,4);assert.equal(c1ArgumentResult.total,4);
+   assert.equal(c1ArgumentResult.argument.correct,4);assert.equal(c1ArgumentResult.argument.total,4);
+   assert.ok(c1ArgumentResult.argument.questions.every(q=>q.selected===q.correct&&q.explanation));
+   assert.equal((await c1ArgumentSubmit()).status,201);
+   const c1ArgumentConflict=await fetch(c1ArgumentUrl+'?level=C1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...c1ArgumentInput,analysisAnswers:[0,0,0,0]})});
+   assert.equal(c1ArgumentConflict.status,409);
+   const c1ArgumentCatalog=await (await fetch(topicBase+'?level=C1')).json() as {units:{id:string;latest:{argument:{correct:number;total:number}|null}|null}[]};
+   assert.deepEqual(c1ArgumentCatalog.units.find(u=>u.id==='c1:topic-public-decisions:01:v1')?.latest?.argument,{correct:4,total:4});
+   const c2ArgumentUrl=topicBase+'/'+encodeURIComponent('c2:topic-uncertain-evidence:02:v1');
+   const c2ArgumentLesson=await (await fetch(c2ArgumentUrl+'?level=C2')).json() as {argument:{questions:{id:string}[]}};
+   assert.equal(c2ArgumentLesson.argument.questions.length,4);
+   console.log('Verified C1–C2 argument analysis redaction, grading, idempotency and persistent course summaries.');
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
    // The published extension must retain exact prior sense identity, not merely spelling.
