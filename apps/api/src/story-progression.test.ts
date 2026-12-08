@@ -1,0 +1,32 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { progression, progressionBlock, type CareerChange, type LifeRecord } from './story-progression';
+import { lifeBudget } from './story-life';
+const c:CareerChange={path:'supervisor',step:'apply',title:'主管',en:'Supervisor',wage:95,minWork:2,minStudy:1,chapterIndex:3};
+const action=(id:string,day:number,snapshot:unknown):LifeRecord=>({id,day,activityId:id,snapshot});
+const experience=[action('work1',1,{kind:'work',cash:65,slots:3}),action('work2',2,{kind:'work',cash:65,slots:3}),action('study',2,{kind:'study',cash:0,slots:2})];
+test('career requires chapter completion, activity experience and a later interview day',()=>{
+ const done=new Set([3]),start=progression('A2',2,experience);
+ assert.equal(progressionBlock({career:c},start,new Set(),2),'locked');
+ assert.equal(progressionBlock({career:c},progression('A2',2,[]),done,2),'skills');
+ assert.equal(progressionBlock({career:c},start,done,2),null);
+ const applied=[...experience,action('apply',2,{career:c,cash:0,slots:1})];
+ const interview={...c,step:'interview' as const};
+ assert.equal(progressionBlock({career:interview},progression('A2',2,applied),done,2),'waiting');
+ assert.equal(progressionBlock({career:interview},progression('A2',3,applied),done,3),null);
+ const accept={...c,step:'accept' as const};
+ assert.equal(progressionBlock({career:accept},progression('A2',3,applied),done,3),'prerequisite');
+ const interviewed=[...applied,action('interview',3,{career:interview,cash:0,slots:2})];
+ assert.equal(progressionBlock({career:accept},progression('A2',3,interviewed),done,3),null);
+ const hired=progression('A2',3,[...interviewed,action('accept',3,{career:accept,cash:0,slots:1})]);
+ assert.equal(hired.job?.wage,95);
+ assert.equal(progressionBlock({career:{...c,path:'service'}},hired,done,3),'alternate');
+});
+test('housing move preserves previous rent and work snapshots; new rent begins the following day',()=>{
+ const move=action('move',3,{kind:'housing',cash:-100,slots:2,housing:{title:'Studio',en:'Studio',rent:38,chapterIndex:5}});
+ const history=[...experience,move];
+ assert.equal(lifeBudget('A2',3,history).rent,50);
+ assert.equal(lifeBudget('A2',4,history).rent,88);
+ assert.equal(lifeBudget('A2',4,history).balance,192);
+ assert.equal(progressionBlock({housing:{title:'Studio',en:'Studio',rent:38,chapterIndex:5}},progression('A2',4,history),new Set([5]),4),'completed');
+});

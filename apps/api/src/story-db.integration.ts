@@ -23,12 +23,17 @@ async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
  const db=new PrismaClient();
  try{
-  const bundle=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-v1.json'),'utf8')));
-  assert.equal(await db.storyChapter.count(),24);
-  assert.equal(await db.storyRevision.count(),24);
-  assert.equal(await db.storyRevisionTarget.count(),215);
-  assert.equal(await db.lexeme.count(),98);
-  assert.equal(await db.lexemeSense.count(),110);
+  const original=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-v1.json'),'utf8')));
+  const extension=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-volume3.json'),'utf8')));
+  const finaleB1=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-volume3-b1-finale.json'),'utf8')));
+  const finaleB2=validateBundle(JSON.parse(readFileSync(resolve(__dirname,'../../../packages/db/content/story-volume3-b2-finale.json'),'utf8')));
+  const finalChapters=[...finaleB1.chapters,...finaleB2.chapters];
+  const bundle={...original,seasons:[...original.seasons,...extension.seasons],chapters:[...original.chapters,...extension.chapters,...finalChapters]};
+  assert.equal(await db.storyChapter.count(),36);
+  assert.equal(await db.storyRevision.count(),36);
+  assert.equal(await db.storyRevisionTarget.count(),364);
+  assert.equal(await db.lexeme.count(),122);
+  assert.equal(await db.lexemeSense.count(),134);
   assert.equal(await db.storyAsset.count(),19);
   assert.equal(await db.storyChapterCompletion.count(),0,'Verification requires an empty isolated database');
   for(const c of bundle.chapters){
@@ -40,7 +45,7 @@ async function verify(){
    assert.deepEqual(loaded.chapter.recalls,c.recalls);
    assert.deepEqual(loaded.chapter.targets.map(t=>[t.text,t.meaning,t.kind,t.evidence]),c.targets.map(t=>[t.text,t.meaning,t.kind,t.evidence]));
   }
-  for(const [level,count] of [['A2',12],['B1',6],['B2',6]] as const){
+  for(const [level,count] of [['A2',12],['B1',12],['B2',12]] as const){
    const board=await storyBoard(db,level);
    assert.equal(board.chapters.length,count);
    assert.equal(board.chapters[0].status,'ready');
@@ -48,7 +53,7 @@ async function verify(){
   }
   const repeated=await importStoryBundle(db,bundle,true);
   assert.ok(repeated.every(r=>r.action==='unchanged'));
-  assert.equal(await db.storyRevision.count(),24);
+  assert.equal(await db.storyRevision.count(),36);
   const changed=structuredClone(bundle.chapters[0]);
   changed.title+=' (editorial update)';
   const editedBundle={format:1,seasons:[],assets:[],chapters:[changed]};
@@ -67,7 +72,7 @@ async function verify(){
   const board=await storyBoard(db,'A2');
   assert.equal(board.chapters[0].status,'completed');
   assert.equal(board.chapters[1].status,'ready');
-  console.log('Verified 24 seeded chapters, idempotent import, draft/publish separation and historical revision pinning.');
+  console.log('Verified 36 seeded chapters, idempotent import, draft/publish separation and historical revision pinning.');
   // A deterministic provider fixture verifies the AI pipeline without consuming real model credits.
   const sample=structuredClone(bundle.chapters.find(c=>c.id==='a2-02')!);
   const before=await db.storyRevision.count();
@@ -116,7 +121,7 @@ async function verify(){
    const catalog=await fetch(base+'/api/cms/story',{headers});
    assert.equal(catalog.status,200);
    const listed=await catalog.json() as {chapters:unknown[]};
-   assert.equal(listed.chapters.length,24);
+   assert.equal(listed.chapters.length,36);
    const detail=await fetch(base+'/api/cms/story/chapter/a2-01',{headers});
    assert.equal(detail.status,200);
    const loaded=await detail.json() as {chapter:typeof changed;latestId:string};
@@ -321,8 +326,241 @@ async function verify(){
    assert.equal(roleDone.status,'completed');
    assert.equal((await fetch(base+'/api/story/role/'+roleSession.id)).status,200);
    assert.equal((await db.storyRoleSession.findUniqueOrThrow({where:{id:roleSession.id}})).revisionId,'a2-01:v1');
-   assert.equal(await db.storyRoleScenario.count(),24);
+   assert.equal(await db.storyRoleScenario.count(),36);
    console.log('Verified 24 role scenarios, chapter locks, revision-pinned role sessions and actual persisted dialogue with deterministic model.');
+   const worldResponse=await fetch(base+'/api/story/world?level=A2');
+   assert.equal(worldResponse.status,200);
+   type WorldResponse={day:number;version:number;canAdvance:boolean;events:{id:string;status:string}[];characters:{id:string;relationship:{trust:number;events:number}}[];history:{id:string;eventId:string;revisionId:string}[]};
+   const world=await worldResponse.json() as WorldResponse;
+   assert.equal(world.day,1);
+   assert.equal(world.events.find(e=>e.id==='a2-01:world')?.status,'ready');
+   assert.equal(world.events.find(e=>e.id==='a2-01:tea-followup')?.status,'choice-locked');
+   const chooseWorld=(body:unknown,level='A2')=>fetch(base+'/api/story/world/choice?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const worldChoice={id:randomUUID(),eventId:'a2-01:world',choice:0,version:0};
+   assert.equal((await chooseWorld({...worldChoice,id:randomUUID()},'B1')).status,400);
+   assert.equal((await chooseWorld({...worldChoice,id:randomUUID(),eventId:'a2-12:world'})).status,400);
+   const decisionResponse=await chooseWorld(worldChoice);
+   assert.equal(decisionResponse.status,201);
+   const decided=await decisionResponse.json() as WorldResponse;
+   assert.equal(decided.version,1);
+   assert.equal(decided.characters.find(c=>c.id==='a2:mia')?.relationship.trust,2);
+   assert.equal(decided.events.find(e=>e.id==='a2-01:tea-followup')?.status,'waiting');
+   assert.equal(decided.events.find(e=>e.id==='a2-01:rest-followup')?.status,'alternate-path');
+   assert.equal(decided.history[0].revisionId,'a2-01:v1');
+   assert.equal((await chooseWorld(worldChoice)).status,201);
+   assert.equal(await db.storyWorldDecision.count(),1);
+   assert.equal((await chooseWorld({...worldChoice,id:randomUUID()})).status,409);
+   const dayResponse=await fetch(base+'/api/story/world/day?level=A2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:1})});
+   assert.equal(dayResponse.status,201);
+   const day=await dayResponse.json() as WorldResponse;
+   assert.equal(day.day,2);assert.equal(day.events.find(e=>e.id==='a2-01:tea-followup')?.status,'ready');
+   const follow=await chooseWorld({id:randomUUID(),eventId:'a2-01:tea-followup',choice:0,version:day.version});
+   assert.equal(follow.status,201);
+   const next=await follow.json() as WorldResponse;
+   assert.equal(next.characters.find(c=>c.id==='a2:mia')?.relationship.trust,4);
+   assert.equal(next.history.length,2);
+   const memoryStart=await roleStart({...roleInput,id:randomUUID(),remember:true});
+   assert.equal(memoryStart.status,201);
+   const memory=await memoryStart.json() as {scenario:{worldMemory:{event:string}[];conversationMemory:{user:string}[]}};
+   assert.equal(memory.scenario.worldMemory.length,2);
+   assert.equal(memory.scenario.conversationMemory[0].user,turn.content);
+   const privateStart=await roleStart({...roleInput,id:randomUUID()});
+   assert.equal(privateStart.status,201);
+   assert.equal((await privateStart.json() as {scenario:{conversationMemory:unknown[]}}).scenario.conversationMemory.length,0);
+   assert.equal(await db.storyWorldCharacter.count(),16);
+   assert.equal(await db.storyWorldEvent.count(),30);
+   console.log('Verified persistent world, chapter gating, exclusive branches, day progression, exact choice ledger, relationship changes and opt-in character memory.');
+   const lifeResponse=await fetch(base+'/api/story/world?level=A2');
+   assert.equal(lifeResponse.status,200);
+   type LifeWorld={day:number;version:number;canAdvance:boolean;life:{budget:{balance:number;remaining:number;rent:number};places:{id:string;unlocked:boolean;activities:{id:string;status:string}[]}[];history:{id:string}[]}};
+   const life=await lifeResponse.json() as LifeWorld;
+   assert.equal(life.day,2);
+   assert.equal(life.life.budget.balance,225);
+   assert.equal(life.life.budget.remaining,6);
+   assert.equal(life.life.places.length,5);
+   assert.equal(life.life.places.find(p=>p.id==='A2:cafe')?.unlocked,false);
+   const act=(body:unknown,level='A2')=>fetch(base+'/api/story/world/activity?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const study={id:randomUUID(),activityId:'A2:study',version:life.version};
+   assert.equal((await act({...study,id:randomUUID(),activityId:'A2:shift'})).status,400);
+   assert.equal((await act({...study,id:randomUUID(),version:0},'B1')).status,400);
+   const studyResponse=await act(study);
+   assert.equal(studyResponse.status,201);
+   const studied=await studyResponse.json() as LifeWorld;
+   assert.equal(studied.life.budget.remaining,4);
+   assert.equal(studied.life.budget.balance,225);
+   assert.equal((await act(study)).status,201);
+   assert.equal(await db.storyLifeAction.count(),1);
+   assert.equal((await act({...study,id:randomUUID()})).status,409);
+   assert.equal((await act({...study,id:randomUUID(),version:studied.version})).status,400);
+   const groceries={id:randomUUID(),activityId:'A2:groceries',version:studied.version};
+   const bought=await act(groceries);
+   assert.equal(bought.status,201);
+   const shopping=await bought.json() as LifeWorld;
+   assert.equal(shopping.life.budget.balance,207);
+   assert.equal(shopping.life.budget.remaining,3);
+   assert.equal(shopping.canAdvance,true);
+   const nextLifeDay=await fetch(base+'/api/story/world/day?level=A2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:shopping.version})});
+   assert.equal(nextLifeDay.status,201);
+   const newLife=await nextLifeDay.json() as LifeWorld;
+   assert.equal(newLife.day,3);
+   assert.equal(newLife.life.budget.balance,182);
+   assert.equal(newLife.life.budget.rent,50);
+   assert.equal(newLife.life.budget.remaining,6);
+   assert.equal(newLife.life.places.find(p=>p.id==='A2:library')?.activities.find(a=>a.id==='A2:study')?.status,'ready');
+   assert.equal(await db.storyLifePlace.count(),15);
+   assert.equal(await db.storyLifeActivity.count(),45);
+   console.log('Verified persistent virtual activities, simulated budget, rent, day reset, level isolation and replay protection.');
+   // Test-only completions unlock later locations without modifying the real learner's database.
+   for(let i=1;i<=5;i++)await db.storyChapterCompletion.create({data:{id:randomUUID(),level:'A2',chapterIndex:i,revisionId:'a2-'+String(i+1).padStart(2,'0')+':v1',choice:0,correct:true,answer:'Integration fixture',difficulty:'right'}});
+   type GrowthWorld={day:number;version:number;life:{growth:{job:{wage:number}|null;work:number;study:number;home:{rent:number}|null};budget:{balance:number;remaining:number;rent:number;dailyRent:number};places:{activities:{id:string;status:string;cash:number}[]}[]}};
+   let progress=await (await fetch(base+'/api/story/world?level=A2')).json() as GrowthWorld;
+   const activityStatus=(id:string)=>progress.life.places.flatMap(p=>p.activities).find(a=>a.id===id)?.status;
+   const doActivity=async(id:string)=>{const response=await act({id:randomUUID(),activityId:id,version:progress.version});assert.equal(response.status,201);progress=await response.json() as GrowthWorld;};
+   const advance=async()=>{const response=await fetch(base+'/api/story/world/day?level=A2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:progress.version})});assert.equal(response.status,201);progress=await response.json() as GrowthWorld;};
+   assert.equal(activityStatus('A2:supervisor:apply'),'skills');
+   await doActivity('A2:shift');await advance();await doActivity('A2:shift');
+   assert.equal(progress.life.growth.work,2);
+   await doActivity('A2:supervisor:apply');
+   assert.equal(activityStatus('A2:supervisor:interview'),'waiting');
+   await advance();
+   await doActivity('A2:supervisor:interview');await doActivity('A2:supervisor:accept');
+   assert.equal(progress.life.growth.job?.wage,95);
+   assert.equal(activityStatus('A2:service:apply'),'alternate');
+   const beforeShift=progress.life.budget.balance;
+   await doActivity('A2:shift');
+   assert.equal(progress.life.budget.balance,beforeShift+95);
+   await advance();
+   const rentBeforeMove=progress.life.budget.rent,balanceBeforeMove=progress.life.budget.balance;
+   await doActivity('A2:move');
+   assert.equal(progress.life.budget.balance,balanceBeforeMove-100);
+   assert.equal(progress.life.budget.rent,rentBeforeMove);
+   assert.equal(progress.life.budget.dailyRent,38);
+   await advance();
+   assert.equal(progress.life.budget.rent,rentBeforeMove+38);
+   assert.equal(activityStatus('A2:move'),'completed');
+   console.log('Verified end-to-end job progression, changed wages, housing upgrade and prospective rent.');
+   type MissionBoard={date:string;day:number;items:{id:string;periodKey:string;status:string}[];points:{learning:number;world:number}};
+   const missionBoard=async(level='A2')=>{const r=await fetch(base+'/api/story/missions?level='+level);assert.equal(r.status,200);return await r.json() as MissionBoard};
+   const missions=await missionBoard();
+   assert.equal(missions.items.length,19);
+   assert.equal(missions.items.find(m=>m.id==='first-chapter')?.status,'ready');
+   assert.equal(missions.items.find(m=>m.id==='three-chapters')?.status,'locked');
+   const claim=(body:unknown,level='A2')=>fetch(base+'/api/story/missions/claim?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const firstClaim={id:randomUUID(),missionId:'first-chapter',period:'lifetime'};
+   assert.equal((await claim({...firstClaim,id:randomUUID()},'B1')).status,400);
+   assert.equal((await claim({...firstClaim,id:randomUUID(),missionId:'three-chapters'})).status,400);
+   assert.equal((await claim({...firstClaim,id:randomUUID(),period:'expired'})).status,400);
+   const claimed=await claim(firstClaim);assert.equal(claimed.status,201);
+   const claimedBoard=await claimed.json() as MissionBoard;
+   assert.equal(claimedBoard.points.learning,30);
+   assert.equal(claimedBoard.points.world,0);
+   assert.equal(claimedBoard.items.find(m=>m.id==='three-chapters')?.status,'ready');
+   assert.equal((await claim(firstClaim)).status,201);
+   assert.equal((await claim({...firstClaim,id:randomUUID()})).status,400);
+   assert.equal(await db.storyMissionClaim.count(),1);
+   assert.equal((await claim({id:randomUUID(),missionId:'new-job',period:'lifetime'})).status,201);
+   const earned=await missionBoard();
+   assert.deepEqual(earned.points,{learning:30,world:80});
+   assert.deepEqual((await missionBoard('B1')).points,{learning:0,world:0});
+   const afterRewards=await (await fetch(base+'/api/story/world?level=A2')).json() as GrowthWorld;
+   assert.equal(afterRewards.life.budget.balance,progress.life.budget.balance);
+   console.log('Verified mission chains, reward claims, duplicate protection, level isolation and independent economy.');
+   const dashboardResponse=await fetch(base+'/api/story/dashboard?level=A2');
+   assert.equal(dashboardResponse.status,200);
+   type DashboardSnapshot={level:string;story:{completed:number;total:number;nextChapter:{id:string}|null};daily:{completed:number;total:number};review:{due:number;newCount:number};usage:{available:number};role:{unlocked:number};points:{learning:number;world:number};route:{steps:{id:string;status:string}[];next:string|null}};
+   const dashboard=await dashboardResponse.json() as DashboardSnapshot;
+   assert.equal(dashboard.level,'A2');assert.equal(dashboard.story.completed,6);
+   assert.equal(dashboard.story.nextChapter?.id,'a2-07');
+   assert.equal(dashboard.daily.total,5);assert.equal(dashboard.role.unlocked,6);
+   assert.deepEqual(dashboard.points,{learning:30,world:80});
+   assert.equal(dashboard.route.steps.length,5);
+   assert.ok(!('turns' in dashboard));assert.ok(!('items' in dashboard.review));
+   const b1DashboardResponse=await fetch(base+'/api/story/dashboard?level=B1');
+   assert.equal(b1DashboardResponse.status,200);
+   const b1Dashboard=await b1DashboardResponse.json() as DashboardSnapshot;
+   assert.equal(b1Dashboard.story.completed,0);assert.equal(b1Dashboard.route.next,'reading');
+   assert.deepEqual(b1Dashboard.points,{learning:0,world:0});
+   assert.equal((await fetch(base+'/api/story/dashboard?level=C1')).status,400);
+   console.log('Verified real dashboard counts, level isolation, next chapter and privacy-minimized route.');
+   const listening=await fetch(base+'/api/story/listening?level=A2');
+   assert.equal(listening.status,200);
+   const listenCatalog=await listening.json() as {total:number;completed:number;items:{id:string;unlocked:boolean;latest:unknown}[]};
+   assert.equal(listenCatalog.total,12);assert.equal(listenCatalog.completed,0);
+   assert.equal(listenCatalog.items.find(i=>i.id==='a2-01:listen:v1')?.unlocked,true);
+   assert.equal(listenCatalog.items.find(i=>i.id==='a2-12:listen:v1')?.unlocked,false);
+   const listenUrl=base+'/api/story/listening/'+encodeURIComponent('a2-01:listen:v1')+'?level=A2';
+   const lesson=await fetch(listenUrl);assert.equal(lesson.status,200);
+   const lessonData=await lesson.json() as {questions:Record<string,unknown>[];revisionId:string};
+   assert.equal(lessonData.revisionId,'a2-01:v1');assert.equal(lessonData.questions.length,2);
+   assert.ok(lessonData.questions.every(q=>!('correct' in q)&&!('evidence' in q)));
+   const submitListen=(body:unknown,url=listenUrl)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const listenInput={id:randomUUID(),answers:[1,0]};
+   assert.equal((await submitListen({...listenInput,answers:[3,0]})).status,400);
+   const listened=await submitListen(listenInput);assert.equal(listened.status,201);
+   const listenedData=await listened.json() as {correct:number;total:number;questions:{evidence:string}[]};
+   assert.equal(listenedData.correct,2);assert.equal(listenedData.total,2);
+   assert.ok(listenedData.questions.every(q=>q.evidence.length>0));
+   assert.equal((await submitListen(listenInput)).status,201);
+   assert.equal((await submitListen({...listenInput,answers:[0,0]})).status,409);
+   assert.equal(await db.storyListeningAttempt.count(),1);
+   assert.equal(await db.storyListeningLesson.count(),36);
+   assert.equal((await fetch(listenUrl.replace('level=A2','level=B1'))).status,400);
+   assert.equal((await fetch(base+'/api/story/listening/'+encodeURIComponent('a2-12:listen:v1')+'?level=A2')).status,400);
+   const listenDashboard=await (await fetch(base+'/api/story/dashboard?level=A2')).json() as {listening:{today:number;completed:number;correct:number;questions:number}};
+   assert.deepEqual(listenDashboard.listening,{completed:1,total:12,today:1,correct:2,questions:2});
+   console.log('Verified listening catalog, locked materials, concealed answers, grading, replay protection and real dashboard evidence.');
+   // The published extension must retain exact prior sense identity, not merely spelling.
+   for(const chapter of [...extension.chapters,...finalChapters]){
+    const row=await publishedRevision(db,chapter.id);
+    assert.equal(row.revisionId,chapter.id+':v1');
+    for(const t of chapter.targets.filter(t=>t.kind==='review')){
+     const prior=bundle.chapters.filter(c=>c.level===chapter.level&&c.index<chapter.index).find(c=>c.targets.some(x=>x.text===t.text&&x.meaning===t.meaning&&JSON.stringify(x.evidence??null)===JSON.stringify(t.evidence??null)));
+     assert.ok(prior,chapter.id+' missing previous exact sense '+t.text);
+     assert.equal(row.senseIds.get(t.text),(await publishedRevision(db,prior.id)).senseIds.get(t.text));
+    }
+    assert.equal((await fetch(base+'/api/story/'+chapter.id)).status,400);
+    assert.equal((await fetch(base+'/api/story/listening/'+encodeURIComponent(chapter.id+':listen:v1')+'?level='+chapter.level)).status,400);
+   }
+   for(const level of ['B1','B2'] as const){
+    const last=bundle.chapters.find(c=>c.level===level&&c.index===5)!;
+    for(const choice of [0,1])assert.equal(await previousOpening(db,level,6,{choice,revisionId:last.id+':v1'}),last.choices[choice].nextOpening);
+    for(let i=0;i<6;i++)await db.storyChapterCompletion.create({data:{id:randomUUID(),level,chapterIndex:i,revisionId:level.toLowerCase()+'-'+String(i+1).padStart(2,'0')+':v1',choice:0,correct:true,answer:'Integration fixture',difficulty:'right'}});
+    const expanded=await storyBoard(db,level);
+    assert.equal(expanded.chapters.length,12);assert.equal(expanded.chapters[6].status,'ready');assert.equal(expanded.chapters[7].status,'locked');
+    assert.equal((await fetch(base+'/api/story/'+level.toLowerCase()+'-07')).status,200);
+    assert.equal((await fetch(base+'/api/story/listening/'+encodeURIComponent(level.toLowerCase()+'-07:listen:v1')+'?level='+level)).status,200);
+   }
+   console.log('Verified extended volumes, exact prior sense identity, two preceding openings and chapter-linked listening gates.');
+   for(const chapter of finalChapters){
+    const role=await db.storyRoleScenario.findUniqueOrThrow({where:{id:chapter.id+':role'}});
+    const roleContent=role.content as {targets:string[];goals:string[]};
+    assert.equal(roleContent.goals.length,3);
+    assert.ok(roleContent.targets.every(t=>chapter.targets.some(x=>x.text===t)));
+    const listeningRow=await db.storyListeningLesson.findUniqueOrThrow({where:{id:chapter.id+':listen:v1'}});
+    const listeningContent=listeningRow.content as {turns:{text:string}[];questions:{options:string[];correct:number;evidence:string}[]};
+    assert.equal(listeningContent.questions.length,2);
+    for(const q of listeningContent.questions){assert.equal(q.options.length,3);assert.ok(q.options[q.correct]);assert.ok(listeningContent.turns.some(t=>t.text.includes(q.evidence)))}
+    const previous=bundle.chapters.find(c=>c.level===chapter.level&&c.index===chapter.index-1)!;
+    for(const choice of [0,1])assert.equal(await previousOpening(db,chapter.level,chapter.index,{choice,revisionId:previous.id+':v1'}),previous.choices[choice].nextOpening);
+   }
+   for(const level of ['B1','B2'] as const){
+    for(let i=6;i<11;i++)await db.storyChapterCompletion.create({data:{id:randomUUID(),level,chapterIndex:i,revisionId:level.toLowerCase()+'-'+String(i+1).padStart(2,'0')+':v1',choice:0,correct:true,answer:'Integration fixture',difficulty:'right'}});
+    const finalBoard=await storyBoard(db,level);
+    assert.equal(finalBoard.completed,11);assert.equal(finalBoard.chapters[11].status,'ready');
+    assert.equal((await fetch(base+'/api/story/'+level.toLowerCase()+'-12')).status,200);
+    assert.equal((await fetch(base+'/api/story/listening/'+encodeURIComponent(level.toLowerCase()+'-12:listen:v1')+'?level='+level)).status,200);
+    const catalog=await (await fetch(base+'/api/story/role?level='+level)).json() as {scenarios:{id:string;unlocked:boolean}[]};
+    assert.equal(catalog.scenarios.length,12);assert.equal(catalog.scenarios.find(x=>x.id===level.toLowerCase()+'-12:role')?.unlocked,false);
+   }
+   console.log('Verified complete 12-chapter B1/B2 arcs, companion target validity, direct answer evidence and final chapter unlocks.');
+
+
+
+
+
+
+
+
 
 
 

@@ -11,6 +11,11 @@ import { readSenseProgress, sensePriority, senseReviewQueue, summarizeSense } fr
 import { senseDueQueue, rateSense } from './sense-srs';
 import { usageQueue, submitUsage } from './sense-usage';
 import { roleCatalog, createRoleSession, getRoleSession, sendRoleTurn, finishRoleSession } from './story-role';
+import { getStoryWorld, chooseWorldEvent, advanceWorldDay } from './story-world';
+import { doStoryLifeAction } from './story-life';
+import { readMissions, claimMission } from './story-missions';
+import { readStoryDashboard } from './story-dashboard';
+import { listeningCatalog, getListeningLesson, submitListening } from './story-listening';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -50,6 +55,7 @@ class RoleCreateDto {
  @IsUUID() id!:string;
  @IsString() @MaxLength(200) scenarioId!:string;
  @IsIn(['codex','api']) provider!:'codex'|'api';
+ @IsOptional() @IsBoolean() remember?:boolean;
 }
 class RoleTurnDto {
  @IsUUID() id!:string;
@@ -65,6 +71,28 @@ class RoleFinishDto {
 }
 function roleOrigin(origin?:string){if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new ForbiddenException('不允许此来源访问角色对话')}
 
+class WorldChoiceDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(200) eventId!:string;
+ @IsInt() @Min(0) @Max(2) choice!:number;
+ @IsInt() @Min(0) version!:number;
+}
+class LifeActionDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(200) activityId!:string;
+ @IsInt() @Min(0) version!:number;
+}
+class WorldDayDto { @IsInt() @Min(0) version!:number; }
+
+class MissionClaimDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(100) missionId!:string;
+ @IsString() @MaxLength(100) period!:string;
+}
+class ListeningDto {
+ @IsUUID() id!:string;
+ @IsArray() @ArrayMaxSize(10) @IsInt({each:true}) answers!:number[];
+}
 @Controller('story')
 export class StoryController{
  constructor(private readonly db:Database){}
@@ -103,6 +131,46 @@ export class StoryController{
  @Get('role/:id') async role(@Param('id') id:string){return getRoleSession(this.db,id)}
  @Post('role/:id/turn') async roleTurn(@Param('id') id:string,@Body() dto:RoleTurnDto,@Headers('origin') origin?:string){roleOrigin(origin);return sendRoleTurn(this.db,id,dto)}
  @Post('role/:id/finish') async roleFinish(@Param('id') id:string,@Body() dto:RoleFinishDto,@Headers('origin') origin?:string){roleOrigin(origin);return finishRoleSession(this.db,id,dto)}
+ @Get('world') async world(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return getStoryWorld(this.db,level);
+ }
+ @Post('world/choice') async worldChoice(@Query('level') level:string,@Body() dto:WorldChoiceDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return chooseWorldEvent(this.db,level,dto);
+ }
+ @Post('world/activity') async worldActivity(@Query('level') level:string,@Body() dto:LifeActionDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  await doStoryLifeAction(this.db,level,dto);return getStoryWorld(this.db,level);
+ }
+ @Post('world/day') async worldDay(@Query('level') level:string,@Body() dto:WorldDayDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return advanceWorldDay(this.db,level,dto.version);
+ }
+ @Get('missions') async missions(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return this.db.$transaction(tx=>readMissions(tx,level),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+ }
+ @Post('missions/claim') async missionClaim(@Query('level') level:string,@Body() dto:MissionClaimDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return claimMission(this.db,level,dto);
+ }
+ @Get('dashboard') async dashboard(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return readStoryDashboard(this.db,level);
+ }
+ @Get('listening') async listening(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return listeningCatalog(this.db,level);
+ }
+ @Get('listening/:id') async listeningLesson(@Query('level') level:string,@Param('id') id:string){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return getListeningLesson(this.db,level,id);
+ }
+ @Post('listening/:id') async listeningSubmit(@Query('level') level:string,@Param('id') id:string,@Body() dto:ListeningDto){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return submitListening(this.db,level,id,dto);
+ }
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
   const history=await this.db.storyChapterCompletion.findMany({where:{level},orderBy:{chapterIndex:'asc'}});

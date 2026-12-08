@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted,onUnmounted, ref, watch } from 'vue';
 type Level='A2'|'B1'|'B2';
 type Card={senseId:string;text:string;meaning:string;cefr:string|null;chapterId:string;revisionId:string;title:string;context:string;version:number;dueAt:string|null;isNew:boolean};
 type Queue={algorithm:string;retention:number;due:number;newCount:number;upcoming:number;nextDueAt:string|null;items:Card[];notice:string};
@@ -27,7 +27,9 @@ async function rate(value:number){
   lastDue.value=b.dueAt;completed.value++;index.value++;revealed.value=false;ratingPending.value=null;requestId.value=crypto.randomUUID();
  }catch(e){if(token===epoch)error.value=(e instanceof Error?e.message:'保存失败')+'；可重试同一评分，或退出后刷新清单。'}finally{if(token===epoch)busy.value=false}
 }
-watch(()=>props.level,()=>{reset();queue.value=null;void load()});onMounted(()=>void load());
+watch(()=>props.level,()=>{reset();queue.value=null;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});
+function allowLeave(){if(busy.value)return false;return !(started.value&&!!current.value)||window.confirm('离开此练习？已经保存的记录会保留，当前未提交内容将丢失。')}
+defineExpose({allowLeave});
 </script>
 <template>
 <section class="panel sense-srs">

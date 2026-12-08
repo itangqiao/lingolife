@@ -231,6 +231,7 @@ model StoryRevision {
   usageAttempts SenseUsageAttempt[]
   roleSessions StoryRoleSession[]
   worldDecisions StoryWorldDecision[]
+  listeningLessons StoryListeningLesson[]
   @@unique([chapterId, version])
   @@index([chapterId, publishedAt])
 }
@@ -426,4 +427,65 @@ model StoryWorldDecision {
   event StoryWorldEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   @@index([level,day])
+}
+
+model StoryLifePlace {
+  id String @id
+  level String
+  content Json
+  activities StoryLifeActivity[]
+  @@index([level])
+}
+model StoryLifeActivity {
+  id String @id
+  placeId String
+  content Json
+  place StoryLifePlace @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  records StoryLifeAction[]
+  @@index([placeId])
+}
+model StoryLifeAction {
+  id String @id
+  level String
+  day Int
+  activityId String
+  snapshot Json
+  createdAt DateTime @default(now())
+  activity StoryLifeActivity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  @@unique([level,day,activityId])
+  @@index([level,day])
+}
+
+model StoryMissionClaim {
+  id String @id
+  level String
+  missionId String
+  period String
+  category String
+  points Int
+  evidence Json
+  claimedAt DateTime @default(now())
+  @@unique([level,missionId,period])
+  @@index([level,category])
+}
+
+model StoryListeningLesson {
+  id String @id
+  revisionId String
+  content Json
+  revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  attempts StoryListeningAttempt[]
+  @@index([revisionId])
+}
+model StoryListeningAttempt {
+  id String @id
+  lessonId String
+  level String
+  answers Json
+  correct Int
+  total Int
+  createdAt DateTime @default(now())
+  lesson StoryListeningLesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  @@index([level,createdAt])
+  @@index([lessonId])
 }
