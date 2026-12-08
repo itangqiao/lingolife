@@ -5,6 +5,7 @@ import { Database } from './routes';
 import { storyText, wordCount, recallText } from './story-content';
 import { levelRules, isPublishedLevel } from './story-seasons';
 import { encounterId, matchVocabulary } from './recurrence';
+import { learnerDifficulty } from './learner-difficulty';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -55,11 +56,12 @@ export class StoryController{
   const targets=targetWords.map(t=>({...t,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,recallMissed:!!t.wordId&&recallResult.get(t.wordId)==='story_recall_missed',needsReview:!!t.wordId&&!!lookup.get(t.wordId)&&(!understood.get(t.wordId)||lookup.get(t.wordId)!.getTime()>understood.get(t.wordId)!.getTime())}));
   const opening=await previousOpening(this.db,level,index,previous),recall=recallText(chapter.recalls,history);
   const body=storyText(chapter),evidence=lexicalEvidence([opening,recall,body].filter(Boolean).join('\n\n'),words);
+  const learner=learnerDifficulty([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const rule=levelRules[level];
   const limit=previous?.difficulty==='hard'||evidence.newPercent>5?rule.focus[0]:previous?.difficulty==='easy'?rule.focus[2]:rule.focus[1];
   const focus=targets.filter(t=>t.mastery!=='ACTIVE'||t.needsReview||t.recallMissed).sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.recallMissed)-Number(a.recallMissed)||Number(b.needsReview)-Number(a.needsReview)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
   const {correct,reference,choices,recalls,...publicChapter}=chapter;
-  return {...publicChapter,scenes:await resolveSceneAssets(this.db,chapter),revisionId,version,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
+  return {...publicChapter,scenes:await resolveSceneAssets(this.db,chapter),revisionId,version,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,learner,audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
  }
  @Post(':id/encounter') async encounter(@Param('id') id:string,@Body() dto:StoryEncounterDto){
   const {level,index}=await chapterIdentity(this.db,id);
