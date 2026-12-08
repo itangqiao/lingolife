@@ -547,3 +547,14 @@ model CoreReadingCapture {
   @@index([wordId])
   @@index([unitId])
 }
+
+model SpiralGrammarAttempt {
+  id String @id
+  unitId String
+  level String
+  question Int
+  selected Int
+  correct Boolean
+  createdAt DateTime @default(now())
+  @@index([unitId,level,createdAt])
+}
