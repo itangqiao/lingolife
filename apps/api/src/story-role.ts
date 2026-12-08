@@ -24,7 +24,7 @@ function publicSession(s:StoryRoleSession){
  return {id:s.id,level:s.level,provider:s.provider,scenarioId:s.scenarioId,revisionId:s.revisionId,scenario,turns:turns.map(({role,content})=>({role,content})),status:s.status,version:s.version,maxRounds:MAX_ROUNDS,rounds:users.length,review:s.review,updatedAt:s.updatedAt,targetPresence:scenario.targets.map(t=>({senseId:t.senseId,text:t.text,meaning:t.meaning,occurrences:users.filter(u=>matchVocabulary(u.content,t.text)).length}))};
 }
 async function findSession(db:PrismaClient,id:string){const row=await db.storyRoleSession.findUnique({where:{id}});if(!row)throw new NotFoundException('对话不存在');return row}
-export async function roleCatalog(db:PrismaClient,level:PublishedLevel){
+export async function roleCatalog(db:PrismaClient|Prisma.TransactionClient,level:PublishedLevel){
  const [scenarios,completed,sessions]=await Promise.all([
   db.storyRoleScenario.findMany({where:{chapter:{level}},orderBy:{chapter:{chapterIndex:'asc'}},include:{chapter:{select:{chapterIndex:true}}}}),
   db.storyChapterCompletion.findMany({where:{level},select:{chapterIndex:true}}),
