@@ -14,7 +14,8 @@ const levels:Level[]=['A2','B1','B2'];
 const level=ref<Level>('A2');
 let audioToken=0;
 const wordFeedback=ref(''),wordSaving=ref(false),wordFromBody=ref(false);
-async function recordWord(w:Target,kind:'story_lookup'|'story_understood'){const c=chapter.value;if(!c||!w.wordId||wordSaving.value)return;wordSaving.value=true;wordFeedback.value='';try{const result=await api<{recorded:boolean}>('/'+encodeURIComponent(c.id)+'/encounter',{target:w.text,kind});if(chapter.value?.id===c.id&&activeWord.value?.text===w.text)wordFeedback.value=result.recorded?(kind==='story_lookup'?'已记录本次查词':'已记录自评理解'):'词库中暂无对应词条'}catch(e){if(chapter.value?.id===c.id&&activeWord.value?.text===w.text)wordFeedback.value=e instanceof Error?e.message:'记录失败'}finally{wordSaving.value=false}}
+let pendingWordRequests=0;
+async function recordWord(w:Target,kind:'story_lookup'|'story_understood'){const c=chapter.value;if(!c||!w.wordId)return;pendingWordRequests++;wordSaving.value=true;wordFeedback.value='';try{const result=await api<{recorded:boolean}>('/'+encodeURIComponent(c.id)+'/encounter',{target:w.text,kind});if(chapter.value?.id===c.id&&activeWord.value?.text===w.text)wordFeedback.value=result.recorded?(kind==='story_lookup'?'已记录本次查词':'已记录自评理解'):'词库中暂无对应词条'}catch(e){if(chapter.value?.id===c.id&&activeWord.value?.text===w.text)wordFeedback.value=e instanceof Error?e.message:'记录失败'}finally{pendingWordRequests--;wordSaving.value=pendingWordRequests>0}}
 function selectWord(w:Target,fromBody=false){activeWord.value=w;showGlossary.value=true;wordFeedback.value='';wordFromBody.value=fromBody;if(fromBody&&w.wordId)void recordWord(w,'story_lookup')}
 
 const current=computed(()=>board.value?.chapters.find(c=>c.status==='ready'));
