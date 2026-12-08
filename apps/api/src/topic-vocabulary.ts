@@ -20,33 +20,43 @@ export async function topicPaths(db:Db){
  const rows=await db.topicVocabularyAttempt.findMany({where:{unitId:{in:spiralCafeUnits.map(u=>u.id)}},select:{unitId:true,level:true,answers:true,createdAt:true,id:true}});
  return buildTopicPaths(rows);
 }
-type Input={id:string;answers:number[];expression:string;selfAssessment:string};
+type Input={id:string;answers:number[];analysisAnswers?:number[];expression:string;selfAssessment:string};
 type Db=PrismaClient|Prisma.TransactionClient;
 function findUnit(level:TopicLevel,id:string){const u=topicUnits.find(u=>u.level===level&&u.id===id);if(!u)throw new BadRequestException('该主题课程不存在或不属于当前等级');return u}
 export function gradeTopic(unit:TopicUnit<TopicLevel>,answers:number[]){
  if(answers.length!==unit.items.length||answers.some((a,i)=>!Number.isInteger(a)||a<0||a>=unit.items[i].options.length))throw new BadRequestException('请完成全部搭配题');
  return {correct:answers.filter((a,i)=>a===unit.items[i].correct).length,total:unit.items.length};
 }
+export function gradeTopicArgument(unit:TopicUnit<TopicLevel>,answers:number[]){
+ const questions=unit.argument?.questions;
+ if(!questions)throw new BadRequestException('当前课程没有论证分析任务');
+ if(answers.length!==questions.length||answers.some((a,i)=>!Number.isInteger(a)||a<0||a>=questions[i].options.length))throw new BadRequestException('请完成全部论证分析题');
+ return {correct:answers.filter((a,i)=>a===questions[i].correct).length,total:questions.length};
+}
 export async function topicCatalog(db:Db,level:TopicLevel){
- const attempts=await db.topicVocabularyAttempt.findMany({where:{level},orderBy:[{createdAt:'desc'},{id:'asc'}],select:{unitId:true,answers:true,correct:true,total:true,createdAt:true,selfAssessment:true}});
+ const attempts=await db.topicVocabularyAttempt.findMany({where:{level},orderBy:[{createdAt:'desc'},{id:'asc'}],select:{unitId:true,answers:true,correct:true,total:true,createdAt:true,selfAssessment:true,analysisCorrect:true,analysisTotal:true}});
  const units=topicUnits.filter(u=>u.level===level).map(u=>{
   const history=attempts.filter(a=>a.unitId===u.id),latest=history[0],answers=latest?.answers as number[]|undefined;
-  return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,sourceCounts:topicSourceCounts(u),attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment}:null,missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
+  return {id:u.id,title:u.title,zh:u.zh,series:u.series?{title:u.series.title,episode:u.series.episode}:undefined,size:u.items.length,sourceCounts:topicSourceCounts(u),attempts:history.length,latest:latest?{correct:latest.correct,total:latest.total,createdAt:latest.createdAt,selfAssessment:latest.selfAssessment,argument:latest.analysisCorrect===null||latest.analysisTotal===null?null:{correct:latest.analysisCorrect,total:latest.analysisTotal}}:null,missed:answers?u.items.filter((item,i)=>answers[i]!==item.correct).map(item=>({id:item.id,phrase:item.phrase,meaning:item.meaning})):[]};
  });
  return {units,completed:units.filter(u=>u.attempts>0).length,total:units.length,attempts:attempts.length,correct:attempts.reduce((n,a)=>n+a.correct,0),questions:attempts.reduce((n,a)=>n+a.total,0),notice:'原创主题课程，独立于主线章节解锁。等级为编辑目标；选择题评价当前搭配语境，迁移表达由本人自评。积分、FSRS 和词汇星级不会自动改变。'};
 }
 export function topicLesson(level:TopicLevel,id:string){
  const u=findUnit(level,id);
- return {...u,reference:undefined,items:u.items.map(({correct,explanation,...i})=>({...i,tags:topicVocabularyTags(i)}))};
+ const argument=u.argument?{...u.argument,questions:u.argument.questions.map(({correct,explanation,...q})=>q)}:undefined;
+ return {...u,reference:undefined,argument,items:u.items.map(({correct,explanation,...i})=>({...i,tags:topicVocabularyTags(i)}))};
 }
 export async function submitTopic(db:PrismaClient,level:TopicLevel,id:string,input:Input){
  const unit=findUnit(level,id),score=gradeTopic(unit,input.answers);
+ if(input.analysisAnswers!==undefined&&!unit.argument)throw new BadRequestException('当前课程没有论证分析任务');
+ const analysisScore=input.analysisAnswers===undefined?null:gradeTopicArgument(unit,input.analysisAnswers);
+ const analysisAnswers=input.analysisAnswers;
  const expression=input.expression.trim();
  if(!expression||expression.length>2000||!/[A-Za-z]/.test(expression)||!['independent','assisted','uncertain'].includes(input.selfAssessment))throw new BadRequestException('请填写英文迁移表达并完成自评');
  try{return await db.$transaction(async tx=>{
   const prior=await tx.topicVocabularyAttempt.findUnique({where:{id:input.id}});
-  if(prior&&(prior.level!==level||prior.unitId!==id||prior.expression!==expression||prior.selfAssessment!==input.selfAssessment||JSON.stringify(prior.answers)!==JSON.stringify(input.answers)))throw new ConflictException('请求标识已使用');
-  const saved=prior??await tx.topicVocabularyAttempt.create({data:{id:input.id,unitId:id,level,answers:input.answers,expression,selfAssessment:input.selfAssessment,...score}});
-  return {id:saved.id,correct:saved.correct,total:saved.total,expression:saved.expression,selfAssessment:saved.selfAssessment,reference:unit.reference,items:unit.items.map((item,i)=>({...item,selected:input.answers[i],tags:topicVocabularyTags(item)}))};
+  if(prior&&(prior.level!==level||prior.unitId!==id||prior.expression!==expression||prior.selfAssessment!==input.selfAssessment||JSON.stringify(prior.answers)!==JSON.stringify(input.answers)||JSON.stringify(prior.analysisAnswers??null)!==JSON.stringify(analysisAnswers??null)))throw new ConflictException('请求标识已使用');
+  const saved=prior??await tx.topicVocabularyAttempt.create({data:{id:input.id,unitId:id,level,answers:input.answers,expression,selfAssessment:input.selfAssessment,...score,...(analysisScore&&analysisAnswers?{analysisAnswers,analysisCorrect:analysisScore.correct,analysisTotal:analysisScore.total}:{})}});
+  return {id:saved.id,correct:saved.correct,total:saved.total,expression:saved.expression,selfAssessment:saved.selfAssessment,reference:unit.reference,items:unit.items.map((item,i)=>({...item,selected:input.answers[i],tags:topicVocabularyTags(item)})),argument:analysisScore&&unit.argument?{title:unit.argument.title,intro:unit.argument.intro,correct:analysisScore.correct,total:analysisScore.total,questions:unit.argument.questions.map((q,i)=>({...q,selected:analysisAnswers![i]}))}:undefined};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('保存冲突，请重试同一请求');throw e}
 }
