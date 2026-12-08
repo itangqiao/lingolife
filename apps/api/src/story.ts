@@ -17,7 +17,7 @@ class CompleteDto {
 }
 class StoryEncounterDto {
  @IsString() @MaxLength(200) target!:string;
- @IsIn(['story_lookup','story_understood']) kind!:string;
+ @IsIn(['story_lookup','story_understood','story_recall_known','story_recall_missed']) kind!:string;
 }
 
 function getChapter(id:string){const result=findStoryChapter(id);if(!result)throw new BadRequestException('该章节尚未发布');return result}
@@ -43,19 +43,20 @@ export class StoryController{
   const bank=new Map(words.map(w=>[normalizeStoryTerm(w.text),w]));
   const targetWords=chapter.targets.map(t=>{const w=storyBankCandidates(t.text).map(s=>bank.get(s)).find(Boolean);return {...t,forms:storyForms(t.text),wordId:w?.id??null,bankTerm:w?.text??null,matchKind:w?(normalizeStoryTerm(w.text)===normalizeStoryTerm(t.text)?'exact':'form'):null,mastery:w?.mastery??null,inTargetBank:!!w&&selectedIds.has(w.id),senseEvidence:targetSenseEvidence[t.text]??null}});
   const ids=[...new Set(targetWords.flatMap(t=>t.wordId?[t.wordId]:[]))];
-  const encounters=ids.length?await this.db.vocabularyEncounter.findMany({where:{wordId:{in:ids},kind:{in:['story_lookup','story_understood','story_used','reading_lookup','reading_understood','chat_used']}},orderBy:{createdAt:'desc'},select:{wordId:true,kind:true,createdAt:true}}):[];
-  const latest=new Map<string,Date>(),lookup=new Map<string,Date>(),understood=new Map<string,Date>();
+  const encounters=ids.length?await this.db.vocabularyEncounter.findMany({where:{wordId:{in:ids},kind:{in:['story_lookup','story_understood','story_used','reading_lookup','reading_understood','chat_used','story_recall_known','story_recall_missed']}},orderBy:{createdAt:'desc'},select:{wordId:true,kind:true,createdAt:true}}):[];
+  const latest=new Map<string,Date>(),lookup=new Map<string,Date>(),understood=new Map<string,Date>(),recallResult=new Map<string,string>();
   for(const e of encounters){
    if(!latest.has(e.wordId))latest.set(e.wordId,e.createdAt);
+   if((e.kind==='story_recall_known'||e.kind==='story_recall_missed')&&!recallResult.has(e.wordId))recallResult.set(e.wordId,e.kind);
    if((e.kind==='story_lookup'||e.kind==='reading_lookup')&&!lookup.has(e.wordId))lookup.set(e.wordId,e.createdAt);
    if((e.kind==='story_understood'||e.kind==='reading_understood')&&!understood.has(e.wordId))understood.set(e.wordId,e.createdAt);
   }
-  const targets=targetWords.map(t=>({...t,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,needsReview:!!t.wordId&&!!lookup.get(t.wordId)&&(!understood.get(t.wordId)||lookup.get(t.wordId)!.getTime()>understood.get(t.wordId)!.getTime())}));
+  const targets=targetWords.map(t=>({...t,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,recallMissed:!!t.wordId&&recallResult.get(t.wordId)==='story_recall_missed',needsReview:!!t.wordId&&!!lookup.get(t.wordId)&&(!understood.get(t.wordId)||lookup.get(t.wordId)!.getTime()>understood.get(t.wordId)!.getTime())}));
   const opening=seasonOpening(level,index,previous?.choice??null),recall=seasonRecall(level,index,history);
   const body=storyText(chapter),evidence=lexicalEvidence([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const rule=levelRules[level];
   const limit=previous?.difficulty==='hard'||evidence.newPercent>5?rule.focus[0]:previous?.difficulty==='easy'?rule.focus[2]:rule.focus[1];
-  const focus=targets.filter(t=>t.mastery!=='ACTIVE'||t.needsReview).sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.needsReview)-Number(a.needsReview)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
+  const focus=targets.filter(t=>t.mastery!=='ACTIVE'||t.needsReview||t.recallMissed).sort((a,b)=>Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.recallMissed)-Number(a.recallMissed)||Number(b.needsReview)-Number(a.needsReview)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
   const {correct,reference,choices,...publicChapter}=chapter;
   return {...publicChapter,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
  }
@@ -70,6 +71,11 @@ export class StoryController{
   const word=candidates.map(t=>bank.get(t)).find(Boolean);
   if(!word)return {recorded:false,reason:'not-in-bank'};
   const day=new Date().toISOString().slice(0,10);
+  if(dto.kind==='story_recall_known'||dto.kind==='story_recall_missed'){
+   const recallId=encounterId(['story-recall',id,word.id,day]);
+   await this.db.vocabularyEncounter.upsert({where:{id:recallId},create:{id:recallId,wordId:word.id,kind:dto.kind},update:{kind:dto.kind,createdAt:new Date()}});
+   return {recorded:true};
+  }
   const kinds=dto.kind==='story_understood'?['story_lookup','story_understood']:['story_lookup'];
   await this.db.vocabularyEncounter.createMany({data:kinds.map(kind=>({id:encounterId(['story',id,word.id,kind,day]),wordId:word.id,kind})),skipDuplicates:true});
   return {recorded:true};
