@@ -97,3 +97,14 @@ test('third A2 volume retains earlier choices and index compatibility',()=>{
 test('A2 third volume excludes reviewed B1 senses in body text',()=>{
  for(const c of chapters.slice(8))for(const term of ['aloud','route','continue'])assert.equal(matchVocabulary(storyText(c),term),false,c.id+': '+term);
 });
+
+test('second B1 and B2 volumes preserve indices and first volume decisions',()=>{
+ for(const level of ['B1','B2'] as const){
+  assert.equal(storySeasons[level].volumes.length,2);
+  assert.equal(chapterVolume(level,3),1);
+  assert.equal(chapterVolume(level,4),2);
+  assert.equal(findStoryChapter(level.toLowerCase()+'-05')?.index,4);
+  assert.notEqual(seasonOpening(level,4,0),seasonOpening(level,4,1));
+  assert.notEqual(seasonRecall(level,5,[{chapterIndex:3,choice:0}]),seasonRecall(level,5,[{chapterIndex:3,choice:1}]));
+ }
+});
