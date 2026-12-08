@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { topicUnits } from './topic-vocabulary-content';
+import { topicUnits,topicExamSources,topicVocabularyTags } from './topic-vocabulary-content';
 import { gradeTopic, topicLesson } from './topic-vocabulary';
 
 test('topic curriculum is level-specific, versioned and fully authored',()=>{
@@ -53,4 +53,28 @@ test('core reading episodes have real target occurrences, bilingual paragraphs a
   assert.ok(publicUnit.series?.reading.length);
   assert.ok(publicUnit.items.every(i=>!('correct' in i)&&!('explanation' in i)));
  }
+});
+
+test('every vocabulary item receives truthful exam-source, overlap and extension tags',()=>{
+ const sourceIds=new Set(topicExamSources.map(s=>s.id));
+ assert.equal(sourceIds.size,6);
+ let sourced=0,extended=0;
+ for(const unit of topicUnits)for(const item of unit.items){
+  const tags=topicVocabularyTags(item);
+  assert.ok(tags.includes('搭配训练'));
+  if(!item.core){extended++;assert.deepEqual(tags,['搭配训练','主题扩展','考试词表待核验']);continue}
+  sourced++;
+  const ids=[...new Set(item.core.sources)];
+  assert.ok(ids.length>0,item.id);
+  assert.ok(ids.every(id=>sourceIds.has(id)),item.id+' unknown source');
+  const ielts=ids.some(id=>topicExamSources.some(s=>s.id===id&&s.exam==='ielts'));
+  const graduate=ids.some(id=>topicExamSources.some(s=>s.id===id&&s.exam==='graduate'));
+  assert.equal(tags.includes('雅思词表收录'),ielts,item.id);
+  assert.equal(tags.includes('考研词表收录'),graduate,item.id);
+  assert.equal(tags.includes('雅思×考研交集'),ielts&&graduate,item.id);
+  assert.ok(tags.includes(ids.length+'/6份词表'),item.id);
+  const publicUnit=topicLesson(unit.level,unit.id);
+  assert.ok(publicUnit.items.every(i=>Array.isArray(i.tags)&&i.tags.includes('搭配训练')));
+ }
+ assert.ok(sourced>0);assert.ok(extended>0);
 });
