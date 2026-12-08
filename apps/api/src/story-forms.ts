@@ -5,7 +5,7 @@ export const forms:Record<string,readonly string[]>={
 export const normalizeStoryTerm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/gu,' ').trim();
 export function storyForms(term:string):string[]{
  const key=normalizeStoryTerm(term);
- return [...new Set([key,...(forms[key]||[])])];
+ return [...new Set([key,...(Object.prototype.hasOwnProperty.call(forms,key)?forms[key]:[])])];
 }
 export function storyBankCandidates(term:string):string[]{
  const key=normalizeStoryTerm(term);
