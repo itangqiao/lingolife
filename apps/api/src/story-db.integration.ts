@@ -527,7 +527,7 @@ async function verify(){
    const topicBase=base+'/api/story/topics';
    const topicInitial=await fetch(topicBase+'?level=A2');assert.equal(topicInitial.status,200);
    const topicData=await topicInitial.json() as {total:number;completed:number;units:{id:string;missed:unknown[]}[]};
-   assert.equal(topicData.total,8);assert.equal(topicData.completed,0);
+   assert.equal(topicData.total,10);assert.equal(topicData.completed,0);
    const topicUrl=topicBase+'/'+encodeURIComponent('a2:housing:v1')+'?level=A2';
    const topicDetail=await fetch(topicUrl);assert.equal(topicDetail.status,200);
    const topicExercise=await topicDetail.json() as {items:Record<string,unknown>[];reference?:string};
@@ -570,7 +570,7 @@ async function verify(){
    const transferUrl=topicBase+'/transfer?level=B1';
    const transferCatalogResponse=await fetch(transferUrl);assert.equal(transferCatalogResponse.status,200);
    const transferInitial=await transferCatalogResponse.json() as {questions:Record<string,unknown>[];summary:{total:number;attempts:number}};
-   assert.equal(transferInitial.summary.total,32);assert.equal(transferInitial.summary.attempts,0);assert.equal(transferInitial.questions.length,4);
+   assert.equal(transferInitial.summary.total,48);assert.equal(transferInitial.summary.attempts,0);assert.equal(transferInitial.questions.length,4);
    assert.ok(transferInitial.questions.every(q=>!('correct' in q)&&!('phrase' in q)&&!('translation' in q)));
    const transferBody={id:randomUUID(),questionId:'address-issue:transfer:0:v1',selected:0};
    const sendTransfer=(body:unknown,url=transferUrl)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -601,14 +601,14 @@ async function verify(){
    const coverageReport=await coverageResponse.json() as {target:{status:string;referenceTotal:number};inventory:{headwords:number;senses:number;expressions:number;transfer:number};summary:{total:number|null;coveragePercent:number|null};rows:{headword:string;assessed:number;transferMissed:number;sourceIds:string[]}[]};
    assert.equal(coverageReport.target.status,'missing');assert.equal(coverageReport.target.referenceTotal,586);
    assert.equal(coverageReport.summary.total,null);assert.equal(coverageReport.summary.coveragePercent,null);
-   assert.deepEqual(coverageReport.inventory,{headwords:38,senses:45,expressions:48,transfer:96,relations:24});
+   assert.deepEqual(coverageReport.inventory,{headwords:62,senses:69,expressions:72,transfer:144,relations:24});
    const coverageAddress=coverageReport.rows.find(w=>w.headword==='address')!;
    assert.equal(coverageAddress.assessed,1);assert.equal(coverageAddress.transferMissed,1);assert.ok(coverageAddress.sourceIds.length>=4);
    const coreGrowthResponse=await fetch(topicBase+'/growth');assert.equal(coreGrowthResponse.status,200);
    const coreGrowth=await coreGrowthResponse.json() as {relations:{total:number;attempted:number;missed:number};transfer:{total:number;attempted:number;missed:number};reading:{lookedUp:number;understood:number};summary:{assessed:number;latestCorrect:number;expressionMatches:number};items:{headword:string;senses:{id:string;expressions:{attempts:number;latestCorrect:boolean|null;expressionMatches:number}[]}[]}[]};
    assert.deepEqual(coreGrowth.reading,{lookedUp:1,understood:1});
    assert.equal(coreGrowth.relations.total,24);assert.equal(coreGrowth.relations.attempted,1);assert.equal(coreGrowth.relations.missed,0);
-   assert.equal(coreGrowth.transfer.total,96);assert.equal(coreGrowth.transfer.attempted,1);assert.equal(coreGrowth.transfer.missed,1);
+   assert.equal(coreGrowth.transfer.total,144);assert.equal(coreGrowth.transfer.attempted,1);assert.equal(coreGrowth.transfer.missed,1);
    assert.equal(coreGrowth.summary.assessed,4);assert.equal(coreGrowth.summary.latestCorrect,4);assert.equal(coreGrowth.summary.expressionMatches,1);
    const addressGrowth=coreGrowth.items.find(w=>w.headword==='address')!;
    assert.equal(addressGrowth.senses.find(s=>s.id==='address:n:postal')!.expressions[0].attempts,0);
