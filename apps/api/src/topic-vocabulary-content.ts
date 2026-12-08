@@ -1,10 +1,14 @@
 import type { PublishedLevel } from './story-content';
 export type CoreSense={headword:string;pos:string;contrast:string;sources:string[]};
-export type TopicUnit={id:string;level:PublishedLevel;title:string;zh:string;series?:{title:string;episode:number;reading:{en:string;zh:string}[]};items:{id:string;phrase:string;meaning:string;example:string;translation:string;question:string;options:string[];correct:number;explanation:string;core?:CoreSense}[];prompt:string;reference:string};
+export const topicLevels=['A1','A2','B1','B2','C1','C2'] as const;
+export type TopicLevel=typeof topicLevels[number];
+export function isTopicLevel(level:string):level is TopicLevel{return (topicLevels as readonly string[]).includes(level)}
+export type TopicUnit<L extends TopicLevel=PublishedLevel>={id:string;level:L;title:string;zh:string;series?:{title:string;episode:number;reading:{en:string;zh:string}[]};items:{id:string;phrase:string;meaning:string;example:string;translation:string;question:string;options:string[];correct:number;explanation:string;core?:CoreSense}[];prompt:string;reference:string};
 // Original editorial practice; levels are targets, not independent CEFR certification.
 import { coreReadingUnits } from './core-reading-content';
 import { adaptiveReadingUnits } from './adaptive-reading-content';
-export const topicUnits:TopicUnit[]=[
+import { widerLevelUnits } from './wider-level-content';
+export const topicUnits:TopicUnit<TopicLevel>[]=[
   {
     "id": "a2:housing:v1",
     "level": "A2",
@@ -427,4 +431,5 @@ export const topicUnits:TopicUnit[]=[
   },
   ...coreReadingUnits,
   ...adaptiveReadingUnits,
+  ...widerLevelUnits,
 ];
