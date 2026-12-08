@@ -63,6 +63,7 @@ export async function readCoreGrowth(db:PrismaClient){
  const rows=await db.topicVocabularyAttempt.findMany({where:{unitId:{in:coreReadingUnits.map(u=>u.id)}},select:{id:true,unitId:true,level:true,answers:true,expression:true,selfAssessment:true,createdAt:true}});
  const signals=await db.coreReadingSignal.findMany({where:{unitId:{in:coreReadingUnits.map(u=>u.id)}},select:{unitId:true,itemId:true,level:true,contextId:true,kind:true,createdAt:true}});
  const growth=buildCoreGrowth(rows,coreReadingUnits,signals);
- const transfers=transferEvidence(await db.coreTransferAttempt.findMany());
- return {...growth,transfer:{total:transfers.length,attempted:transfers.filter(e=>e.attempts>0).length,latestCorrect:transfers.filter(e=>e.latestCorrect===true).length,missed:transfers.filter(e=>e.latestCorrect===false).length},items:growth.items.map(word=>({...word,senses:word.senses.map(sense=>({...sense,expressions:sense.expressions.map(e=>({...e,transfer:transfers.filter(t=>t.unitId===e.unitId&&e.id===t.unitId+':'+t.itemId)}))}))}))};
+ const practiceRows=await db.coreTransferAttempt.findMany();
+ const transfers=transferEvidence(practiceRows),relations=transferEvidence(practiceRows,'relations');
+ return {...growth,relations:{total:relations.length,attempted:relations.filter(e=>e.attempts>0).length,missed:relations.filter(e=>e.latestCorrect===false).length},transfer:{total:transfers.length,attempted:transfers.filter(e=>e.attempts>0).length,latestCorrect:transfers.filter(e=>e.latestCorrect===true).length,missed:transfers.filter(e=>e.latestCorrect===false).length},items:growth.items.map(word=>({...word,senses:word.senses.map(sense=>({...sense,expressions:sense.expressions.map(e=>({...e,transfer:transfers.filter(t=>t.unitId===e.unitId&&e.id===t.unitId+':'+t.itemId),relations:relations.filter(t=>t.unitId===e.unitId&&e.id===t.unitId+':'+t.itemId)}))}))}))};
 }
