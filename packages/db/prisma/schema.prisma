@@ -231,6 +231,7 @@ model StoryRevision {
   usageAttempts SenseUsageAttempt[]
   roleSessions StoryRoleSession[]
   worldDecisions StoryWorldDecision[]
+  listeningLessons StoryListeningLesson[]
   @@unique([chapterId, version])
   @@index([chapterId, publishedAt])
 }
@@ -466,4 +467,25 @@ model StoryMissionClaim {
   claimedAt DateTime @default(now())
   @@unique([level,missionId,period])
   @@index([level,category])
+}
+
+model StoryListeningLesson {
+  id String @id
+  revisionId String
+  content Json
+  revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  attempts StoryListeningAttempt[]
+  @@index([revisionId])
+}
+model StoryListeningAttempt {
+  id String @id
+  lessonId String
+  level String
+  answers Json
+  correct Int
+  total Int
+  createdAt DateTime @default(now())
+  lesson StoryListeningLesson @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  @@index([level,createdAt])
+  @@index([lessonId])
 }
