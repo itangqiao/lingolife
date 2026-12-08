@@ -984,8 +984,8 @@ async function verify(){
    console.log('Verified independent personal FSRS scheduling, mastery, idempotence, version checks, archival and evidence backup.');
    {
    // Use a dedicated bank and an overlapping bank to check queue scope and deduplication.
-   const queueBank=await db.bank.create({data:{name:'integration-personal-sense-queue'}});
-   const overlapBank=await db.bank.create({data:{name:'integration-personal-sense-overlap'}});
+   const queueBank=await db.bank.create({data:{name:'integration-personal-sense-queue',nameKey:'integration-personal-sense-queue'}});
+   const overlapBank=await db.bank.create({data:{name:'integration-personal-sense-overlap',nameKey:'integration-personal-sense-overlap'}});
    await db.bankWord.createMany({data:[{bankId:queueBank.id,wordId:preserved.id},{bankId:overlapBank.id,wordId:preserved.id}]});
    const queueUrl=base+'/api/practice/personal-senses';
    const scopedQueueUrl=queueUrl+'?bankId='+encodeURIComponent(queueBank.id);
