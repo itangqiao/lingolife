@@ -7,6 +7,8 @@ import { importStoryBundle, validateBundle } from './story-import';
 import { isPublishedLevel } from './story-seasons';
 import { generateStoryChapter } from './story-generate';
 import { dictionaryCatalog, reviewDictionarySense } from './shared-lexicon';
+import { auditVocabularyProfile } from './vocabulary-profile';
+import { storyText } from './story-content';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
  if(!expected||expected.length<24||typeof provided!=='string')return false;
@@ -40,7 +42,7 @@ export class StoryCmsController{
   ]);
   return {seasons:seasons.map(s=>({level:s.level,title:s.title,summary:s.summary,art:s.coverAssetKey,volumes:s.volumes.map(v=>({id:v.number,title:v.title}))})),assets,chapters:chapters.map(c=>({id:c.id,level:c.level,index:c.chapterIndex,volume:c.volumeNumber,latest:c.revisions[0]??null,published:c.revisions.find(r=>r.publishedAt!==null)??null,revisionCount:c.revisions.length}))};
  }
- @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;page?:unknown}){
+ @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown}){
   return dictionaryCatalog(this.db,query);
  }
  @Post('dictionary/sense') async reviewSense(@Body() raw:unknown){return reviewDictionarySense(this.db,raw)}
@@ -54,8 +56,8 @@ export class StoryCmsController{
   return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
  }
  @Post('generate') async generate(@Body() raw:unknown){return generateStoryChapter(this.db,raw)}
- @Post('validate') validate(@Body() raw:unknown){
-  try{const b=validateBundle(raw);return {valid:true,chapters:b.chapters.length,targets:b.chapters.reduce((n,c)=>n+c.targets.length,0),notice:'结构与目标词检查通过；保存及发布时还会检查数据库关联、并发与前章依赖。'};}catch(e){return bundleError(e)}
+ @Post('validate') async validate(@Body() raw:unknown){
+  try{const b=validateBundle(raw);return {valid:true,chapters:b.chapters.length,targets:b.chapters.reduce((n,c)=>n+c.targets.length,0),profile:b.chapters.length===1?await auditVocabularyProfile(this.db,storyText(b.chapters[0]),b.chapters[0].level):null,notice:'结构与目标词检查通过；保存及发布时还会检查数据库关联、并发与前章依赖。'};}catch(e){return bundleError(e)}
  }
  @Post('save') async save(@Body() raw:unknown){
   // Reject malformed input before reading it. Every edited chapter must carry an expected latest ID.
