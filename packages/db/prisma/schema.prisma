@@ -454,3 +454,16 @@ model StoryLifeAction {
   @@unique([level,day,activityId])
   @@index([level,day])
 }
+
+model StoryMissionClaim {
+  id String @id
+  level String
+  missionId String
+  period String
+  category String
+  points Int
+  evidence Json
+  claimedAt DateTime @default(now())
+  @@unique([level,missionId,period])
+  @@index([level,category])
+}
