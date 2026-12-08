@@ -4,9 +4,9 @@ import { topicUnits } from './topic-vocabulary-content';
 import { gradeTopic, topicLesson } from './topic-vocabulary';
 
 test('topic curriculum is level-specific, versioned and fully authored',()=>{
- assert.equal(topicUnits.length,44);
- assert.equal(new Set(topicUnits.map(u=>u.id)).size,44);
- for(const level of ['A1','A2','B1','B2','C1','C2'])assert.equal(topicUnits.filter(u=>u.level===level).length,level==='A2'?10:level==='B1'?13:level==='B2'?15:2);
+ assert.equal(topicUnits.length,50);
+ assert.equal(new Set(topicUnits.map(u=>u.id)).size,50);
+ for(const level of ['A1','A2','B1','B2','C1','C2'])assert.equal(topicUnits.filter(u=>u.level===level).length,level==='A2'?11:level==='B1'?14:level==='B2'?16:3);
  for(const u of topicUnits){
   assert.equal(u.items.length,4);
   assert.equal(new Set(u.items.map(i=>i.id)).size,4);

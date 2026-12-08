@@ -3,7 +3,8 @@ import type { PrismaClient } from '@prisma/client';
 import { coreReadingUnits } from './core-reading-content';
 import { adaptiveReadingUnits } from './adaptive-reading-content';
 import { widerLevelUnits } from './wider-level-content';
-const readingUnits=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits];
+import { spiralCafeUnits } from './spiral-cafe-content';
+const readingUnits=[...coreReadingUnits,...adaptiveReadingUnits,...widerLevelUnits,...spiralCafeUnits];
 import { includesExpression } from './core-vocabulary-growth';
 export type ReadingSignal={unitId:string;itemId:string;level:string;contextId:string;kind:string;createdAt:Date};
 export function readingContexts(unitId:string,itemId:string,level:string){
