@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { PublishedLevel } from './story-content';
 import { publishedRevision } from './story-store';
+import { loadLife } from './story-life';
 
 type Db=PrismaClient|Prisma.TransactionClient;
 export type WorldChoice={reply:string;outcome:string;trust:number;closeness:number;cooperation:number;relationship?:'friends'|'dating'|'study-partners'};
@@ -47,13 +48,14 @@ function worldView(data:Awaited<ReturnType<typeof loadWorld>>){
  const ready=statuses.filter(e=>e.status==='ready').length;
  return {day:state.day,version:state.version,ready,canAdvance:statuses.some(e=>e.status==='waiting'),characters:characters.filter(c=>known.has(c.id)).map(c=>({...c,relationship:relationshipFor(c.id,decisions)})),events:statuses.map(({event:e,status})=>({id:e.id,characterId:e.characterId,chapterId:e.chapterId,chapterIndex:e.chapterIndex,title:e.title,category:e.category,status,optionalRomance:e.optionalRomance??false,...(status==='ready'?{message:e.message,choices:e.choices.map(c=>({reply:c.reply}))}:{})})),history:decisions.map(d=>({id:d.id,eventId:d.eventId,day:d.day,choice:d.choice,revisionId:d.revisionId,...d.snapshot as unknown as DecisionSnapshot})).reverse(),notice:'这是独立的虚构支线世界。故事完成解锁人物与事件；支线选择只影响本等级关系与后续事件，拒绝邀约受到尊重。模拟日期由你推进，不代表现实日期。'};
 }
-export async function getStoryWorld(db:PrismaClient,level:PublishedLevel){return worldView(await loadWorld(db,level))}
+async function worldWithLife(db:Db,level:PublishedLevel){const data=await loadWorld(db,level),life=await loadLife(db,level),view=worldView(data);return {...view,canAdvance:view.canAdvance||life.hasActivityToday,life};}
+export async function getStoryWorld(db:PrismaClient,level:PublishedLevel){return db.$transaction(tx=>worldWithLife(tx,level),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead})}
 function checkVersion(state:{version:number},version:number){if(state.version!==version)throw new ConflictException('世界状态已更新，请刷新')}
 function conflict(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('世界状态已更新，请刷新');throw e}
 export async function chooseWorldEvent(db:PrismaClient,level:PublishedLevel,input:{id:string;eventId:string;choice:number;version:number}){
  try{return await db.$transaction(async tx=>{
   const old=await tx.storyWorldDecision.findUnique({where:{id:input.id}});
-  if(old){if(old.level!==level||old.eventId!==input.eventId||old.choice!==input.choice)throw new ConflictException('请求标识已使用');return worldView(await loadWorld(tx,level))}
+  if(old){if(old.level!==level||old.eventId!==input.eventId||old.choice!==input.choice)throw new ConflictException('请求标识已使用');return worldWithLife(tx,level)}
   const data=await loadWorld(tx,level);checkVersion(data.state,input.version);
   const event=data.events.find(e=>e.id===input.eventId);
   if(!event||eventStatus(event,data.state.day,data.completions,data.decisions)!=='ready')throw new BadRequestException('事件未解锁或已经完成');
@@ -64,15 +66,16 @@ export async function chooseWorldEvent(db:PrismaClient,level:PublishedLevel,inpu
   const snapshot:DecisionSnapshot={characterId:c.id,characterName:c.name,title:event.title,category:event.category,...choice};
   await tx.storyWorldDecision.create({data:{id:input.id,eventId:event.id,level,revisionId:revision.revisionId,day:data.state.day,choice:input.choice,snapshot:JSON.parse(JSON.stringify(snapshot)) as Prisma.InputJsonObject}});
   await tx.storyWorldState.upsert({where:{level},create:{level,day:data.state.day,version:1},update:{version:{increment:1}}});
-  return worldView(await loadWorld(tx,level));
+  return worldWithLife(tx,level);
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){return conflict(e)}
 }
 export async function advanceWorldDay(db:PrismaClient,level:PublishedLevel,version:number){
  try{return await db.$transaction(async tx=>{
   const data=await loadWorld(tx,level);checkVersion(data.state,version);
-  if(!data.events.some(e=>eventStatus(e,data.state.day,data.completions,data.decisions)==='waiting'))throw new BadRequestException('当前没有等待下一天的事件');
+  const life=await loadLife(tx,level);
+  if(!life.hasActivityToday&&!data.events.some(e=>eventStatus(e,data.state.day,data.completions,data.decisions)==='waiting'))throw new BadRequestException('今日还没有活动或等待下一天的事件');
   await tx.storyWorldState.upsert({where:{level},create:{level,day:2,version:1},update:{day:{increment:1},version:{increment:1}}});
-  return worldView(await loadWorld(tx,level));
+  return worldWithLife(tx,level);
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){return conflict(e)}
 }
 export async function worldRoleMemory(db:Db,level:PublishedLevel,name:string,beforeIndex:number){
