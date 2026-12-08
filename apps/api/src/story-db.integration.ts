@@ -643,6 +643,25 @@ async function verify(){
 
 
 
+   // Synthetic word lists: verify transaction safety and preservation of existing learning data.
+   const {examSources,planExamBanks,applyExamBanks}=await import('./exam-wordlist-import');
+   const examTerm='integration-exam-word';
+   const preserved=await db.word.create({data:{text:examTerm,normalized:examTerm,meaning:'existing meaning',mastery:'ACTIVE'}});
+   const currentBefore=await db.appSetting.findUnique({where:{id:1}});
+   const examPlan=planExamBanks([
+    {source:examSources[0],words:[examTerm,'integration-exam-new']},
+    {source:examSources[1],words:[examTerm]},
+    {source:examSources[3],words:[examTerm]},
+    {source:examSources[4],words:[examTerm]}
+   ]);
+   const imported=await applyExamBanks(db,examPlan);
+   assert.equal(imported.createdWords,1);
+   assert.ok(imported.addedLinks>0);
+   assert.deepEqual(await applyExamBanks(db,examPlan),{createdWords:0,addedLinks:0,banks:examPlan.banks.length});
+   assert.equal((await db.word.findUniqueOrThrow({where:{id:preserved.id}})).mastery,'ACTIVE');
+   assert.equal((await db.word.findUniqueOrThrow({where:{id:preserved.id}})).meaning,'existing meaning');
+   assert.deepEqual(await db.appSetting.findUnique({where:{id:1}}),currentBefore);
+   console.log('Verified exam wordlist import idempotence and preserved learner data.');
   }finally{await app.close();}
  }finally{await db.$disconnect()}
 }
