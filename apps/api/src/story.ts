@@ -8,6 +8,7 @@ import { encounterId, matchVocabulary } from './recurrence';
 import { learnerDifficulty } from './learner-difficulty';
 import { readAdaptivePlan, persistTargetFeedback } from './story-adaptive';
 import { readSenseProgress, sensePriority, senseReviewQueue, summarizeSense } from './sense-progress';
+import { senseDueQueue, rateSense } from './sense-srs';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -27,6 +28,13 @@ class StoryEncounterDto {
  @IsIn(['story_lookup','story_understood','story_recall_known','story_recall_missed']) kind!:string;
 }
 
+class SenseRatingDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(10000) senseId!:string;
+ @IsInt() @Min(0) version!:number;
+ @IsInt() @Min(1) @Max(4) rating!:number;
+}
+
 @Controller('story')
 export class StoryController{
  constructor(private readonly db:Database){}
@@ -37,6 +45,14 @@ export class StoryController{
  @Get('senses') async senses(@Query('level') level='A2'){
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return senseReviewQueue(this.db,level);
+ }
+ @Get('sense-review') async reviewQueue(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return senseDueQueue(this.db,level);
+ }
+ @Post('sense-review') async reviewSense(@Query('level') level:string,@Body() dto:SenseRatingDto){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return rateSense(this.db,level,dto);
  }
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
@@ -61,17 +77,18 @@ export class StoryController{
   }
   const {plan:adaptive}=await readAdaptivePlan(this.db,level,index);
   const progress=await readSenseProgress(this.db,[...senseIds.values()],{level});
+  const dueSenses=new Set((await this.db.senseReviewCard.findMany({where:{level,senseId:{in:[...senseIds.values()]},dueAt:{lte:new Date()}},select:{senseId:true}})).map(c=>c.senseId));
   const targets=targetWords.map(t=>{
    const senseId=senseIds.get(t.text)!;
    const senseProgress=progress.get(senseId)||summarizeSense([]);
-   return {...t,senseId,senseProgress,lastEncounter:t.wordId?latest.get(t.wordId)??null:null,recallMissed:senseProgress.missed>0,needsReview:senseProgress.status==='looked-up',wordRecallMissed:!!t.wordId&&recallResult.get(t.wordId)==='story_recall_missed'};
+   return {...t,senseId,senseProgress,srsDue:dueSenses.has(senseId),lastEncounter:t.wordId?latest.get(t.wordId)??null:null,recallMissed:senseProgress.missed>0,needsReview:senseProgress.status==='looked-up',wordRecallMissed:!!t.wordId&&recallResult.get(t.wordId)==='story_recall_missed'};
   });
   const opening=await previousOpening(this.db,level,index,previous),recall=recallText(chapter.recalls,history);
   const body=storyText(chapter),evidence=lexicalEvidence([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const learner=learnerDifficulty([opening,recall,body].filter(Boolean).join('\n\n'),words);
   const rule=levelRules[level];
   const limit=previous?.difficulty==='hard'||evidence.newPercent>5?rule.focus[0]:adaptive.focusLimit;
-  const focus=targets.filter(t=>t.senseProgress.status!=='recalled').sort((a,b)=>sensePriority(b.senseProgress)-sensePriority(a.senseProgress)||Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
+  const focus=targets.filter(t=>t.srsDue||t.senseProgress.status!=='recalled').sort((a,b)=>Number(b.srsDue)-Number(a.srsDue)||sensePriority(b.senseProgress)-sensePriority(a.senseProgress)||Number(b.inTargetBank)-Number(a.inTargetBank)||Number(b.mastery==='NEW')-Number(a.mastery==='NEW')||Number(!!b.wordId)-Number(!!a.wordId)||(a.lastEncounter?.getTime()??0)-(b.lastEncounter?.getTime()??0)||Number(b.kind==='review')-Number(a.kind==='review')).slice(0,limit).map(t=>t.text);
   const {correct,reference,choices,recalls,...publicChapter}=chapter;
   return {...publicChapter,scenes:await resolveSceneAssets(this.db,chapter),revisionId,version,level,rate:rule.rate,choices:choices.map(c=>c.label),opening,recall,words:wordCount(body),targets,focus,evidence,learner,adaptive:{...adaptive,focusLimit:limit,recallLimit:Math.min(adaptive.recallLimit,limit)},audit:textAudit(body,chapter.targets,matchVocabulary,level),saved:saved?{...saved,reference,effect:choices[saved.choice].effect,correctIndex:correct}:null};
  }
