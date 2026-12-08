@@ -365,6 +365,47 @@ async function verify(){
    assert.equal(await db.storyWorldCharacter.count(),16);
    assert.equal(await db.storyWorldEvent.count(),30);
    console.log('Verified persistent world, chapter gating, exclusive branches, day progression, exact choice ledger, relationship changes and opt-in character memory.');
+   const lifeResponse=await fetch(base+'/api/story/world?level=A2');
+   assert.equal(lifeResponse.status,200);
+   type LifeWorld={day:number;version:number;canAdvance:boolean;life:{budget:{balance:number;remaining:number;rent:number};places:{id:string;unlocked:boolean;activities:{id:string;status:string}[]}[];history:{id:string}[]}};
+   const life=await lifeResponse.json() as LifeWorld;
+   assert.equal(life.day,2);
+   assert.equal(life.life.budget.balance,225);
+   assert.equal(life.life.budget.remaining,6);
+   assert.equal(life.life.places.length,5);
+   assert.equal(life.life.places.find(p=>p.id==='A2:cafe')?.unlocked,false);
+   const act=(body:unknown,level='A2')=>fetch(base+'/api/story/world/activity?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const study={id:randomUUID(),activityId:'A2:study',version:life.version};
+   assert.equal((await act({...study,id:randomUUID(),activityId:'A2:shift'})).status,400);
+   assert.equal((await act({...study,id:randomUUID()},'B1')).status,400);
+   const studyResponse=await act(study);
+   assert.equal(studyResponse.status,201);
+   const studied=await studyResponse.json() as LifeWorld;
+   assert.equal(studied.life.budget.remaining,4);
+   assert.equal(studied.life.budget.balance,225);
+   assert.equal((await act(study)).status,201);
+   assert.equal(await db.storyLifeAction.count(),1);
+   assert.equal((await act({...study,id:randomUUID()})).status,409);
+   assert.equal((await act({...study,id:randomUUID(),version:studied.version})).status,400);
+   const groceries={id:randomUUID(),activityId:'A2:groceries',version:studied.version};
+   const bought=await act(groceries);
+   assert.equal(bought.status,201);
+   const shopping=await bought.json() as LifeWorld;
+   assert.equal(shopping.life.budget.balance,207);
+   assert.equal(shopping.life.budget.remaining,3);
+   assert.equal(shopping.canAdvance,true);
+   const nextLifeDay=await fetch(base+'/api/story/world/day?level=A2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:shopping.version})});
+   assert.equal(nextLifeDay.status,201);
+   const newLife=await nextLifeDay.json() as LifeWorld;
+   assert.equal(newLife.day,3);
+   assert.equal(newLife.life.budget.balance,182);
+   assert.equal(newLife.life.budget.rent,50);
+   assert.equal(newLife.life.budget.remaining,6);
+   assert.equal(newLife.life.places.find(p=>p.id==='A2:library')?.activities.find(a=>a.id==='A2:study')?.status,'ready');
+   assert.equal(await db.storyLifePlace.count(),15);
+   assert.equal(await db.storyLifeActivity.count(),24);
+   console.log('Verified persistent virtual activities, simulated budget, rent, day reset, level isolation and replay protection.');
+
 
 
 
