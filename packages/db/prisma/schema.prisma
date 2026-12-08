@@ -578,6 +578,7 @@ model WordSense {
   reviewDueAt DateTime?
   reviewVersion Int @default(0)
   reviewLogs WordSenseReview[]
+  quizItems WordSenseQuiz[]
   @@index([archivedAt, reviewDueAt])
   @@unique([wordId, fingerprint])
   @@index([wordId, archivedAt])
@@ -597,4 +598,23 @@ model WordSenseReview {
   example String
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   @@index([senseId, reviewedAt])
+}
+
+model WordSenseQuiz {
+  id String @id
+  senseId String
+  kind String
+  wordText String
+  part String
+  meaning String
+  example String
+  prompt String
+  options Json
+  answer String
+  response String?
+  correct Boolean?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  @@index([senseId, kind, answeredAt])
 }
