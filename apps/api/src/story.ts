@@ -17,11 +17,19 @@ import { readMissions, claimMission } from './story-missions';
 import { readStoryDashboard } from './story-dashboard';
 import { listeningCatalog, getListeningLesson, submitListening } from './story-listening';
 import { topicCatalog, topicLesson, submitTopic } from './topic-vocabulary';
+import { readCoreGrowth } from './core-vocabulary-growth';
+import { listCoreReading, recordCoreReading } from './core-reading-signals';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
 import { chapterIdentity, publishedRevision, previousOpening, resolveSceneAssets, storyBoard } from './story-store';
 
+class CoreReadingSignalDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(100) itemId!:string;
+ @IsString() @MaxLength(20) contextId!:string;
+ @IsIn(['lookup','understood']) kind!:string;
+}
 class CompleteDto {
  @IsString() @MaxLength(200) revisionId!:string;
  @IsUUID() id!:string;
@@ -170,6 +178,9 @@ export class StoryController{
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return topicCatalog(this.db,level);
  }
+ @Get('topics/growth') async topicGrowth(){return readCoreGrowth(this.db)}
+ @Get('topics/:id/reading') async coreReading(@Query('level') level:string,@Param('id') id:string){return listCoreReading(this.db,id,level)}
+ @Post('topics/:id/reading') async coreReadingSignal(@Query('level') level:string,@Param('id') id:string,@Body() dto:CoreReadingSignalDto,@Headers('origin') origin?:string){roleOrigin(origin);return recordCoreReading(this.db,id,level,dto)}
  @Get('topics/:id') async topic(@Query('level') level:string,@Param('id') id:string){
   if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return topicLesson(level,id);

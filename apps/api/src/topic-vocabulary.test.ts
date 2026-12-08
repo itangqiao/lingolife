@@ -4,9 +4,9 @@ import { topicUnits } from './topic-vocabulary-content';
 import { gradeTopic, topicLesson } from './topic-vocabulary';
 
 test('topic curriculum is level-specific, versioned and fully authored',()=>{
- assert.equal(topicUnits.length,6);
- assert.equal(new Set(topicUnits.map(u=>u.id)).size,6);
- for(const level of ['A2','B1','B2'])assert.equal(topicUnits.filter(u=>u.level===level).length,2);
+ assert.equal(topicUnits.length,9);
+ assert.equal(new Set(topicUnits.map(u=>u.id)).size,9);
+ for(const level of ['A2','B1','B2'])assert.equal(topicUnits.filter(u=>u.level===level).length,3);
  for(const u of topicUnits){
   assert.equal(u.items.length,4);
   assert.equal(new Set(u.items.map(i=>i.id)).size,4);
@@ -26,4 +26,25 @@ test('choice grading rejects malformed answers and measures only objective quest
  const wrong=answers.map(a=>(a+1)%3);
  assert.deepEqual(gradeTopic(u,wrong),{correct:0,total:4});
  for(const invalid of [[],[0,0,0,3],[0,0,0,.5]])assert.throws(()=>gradeTopic(u,invalid));
+});
+
+test('core reading episodes have real target occurrences, bilingual paragraphs and source overlap',()=>{
+ const units=topicUnits.filter(u=>u.series).sort((a,b)=>a.series!.episode-b.series!.episode);
+ assert.deepEqual(units.map(u=>u.level),['A2','B1','B2']);
+ assert.deepEqual(units.map(u=>u.series!.episode),[1,2,3]);
+ for(const u of units){
+  const reading=u.series!.reading;
+  assert.ok(reading.length>=3&&reading.every(p=>p.en&&p.zh));
+  const text=reading.map(p=>p.en).join(' ').toLowerCase();
+  for(const item of u.items){
+   assert.ok(text.includes(item.phrase.toLowerCase()),item.phrase+' must occur in the story');
+   assert.ok(item.core?.headword&&item.core.pos&&item.core.contrast);
+   const sources=new Set(item.core.sources);
+   assert.ok([...sources].filter(s=>s.startsWith('ielts-')).length>=2);
+   assert.ok([...sources].filter(s=>!s.startsWith('ielts-')).length>=2);
+  }
+  const publicUnit=topicLesson(u.level,u.id);
+  assert.ok(publicUnit.series?.reading.length);
+  assert.ok(publicUnit.items.every(i=>!('correct' in i)&&!('explanation' in i)));
+ }
 });

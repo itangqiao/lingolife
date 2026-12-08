@@ -503,3 +503,16 @@ model TopicVocabularyAttempt {
   @@index([level,createdAt])
   @@index([unitId,createdAt])
 }
+
+model CoreReadingSignal {
+  id String @id
+  unitId String
+  itemId String
+  level String
+  contextId String
+  kind String
+  createdAt DateTime @default(now())
+  @@unique([unitId,itemId,contextId,kind])
+  @@index([level,createdAt])
+  @@index([unitId,itemId])
+}
