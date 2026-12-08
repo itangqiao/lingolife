@@ -44,6 +44,8 @@ const eventPlace=ref('');
 function retry(){const p=pending.value;if(p)void submit(p.path,p.body)}
 function switchTab(t:typeof tab.value){tab.value=t;selected.value='';choice.value=null;activityId.value='';eventPlace.value=''}
 watch(()=>props.level,()=>{world.value=null;selected.value='';choice.value=null;lastOutcome.value=null;tab.value='life';placeId.value='';activityId.value='';eventPlace.value='';category.value='';showLocked.value=false;allowRomance.value=false;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});
+function allowLeave(){if(busy.value)return false;return !(!!pending.value||choice.value!==null||!!activityId.value)||window.confirm('离开此练习？已经保存的记录会保留，当前未提交内容将丢失。')}
+defineExpose({allowLeave});
 </script>
 <template>
 <section class="panel world">
