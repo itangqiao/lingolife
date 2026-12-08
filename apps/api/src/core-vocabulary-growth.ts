@@ -4,6 +4,7 @@ import { expansionSenseKeys } from './core-reading-expansion';
 import { themeSenseKeys } from './core-theme-content';
 import { consensusSenseKeys } from './core-consensus-content';
 import { advancedConsensusSenses } from './core-consensus-advanced';
+import { finalConsensusSenses } from './core-consensus-final';
 import { transferEvidence } from './core-transfer';
 import type { ReadingSignal } from './core-reading-signals';
 import type { TopicUnit } from './topic-vocabulary-content';
@@ -14,6 +15,7 @@ const senseKeys:Record<string,{id:string;meaning:string}>={
  ...themeSenseKeys,
  ...consensusSenseKeys,
  ...advancedConsensusSenses,
+ ...finalConsensusSenses,
  'address-home':{id:'address:n:postal',meaning:'住址、通信地址'},
  'address-issue':{id:'address:v:deal-with',meaning:'着手处理、应对'},
  'form-fill':{id:'form:n:document',meaning:'表格'},
