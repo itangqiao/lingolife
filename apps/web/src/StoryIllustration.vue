@@ -70,6 +70,19 @@ defineProps<{art:string;caption:string}>();
 <path d="M447 158H519V235H447Z" fill="#d5bf9a" stroke="#77685a" stroke-width="5"/><path d="M443 235H523V254H443Z" fill="#77685a"/><path d="M449 253V293M516 253V293" stroke="#77685a" stroke-width="7"/>
 <circle cx="236" cy="133" r="18" fill="#c49a78"/><path d="M211 153H261L275 189H199Z" fill="#6d9279"/>
 </template>
+<template v-else-if="art==='training'">
+<rect width="720" height="300" fill="#e5d9c4"/><rect y="214" width="720" height="86" fill="#8c6a50"/>
+<rect x="25" y="32" width="235" height="133" fill="#9db7b9" stroke="#53635e" stroke-width="5"/><path d="M142 32V165M25 97H260" stroke="#53635e" stroke-width="4"/>
+<rect x="393" y="34" width="292" height="126" rx="5" fill="#53635e"/><text x="417" y="62" font-family="Georgia,serif" font-size="18" fill="#f6eed8">Morning routine</text><g stroke="#e2ddd0" stroke-width="3"><path d="M421 79H654M421 99H619M421 119H639M421 139H610"/></g>
+<path d="M75 193H268V222H75Z" fill="#77685a"/><rect x="97" y="113" width="143" height="81" rx="8" fill="#586b70"/><rect x="114" y="129" width="109" height="38" rx="3" fill="#c5cec8"/><path d="M132 166V184M201 166V184" stroke="#2f454c" stroke-width="8"/>
+<g fill="#f6eed8" stroke="#77685a" stroke-width="3"><path d="M290 178H345V216H290Z M345 183Q370 183 362 205H345" fill="#f6eed8"/><path d="M374 181H427V216H374Z M427 187Q448 187 443 204H427" fill="#f6eed8"/></g>
+<rect x="467" y="187" width="145" height="93" rx="4" fill="#f6eed8" transform="rotate(-7 539 233)"/><g stroke="#8c9e9c" stroke-width="2"><path d="M489 207H586M486 224H583M484 241H580M482 258H558"/></g><path d="M625 188L636 182 670 263 663 279 650 268Z" fill="#a96854"/>
+</template>
+<template v-else-if="art==='interview'">
+<rect width="720" height="300" fill="#d9dfd8"/><rect y="205" width="720" height="95" fill="#9e826d"/><rect x="32" y="25" width="265" height="142" fill="#a8bfc0" stroke="#53635e" stroke-width="5"/><path d="M164 25V167M32 97H297" stroke="#53635e" stroke-width="4"/>
+<rect x="73" y="94" width="302" height="136" rx="9" fill="#53635e"/><rect x="84" y="106" width="280" height="111" fill="#c7d3d0"/><rect x="111" y="123" width="227" height="20" fill="#456f91"/><text x="126" y="138" font-family="Arial,sans-serif" font-size="12" fill="#f6eed8">Career questions</text><g stroke="#849b9b" stroke-width="3"><path d="M116 157H324M116 173H304M116 189H314"/></g><path d="M62 230H386L413 244H40Z" fill="#6d7877"/>
+<rect x="440" y="73" width="216" height="190" rx="6" fill="#456f91" transform="rotate(5 548 168)"/><rect x="455" y="83" width="189" height="171" rx="4" fill="#f6eed8"/><text x="470" y="106" font-family="Georgia,serif" font-size="17" fill="#456f91">Work and study</text><g stroke="#9caaac" stroke-width="2"><path d="M470 127H625M470 145H625M470 163H625M470 181H625M470 199H625M470 217H625M548 118V238"/></g><path d="M668 108L680 105 695 231 687 247 677 233Z" fill="#a96854"/>
+</template>
 <template v-else>
 <rect width="720" height="300" fill="#d6bda1"/><rect x="32" y="27" width="312" height="188" rx="4" fill="#8b9fa8" stroke="#766656" stroke-width="7"/><circle cx="269" cy="80" r="31" fill="#f5d396"/><path d="M36 178L103 127 168 177 232 123 340 179V211H36Z" fill="#597781"/><path d="M188 30V214M35 121H342" stroke="#766656" stroke-width="5"/><rect y="244" width="720" height="56" fill="#9c826d"/><ellipse cx="478" cy="248" rx="135" ry="17" fill="#805c44"/><path d="M443 260V300M512 260V300" stroke="#634d40" stroke-width="8"/>
 <g fill="#f6eed8"><rect x="398" y="220" width="35" height="22" rx="4"/><rect x="542" y="220" width="35" height="22" rx="4"/></g><path d="M445 232l52-7 29 13-55 9z" fill="#e9e0c7" stroke="#75695b" stroke-width="2"/><path d="M475 229l23 11" stroke="#75695b" stroke-width="1.5"/>
