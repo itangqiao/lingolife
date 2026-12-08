@@ -8,12 +8,13 @@ export type WorldChoice={reply:string;outcome:string;trust:number;closeness:numb
 export type WorldEvent={id:string;chapterId:string;characterId:string;chapterIndex:number;title:string;category:string;message:string;choices:WorldChoice[];after?:{eventId:string;choices:number[];delayDays:number};minTrust?:number;optionalRomance?:boolean};
 type DecisionSnapshot={characterId:string;characterName:string;title:string;category:string;reply:string;outcome:string;trust:number;closeness:number;cooperation:number;relationship?:WorldChoice['relationship']};
 type Decision={id:string;eventId:string;day:number;choice:number;revisionId:string;snapshot:unknown};
-export type Relationship={trust:number;closeness:number;cooperation:number;relationship:WorldChoice['relationship']|'acquaintance';events:number};
+export type Relationship={trust:number;closeness:number;cooperation:number;relationship:WorldChoice['relationship']|'acquaintance'|'familiar'|'collaborator';events:number};
 type Character={id:string;name:string;profile:unknown};
 type Completion={chapterIndex:number;revisionId:string|null};
 export function relationshipFor(characterId:string,decisions:Decision[]):Relationship{
  const r:Relationship={trust:0,closeness:0,cooperation:0,relationship:'acquaintance',events:0};
  for(const d of decisions){const s=d.snapshot as DecisionSnapshot;if(s.characterId!==characterId)continue;r.events++;r.trust=Math.max(0,r.trust+s.trust);r.closeness=Math.max(0,r.closeness+s.closeness);r.cooperation=Math.max(0,r.cooperation+s.cooperation);if(s.relationship)r.relationship=s.relationship}
+ if(r.relationship==='acquaintance'){if(r.trust>=4&&r.closeness>=4)r.relationship='friends';else if(r.trust>=4&&r.cooperation>=4)r.relationship='collaborator';else if(r.trust>=2)r.relationship='familiar';}
  return r;
 }
 export function eventStatus(event:WorldEvent,day:number,completions:Completion[],decisions:Decision[]){
