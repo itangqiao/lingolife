@@ -130,6 +130,44 @@ async function verify(){
    assert.equal((await historical.json() as {revisionId:string}).revisionId,'a2-01:v1');
    assert.equal((await fetch(base+'/api/cms/story/dictionary?q=address',{headers})).status,200);
    console.log('Verified protected CMS HTTP routes, stale version rejection, draft publication and pinned learner history.');
+   // Use synthetic test-only evidence; no assertion about a real dictionary's CEFR grading.
+   const bankA=await db.bank.create({data:{name:'IELTS fixture',nameKey:'ielts fixture'}});
+   const bankB=await db.bank.create({data:{name:'Graduate exam fixture',nameKey:'graduate exam fixture'}});
+   const importBank=(id:string)=>fetch(base+'/api/banks/'+id+'/words',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({words:[{text:'charge',meaning:'个人释义：收费'}]})});
+   assert.equal((await importBank(bankA.id)).status,201);
+   assert.equal((await importBank(bankB.id)).status,201);
+   const word=await db.word.findUniqueOrThrow({where:{normalized:'charge'},include:{banks:true}});
+   assert.equal(word.lexemeKey,'charge');
+   assert.equal(word.banks.length,2);
+   const fresh=await db.lexeme.findUniqueOrThrow({where:{normalized:'charge'},include:{senses:true}});
+   assert.equal(fresh.senses.length,0);
+   const sense={lexemeKey:'charge',meaning:'测试义项：收费',cefr:'A2',evidence:'Synthetic fixture, not a real dictionary claim',source:'https://example.invalid/fixture',confirmed:true};
+   assert.equal((await post('/dictionary/sense',{...sense,confirmed:false})).status,400);
+   assert.equal((await post('/dictionary/sense',{...sense,source:'javascript:alert(1)'})).status,400);
+   assert.equal((await post('/dictionary/sense',sense)).status,201);
+   assert.equal((await post('/dictionary/sense',{...sense,meaning:'测试义项：指控',cefr:'C1'})).status,201);
+   assert.equal((await post('/dictionary/sense',sense)).status,201);
+   const checked=await db.lexeme.findUniqueOrThrow({where:{normalized:'charge'},include:{senses:true}});
+   assert.equal(checked.senses.length,2);
+   assert.ok(checked.senses.every(s=>s.reviewedAt));
+   const filters=await fetch(base+'/api/cms/story/dictionary?bankId='+bankB.id+'&status=reviewed&level=C1',{headers});
+   assert.equal(filters.status,200);
+   const result=await filters.json() as {total:number;rows:{normalized:string}[]};
+   assert.equal(result.total,1);
+   assert.equal(result.rows[0].normalized,'charge');
+   await db.appSetting.upsert({where:{id:1},create:{id:1,currentBankId:bankA.id},update:{currentBankId:bankA.id}});
+   await generateStoryChapter(db,{level:'A2',provider:'api',theme:'',personalize:true},async(_provider,_system,prompt)=>{
+    const p=JSON.parse(prompt),charge=p.context.candidates.filter((c:{text:string})=>c.text==='charge');
+    assert.equal(charge.length,1);
+    assert.equal(charge[0].meaning,sense.meaning);
+    assert.ok(!prompt.includes('个人释义：收费'));
+    return JSON.stringify(sample);
+   });
+   const unchanged=await db.word.findUniqueOrThrow({where:{id:word.id}});
+   assert.equal(unchanged.mastery,'NEW');
+   assert.equal(unchanged.meaning,'个人释义：收费');
+   console.log('Verified shared bank lexeme links, independent sense levels, explicit evidence review, idempotent sense registration and eligible AI candidates.');
+
   }finally{await app.close();}
  }finally{await db.$disconnect()}
 }
