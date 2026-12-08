@@ -30,7 +30,7 @@ export function adaptivePlan(level:PublishedLevel,completions:CompletionSignal[]
  return {level,mode,chapters:recent.length,correct,accuracy,hard,easy,recallCount:recalls.length,recallRate,missedCount:missed.length,lookupHeavy,lookupTargets:signals.filter(f=>f.lookedUp).length,feedbackTargets:signals.length,focusLimit:rule.focus[index],recallLimit:Math.min(rule.focus[index],({A2:[2,3,4],B1:[3,4,5],B2:[4,5,6]}[level])[index]),wordRange,targetRange,reasons,notice:'基于最近最多5章已完成记录与对应版本的目标词反馈。回忆为自评，查词为去重目标词数；没有记录的项目保持未知。等级保持不变。'};
 }
 export type AdaptivePlan=ReturnType<typeof adaptivePlan>;
-export async function readAdaptivePlan(db:PrismaClient,level:PublishedLevel,beforeIndex?:number){
+export async function readAdaptivePlan(db:PrismaClient|import('@prisma/client').Prisma.TransactionClient,level:PublishedLevel,beforeIndex?:number){
  const completions=await db.storyChapterCompletion.findMany({where:{level,...(beforeIndex===undefined?{}:{chapterIndex:{lt:beforeIndex}})},orderBy:{chapterIndex:'desc'},take:5,select:{chapterIndex:true,correct:true,difficulty:true,revisionId:true}});
  const ids=completions.flatMap(c=>c.revisionId?[c.revisionId]:[]);
  const feedback=ids.length?await db.storyTargetFeedback.findMany({where:{revisionId:{in:ids}},select:{revisionId:true,target:true,lookedUp:true,understood:true,recall:true}}):[];
