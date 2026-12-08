@@ -6,6 +6,7 @@ import { normalizeName, normalizeWord } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
 import { ratePersonalSense, personalSenseQueue } from './personal-sense-srs';
+import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
@@ -17,6 +18,8 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
+class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; }
+class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
@@ -48,7 +51,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -126,6 +129,12 @@ export class AppController {
     const fingerprint=createHash('sha256').update(JSON.stringify([part,meaning])).digest('hex');
     return {part,meaning,example,fingerprint};
   }
+  @Post('practice/personal-sense-quiz') async personalQuiz(@Body() dto:PersonalQuizDto){
+    return issuePersonalQuiz(this.db,dto.mode,dto.bankId);
+  }
+  @Post('practice/personal-sense-quiz/:id/answer') async personalQuizAnswer(@Param('id') id:string,@Body() dto:PersonalQuizAnswerDto){
+    return answerPersonalQuiz(this.db,id,dto.answer);
+  }
   @Get('practice/personal-senses') async personalSensePractice(@Query('bankId') bankId?:string){
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
     return personalSenseQueue(this.db,bankId);
@@ -142,10 +151,10 @@ export class AppController {
   @Patch('words/:id/senses/:senseId') async editWordSense(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:WordSenseDto){
     const data=this.senseData(dto);
     try{
-      const result=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id,archivedAt:null,OR:[{reviewDueAt:null},{fingerprint:data.fingerprint}]},data:{...data,reviewVersion:{increment:1}}});
+      const result=await this.db.wordSense.updateMany({where:{id:senseId,wordId:id,archivedAt:null,OR:[{reviewDueAt:null,quizItems:{none:{answeredAt:{not:null}}}},{fingerprint:data.fingerprint}]},data:{...data,reviewVersion:{increment:1}}});
       if(!result.count){
         const sense=await this.db.wordSense.findFirst({where:{id:senseId,wordId:id,archivedAt:null},select:{id:true}});
-        if(sense)throw new ConflictException('该义项已有复习记录，修改词性或释义请归档后另建义项');
+        if(sense)throw new ConflictException('该义项已有学习记录，修改词性或释义请归档后另建义项');
         throw new NotFoundException('当前词条的有效义项不存在');
       }
       return {ok:true};
