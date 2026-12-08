@@ -377,7 +377,7 @@ async function verify(){
    const act=(body:unknown,level='A2')=>fetch(base+'/api/story/world/activity?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
    const study={id:randomUUID(),activityId:'A2:study',version:life.version};
    assert.equal((await act({...study,id:randomUUID(),activityId:'A2:shift'})).status,400);
-   assert.equal((await act({...study,id:randomUUID()},'B1')).status,400);
+   assert.equal((await act({...study,id:randomUUID(),version:0},'B1')).status,400);
    const studyResponse=await act(study);
    assert.equal(studyResponse.status,201);
    const studied=await studyResponse.json() as LifeWorld;
