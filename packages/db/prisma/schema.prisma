@@ -236,6 +236,7 @@ model Lexeme {
   forms String[] @default([])
   senses LexemeSense[]
   words Word[]
+  profiles LexemeProfile[]
 }
 
 model LexemeSense {
@@ -268,4 +269,31 @@ model StoryAsset {
   kind String
   locator String
   seasons StorySeason[]
+}
+
+model VocabularyProfileSource {
+  id String @id
+  title String
+  version String
+  sourceUrl String
+  license String
+  attribution String
+  blobSha String
+  importedAt DateTime @default(now())
+  entries LexemeProfile[]
+}
+
+model LexemeProfile {
+  sourceId String
+  rowNumber Int
+  lexemeKey String
+  headword String
+  pos String
+  cefr String
+  metadata Json
+  source VocabularyProfileSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([sourceId,rowNumber])
+  @@index([lexemeKey])
+  @@index([cefr])
 }
