@@ -516,3 +516,14 @@ model CoreReadingSignal {
   @@index([level,createdAt])
   @@index([unitId,itemId])
 }
+
+model CoreTransferAttempt {
+  id String @id
+  questionId String
+  level String
+  selected Int
+  correct Boolean
+  createdAt DateTime @default(now())
+  @@index([level,createdAt])
+  @@index([questionId,createdAt])
+}
