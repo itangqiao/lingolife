@@ -6,7 +6,7 @@ import { isPublishedLevel, levelRules } from './story-seasons';
 import { validateBundle } from './story-import';
 import { normalizeStoryTerm } from './story-forms';
 import { storyText, wordCount, type ImportedChapter, type PublishedLevel, type SenseEvidence, type Target } from './story-content';
-import { lexicalEvidence } from './story-difficulty';
+import { auditLearnerDifficulty } from './learner-difficulty';
 import { auditVocabularyProfile } from './vocabulary-profile';
 
 type Provider='api'|'codex';
@@ -95,6 +95,6 @@ export async function generateStoryChapter(db:PrismaClient,raw:unknown,model:Mod
   const response=await model(input.provider,system,generationPrompt(context));
   let chapter:ImportedChapter;
   try{chapter=validateGenerated(response,context)}catch(e){throw new BadGatewayException('生成内容校验失败：'+(e instanceof SyntaxError?'JSON 格式错误':e instanceof Error?e.message:'内容不完整')+'。请调整主题后重试。')}
-  return {chapter,expectedLatest:null,report:{words:wordCount(storyText(chapter)),targets:chapter.targets.length,reviews:chapter.targets.filter(t=>t.kind==='review').length,sourceChecked:chapter.targets.filter(t=>t.evidence).length,candidateCount:context.candidates.length,previousChapters:context.previous.length,profile:await auditVocabularyProfile(db,storyText(chapter),chapter.level),personalized:input.personalize,coverage:input.personalize?lexicalEvidence(storyText(chapter),words):null,notice:'生成结果尚未保存。等级为编辑目标，覆盖率仅基于本次最多500个个人词库记录；新候选义项需人工确认等级出处，旧章来源记录不等于完整审核。请人工审核后保存草稿。'}};
+  return {chapter,expectedLatest:null,report:{words:wordCount(storyText(chapter)),targets:chapter.targets.length,reviews:chapter.targets.filter(t=>t.kind==='review').length,sourceChecked:chapter.targets.filter(t=>t.evidence).length,candidateCount:context.candidates.length,previousChapters:context.previous.length,profile:await auditVocabularyProfile(db,storyText(chapter),chapter.level),personalized:input.personalize,coverage:input.personalize?await auditLearnerDifficulty(db,storyText(chapter)):null,notice:'生成结果尚未保存。等级为编辑目标，正文覆盖分析查询全部相关个人词库记录，词形推断和未评估分别报告；新候选义项需人工确认等级出处，旧章来源记录不等于完整审核。请人工审核后保存草稿。'}};
  }finally{generating=false}
 }
