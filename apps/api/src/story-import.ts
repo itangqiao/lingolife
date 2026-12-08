@@ -55,7 +55,7 @@ export function validateBundle(raw:unknown):Bundle{
  return b;
 }
 
-export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=false){
+export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=false,expectedLatest?:Record<string,string|null>){
  const bundle=validateBundle(raw);
  return db.$transaction(async tx=>{
   for(const a of bundle.assets){
@@ -89,6 +89,7 @@ export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=fals
     for(const t of c.targets)if(t.kind==='review')requireValue(seen.has(normalizeStoryTerm(t.text)),c.id+' 复现词无前章依据：'+t.text);
    }
    const previous=await tx.storyRevision.findFirst({where:{chapterId:c.id},orderBy:{version:'desc'},include:revisionInclude});
+   if(expectedLatest&&Object.prototype.hasOwnProperty.call(expectedLatest,c.id))requireValue((previous?.id??null)===expectedLatest[c.id],c.id+' 已有更新版本，请重新载入');
    const next=canonical(c);
    for(const [position,t] of next.targets.entries()){
     const key=normalizeStoryTerm(t.text),existing=await tx.lexeme.findUnique({where:{normalized:key}});
