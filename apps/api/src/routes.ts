@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import type { Response } from 'express';
 import { encounterId, matchVocabulary, rankVocabulary, sampleReading } from './recurrence';
 class BankDto { @IsString() @MaxLength(120) name!: string; }
-class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
+class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(100) part?: string; @IsOptional() @IsString() @MaxLength(200) phonetic?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
 class EditWordDto { @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
@@ -141,7 +141,13 @@ export class AppController {
     return this.db.$transaction(async tx=>{
       const entries = [...unique.entries()];
       await registerLexemes(tx,entries.map(([,w])=>w));
-      await tx.word.createMany({data:entries.map(([normalized,w])=>({lexemeKey:normalizeStoryTerm(w.text)||null,text:w.text.trim().replace(/\s+/gu,' '),normalized,meaning:w.meaning?.trim()||'',example:w.example?.trim()||''})),skipDuplicates:true});
+      await tx.word.createMany({data:entries.map(([normalized,w])=>({lexemeKey:normalizeStoryTerm(w.text)||null,text:w.text.trim().replace(/\s+/gu,' '),normalized,meaning:w.meaning?.trim()||'',part:w.part?.trim()||'',phonetic:w.phonetic?.trim()||'',example:w.example?.trim()||''})),skipDuplicates:true});
+      // Fill missing metadata only; preserve manually curated non-empty fields and mastery.
+      for(const [normalized,w] of entries){
+        for(const [field,value] of [['part',w.part],['phonetic',w.phonetic]] as const){
+          if(value?.trim())await tx.word.updateMany({where:{normalized,[field]:''},data:{[field]:value.trim()}});
+        }
+      }
       const words=await tx.word.findMany({where:{normalized:{in:entries.map(([key])=>key)}},select:{id:true}});
       const result=await tx.bankWord.createMany({data:words.map(word=>({bankId:id,wordId:word.id})),skipDuplicates:true});
       return {added:result.count,duplicates:dto.words.length-unique.size,existing:unique.size-result.count};
