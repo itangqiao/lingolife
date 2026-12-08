@@ -83,37 +83,59 @@
           "text": "address",
           "meaning": "地址",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "addresses"
+          ]
         },
         {
           "text": "ticket",
           "meaning": "车票",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "tickets"
+          ]
         },
         {
           "text": "rent",
           "meaning": "房租",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "rents"
+          ]
         },
         {
           "text": "includes",
           "meaning": "包括",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "include",
+            "included",
+            "including"
+          ]
         },
         {
           "text": "manager",
           "meaning": "经理",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "managers"
+          ]
         },
         {
           "text": "looking for",
           "meaning": "寻找",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "look for",
+            "looked for",
+            "looks for"
+          ]
         }
       ],
       "question": "What does the rent include?",
@@ -171,43 +193,64 @@
           "text": "manager",
           "meaning": "经理",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "managers"
+          ]
         },
         {
           "text": "looking for",
           "meaning": "寻找",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "look for",
+            "looked for",
+            "looks for"
+          ]
         },
         {
           "text": "rent",
           "meaning": "房租",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "rents"
+          ]
         },
         {
           "text": "available",
           "meaning": "有空的",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "customer",
           "meaning": "顾客",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "customers"
+          ]
         },
         {
           "text": "order",
           "meaning": "订单；点餐",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "orders",
+            "ordered",
+            "ordering"
+          ]
         },
         {
           "text": "share a flat",
           "meaning": "合租",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         }
       ],
       "question": "When does Alex need help?",
@@ -265,43 +308,66 @@
           "text": "rent",
           "meaning": "房租",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "rents"
+          ]
         },
         {
           "text": "available",
           "meaning": "可租用的；有空的",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "share",
           "meaning": "分担；共享",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "shares",
+            "shared",
+            "sharing"
+          ]
         },
         {
           "text": "cost",
           "meaning": "费用",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "costs"
+          ]
         },
         {
           "text": "bill",
           "meaning": "账单",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "bills"
+          ]
         },
         {
           "text": "details",
           "meaning": "详细信息",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "detail"
+          ]
         },
         {
           "text": "move in",
           "meaning": "搬入",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "moved in",
+            "moving in",
+            "moves in"
+          ]
         }
       ],
       "question": "What does Mia suggest before you take the room?",
@@ -359,43 +425,66 @@
           "text": "customer",
           "meaning": "顾客",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "customers"
+          ]
         },
         {
           "text": "order",
           "meaning": "订单；点餐",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "orders",
+            "ordered",
+            "ordering"
+          ]
         },
         {
           "text": "available",
           "meaning": "有空的",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "cost",
           "meaning": "费用",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "costs"
+          ]
         },
         {
           "text": "repeat",
           "meaning": "重复",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "repeats",
+            "repeated",
+            "repeating"
+          ]
         },
         {
           "text": "mistakes",
           "meaning": "错误",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "mistake"
+          ]
         },
         {
           "text": "break",
           "meaning": "休息",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "breaks"
+          ]
         }
       ],
       "question": "What does Alex tell you to do when you make a mistake?",
@@ -453,19 +542,30 @@
           "text": "customer",
           "meaning": "顾客",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "customers"
+          ]
         },
         {
           "text": "rent",
           "meaning": "房租",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "rents"
+          ]
         },
         {
           "text": "share",
           "meaning": "分担",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "shares",
+            "shared",
+            "sharing"
+          ]
         },
         {
           "text": "repair",
@@ -475,7 +575,12 @@
             "level": "A2",
             "sense": "动词：修好损坏的东西（名词 repair 为 B1）",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/repair"
-          }
+          },
+          "forms": [
+            "repairs",
+            "repaired",
+            "repairing"
+          ]
         },
         {
           "text": "quiet",
@@ -485,7 +590,8 @@
             "level": "A2",
             "sense": "形容词：安静的",
             "source": "https://dictionary.cambridge.org/dictionary/english/quiet"
-          }
+          },
+          "forms": []
         },
         {
           "text": "join",
@@ -495,13 +601,19 @@
             "level": "A2",
             "sense": "动词：和别人一起参加",
             "source": "https://dictionary.cambridge.org/dictionary/english/join?topic=expressions-used-to-describe-situations"
-          }
+          },
+          "forms": [
+            "joins",
+            "joined",
+            "joining"
+          ]
         },
         {
           "text": "rubbish",
           "meaning": "垃圾",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         }
       ],
       "question": "Why does Ben turn off the water?",
@@ -563,25 +675,39 @@
             "level": "A2",
             "sense": "动词：修好损坏的东西（名词 repair 为 B1）",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/repair"
-          }
+          },
+          "forms": [
+            "repairs",
+            "repaired",
+            "repairing"
+          ]
         },
         {
           "text": "cost",
           "meaning": "费用",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "costs"
+          ]
         },
         {
           "text": "rent",
           "meaning": "房租",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "rents"
+          ]
         },
         {
           "text": "bill",
           "meaning": "账单",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "bills"
+          ]
         },
         {
           "text": "save",
@@ -591,7 +717,12 @@
             "level": "A2",
             "sense": "动词：储存钱以供日后使用",
             "source": "https://dictionary.cambridge.org/dictionary/english/save"
-          }
+          },
+          "forms": [
+            "saves",
+            "saved",
+            "saving"
+          ]
         },
         {
           "text": "spend",
@@ -601,7 +732,12 @@
             "level": "A2",
             "sense": "动词：花钱",
             "source": "https://dictionary.cambridge.org/dictionary/english/spend"
-          }
+          },
+          "forms": [
+            "spends",
+            "spent",
+            "spending"
+          ]
         },
         {
           "text": "lesson",
@@ -611,7 +747,10 @@
             "level": "A1",
             "sense": "名词：一节课",
             "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
-          }
+          },
+          "forms": [
+            "lessons"
+          ]
         }
       ],
       "question": "Why does Lucy show you the notice?",
@@ -681,25 +820,39 @@
             "level": "A1",
             "sense": "名词：一节课",
             "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
-          }
+          },
+          "forms": [
+            "lessons"
+          ]
         },
         {
           "text": "repeat",
           "meaning": "重复",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "repeats",
+            "repeated",
+            "repeating"
+          ]
         },
         {
           "text": "customer",
           "meaning": "顾客",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "customers"
+          ]
         },
         {
           "text": "mistakes",
           "meaning": "错误",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "mistake"
+          ]
         },
         {
           "text": "describe",
@@ -709,7 +862,12 @@
             "level": "A2",
             "sense": "动词：描述事物的样子",
             "source": "https://dictionary.cambridge.org/dictionary/english/describe?topic=defining-and-explaining"
-          }
+          },
+          "forms": [
+            "describes",
+            "described",
+            "describing"
+          ]
         },
         {
           "text": "course",
@@ -719,7 +877,10 @@
             "level": "A2",
             "sense": "名词：一系列课程",
             "source": "https://dictionary.cambridge.org/dictionary/english/course"
-          }
+          },
+          "forms": [
+            "courses"
+          ]
         },
         {
           "text": "improve",
@@ -729,7 +890,12 @@
             "level": "A2",
             "sense": "动词：改善、提高",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/improve"
-          }
+          },
+          "forms": [
+            "improves",
+            "improved",
+            "improving"
+          ]
         }
       ],
       "question": "Why is the new course difficult for you to attend?",
@@ -791,7 +957,10 @@
             "level": "A2",
             "sense": "名词：一系列课程",
             "source": "https://dictionary.cambridge.org/dictionary/english/course"
-          }
+          },
+          "forms": [
+            "courses"
+          ]
         },
         {
           "text": "improve",
@@ -801,25 +970,37 @@
             "level": "A2",
             "sense": "动词：改善、提高",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/improve"
-          }
+          },
+          "forms": [
+            "improves",
+            "improved",
+            "improving"
+          ]
         },
         {
           "text": "rent",
           "meaning": "房租",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "rents"
+          ]
         },
         {
           "text": "details",
           "meaning": "详细信息",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "detail"
+          ]
         },
         {
           "text": "available",
           "meaning": "可用的",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "plan",
@@ -829,7 +1010,12 @@
             "level": "A2",
             "sense": "名词：计划；动词：制定计划",
             "source": "https://dictionary.cambridge.org/dictionary/english/plan"
-          }
+          },
+          "forms": [
+            "plans",
+            "planned",
+            "planning"
+          ]
         },
         {
           "text": "form",
@@ -839,7 +1025,10 @@
             "level": "A2",
             "sense": "名词：填写资料的表格",
             "source": "https://dictionary.cambridge.org/dictionary/english/form?topic=official-documents"
-          }
+          },
+          "forms": [
+            "forms"
+          ]
         }
       ],
       "question": "What does Alex offer you?",
@@ -905,19 +1094,30 @@
           "text": "mistakes",
           "meaning": "错误",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "mistake"
+          ]
         },
         {
           "text": "details",
           "meaning": "细节",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "detail"
+          ]
         },
         {
           "text": "repeat",
           "meaning": "重复",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "repeats",
+            "repeated",
+            "repeating"
+          ]
         },
         {
           "text": "improve",
@@ -927,7 +1127,12 @@
             "level": "A2",
             "sense": "动词：改善、提高",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/improve"
-          }
+          },
+          "forms": [
+            "improves",
+            "improved",
+            "improving"
+          ]
         },
         {
           "text": "lesson",
@@ -937,7 +1142,10 @@
             "level": "A1",
             "sense": "名词：一节课",
             "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
-          }
+          },
+          "forms": [
+            "lessons"
+          ]
         },
         {
           "text": "classmate",
@@ -947,7 +1155,10 @@
             "level": "A2",
             "sense": "名词：同班学习的人",
             "source": "https://dictionary.cambridge.org/dictionary/english/classmate"
-          }
+          },
+          "forms": [
+            "classmates"
+          ]
         },
         {
           "text": "notebook",
@@ -957,7 +1168,10 @@
             "level": "A2",
             "sense": "名词：纸质笔记本",
             "source": "https://dictionary.cambridge.org/dictionary/english/notebook"
-          }
+          },
+          "forms": [
+            "notebooks"
+          ]
         }
       ],
       "question": "Why does Eva want to improve her English?",
@@ -1016,19 +1230,30 @@
           "text": "customer",
           "meaning": "顾客",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "customers"
+          ]
         },
         {
           "text": "ticket",
           "meaning": "车票",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "tickets"
+          ]
         },
         {
           "text": "repeat",
           "meaning": "重复",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "repeats",
+            "repeated",
+            "repeating"
+          ]
         },
         {
           "text": "notice",
@@ -1038,7 +1263,10 @@
             "level": "A2",
             "sense": "名词：提供信息的公告",
             "source": "https://dictionary.cambridge.org/dictionary/english/notice"
-          }
+          },
+          "forms": [
+            "notices"
+          ]
         },
         {
           "text": "directions",
@@ -1048,13 +1276,17 @@
             "level": "A2",
             "sense": "复数名词：到达某地的路线指引",
             "source": "https://dictionary.cambridge.org/dictionary/english/directions"
-          }
+          },
+          "forms": []
         },
         {
           "text": "street",
           "meaning": "街道",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "streets"
+          ]
         },
         {
           "text": "instead",
@@ -1064,7 +1296,8 @@
             "level": "A2",
             "sense": "副词：代替、改为",
             "source": "https://dictionary.cambridge.org/dictionary/english/instead"
-          }
+          },
+          "forms": []
         }
       ],
       "question": "How does the main character find the new bus stop?",
@@ -1127,7 +1360,10 @@
             "level": "A2",
             "sense": "名词：同班学习的人",
             "source": "https://dictionary.cambridge.org/dictionary/english/classmate"
-          }
+          },
+          "forms": [
+            "classmates"
+          ]
         },
         {
           "text": "directions",
@@ -1137,7 +1373,8 @@
             "level": "A2",
             "sense": "复数名词：到达某地的路线指引",
             "source": "https://dictionary.cambridge.org/dictionary/english/directions"
-          }
+          },
+          "forms": []
         },
         {
           "text": "lesson",
@@ -1147,13 +1384,21 @@
             "level": "A1",
             "sense": "名词：一节课",
             "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
-          }
+          },
+          "forms": [
+            "lessons"
+          ]
         },
         {
           "text": "repeat",
           "meaning": "重复",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "repeats",
+            "repeated",
+            "repeating"
+          ]
         },
         {
           "text": "homework",
@@ -1163,19 +1408,22 @@
             "level": "A1",
             "sense": "名词：家庭作业",
             "source": "https://dictionary.cambridge.org/dictionary/english/homework"
-          }
+          },
+          "forms": []
         },
         {
           "text": "rest",
           "meaning": "休息",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "take care",
           "meaning": "保重",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         }
       ],
       "question": "What does Eva ask for?",
@@ -1238,7 +1486,10 @@
             "level": "A2",
             "sense": "名词：一系列课程",
             "source": "https://dictionary.cambridge.org/dictionary/english/course"
-          }
+          },
+          "forms": [
+            "courses"
+          ]
         },
         {
           "text": "describe",
@@ -1248,13 +1499,21 @@
             "level": "A2",
             "sense": "动词：描述事物的样子",
             "source": "https://dictionary.cambridge.org/dictionary/english/describe?topic=defining-and-explaining"
-          }
+          },
+          "forms": [
+            "describes",
+            "described",
+            "describing"
+          ]
         },
         {
           "text": "details",
           "meaning": "细节",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "detail"
+          ]
         },
         {
           "text": "directions",
@@ -1264,7 +1523,8 @@
             "level": "A2",
             "sense": "复数名词：到达某地的路线指引",
             "source": "https://dictionary.cambridge.org/dictionary/english/directions"
-          }
+          },
+          "forms": []
         },
         {
           "text": "plan",
@@ -1274,13 +1534,24 @@
             "level": "A2",
             "sense": "名词：计划；动词：制定计划",
             "source": "https://dictionary.cambridge.org/dictionary/english/plan"
-          }
+          },
+          "forms": [
+            "plans",
+            "planned",
+            "planning"
+          ]
         },
         {
           "text": "learn",
           "meaning": "学习",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "learns",
+            "learned",
+            "learnt",
+            "learning"
+          ]
         },
         {
           "text": "asks",
@@ -1290,7 +1561,12 @@
             "level": "A2",
             "sense": "动词 ask：邀请某人参加活动",
             "source": "https://dictionary.cambridge.org/dictionary/english/ask"
-          }
+          },
+          "forms": [
+            "ask",
+            "asked",
+            "asking"
+          ]
         }
       ],
       "question": "What does the main character want to do next?",
@@ -1359,19 +1635,28 @@
           "text": "project",
           "meaning": "项目",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "projects"
+          ]
         },
         {
           "text": "contact",
           "meaning": "联系",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "contacts"
+          ]
         },
         {
           "text": "services",
           "meaning": "服务",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "service"
+          ]
         },
         {
           "text": "reliable information",
@@ -1381,13 +1666,15 @@
             "level": "B1",
             "sense": "reliable 为 B1：可信赖的；搭配为编辑示例",
             "source": "https://dictionary.cambridge.org/dictionary/english/reliable"
-          }
+          },
+          "forms": []
         },
         {
           "text": "necessary",
           "meaning": "必要的",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "confident",
@@ -1397,7 +1684,8 @@
             "level": "B1",
             "sense": "形容词：对自己有信心的",
             "source": "https://dictionary.cambridge.org/dictionary/english/confident"
-          }
+          },
+          "forms": []
         },
         {
           "text": "schedule",
@@ -1407,13 +1695,19 @@
             "level": "B1",
             "sense": "名词：时间安排",
             "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
-          }
+          },
+          "forms": [
+            "schedules"
+          ]
         },
         {
           "text": "experience",
           "meaning": "经验",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "experiences"
+          ]
         },
         {
           "text": "prepare",
@@ -1423,13 +1717,21 @@
             "level": "B1",
             "sense": "动词：准备",
             "source": "https://dictionary.cambridge.org/dictionary/english/prepare"
-          }
+          },
+          "forms": [
+            "prepares",
+            "prepared",
+            "preparing"
+          ]
         },
         {
           "text": "routes",
           "meaning": "路线",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "route"
+          ]
         }
       ],
       "question": "Why does Grace encourage you to join the project?",
@@ -1490,7 +1792,10 @@
           "text": "routes",
           "meaning": "路线",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "route"
+          ]
         },
         {
           "text": "reliable information",
@@ -1500,7 +1805,8 @@
             "level": "B1",
             "sense": "reliable 为 B1：可信赖的；搭配为编辑示例",
             "source": "https://dictionary.cambridge.org/dictionary/english/reliable"
-          }
+          },
+          "forms": []
         },
         {
           "text": "schedule",
@@ -1510,7 +1816,10 @@
             "level": "B1",
             "sense": "名词：时间安排",
             "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
-          }
+          },
+          "forms": [
+            "schedules"
+          ]
         },
         {
           "text": "confident",
@@ -1520,7 +1829,8 @@
             "level": "B1",
             "sense": "形容词：对自己有信心的",
             "source": "https://dictionary.cambridge.org/dictionary/english/confident"
-          }
+          },
+          "forms": []
         },
         {
           "text": "embarrassed",
@@ -1530,13 +1840,15 @@
             "level": "B1",
             "sense": "形容词：感到尴尬的",
             "source": "https://dictionary.cambridge.org/dictionary/english/embarrassed"
-          }
+          },
+          "forms": []
         },
         {
           "text": "manage",
           "meaning": "应付；设法处理",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "appointment",
@@ -1546,13 +1858,19 @@
             "level": "A2",
             "sense": "名词：约定的见面时间",
             "source": "https://dictionary.cambridge.org/dictionary/english/appointment"
-          }
+          },
+          "forms": [
+            "appointments"
+          ]
         },
         {
           "text": "opinions",
           "meaning": "意见",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "opinion"
+          ]
         },
         {
           "text": "lesson",
@@ -1562,7 +1880,10 @@
             "level": "A1",
             "sense": "名词：一节课",
             "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
-          }
+          },
+          "forms": [
+            "lessons"
+          ]
         },
         {
           "text": "communication",
@@ -1572,7 +1893,8 @@
             "level": "B1",
             "sense": "名词：信息交流",
             "source": "https://dictionary.cambridge.org/dictionary/english/communication"
-          }
+          },
+          "forms": []
         }
       ],
       "question": "What did the team learn from the problem with the bus guide?",
@@ -1637,7 +1959,10 @@
             "level": "A1",
             "sense": "名词：一节课",
             "source": "https://dictionary.cambridge.org/dictionary/english/lesson?topic=classes-courses-and-coursework"
-          }
+          },
+          "forms": [
+            "lessons"
+          ]
         },
         {
           "text": "schedule",
@@ -1647,13 +1972,19 @@
             "level": "B1",
             "sense": "名词：时间安排",
             "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
-          }
+          },
+          "forms": [
+            "schedules"
+          ]
         },
         {
           "text": "experience",
           "meaning": "经历",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "experiences"
+          ]
         },
         {
           "text": "communication",
@@ -1663,7 +1994,8 @@
             "level": "B1",
             "sense": "名词：信息交流",
             "source": "https://dictionary.cambridge.org/dictionary/english/communication"
-          }
+          },
+          "forms": []
         },
         {
           "text": "embarrassed",
@@ -1673,13 +2005,17 @@
             "level": "B1",
             "sense": "形容词：感到尴尬的",
             "source": "https://dictionary.cambridge.org/dictionary/english/embarrassed"
-          }
+          },
+          "forms": []
         },
         {
           "text": "services",
           "meaning": "服务",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "service"
+          ]
         },
         {
           "text": "access",
@@ -1689,19 +2025,24 @@
             "level": "B1",
             "sense": "名词：使用某物的机会（internet access；动词义另行审核）",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/access"
-          }
+          },
+          "forms": []
         },
         {
           "text": "difficulty",
           "meaning": "困难",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "suggestions",
           "meaning": "建议",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "suggestion"
+          ]
         },
         {
           "text": "solution",
@@ -1711,7 +2052,10 @@
             "level": "B1",
             "sense": "名词：解决问题的办法",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/solution"
-          }
+          },
+          "forms": [
+            "solutions"
+          ]
         }
       ],
       "question": "What changes your plan for the phone lesson?",
@@ -1772,7 +2116,10 @@
           "text": "project",
           "meaning": "项目",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "projects"
+          ]
         },
         {
           "text": "schedule",
@@ -1782,13 +2129,19 @@
             "level": "B1",
             "sense": "名词：时间安排",
             "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
-          }
+          },
+          "forms": [
+            "schedules"
+          ]
         },
         {
           "text": "services",
           "meaning": "服务",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "service"
+          ]
         },
         {
           "text": "reliable information",
@@ -1798,7 +2151,8 @@
             "level": "B1",
             "sense": "reliable 为 B1：可信赖的；搭配为编辑示例",
             "source": "https://dictionary.cambridge.org/dictionary/english/reliable"
-          }
+          },
+          "forms": []
         },
         {
           "text": "appointment",
@@ -1808,7 +2162,10 @@
             "level": "A2",
             "sense": "名词：约定的见面时间",
             "source": "https://dictionary.cambridge.org/dictionary/english/appointment"
-          }
+          },
+          "forms": [
+            "appointments"
+          ]
         },
         {
           "text": "confident",
@@ -1818,25 +2175,33 @@
             "level": "B1",
             "sense": "形容词：对自己有信心的",
             "source": "https://dictionary.cambridge.org/dictionary/english/confident"
-          }
+          },
+          "forms": []
         },
         {
           "text": "opinions",
           "meaning": "意见",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "opinion"
+          ]
         },
         {
           "text": "suggestions",
           "meaning": "建议",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "suggestion"
+          ]
         },
         {
           "text": "patient",
           "meaning": "有耐心的",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "opportunity",
@@ -1846,7 +2211,10 @@
             "level": "B1",
             "sense": "名词：做某事的机会",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/opportunity"
-          }
+          },
+          "forms": [
+            "opportunities"
+          ]
         }
       ],
       "question": "Which detail best shows the longer-term value of the project?",
@@ -1919,7 +2287,12 @@
             "level": "B1",
             "sense": "动词：准备",
             "source": "https://dictionary.cambridge.org/dictionary/english/prepare"
-          }
+          },
+          "forms": [
+            "prepares",
+            "prepared",
+            "preparing"
+          ]
         },
         {
           "text": "reliable information",
@@ -1929,7 +2302,8 @@
             "level": "B1",
             "sense": "reliable 为 B1：可信赖的；搭配为编辑示例",
             "source": "https://dictionary.cambridge.org/dictionary/english/reliable"
-          }
+          },
+          "forms": []
         },
         {
           "text": "schedule",
@@ -1939,7 +2313,10 @@
             "level": "B1",
             "sense": "名词：时间安排",
             "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
-          }
+          },
+          "forms": [
+            "schedules"
+          ]
         },
         {
           "text": "confident",
@@ -1949,19 +2326,22 @@
             "level": "B1",
             "sense": "形容词：对自己有信心的",
             "source": "https://dictionary.cambridge.org/dictionary/english/confident"
-          }
+          },
+          "forms": []
         },
         {
           "text": "difficulty",
           "meaning": "困难",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "training",
           "meaning": "培训",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "routine",
@@ -1971,25 +2351,33 @@
             "level": "B1",
             "sense": "名词：平时经常遵循的做事方式",
             "source": "https://dictionary.cambridge.org/dictionary/english/routine"
-          }
+          },
+          "forms": []
         },
         {
           "text": "tasks",
           "meaning": "任务",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "task"
+          ]
         },
         {
           "text": "customer",
           "meaning": "顾客",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "customers"
+          ]
         },
         {
           "text": "practice",
           "meaning": "练习",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         }
       ],
       "question": "Why does the narrator change the training list?",
@@ -2050,13 +2438,17 @@
           "text": "training",
           "meaning": "培训",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "experience",
           "meaning": "经历",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "experiences"
+          ]
         },
         {
           "text": "schedule",
@@ -2066,13 +2458,17 @@
             "level": "B1",
             "sense": "名词：时间安排",
             "source": "https://dictionary.cambridge.org/dictionary/english/schedule"
-          }
+          },
+          "forms": [
+            "schedules"
+          ]
         },
         {
           "text": "manage",
           "meaning": "应付；处理",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "solution",
@@ -2082,7 +2478,10 @@
             "level": "B1",
             "sense": "名词：解决问题的办法",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/solution"
-          }
+          },
+          "forms": [
+            "solutions"
+          ]
         },
         {
           "text": "communication",
@@ -2092,31 +2491,44 @@
             "level": "B1",
             "sense": "名词：信息交流",
             "source": "https://dictionary.cambridge.org/dictionary/english/communication"
-          }
+          },
+          "forms": []
         },
         {
           "text": "apply",
           "meaning": "申请",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "applies",
+            "applied",
+            "applying"
+          ]
         },
         {
           "text": "interview",
           "meaning": "面试",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "interviews"
+          ]
         },
         {
           "text": "promises",
           "meaning": "承诺",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "promise"
+          ]
         },
         {
           "text": "available",
           "meaning": "有空的",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         }
       ],
       "question": "What is the main problem the narrator needs to solve?",
@@ -2193,25 +2605,29 @@
             "level": "B2",
             "sense": "名词：收入",
             "source": "https://dictionary.cambridge.org/dictionary/english/income"
-          }
+          },
+          "forms": []
         },
         {
           "text": "financial pressure",
           "meaning": "财务压力",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "use resources",
           "meaning": "使用资源",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "job security",
           "meaning": "工作保障",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "long-term prospects",
@@ -2221,7 +2637,8 @@
             "level": "B2",
             "sense": "prospects 为 B2：未来成功的可能性；搭配为编辑示例",
             "source": "https://dictionary.cambridge.org/dictionary/english/prospect"
-          }
+          },
+          "forms": []
         },
         {
           "text": "priorities",
@@ -2231,7 +2648,10 @@
             "level": "B2",
             "sense": "名词：优先处理的事项",
             "source": "https://dictionary.cambridge.org/dictionary/english/priority"
-          }
+          },
+          "forms": [
+            "priority"
+          ]
         },
         {
           "text": "responsibility",
@@ -2241,7 +2661,8 @@
             "level": "B2",
             "sense": "名词：职责",
             "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
-          }
+          },
+          "forms": []
         },
         {
           "text": "cooperation",
@@ -2251,7 +2672,8 @@
             "level": "B2",
             "sense": "名词：合作",
             "source": "https://dictionary.cambridge.org/dictionary/english/cooperation"
-          }
+          },
+          "forms": []
         },
         {
           "text": "contract",
@@ -2261,13 +2683,17 @@
             "level": "B1",
             "sense": "名词：合同",
             "source": "https://dictionary.cambridge.org/dictionary/english/contract"
-          }
+          },
+          "forms": [
+            "contracts"
+          ]
         },
         {
           "text": "balance",
           "meaning": "平衡",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "proposal",
@@ -2277,7 +2703,10 @@
             "level": "B2",
             "sense": "名词：建议、计划",
             "source": "https://dictionary.cambridge.org/dictionary/english/proposal"
-          }
+          },
+          "forms": [
+            "proposals"
+          ]
         },
         {
           "text": "uncertain",
@@ -2287,7 +2716,8 @@
             "level": "B2",
             "sense": "形容词：不确定的",
             "source": "https://dictionary.cambridge.org/dictionary/english/uncertain"
-          }
+          },
+          "forms": []
         }
       ],
       "question": "What is the central dilemma facing the narrator at the end of the chapter?",
@@ -2356,13 +2786,15 @@
             "level": "B2",
             "sense": "名词：收入",
             "source": "https://dictionary.cambridge.org/dictionary/english/income"
-          }
+          },
+          "forms": []
         },
         {
           "text": "financial pressure",
           "meaning": "财务压力",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "cooperation",
@@ -2372,7 +2804,8 @@
             "level": "B2",
             "sense": "名词：合作",
             "source": "https://dictionary.cambridge.org/dictionary/english/cooperation"
-          }
+          },
+          "forms": []
         },
         {
           "text": "contract",
@@ -2382,13 +2815,17 @@
             "level": "B1",
             "sense": "名词：合同",
             "source": "https://dictionary.cambridge.org/dictionary/english/contract"
-          }
+          },
+          "forms": [
+            "contracts"
+          ]
         },
         {
           "text": "balance",
           "meaning": "平衡",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "proposal",
@@ -2398,7 +2835,10 @@
             "level": "B2",
             "sense": "名词：建议、计划",
             "source": "https://dictionary.cambridge.org/dictionary/english/proposal"
-          }
+          },
+          "forms": [
+            "proposals"
+          ]
         },
         {
           "text": "priorities",
@@ -2408,7 +2848,10 @@
             "level": "B2",
             "sense": "名词：优先处理的事项",
             "source": "https://dictionary.cambridge.org/dictionary/english/priority"
-          }
+          },
+          "forms": [
+            "priority"
+          ]
         },
         {
           "text": "uncertain",
@@ -2418,19 +2861,28 @@
             "level": "B2",
             "sense": "形容词：不确定的",
             "source": "https://dictionary.cambridge.org/dictionary/english/uncertain"
-          }
+          },
+          "forms": []
         },
         {
           "text": "measure",
           "meaning": "衡量标准",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "measures",
+            "measured",
+            "measuring"
+          ]
         },
         {
           "text": "limits",
           "meaning": "局限性",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "limit"
+          ]
         },
         {
           "text": "feedback",
@@ -2440,7 +2892,8 @@
             "level": "B2",
             "sense": "名词：意见反馈",
             "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
-          }
+          },
+          "forms": []
         },
         {
           "text": "assume",
@@ -2450,7 +2903,12 @@
             "level": "B2",
             "sense": "动词：在没有证据时认为某事为真",
             "source": "https://dictionary.cambridge.org/dictionary/english/assume"
-          }
+          },
+          "forms": [
+            "assumes",
+            "assumed",
+            "assuming"
+          ]
         }
       ],
       "question": "Why is the complaints report insufficient on its own?",
@@ -2520,7 +2978,10 @@
             "level": "B2",
             "sense": "名词：建议、计划",
             "source": "https://dictionary.cambridge.org/dictionary/english/proposal"
-          }
+          },
+          "forms": [
+            "proposals"
+          ]
         },
         {
           "text": "priorities",
@@ -2530,7 +2991,10 @@
             "level": "B2",
             "sense": "名词：优先处理的事项",
             "source": "https://dictionary.cambridge.org/dictionary/english/priority"
-          }
+          },
+          "forms": [
+            "priority"
+          ]
         },
         {
           "text": "contract",
@@ -2540,13 +3004,17 @@
             "level": "B1",
             "sense": "名词：合同",
             "source": "https://dictionary.cambridge.org/dictionary/english/contract"
-          }
+          },
+          "forms": [
+            "contracts"
+          ]
         },
         {
           "text": "financial pressure",
           "meaning": "财务压力",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "feedback",
@@ -2556,13 +3024,19 @@
             "level": "B2",
             "sense": "名词：意见反馈",
             "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
-          }
+          },
+          "forms": []
         },
         {
           "text": "measure",
           "meaning": "衡量",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "measures",
+            "measured",
+            "measuring"
+          ]
         },
         {
           "text": "responsibility",
@@ -2572,37 +3046,53 @@
             "level": "B2",
             "sense": "名词：职责",
             "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
-          }
+          },
+          "forms": []
         },
         {
           "text": "agreement",
           "meaning": "协议",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "agreements"
+          ]
         },
         {
           "text": "efficient",
           "meaning": "高效的",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "requirement",
           "meaning": "要求",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "requirements"
+          ]
         },
         {
           "text": "trial",
           "meaning": "试行",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "trials"
+          ]
         },
         {
           "text": "approve",
           "meaning": "批准",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "approves",
+            "approved",
+            "approving"
+          ]
         }
       ],
       "question": "What allows the team to reach a practical agreement?",
@@ -2668,7 +3158,10 @@
           "text": "trial",
           "meaning": "试行",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "trials"
+          ]
         },
         {
           "text": "feedback",
@@ -2678,31 +3171,44 @@
             "level": "B2",
             "sense": "名词：意见反馈",
             "source": "https://dictionary.cambridge.org/dictionary/english/feedback"
-          }
+          },
+          "forms": []
         },
         {
           "text": "financial pressure",
           "meaning": "财务压力",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "requirement",
           "meaning": "要求",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "requirements"
+          ]
         },
         {
           "text": "measure",
           "meaning": "衡量",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "measures",
+            "measured",
+            "measuring"
+          ]
         },
         {
           "text": "limits",
           "meaning": "局限",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "limit"
+          ]
         },
         {
           "text": "contract",
@@ -2712,19 +3218,26 @@
             "level": "B1",
             "sense": "名词：合同",
             "source": "https://dictionary.cambridge.org/dictionary/english/contract"
-          }
+          },
+          "forms": [
+            "contracts"
+          ]
         },
         {
           "text": "balance",
           "meaning": "平衡",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "agreement",
           "meaning": "协议",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "agreements"
+          ]
         },
         {
           "text": "responsibility",
@@ -2734,19 +3247,22 @@
             "level": "B2",
             "sense": "名词：职责",
             "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
-          }
+          },
+          "forms": []
         },
         {
           "text": "average",
           "meaning": "平均的",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "permanent",
           "meaning": "永久的",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         }
       ],
       "question": "Why does the narrator recommend further testing despite positive results?",
@@ -2831,7 +3347,8 @@
             "level": "B2",
             "sense": "名词：职责",
             "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
-          }
+          },
+          "forms": []
         },
         {
           "text": "proposal",
@@ -2841,7 +3358,10 @@
             "level": "B2",
             "sense": "名词：建议、计划",
             "source": "https://dictionary.cambridge.org/dictionary/english/proposal"
-          }
+          },
+          "forms": [
+            "proposals"
+          ]
         },
         {
           "text": "priorities",
@@ -2851,13 +3371,17 @@
             "level": "B2",
             "sense": "名词：优先处理的事项",
             "source": "https://dictionary.cambridge.org/dictionary/english/priority"
-          }
+          },
+          "forms": [
+            "priority"
+          ]
         },
         {
           "text": "financial pressure",
           "meaning": "财务压力",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "long-term prospects",
@@ -2867,25 +3391,35 @@
             "level": "B2",
             "sense": "prospects 为 B2：未来成功的可能性；搭配为编辑示例",
             "source": "https://dictionary.cambridge.org/dictionary/english/prospect"
-          }
+          },
+          "forms": []
         },
         {
           "text": "agreement",
           "meaning": "协议",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "agreements"
+          ]
         },
         {
           "text": "balance",
           "meaning": "平衡",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "measure",
           "meaning": "衡量",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "measures",
+            "measured",
+            "measuring"
+          ]
         },
         {
           "text": "opportunity",
@@ -2895,7 +3429,10 @@
             "level": "B1",
             "sense": "名词：做某事的机会",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/opportunity"
-          }
+          },
+          "forms": [
+            "opportunities"
+          ]
         },
         {
           "text": "commitment",
@@ -2905,19 +3442,26 @@
             "level": "B2",
             "sense": "名词：承诺、承担的责任或投入",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/commitment"
-          }
+          },
+          "forms": [
+            "commitments"
+          ]
         },
         {
           "text": "amount of work",
           "meaning": "工作量",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "conditions",
           "meaning": "条件",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "condition"
+          ]
         }
       ],
       "question": "Why does the narrator suggest an initial review period?",
@@ -2987,7 +3531,8 @@
             "level": "B2",
             "sense": "prospects 为 B2：未来成功的可能性；搭配为编辑示例",
             "source": "https://dictionary.cambridge.org/dictionary/english/prospect"
-          }
+          },
+          "forms": []
         },
         {
           "text": "responsibility",
@@ -2997,7 +3542,8 @@
             "level": "B2",
             "sense": "名词：职责",
             "source": "https://dictionary.cambridge.org/dictionary/english/responsibility"
-          }
+          },
+          "forms": []
         },
         {
           "text": "priorities",
@@ -3007,31 +3553,44 @@
             "level": "B2",
             "sense": "名词：优先处理的事项",
             "source": "https://dictionary.cambridge.org/dictionary/english/priority"
-          }
+          },
+          "forms": [
+            "priority"
+          ]
         },
         {
           "text": "agreement",
           "meaning": "协议",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "agreements"
+          ]
         },
         {
           "text": "requirement",
           "meaning": "要求",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "requirements"
+          ]
         },
         {
           "text": "amount of work",
           "meaning": "工作量",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": []
         },
         {
           "text": "conditions",
           "meaning": "条件",
           "kind": "review",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "condition"
+          ]
         },
         {
           "text": "commitment",
@@ -3041,7 +3600,10 @@
             "level": "B2",
             "sense": "名词：承诺、承担的责任或投入",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/commitment"
-          }
+          },
+          "forms": [
+            "commitments"
+          ]
         },
         {
           "text": "income",
@@ -3051,7 +3613,8 @@
             "level": "B2",
             "sense": "名词：收入",
             "source": "https://dictionary.cambridge.org/dictionary/english/income"
-          }
+          },
+          "forms": []
         },
         {
           "text": "candidate",
@@ -3061,13 +3624,19 @@
             "level": "B2",
             "sense": "名词：职位的申请人",
             "source": "https://dictionary.cambridge.org/dictionary/learner-english/candidate"
-          }
+          },
+          "forms": [
+            "candidates"
+          ]
         },
         {
           "text": "salary",
           "meaning": "薪资",
           "kind": "new",
-          "evidence": null
+          "evidence": null,
+          "forms": [
+            "salaries"
+          ]
         },
         {
           "text": "performance",
@@ -3077,7 +3646,8 @@
             "level": "B2",
             "sense": "名词：完成工作或活动的表现",
             "source": "https://dictionary.cambridge.org/dictionary/english/performance"
-          }
+          },
+          "forms": []
         }
       ],
       "question": "What does the narrator still need before comparing the two roles fairly?",
@@ -3113,6 +3683,103 @@
           ]
         }
       ]
+    }
+  ],
+  "assets": [
+    {
+      "key": "arrival",
+      "kind": "builtin-svg",
+      "locator": "arrival"
+    },
+    {
+      "key": "community",
+      "kind": "builtin-svg",
+      "locator": "community"
+    },
+    {
+      "key": "office",
+      "kind": "builtin-svg",
+      "locator": "office"
+    },
+    {
+      "key": "home",
+      "kind": "builtin-svg",
+      "locator": "home"
+    },
+    {
+      "key": "cafe",
+      "kind": "builtin-svg",
+      "locator": "cafe"
+    },
+    {
+      "key": "notice",
+      "kind": "builtin-svg",
+      "locator": "notice"
+    },
+    {
+      "key": "evening",
+      "kind": "builtin-svg",
+      "locator": "evening"
+    },
+    {
+      "key": "work",
+      "kind": "builtin-svg",
+      "locator": "work"
+    },
+    {
+      "key": "kitchen",
+      "kind": "builtin-svg",
+      "locator": "kitchen"
+    },
+    {
+      "key": "repair",
+      "kind": "builtin-svg",
+      "locator": "repair"
+    },
+    {
+      "key": "budget",
+      "kind": "builtin-svg",
+      "locator": "budget"
+    },
+    {
+      "key": "classroom",
+      "kind": "builtin-svg",
+      "locator": "classroom"
+    },
+    {
+      "key": "notebook",
+      "kind": "builtin-svg",
+      "locator": "notebook"
+    },
+    {
+      "key": "station",
+      "kind": "builtin-svg",
+      "locator": "station"
+    },
+    {
+      "key": "empty-chair",
+      "kind": "builtin-svg",
+      "locator": "empty-chair"
+    },
+    {
+      "key": "training",
+      "kind": "builtin-svg",
+      "locator": "training"
+    },
+    {
+      "key": "meeting",
+      "kind": "builtin-svg",
+      "locator": "meeting"
+    },
+    {
+      "key": "report",
+      "kind": "builtin-svg",
+      "locator": "report"
+    },
+    {
+      "key": "interview",
+      "kind": "builtin-svg",
+      "locator": "interview"
     }
   ]
 }
