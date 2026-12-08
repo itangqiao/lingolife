@@ -22,6 +22,7 @@ import { transferCatalog, submitTransfer } from './core-transfer';
 import { relationNodes } from './core-relations';
 import { readCoreReadingPlan } from './adaptive-reading-plan';
 import { captureReadingWord, readingCaptureList } from './core-reading-capture';
+import { readReadingRecurrence } from './reading-capture-recurrence';
 import { listCoreReading, recordCoreReading } from './core-reading-signals';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
@@ -199,6 +200,7 @@ export class StoryController{
  @Post('topics/relations/practice') async relationSubmit(@Query('level') level:string,@Body() dto:CoreTransferDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return submitTransfer(this.db,level,dto,'relations')}
  @Get('topics/transfer') async transfer(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return transferCatalog(this.db,level)}
  @Post('topics/transfer') async transferSubmit(@Query('level') level:string,@Body() dto:CoreTransferDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return submitTransfer(this.db,level,dto)}
+ @Get('topics/recurrence') async readingRecurrence(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return readReadingRecurrence(this.db,level)}
  @Get('topics/captures') async captures(@Query('level') level='A2',@Query('unitId') unitId?:string){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return readingCaptureList(this.db,level,unitId)}
  @Post('topics/:id/capture') async capture(@Query('level') level:string,@Param('id') id:string,@Body() dto:CoreReadingCaptureDto,@Headers('origin') origin?:string){roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return captureReadingWord(this.db,id,level,dto)}
  @Get('topics/:id/reading') async coreReading(@Query('level') level:string,@Param('id') id:string){return listCoreReading(this.db,id,level)}
