@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { coreReadingUnits } from './core-reading-content';
 import { expansionSenseKeys } from './core-reading-expansion';
+import { themeSenseKeys } from './core-theme-content';
 import { transferEvidence } from './core-transfer';
 import type { ReadingSignal } from './core-reading-signals';
 import type { TopicUnit } from './topic-vocabulary-content';
@@ -8,6 +9,7 @@ import type { TopicUnit } from './topic-vocabulary-content';
 export type GrowthAttempt={id:string;unitId:string;level:string;answers:unknown;expression:string;selfAssessment:string;createdAt:Date};
 const senseKeys:Record<string,{id:string;meaning:string}>={
  ...expansionSenseKeys,
+ ...themeSenseKeys,
  'address-home':{id:'address:n:postal',meaning:'住址、通信地址'},
  'address-issue':{id:'address:v:deal-with',meaning:'着手处理、应对'},
  'form-fill':{id:'form:n:document',meaning:'表格'},

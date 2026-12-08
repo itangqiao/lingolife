@@ -4,7 +4,7 @@ import { buildCoreGrowth,includesExpression,type GrowthAttempt } from './core-vo
 const make=(id:string,unitId:string,level:string,answers:number[],expression:string,date:string):GrowthAttempt=>({id,unitId,level,answers,expression,selfAssessment:'independent',createdAt:new Date(date)});
 test('initial evidence is empty, while authored senses and expressions remain visible',()=>{
  const r=buildCoreGrowth([]);
- assert.deepEqual(r.summary,{headwords:17,senses:23,expressions:24,assessed:0,needsReview:0,latestCorrect:0,expressionMatches:0});
+ assert.deepEqual(r.summary,{headwords:38,senses:45,expressions:48,assessed:0,needsReview:0,latestCorrect:0,expressionMatches:0});
  const address=r.items.find(w=>w.headword==='address')!;
  assert.equal(address.senses.length,2);
  assert.equal(r.items.find(w=>w.headword==='form')!.senses.find(s=>s.id==='form:n:document')!.expressions.length,2);
@@ -40,4 +40,18 @@ test('reading evidence is scoped to real paragraph, exact item and level',()=>{
  const action=word.senses.find(s=>s.id==='address:v:deal-with')!.expressions[0];
  assert.equal(postal.lookupContexts,1);assert.equal(postal.understoodContexts,1);
  assert.equal(postal.attempts,0);assert.equal(action.lookupContexts,0);
+});
+
+test('thematic extensions reuse the same sense only for explicitly linked expressions',()=>{
+ const g=buildCoreGrowth([]);
+ const range=g.items.find(w=>w.headword==='range')!;
+ const variety=range.senses.find(s=>s.id==='range:n:variety')!;
+ assert.equal(variety.expressions.length,2);
+ assert.deepEqual(variety.expressions.map(e=>e.phrase).sort(),['a range of activities','a range of courses']);
+ const issue=g.items.find(w=>w.headword==='issue')!;
+ assert.equal(issue.senses.find(s=>s.id==='issue:n:problem')!.expressions.length,2);
+ const access=g.items.find(w=>w.headword==='access')!;
+ assert.equal(access.senses.length,2);
+ assert.equal(access.senses.find(s=>s.id==='access:v:use')!.expressions[0].phrase,'access the service');
+ assert.equal(access.senses.find(s=>s.id==='access:n:availability')!.expressions[0].phrase,'have access to');
 });

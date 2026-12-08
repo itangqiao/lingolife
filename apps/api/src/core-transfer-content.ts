@@ -1,4 +1,5 @@
 import { coreReadingUnits } from './core-reading-content';
+import { themeTransferEntries } from './core-theme-transfer';
 import type { PublishedLevel } from './story-content';
 type Scenario={domain:string;sentence:string;options:[string,string,string];correct:number;translation:string;why:string};
 type Entry={itemId:string;scenes:[Scenario,Scenario]};
@@ -77,7 +78,8 @@ const entries:Entry[]=[
 {itemId:'effect-impact',scenes:[
  scene('健康研究','Regular exercise may ____ sleep quality.',['have an effect at','have an effect on','have an effect with'],1,'规律运动可能影响睡眠质量。','have an effect on 是固定搭配。'),
  scene('经济评论','Higher transport costs could ____ the price of food.',['have an effect on','have an effect in','have an effect from'],0,'运输成本上升可能影响食品价格。','effect 作名词，用 on 引出受影响对象。')]}
-
+,
+ ...themeTransferEntries
 ];
 export const transferQuestions=entries.flatMap(entry=>{
  const unit=coreReadingUnits.find(u=>u.items.some(i=>i.id===entry.itemId))!;
