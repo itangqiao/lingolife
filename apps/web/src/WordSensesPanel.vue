@@ -1,7 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-const props=defineProps<{wordId:string}>();
-type Sense={id:string;part:string;meaning:string;example:string;archivedAt:string|null};
+const props=defineProps<{wordId:string;wordText:string}>();
+type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';
+type Sense={id:string;part:string;meaning:string;example:string;archivedAt:string|null;mastery:Mastery;reviewDueAt:string|null;reviewVersion:number};
+const levels:{value:Mastery;label:string}[]=[{value:'NEW',label:'½ 星 · 生词'},{value:'PASSIVE',label:'1 星 · 能理解'},{value:'LEARNING',label:'2 星 · 正在运用'},{value:'ACTIVE',label:'3 星 · 主动使用'}];
+const ratings=[{value:1,label:'忘记'},{value:2,label:'困难'},{value:3,label:'记得'},{value:4,label:'容易'}];
+const dialog=ref<HTMLDialogElement|null>(null),review=ref<Sense|null>(null),revealed=ref(false),reviewError=ref('');
+const pending=ref<{id:string;version:number;rating:number}|null>(null);
+function due(s:Sense){return !s.archivedAt&&!!s.example.trim()&&(!s.reviewDueAt||Date.parse(s.reviewDueAt)<=Date.now())}
+function scheduleLabel(s:Sense){return !s.example.trim()?'待补语境例句':!s.reviewDueAt?'新卡 · 待学习':due(s)?'已到期':('下次 '+new Date(s.reviewDueAt).toLocaleString())}
+function startReview(s:Sense){if(!due(s)||busy.value)return;review.value={...s};revealed.value=false;reviewError.value='';pending.value=null;dialog.value?.showModal()}
+function endReview(){dialog.value?.close();review.value=null;pending.value=null;reviewError.value=''}
+async function submitRating(rating:number){
+  if(!review.value||!revealed.value||busy.value)return;
+  const s=review.value;
+  pending.value??={id:crypto.randomUUID(),version:s.reviewVersion,rating};
+  busy.value=true;reviewError.value='';
+  try{
+    await request('/'+encodeURIComponent(s.id)+'/review',{method:'POST',body:JSON.stringify(pending.value)});
+    await load();endReview();
+  }catch(e){reviewError.value=e instanceof Error?e.message:'复习提交失败'}finally{busy.value=false}
+}
+function setMastery(s:Sense,event:Event){
+  const mastery=(event.target as HTMLSelectElement).value;
+  void run(async()=>{await request('/'+encodeURIComponent(s.id)+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});await load()});
+}
 const senses=ref<Sense[]>([]),busy=ref(false),error=ref(''),loaded=ref(false),showArchived=ref(false);
 const editing=ref<string|null>(null);
 const draft=ref({part:'',meaning:'',example:''});
@@ -39,7 +62,7 @@ onMounted(()=>void run(load));
 <template>
   <section class="sense-panel" aria-label="个人义项">
     <h3>个人义项 · 多词性</h3>
-    <p class="sub">每条记录保存一个词性及具体释义。个人笔记独立于原词条摘要、审核词典和学习记录；目前星级仍按整个词条统计。</p>
+    <p class="sub">每条记录保存一个词性及具体释义。个人义项的自评星级与 FSRS 回忆计划独立保存，不改变整个词条的星级或审核词典。</p>
     <p v-if="error" role="alert">{{error}} <button type="button" class="quiet" :disabled="busy" @click="run(load)">重新读取</button></p>
     <template v-if="loaded">
       <div class="row"><span>{{senses.filter(s=>!s.archivedAt).length}} 条有效义项</span><label><input type="checkbox" v-model="showArchived"> 显示归档义项</label></div>
@@ -47,6 +70,9 @@ onMounted(()=>void run(load));
       <article v-for="s in visible" :key="s.id" class="sense-entry">
         <div><strong>{{s.part}}</strong> {{s.meaning}} <span v-if="s.archivedAt" class="sub">（已归档）</span></div>
         <p v-if="s.example" class="sub">{{s.example}}</p>
+        <template v-if="!s.archivedAt">
+          <div class="row"><label>义项掌握度 <select :value="s.mastery" :disabled="busy" @change="setMastery(s,$event)"><option v-for="level in levels" :key="level.value" :value="level.value">{{level.label}}</option></select></label><span class="sub">{{scheduleLabel(s)}}</span><button v-if="due(s)" type="button" :disabled="busy" @click="startReview(s)">回忆复习</button></div>
+        </template>
         <div class="row"><button v-if="!s.archivedAt" type="button" class="quiet" :disabled="busy" @click="edit(s)">编辑义项</button><button type="button" class="quiet" :disabled="busy" @click="archive(s)">{{s.archivedAt?'恢复':'归档'}}</button></div>
       </article>
       <form @submit.prevent="save">
@@ -58,6 +84,21 @@ onMounted(()=>void run(load));
       </form>
     </template>
     <p v-else-if="busy" class="sub" aria-live="polite">正在读取个人义项…</p>
+    <dialog ref="dialog" class="sense-review-dialog" @cancel.prevent="!busy&&endReview()">
+      <template v-if="review">
+        <h3>语境回忆 · {{wordText}}</h3>
+        <p>{{review.part}} · {{review.example}}</p>
+        <p class="sub">回忆例句中这个词的具体含义，再查看答案并自评。</p>
+        <button v-if="!revealed" type="button" @click="revealed=true">查看释义</button>
+        <template v-else>
+          <p><strong>{{review.meaning}}</strong></p>
+          <div class="row"><button v-for="rating in ratings" :key="rating.value" type="button" :disabled="busy||!!pending&&pending.rating!==rating.value" @click="submitRating(rating.value)">{{pending?.rating===rating.value?'重试 · ':''}}{{rating.label}}</button></div>
+          <p class="sub">FSRS 根据你的回忆自评安排下次复习，星级由你单独维护。</p>
+        </template>
+        <p v-if="reviewError" role="alert">{{reviewError}}</p>
+        <button type="button" class="quiet" :disabled="busy" @click="endReview()">关闭</button>
+      </template>
+    </dialog>
   </section>
 </template>
 
@@ -68,4 +109,6 @@ onMounted(()=>void run(load));
 .sense-panel form label{display:grid;gap:4px}
 .sense-panel form input,.sense-panel textarea{width:100%;box-sizing:border-box}
 .sense-panel .row{flex-wrap:wrap}
+.sense-review-dialog{max-width:min(520px,90vw);padding:24px;border:1px solid #8888;border-radius:12px;background:var(--surface,#fff);color:inherit}
+.sense-review-dialog::backdrop{background:#151923eb}
 </style>
