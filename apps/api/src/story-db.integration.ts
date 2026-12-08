@@ -982,6 +982,37 @@ async function verify(){
    const reviewBackup=await (await fetch(base+'/api/backup/export')).json() as {data:{wordSenseReviews:{id:string;meaning:string}[]}};
    assert.equal(reviewBackup.data.wordSenseReviews.find(row=>row.id===ratingInput.id)?.meaning,'书籍');
    console.log('Verified independent personal FSRS scheduling, mastery, idempotence, version checks, archival and evidence backup.');
+   // Use a dedicated bank and an overlapping bank to check queue scope and deduplication.
+   const queueBank=await db.bank.create({data:{name:'integration-personal-sense-queue'}});
+   const overlapBank=await db.bank.create({data:{name:'integration-personal-sense-overlap'}});
+   await db.bankWord.createMany({data:[{bankId:queueBank.id,wordId:preserved.id},{bankId:overlapBank.id,wordId:preserved.id}]});
+   const queueUrl=base+'/api/practice/personal-senses';
+   const scopedQueueUrl=queueUrl+'?bankId='+encodeURIComponent(queueBank.id);
+   const queued=await (await fetch(scopedQueueUrl)).json() as {due:number;newCount:number;upcoming:number;missingExample:number;items:{id:string;reviewVersion:number}[]};
+   assert.equal(queued.due,0);
+   assert.equal(queued.newCount,1);
+   assert.equal(queued.upcoming,1);
+   assert.equal(queued.missingExample,1);
+   assert.deepEqual(queued.items.map(x=>x.id),[otherPersonalSense.id]);
+   // The synthetic test clock deliberately moves one reviewed card into the past.
+   await db.wordSense.update({where:{id:first.id},data:{reviewDueAt:new Date(Date.now()-60000)}});
+   const dueQueue=await (await fetch(scopedQueueUrl)).json() as {due:number;items:{id:string}[]};
+   assert.equal(dueQueue.due,1);
+   assert.deepEqual(dueQueue.items.map(x=>x.id),[first.id,otherPersonalSense.id]);
+   const allQueue=await (await fetch(queueUrl)).json() as {items:{id:string}[]};
+   assert.equal(allQueue.items.filter(x=>x.id===first.id).length,1);
+   assert.equal((await fetch(queueUrl+'?bankId=nonexistent-integration-bank')).status,404);
+   assert.equal((await sendSense(personalUrl+'/'+otherPersonalSense.id+'/archive','PATCH',{archived:true})).status,200);
+   const afterArchive=await (await fetch(scopedQueueUrl)).json() as {newCount:number;items:{id:string}[]};
+   assert.equal(afterArchive.newCount,0);
+   assert.deepEqual(afterArchive.items.map(x=>x.id),[first.id]);
+   // More than ten due/fresh items must never overflow a session.
+   for(let i=0;i<12;i++)await sendSense(personalUrl,'POST',{part:'v.',meaning:'测试队列义项 '+i,example:'An integration example.'});
+   const cappedQueue=await (await fetch(scopedQueueUrl)).json() as {newCount:number;items:{id:string}[]};
+   assert.equal(cappedQueue.newCount,12);
+   assert.equal(cappedQueue.items.length,10);
+   assert.equal(cappedQueue.items[0].id,first.id);
+   console.log('Verified personal sense queue scope, deduplication, due-first order, archive exclusion and session cap.');
   }finally{await app.close();}
  }finally{await db.$disconnect()}
 }
