@@ -716,8 +716,9 @@ async function verify(){
    assert.equal((await c1ArgumentSubmit()).status,201);
    const c1ArgumentConflict=await fetch(c1ArgumentUrl+'?level=C1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...c1ArgumentInput,analysisAnswers:[0,0,0,0]})});
    assert.equal(c1ArgumentConflict.status,409);
-   const c1ArgumentCatalog=await (await fetch(topicBase+'?level=C1')).json() as {units:{id:string;latest:{argument:{correct:number;total:number}|null}|null}[]};
+   const c1ArgumentCatalog=await (await fetch(topicBase+'?level=C1')).json() as {argumentCorrect:number;argumentQuestions:number;units:{id:string;latest:{argument:{correct:number;total:number}|null}|null}[]};
    assert.deepEqual(c1ArgumentCatalog.units.find(u=>u.id==='c1:topic-public-decisions:01:v1')?.latest?.argument,{correct:4,total:4});
+   assert.equal(c1ArgumentCatalog.argumentCorrect,4);assert.equal(c1ArgumentCatalog.argumentQuestions,4);
    const c2ArgumentUrl=topicBase+'/'+encodeURIComponent('c2:topic-uncertain-evidence:02:v1');
    const c2ArgumentLesson=await (await fetch(c2ArgumentUrl+'?level=C2')).json() as {argument:{questions:{id:string}[]}};
    assert.equal(c2ArgumentLesson.argument.questions.length,4);
