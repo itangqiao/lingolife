@@ -14,6 +14,7 @@ import { storyText, wordCount } from './story-content';
 import { generateStoryChapter } from './story-generate';
 import { importVocabularyProfiles } from './vocabulary-profile-import';
 import { auditVocabularyProfile } from './vocabulary-profile';
+import { auditLearnerDifficulty } from './learner-difficulty';
 
 async function verify(){
  if(process.env.STORY_DB_VERIFY!=='1')throw Error('Use an isolated test database and explicitly set STORY_DB_VERIFY=1.');
@@ -196,6 +197,20 @@ async function verify(){
    assert.equal(afterProfile.mastery,'NEW');
    assert.equal(afterProfile.meaning,'个人释义：收费');
    console.log('Verified original profile import, repeat import, separate sense evidence, profile scan and CMS filters.');
+   const masteryBefore=await db.word.findUniqueOrThrow({where:{id:word.id}});
+   const learnerReport=await auditLearnerDifficulty(db,'The charge is clear. The charges are clear.');
+   assert.equal(learnerReport.newTokens,1);
+   assert.equal(learnerReport.inferredNew,1);
+   assert.equal(learnerReport.total,8);
+   assert.equal(learnerReport.total,learnerReport.recognized+learnerReport.newTokens+learnerReport.inferredRecognized+learnerReport.inferredNew+learnerReport.conflicting+learnerReport.unassessed);
+   assert.equal((await db.word.findUniqueOrThrow({where:{id:word.id}})).mastery,masteryBefore.mastery);
+   const enhancedReport=await post('/validate',{format:1,seasons:[],assets:[],chapters:[bundle.chapters[0]]});
+   assert.equal(enhancedReport.status,201);
+   const enhanced=await enhancedReport.json() as {learner:{total:number};profile:{exact:number;inferred:number;matched:number}};
+   assert.equal(enhanced.learner.total,wordCount(storyText(bundle.chapters[0])));
+   assert.equal(enhanced.profile.matched,enhanced.profile.exact+enhanced.profile.inferred);
+   console.log('Verified personal lexical evidence and inferred forms with live database records.');
+
 
 
   }finally{await app.close();}
