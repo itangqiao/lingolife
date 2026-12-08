@@ -14,7 +14,7 @@ export function summarizeMemoryEvidence(rows:MemoryEvidence[],senseCount:number,
  const average=(items:number[])=>items.length?items.reduce((sum,n)=>sum+n,0)/items.length:null;
  const riskItems=rows.map(row=>{
   const risk=row.retrievability<0.7?'critical':row.retrievability<0.9?'below-target':'at-target';
-  const overdueDays=Math.max(0,Math.floor((now.getTime()-row.dueAt.getTime())/86400000));
+  const overdueDays=Math.max(0,(now.getTime()-row.dueAt.getTime())/86400000);
   const rank=(1-row.retrievability)*100+Math.min(overdueDays,30)*0.25+Math.min(row.lapses,5)*0.5;
   return {...row,risk,overdueDays,rank};
  }).sort((a,b)=>b.rank-a.rank||a.retrievability-b.retrievability||a.id.localeCompare(b.id));
