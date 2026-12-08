@@ -661,6 +661,16 @@ async function verify(){
    assert.equal((await db.word.findUniqueOrThrow({where:{id:preserved.id}})).mastery,'ACTIVE');
    assert.equal((await db.word.findUniqueOrThrow({where:{id:preserved.id}})).meaning,'existing meaning');
    assert.deepEqual(await db.appSetting.findUnique({where:{id:1}}),currentBefore);
+   const undefinedWord=await db.word.findUniqueOrThrow({where:{normalized:'integration-exam-new'}});
+   const emptyReviewId=randomUUID();
+   const submitPractice=(kind:string,id:string)=>fetch(base+'/api/practice/attempts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,wordId:undefinedWord.id,kind,correct:true})});
+   for(const kind of ['choice','meaning','review'])assert.equal((await submitPractice(kind,emptyReviewId)).status,400);
+   assert.equal(await db.practiceAttempt.count({where:{wordId:undefinedWord.id}}),0);
+   assert.equal(await db.reviewSchedule.findUnique({where:{wordId:undefinedWord.id}}),null);
+   assert.equal((await submitPractice('listen',randomUUID())).status,201);
+   await db.word.update({where:{id:undefinedWord.id},data:{meaning:'测试释义'}});
+   assert.equal((await submitPractice('review',emptyReviewId)).status,201);
+   assert.ok(await db.reviewSchedule.findUnique({where:{wordId:undefinedWord.id}}));
    console.log('Verified exam wordlist import idempotence and preserved learner data.');
   }finally{await app.close();}
  }finally{await db.$disconnect()}
