@@ -1,4 +1,5 @@
 import type { TopicUnit, CoreSense } from './topic-vocabulary-content';
+import { expansionCoreUnits } from './core-reading-expansion';
 
 // Original editorial examples. Source membership was checked against the six
 // supplied word-only lists on 2026-12-09; it applies to headwords, not senses.
@@ -61,4 +62,5 @@ export const coreReadingUnits:TopicUnit[]=[
  {id:'measure-action',phrase:'take measures',meaning:'采取措施',example:'The company must take measures to protect customer data.',translation:'公司必须采取措施保护客户数据。',question:'If the problem continues, the authorities will have to ____ to improve safety.',options:['take measures','do measures','make measures'],correct:0,explanation:'take measures to do sth 表示采取措施以实现某一目的。',core:core('measure','n.','同一词头的 measure the effect 是动词义项，take measures 是名词义项。')}
  ],prompt:'Explain what evidence is needed before expanding the community room and suggest a fair booking policy.',reference:'We should measure the effect of the trial by counting distinct visitors, not just occupied seats. We also need to account for changes in opening hours. If the centre regularly reaches its seating capacity, it should take measures to improve access before investing in expansion.'
  }
+ ,...expansionCoreUnits
 ];
