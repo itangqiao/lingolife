@@ -527,7 +527,7 @@ async function verify(){
    const topicBase=base+'/api/story/topics';
    const topicInitial=await fetch(topicBase+'?level=A2');assert.equal(topicInitial.status,200);
    const topicData=await topicInitial.json() as {total:number;completed:number;units:{id:string;missed:unknown[]}[]};
-   assert.equal(topicData.total,5);assert.equal(topicData.completed,0);
+   assert.equal(topicData.total,6);assert.equal(topicData.completed,0);
    const topicUrl=topicBase+'/'+encodeURIComponent('a2:housing:v1')+'?level=A2';
    const topicDetail=await fetch(topicUrl);assert.equal(topicDetail.status,200);
    const topicExercise=await topicDetail.json() as {items:Record<string,unknown>[];reference?:string};
