@@ -12,6 +12,7 @@ import { PrismaClient } from '@prisma/client';
 import { importStoryBundle, validateBundle } from './story-import';
 import { publishedRevision, previousOpening, storyBoard } from './story-store';
 import { storyText, wordCount } from './story-content';
+import { readCurriculumAudit } from './story-quality';
 import { generateStoryChapter } from './story-generate';
 import { importVocabularyProfiles } from './vocabulary-profile-import';
 import { auditVocabularyProfile } from './vocabulary-profile';
@@ -51,6 +52,16 @@ async function verify(){
    assert.equal(board.chapters[0].status,'ready');
    assert.equal(board.chapters[1].status,'locked');
   }
+  const quality=await readCurriculumAudit(db);
+  assert.equal(quality.chapters.length,36);
+  assert.equal(quality.levels.reduce((n,l)=>n+l.listeningQuestions,0),72);
+  assert.equal(quality.chapters.flatMap(c=>c.issues).filter(i=>i.kind==='listening-evidence').length,0);
+  assert.equal(quality.chapters.flatMap(c=>c.issues).filter(i=>i.kind==='review-without-prior').length,12);
+  const incorrect=structuredClone(bundle.chapters.find(c=>c.id==='b1-09')!);
+  const changedReview=incorrect.targets.find(t=>t.kind==='review')!;
+  changedReview.meaning+=' (different sense)';
+  await assert.rejects(()=>importStoryBundle(db,{format:1,seasons:[],assets:[],chapters:[incorrect]},true),/完全一致的前章义项/);
+  assert.equal(await db.storyRevision.count(),36);
   const repeated=await importStoryBundle(db,bundle,true);
   assert.ok(repeated.every(r=>r.action==='unchanged'));
   assert.equal(await db.storyRevision.count(),36);
@@ -116,8 +127,12 @@ async function verify(){
    await app.listen(0,'127.0.0.1');
    const base=await app.getUrl(),headers={'Content-Type':'application/json','X-Lingo-Cms-Token':process.env.LINGO_CMS_TOKEN!};
    assert.equal((await fetch(base+'/api/cms/story')).status,403);
+   assert.equal((await fetch(base+'/api/cms/story/quality')).status,403);
    assert.equal((await fetch(base+'/api/cms/story/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({level:'A2',provider:'api',theme:'',personalize:false})})).status,403);
    assert.equal((await fetch(base+'/api/cms/story',{headers:{'X-Lingo-Cms-Token':'wrong'}})).status,403);
+   const qualityResponse=await fetch(base+'/api/cms/story/quality',{headers});
+   assert.equal(qualityResponse.status,200);
+   const qualityResult=await qualityResponse.json() as {chapters:unknown[]};assert.equal(qualityResult.chapters.length,36);
    const catalog=await fetch(base+'/api/cms/story',{headers});
    assert.equal(catalog.status,200);
    const listed=await catalog.json() as {chapters:unknown[]};
