@@ -50,7 +50,7 @@ onMounted(()=>void refresh());
   <article v-for="item in report.memory.riskItems" :key="item.id" class="priority">
    <div class="section-title"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><span :class="item.risk==='critical'?'risk-critical':item.risk==='below-target'?'risk-watch':'risk-ok'">{{riskLabels[item.risk]||item.risk}}</span></div>
    <p class="sub">预计回忆率 {{Math.round(item.retrievability*1000)/10}}% · 稳定性 {{item.stability.toFixed(1)}} 天 · 难度 {{item.difficulty.toFixed(1)}} / 10</p>
-   <p class="sub">上次复习 {{new Date(item.lastReviewedAt).toLocaleDateString()}} · {{item.overdueDays?'已逾期 '+item.overdueDays+' 天':'尚未逾期'}} · 遗忘 {{item.lapses}} 次</p>
+   <p class="sub">上次复习 {{new Date(item.lastReviewedAt).toLocaleDateString()}} · {{item.overdueDays?(item.overdueDays<1?'已逾期不足 1 天':'已逾期 '+item.overdueDays.toFixed(1)+' 天'):'尚未逾期'}} · 遗忘 {{item.lapses}} 次</p>
   </article>
 
   <h3>优先处理 · {{report.priorityCount}} 个义项</h3>
