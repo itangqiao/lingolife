@@ -13,7 +13,7 @@ function validHistory(rows:TransferAttempt[],questions:PracticeQuestion[]){
  return distinct.sort((a,b)=>b.createdAt.getTime()-a.createdAt.getTime()||a.id.localeCompare(b.id));
 }
 function publicQuestion(q:PracticeQuestion){
- return {id:q.id,domain:q.domain,sentence:q.sentence,options:q.options};
+ return {id:q.id,domain:'relationId' in q?'词汇关系辨析':q.domain,sentence:q.sentence,options:q.options};
 }
 export function transferEvidence(rows:TransferAttempt[],mode:TransferMode='transfer'){
  const questions=mode==='relations'?relationQuestions:transferQuestions;
@@ -33,7 +33,7 @@ export function planTransfer(level:PublishedLevel,rows:TransferAttempt[],mode:Tr
  // Prefer one question per target expression, then fill any remaining slots.
  for(const q of pool)if(selected.length<4&&!selected.some(s=>s.itemId===q.itemId))selected.push(q);
  for(const q of pool)if(selected.length<4&&!selected.includes(q))selected.push(q);
- return {questions:selected.map(publicQuestion),summary:{total:evidence.length,attempted:evidence.filter(e=>e.attempts>0).length,correct:evidence.filter(e=>e.latestCorrect===true).length,missed:evidence.filter(e=>e.latestCorrect===false).length,attempts:evidence.reduce((n,e)=>n+e.attempts,0)},notice:'优先最近答错、尚未练习，再复现已答对的场景。每轮最多四题，成绩仅代表对应场景选择题。'};
+ return {questions:selected.map(publicQuestion),summary:{total:evidence.length,attempted:evidence.filter(e=>e.attempts>0).length,correct:evidence.filter(e=>e.latestCorrect===true).length,missed:evidence.filter(e=>e.latestCorrect===false).length,attempts:evidence.reduce((n,e)=>n+e.attempts,0)},notice:'优先最近答错、尚未练习，再复现已答对的场景。每轮最多四题，成绩仅代表对应题目的选择题证据。'};
 }
 export async function transferCatalog(db:PrismaClient,level:PublishedLevel,mode:TransferMode='transfer'){
  return planTransfer(level,await db.coreTransferAttempt.findMany({where:{level}}),mode);
