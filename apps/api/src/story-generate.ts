@@ -76,12 +76,16 @@ export async function generateStoryChapter(db:PrismaClient,raw:unknown,model:Mod
    const latest=new Map<string,string>();for(const e of encounters)if(!latest.has(e.wordId))latest.set(e.wordId,e.kind);
    const byText=new Map(words.map(w=>[normalizeStoryTerm(w.text),w]));
    for(const c of candidates.values()){const w=byText.get(normalizeStoryTerm(c.text));if(w)c.priority+=latest.get(w.id)==='story_recall_missed'?8:latest.get(w.id)==='story_lookup'?4:w.mastery==='NEW'?3:1}
-   // Imported vocabulary has no guaranteed CEFR sense. Only offer already evidenced, level-eligible shared senses as new targets.
-   const lexemes=await db.lexeme.findMany({where:{normalized:{in:words.map(w=>normalizeStoryTerm(w.text))}},include:{senses:true}});
-   for(const l of lexemes)for(const s of l.senses){
-    if(!s.cefr||!rank.includes(s.cefr)||rank.indexOf(s.cefr)>rank.indexOf(input.level)||!s.evidence||!s.source)continue;
-    const t={text:l.text,meaning:s.meaning},k=key(t),w=byText.get(l.normalized);
-    if(!candidates.has(k)&&w&&w.mastery!=='ACTIVE')candidates.set(k,{...t,kind:'new',evidence:{level:s.cefr as SenseEvidence['level'],sense:s.evidence,source:s.source},priority:2});
+   // Query all eligible reviewed senses in the selected bank, independent of the 500-word coverage sample.
+   const eligibleLevels=rank.slice(0,rank.indexOf(input.level)+1);
+   const eligible=await db.lexemeSense.findMany({
+    where:{reviewedAt:{not:null},cefr:{in:eligibleLevels},evidence:{not:null},source:{not:null},lexeme:{words:{some:{mastery:{not:'ACTIVE'},...(settings?.currentBankId?{banks:{some:{bankId:settings.currentBankId}}}:{})}}}},
+    orderBy:[{reviewedAt:'desc'},{id:'asc'}],take:120,include:{lexeme:{select:{text:true,normalized:true}}}
+   });
+   for(const sense of eligible){
+    if(!sense.cefr||!sense.evidence||!sense.source)continue;
+    const t={text:sense.lexeme.text,meaning:sense.meaning},k=key(t),w=byText.get(sense.lexeme.normalized);
+    if(!candidates.has(k))candidates.set(k,{...t,kind:'new',evidence:{level:sense.cefr as SenseEvidence['level'],sense:sense.evidence,source:sense.source},priority:2+(w&&latest.get(w.id)==='story_recall_missed'?8:w?.mastery==='NEW'?3:0)});
    }
   }
   const ordered=[...candidates.values()].sort((a,b)=>b.priority-a.priority);
@@ -90,6 +94,6 @@ export async function generateStoryChapter(db:PrismaClient,raw:unknown,model:Mod
   const response=await model(input.provider,system,generationPrompt(context));
   let chapter:ImportedChapter;
   try{chapter=validateGenerated(response,context)}catch(e){throw new BadGatewayException('生成内容校验失败：'+(e instanceof SyntaxError?'JSON 格式错误':e instanceof Error?e.message:'内容不完整')+'。请调整主题后重试。')}
-  return {chapter,expectedLatest:null,report:{words:wordCount(storyText(chapter)),targets:chapter.targets.length,reviews:chapter.targets.filter(t=>t.kind==='review').length,sourceChecked:chapter.targets.filter(t=>t.evidence).length,candidateCount:context.candidates.length,previousChapters:context.previous.length,personalized:input.personalize,coverage:input.personalize?lexicalEvidence(storyText(chapter),words):null,notice:'生成结果尚未保存。等级为编辑目标，覆盖率仅基于本次最多500个个人词库记录；请人工审核后保存草稿。'}};
+  return {chapter,expectedLatest:null,report:{words:wordCount(storyText(chapter)),targets:chapter.targets.length,reviews:chapter.targets.filter(t=>t.kind==='review').length,sourceChecked:chapter.targets.filter(t=>t.evidence).length,candidateCount:context.candidates.length,previousChapters:context.previous.length,personalized:input.personalize,coverage:input.personalize?lexicalEvidence(storyText(chapter),words):null,notice:'生成结果尚未保存。等级为编辑目标，覆盖率仅基于本次最多500个个人词库记录；新候选义项需人工确认等级出处，旧章来源记录不等于完整审核。请人工审核后保存草稿。'}};
  }finally{generating=false}
 }
