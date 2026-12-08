@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w @lingolife/api\" \"npm run dev -w @lingolife/web\"",
     "build": "npm run db:generate && npm run build -w @lingolife/api && npm run build -w @lingolife/web",
-    "test": "npm run test -w @lingolife/api",
+    "test": "npm run test -w @lingolife/api && npm run test -w @lingolife/web",
     "db:generate": "npm run generate -w @lingolife/db",
     "db:migrate": "npm run migrate -w @lingolife/db",
     "story:import": "npm run story:import -w @lingolife/api --",
