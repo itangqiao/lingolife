@@ -249,6 +249,30 @@ async function verify(){
    assert.equal(afterRecallQueue.status,200);
    assert.ok(!(await afterRecallQueue.json() as {items:{senseId:string}[]}).items.some(item=>item.senseId===sourceTarget.senseId));
    console.log('Verified actual sense identity isolation, missed-sense queue and recall update with live PostgreSQL.');
+   const dueResponse=await fetch(base+'/api/story/sense-review?level=A2');
+   assert.equal(dueResponse.status,200);
+   const dueQueue=await dueResponse.json() as {newCount:number;items:{senseId:string;version:number}[]};
+   assert.ok(dueQueue.items.some(c=>c.senseId===sourceTarget.senseId&&c.version===0));
+   assert.equal(await db.senseReviewCard.count(),0);
+   const ratingRequest={id:randomUUID(),senseId:sourceTarget.senseId,version:0,rating:3};
+   const rate=(body:unknown,level='A2')=>fetch(base+'/api/story/sense-review?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   assert.equal((await rate(ratingRequest)).status,201);
+   assert.equal((await rate(ratingRequest)).status,201);
+   assert.equal(await db.senseReviewLog.count({where:{senseId:sourceTarget.senseId}}),1);
+   const card=await db.senseReviewCard.findUniqueOrThrow({where:{senseId_level:{senseId:sourceTarget.senseId,level:'A2'}}});
+   assert.equal(card.version,1);
+   assert.ok(card.dueAt>new Date());
+   assert.equal((await rate({...ratingRequest,id:randomUUID()})).status,409);
+   assert.equal((await rate({...ratingRequest,id:randomUUID(),version:1})).status,409);
+   assert.equal((await rate({...ratingRequest,id:randomUUID()},'B1')).status,400);
+   assert.equal((await rate({...ratingRequest,id:randomUUID(),senseId:alternate.id})).status,400);
+   const scheduled=await fetch(base+'/api/story/sense-review?level=A2');
+   assert.equal(scheduled.status,200);
+   const scheduledQueue=await scheduled.json() as {upcoming:number;items:{senseId:string}[]};
+   assert.ok(scheduledQueue.upcoming>=1);
+   assert.ok(!scheduledQueue.items.some(c=>c.senseId===sourceTarget.senseId));
+   console.log('Verified actual FSRS card state, idempotent ratings, stale-version protection and separate level eligibility.');
+
 
 
 
