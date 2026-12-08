@@ -689,6 +689,16 @@ async function verify(){
    assert.equal(widerCapture.status,201);
    assert.equal((await (await fetch(topicBase+'/recurrence?level=A1')).json() as {summary:{total:number}}).summary.total,1);
    assert.equal((await (await fetch(topicBase+'/recurrence?level=C2')).json() as {summary:{total:number}}).summary.total,0);
+   const pathResponse=await fetch(topicBase+'/paths');assert.equal(pathResponse.status,200);
+   const pathReport=await pathResponse.json() as {paths:{completed:number;next:string;stages:{level:string;unitId:string;attempts:number;latest:{correct:number}|null}[]}[]};
+   assert.equal(pathReport.paths[0].completed,0);assert.equal(pathReport.paths[0].stages.length,6);
+   assert.deepEqual(pathReport.paths[0].stages.map(s=>s.level),['A1','A2','B1','B2','C1','C2']);
+   const spiralUrl=topicBase+'/'+encodeURIComponent(pathReport.paths[0].next)+'?level=A1';
+   const spiralSaved=await fetch(spiralUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:randomUUID(),answers:[1,0,2,1],expression:'Can I order a cup of tea?',selfAssessment:'independent'})});
+   assert.equal(spiralSaved.status,201);assert.equal((await spiralSaved.json() as {correct:number}).correct,4);
+   const pathUpdated=await (await fetch(topicBase+'/paths')).json() as typeof pathReport;
+   assert.equal(pathUpdated.paths[0].completed,1);assert.equal(pathUpdated.paths[0].stages[0].latest?.correct,4);
+   assert.equal(pathUpdated.paths[0].next,pathUpdated.paths[0].stages[1].unitId);
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
    // The published extension must retain exact prior sense identity, not merely spelling.
