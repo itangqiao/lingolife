@@ -323,6 +323,49 @@ async function verify(){
    assert.equal((await db.storyRoleSession.findUniqueOrThrow({where:{id:roleSession.id}})).revisionId,'a2-01:v1');
    assert.equal(await db.storyRoleScenario.count(),24);
    console.log('Verified 24 role scenarios, chapter locks, revision-pinned role sessions and actual persisted dialogue with deterministic model.');
+   const worldResponse=await fetch(base+'/api/story/world?level=A2');
+   assert.equal(worldResponse.status,200);
+   type WorldResponse={day:number;version:number;canAdvance:boolean;events:{id:string;status:string}[];characters:{id:string;relationship:{trust:number;events:number}}[];history:{id:string;eventId:string;revisionId:string}[]};
+   const world=await worldResponse.json() as WorldResponse;
+   assert.equal(world.day,1);
+   assert.equal(world.events.find(e=>e.id==='a2-01:world')?.status,'ready');
+   assert.equal(world.events.find(e=>e.id==='a2-01:tea-followup')?.status,'choice-locked');
+   const chooseWorld=(body:unknown,level='A2')=>fetch(base+'/api/story/world/choice?level='+level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const worldChoice={id:randomUUID(),eventId:'a2-01:world',choice:0,version:0};
+   assert.equal((await chooseWorld({...worldChoice,id:randomUUID()},'B1')).status,400);
+   assert.equal((await chooseWorld({...worldChoice,id:randomUUID(),eventId:'a2-12:world'})).status,400);
+   const decisionResponse=await chooseWorld(worldChoice);
+   assert.equal(decisionResponse.status,201);
+   const decided=await decisionResponse.json() as WorldResponse;
+   assert.equal(decided.version,1);
+   assert.equal(decided.characters.find(c=>c.id==='a2:mia')?.relationship.trust,2);
+   assert.equal(decided.events.find(e=>e.id==='a2-01:tea-followup')?.status,'waiting');
+   assert.equal(decided.events.find(e=>e.id==='a2-01:rest-followup')?.status,'alternate-path');
+   assert.equal(decided.history[0].revisionId,'a2-01:v1');
+   assert.equal((await chooseWorld(worldChoice)).status,201);
+   assert.equal(await db.storyWorldDecision.count(),1);
+   assert.equal((await chooseWorld({...worldChoice,id:randomUUID()})).status,409);
+   const dayResponse=await fetch(base+'/api/story/world/day?level=A2',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:1})});
+   assert.equal(dayResponse.status,201);
+   const day=await dayResponse.json() as WorldResponse;
+   assert.equal(day.day,2);assert.equal(day.events.find(e=>e.id==='a2-01:tea-followup')?.status,'ready');
+   const follow=await chooseWorld({id:randomUUID(),eventId:'a2-01:tea-followup',choice:0,version:day.version});
+   assert.equal(follow.status,201);
+   const next=await follow.json() as WorldResponse;
+   assert.equal(next.characters.find(c=>c.id==='a2:mia')?.relationship.trust,4);
+   assert.equal(next.history.length,2);
+   const memoryStart=await roleStart({...roleInput,id:randomUUID(),remember:true});
+   assert.equal(memoryStart.status,201);
+   const memory=await memoryStart.json() as {scenario:{worldMemory:{event:string}[];conversationMemory:{user:string}[]}};
+   assert.equal(memory.scenario.worldMemory.length,2);
+   assert.equal(memory.scenario.conversationMemory[0].user,turn.content);
+   const privateStart=await roleStart({...roleInput,id:randomUUID()});
+   assert.equal(privateStart.status,201);
+   assert.equal((await privateStart.json() as {scenario:{conversationMemory:unknown[]}}).scenario.conversationMemory.length,0);
+   assert.equal(await db.storyWorldCharacter.count(),16);
+   assert.equal(await db.storyWorldEvent.count(),30);
+   console.log('Verified persistent world, chapter gating, exclusive branches, day progression, exact choice ledger, relationship changes and opt-in character memory.');
+
 
 
 
