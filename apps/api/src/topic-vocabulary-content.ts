@@ -423,6 +423,6 @@ export const topicUnits:TopicUnit[]=[
     ],
     "prompt": "Accept a limited project trial while clarifying workload and a review date.",
     "reference": "I'm willing to take on responsibility for a four-week trial, provided we set clear priorities. Could we reach an agreement on the workload and arrange a review date?"
-  }
+  },
   ...coreReadingUnits,
 ];
