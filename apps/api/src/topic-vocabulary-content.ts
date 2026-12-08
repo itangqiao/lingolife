@@ -1,9 +1,25 @@
 import type { PublishedLevel } from './story-content';
 export type CoreSense={headword:string;pos:string;contrast:string;sources:string[]};
+export const topicExamSources=[
+ {id:'liu-2025',exam:'graduate',label:'刘晓艳《你还在背考研英语单词吗》2025'},
+ {id:'tang-2025',exam:'graduate',label:'唐迟《词汇的逻辑》2025'},
+ {id:'red-2025',exam:'graduate',label:'考研红宝书 2025'},
+ {id:'ielts-core',exam:'ielts',label:'7天搞定雅思高频核心词'},
+ {id:'ielts-reading',exam:'ielts',label:'剑桥雅思阅读考点词真经'},
+ {id:'ielts-duck',exam:'ielts',label:'鸭圈雅思核心词 2.0'}
+] as const;
+export function topicVocabularyTags(item:{core?:CoreSense}){
+ if(!item.core)return ['搭配训练','主题扩展','考试词表待核验'];
+ const ids=[...new Set(item.core.sources)],known=ids.filter(id=>topicExamSources.some(s=>s.id===id));
+ const graduate=known.some(id=>topicExamSources.some(s=>s.id===id&&s.exam==='graduate'));
+ const ielts=known.some(id=>topicExamSources.some(s=>s.id===id&&s.exam==='ielts'));
+ return ['搭配训练','核心词头',...(ielts?['雅思词表收录']:[]),...(graduate?['考研词表收录']:[]),...(ielts&&graduate?['雅思×考研交集']:[]),...(ids.length?[known.length+'/6份词表']:['考试词表待核验']),...(known.length!==ids.length?['含未知来源']:[])];
+}
+
 export const topicLevels=['A1','A2','B1','B2','C1','C2'] as const;
 export type TopicLevel=typeof topicLevels[number];
 export function isTopicLevel(level:string):level is TopicLevel{return (topicLevels as readonly string[]).includes(level)}
-export type TopicUnit<L extends TopicLevel=PublishedLevel>={id:string;level:L;title:string;zh:string;series?:{title:string;episode:number;reading:{en:string;zh:string}[]};items:{id:string;phrase:string;meaning:string;example:string;translation:string;question:string;options:string[];correct:number;explanation:string;core?:CoreSense}[];prompt:string;reference:string};
+export type TopicUnit<L extends TopicLevel=PublishedLevel>={id:string;level:L;title:string;zh:string;series?:{title:string;episode:number;reading:{en:string;zh:string}[]};items:{id:string;phrase:string;meaning:string;example:string;translation:string;question:string;options:string[];correct:number;explanation:string;core?:CoreSense;tags?:string[]}[];prompt:string;reference:string};
 // Original editorial practice; levels are targets, not independent CEFR certification.
 import { coreReadingUnits } from './core-reading-content';
 import { adaptiveReadingUnits } from './adaptive-reading-content';
