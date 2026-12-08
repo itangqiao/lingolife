@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { getRecurrence, encounterLabels, type RecurrenceSummary } from './recurrence';
-const recurrence=ref<RecurrenceSummary|null>(null),recurrenceError=ref('');
+const recurrence=ref<RecurrenceSummary|null>(null),recurrenceError=ref(''),lifeStats=ref<{completed:number;correct:number}|null>(null);
+async function refreshLife(){try{lifeStats.value=await get<{completed:number;correct:number}>('/life-events/stats')}catch{lifeStats.value=null}}
 async function refreshRecurrence(){try{recurrence.value=await getRecurrence();recurrenceError.value=''}catch(e){recurrenceError.value=(e as Error).message}}
 const emit=defineEmits<{go:[page:'banks']}>();
 type Word={id:string;mastery:string};
@@ -17,14 +18,14 @@ const max=computed(()=>Math.max(1,...days.value.map(d=>d.practice+d.review)));
 const weeklyTotal=computed(()=>days.value.reduce((n,d)=>n+d.practice+d.review,0));
 function dayLabel(date:string){return date.slice(5).replace('-', '/')}
 async function get<T>(path:string):Promise<T>{const r=await fetch('/api'+path);if(!r.ok)throw Error('服务暂不可用，请确认数据库已升级');return r.json()}
-async function refresh(){if(busy.value)return;void refreshRecurrence();busy.value=true;error.value='';try{const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';const [w,s,a,j]=await Promise.all([get<Word[]>('/words'),get<Stats>('/practice'),get<Activity>('/activity?timeZone='+encodeURIComponent(zone)),get<{choices:number}>('/journey')]);words.value=w;stats.value=s;activity.value=a;choices.value=j.choices}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
+async function refresh(){if(busy.value)return;void refreshRecurrence();void refreshLife();busy.value=true;error.value='';try{const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';const [w,s,a,j]=await Promise.all([get<Word[]>('/words'),get<Stats>('/practice'),get<Activity>('/activity?timeZone='+encodeURIComponent(zone)),get<{choices:number}>('/journey')]);words.value=w;stats.value=s;activity.value=a;choices.value=j.choices}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 onMounted(refresh);
 </script>
 <template>
 <main class="progress-page">
 <header><div><h1>学习进度</h1><p>用持续积累的记录观察进步。</p></div><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></header>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
-<section v-if="activity" class="panel"><h2>学习记录</h2><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></section>
+<section v-if="activity" class="panel"><h2>学习记录</h2><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></section>
 <section class="panel"><div class="section-title"><h2>近七天学习活动</h2><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
 <p v-if="busy&&!activity" class="sub">正在读取学习记录…</p>
 <div v-else-if="activity" class="week">
@@ -43,8 +44,8 @@ onMounted(refresh);
 <div class="mastery-grid"><div v-for="g in groups" :key="g.key" class="mastery-stat"><div class="mastery-label"><i :style="{background:g.color}"></i>{{g.label}}</div><strong>{{g.count}}<small> 词</small></strong><span class="sub">{{g.stars}} · {{Math.round(g.count/words.length*100)}}%</span></div></div></template>
 <div v-else class="mastery-empty"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11c-5-4-10-5-15-3v22c5-2 10-1 15 3 5-4 10-5 15-3V8c-5-2-10-1-15 3ZM20 11v22M10 15l5 2M10 21l5 2M25 17l5-2M25 23l5-2"/></svg></div><div><strong>从第一个单词开始</strong><p class="sub">导入词库，开始记录你的掌握进度。</p></div><button class="quiet" @click="emit('go','banks')">导入词汇</button></div>
 </section>
-<section class="panel"><div class="section-title"><div><h2>词汇跨场景复现</h2><p class="sub">来自阅读操作、对话及主线故事表达</p></div><span v-if="recurrence" class="sub">{{recurrence.distinctWords}} 个词</span></div><p v-if="recurrenceError" class="notice error" role="alert">{{recurrenceError}}</p><template v-if="recurrence"><div class="recurrence-metrics"><div v-for="kind in (['reading_lookup','reading_understood','chat_seen','chat_used','story_used','story_lookup','story_understood','story_recall_known','story_recall_missed'] as const)" :key="kind"><span class="sub">{{encounterLabels[kind]}}</span><strong>{{recurrence.counts[kind]||0}}</strong></div></div><p class="sub">阅读、故事理解及合书回忆均为自评；回忆按章节、词条、日期保留最后一次结果；模型回复含词仅表示文本中出现，英文输入和主线表达含词仅表示尝试使用。以上记录不改变词汇星级及复习计划。</p><h3>最近的复现记录</h3><p v-if="!recurrence.recent.length" class="sub">点击阅读中的词卡，或使用对话目标词后开始积累。</p><div v-for="event in recurrence.recent" :key="event.id" class="recurrence-event"><strong>{{event.word.text}}</strong><span>{{encounterLabels[event.kind]}}</span><time class="sub">{{new Date(event.createdAt).toLocaleString('zh-CN')}}</time></div></template></section>
-<section class="panel"><div class="section-title"><h2>数据备份</h2><a class="prototype-link" href="/api/backup/export" download>导出数据库 JSON</a></div><p class="sub">导出词库、阅读材料、练习记录、复习计划、剧情、个人造句、对话历史、词汇复现记录、故事章节存档和原始备份。文件包含个人学习内容，请妥善保管。新版 JSON 目前用于保留完整快照，恢复功能尚未实现；正式恢复仍请保留 PostgreSQL 备份。</p><a class="sub" href="/prototype/lingolife_demo.html">查看旧版原型 ↗</a></section>
+<section class="panel"><div class="section-title"><div><h2>词汇跨场景复现</h2><p class="sub">来自阅读操作、对话、人生事件及主线故事表达</p></div><span v-if="recurrence" class="sub">{{recurrence.distinctWords}} 个词</span></div><p v-if="recurrenceError" class="notice error" role="alert">{{recurrenceError}}</p><template v-if="recurrence"><div class="recurrence-metrics"><div v-for="kind in (['reading_lookup','reading_understood','chat_seen','chat_used','life_used','story_used','story_lookup','story_understood','story_recall_known','story_recall_missed'] as const)" :key="kind"><span class="sub">{{encounterLabels[kind]}}</span><strong>{{recurrence.counts[kind]||0}}</strong></div></div><p class="sub">阅读、故事理解及合书回忆均为自评；回忆按章节、词条、日期保留最后一次结果；模型回复含词仅表示文本中出现，英文输入、主线表达和人生事件表达含词仅表示尝试使用。以上记录不改变词汇星级及复习计划。</p><h3>最近的复现记录</h3><p v-if="!recurrence.recent.length" class="sub">点击阅读中的词卡，或使用对话目标词后开始积累。</p><div v-for="event in recurrence.recent" :key="event.id" class="recurrence-event"><strong>{{event.word.text}}</strong><span>{{encounterLabels[event.kind]}}</span><time class="sub">{{new Date(event.createdAt).toLocaleString('zh-CN')}}</time></div></template></section>
+<section class="panel"><div class="section-title"><h2>数据备份</h2><a class="prototype-link" href="/api/backup/export" download>导出数据库 JSON</a></div><p class="sub">导出词库、阅读材料、练习记录、复习计划、剧情、个人造句、对话历史、词汇复现记录、故事章节存档、人生事件记录和原始备份。文件包含个人学习内容，请妥善保管。新版 JSON 目前用于保留完整快照，恢复功能尚未实现；正式恢复仍请保留 PostgreSQL 备份。</p><a class="sub" href="/prototype/lingolife_demo.html">查看旧版原型 ↗</a></section>
 </main>
 </template>
 <style scoped>

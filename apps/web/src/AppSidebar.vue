@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-type Page='banks'|'chat'|'reading'|'practice'|'spatial'|'life'|'progress'|'home'|'words'|'mission'|'story';
+type Page='banks'|'chat'|'reading'|'practice'|'spatial'|'life'|'progress'|'home'|'words'|'mission'|'events'|'story';
 const props=defineProps<{active:Page}>();
 const emit=defineEmits<{navigate:[page:Page]}>();
 const open=ref(false);
 const groups=[
 {title:'学习概览',items:[{page:'home',label:'学习首页',icon:'home'},{page:'story',label:'主线故事',icon:'book'},{page:'progress',label:'学习进度',icon:'chart'}]},
 {title:'词汇与训练',items:[{page:'words',label:'我的词汇',icon:'words'},{page:'banks',label:'目标词库',icon:'bank'},{page:'practice',label:'练习中心',icon:'practice'}]},
-{title:'沉浸学习',items:[{page:'reading',label:'故事阅读',icon:'book'},{page:'chat',label:'英语对话',icon:'chat'},{page:'spatial',label:'闯关挑战',icon:'compass'},{page:'life',label:'人生模拟',icon:'life'}]}
+{title:'沉浸学习',items:[{page:'reading',label:'故事阅读',icon:'book'},{page:'chat',label:'英语对话',icon:'chat'},{page:'spatial',label:'闯关挑战',icon:'compass'},{page:'life',label:'人生模拟',icon:'life'},{page:'events',label:'人生事件',icon:'compass'}]}
 ] as const;
 const paths:Record<string,string[]>={home:['M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z'],chart:['M4 4v16h16','M8 15l4-4 4 2 4-6'],words:['M3 5h7','M6.5 5v2c0 4-1.5 6-4 8','M5 9c1 2 2.5 3.5 5 5','M12 20l5-12 5 12','M14 16h6'],bank:['M3 5h5v15H3z','M10 5h5v15h-5z','m17 6 3-.8 4 14.5-3 .8z'],practice:['M9 5H5a2 2 0 0 0-2 2v13a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V7a2 2 0 0 0-2-2h-4','M9 3h6v5H9z','m8 15 3 3 5-6'],book:['M12 5C8 2 4 3 2 4v15c4-2 7-1 10 1 3-2 6-3 10-1V4c-2-1-6-2-10 1z','M12 5v15'],chat:['M20 10a8 8 0 0 1-8 8H7l-4 3 1-6a8 8 0 1 1 16-5z','M8 10h8','M8 13h5'],compass:['M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z','m16 8-2.5 5.5L8 16l2.5-5.5z'],life:['M12 20c-4-3-9-6.5-9-11a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 4.5-5 8-9 11z']};
 function navigate(page:Page){emit('navigate',page);open.value=false}
