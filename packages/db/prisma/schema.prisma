@@ -573,6 +573,28 @@ model WordSense {
   updatedAt DateTime @updatedAt
   word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
   fingerprint String
+  mastery Mastery @default(NEW)
+  reviewCard Json?
+  reviewDueAt DateTime?
+  reviewVersion Int @default(0)
+  reviewLogs WordSenseReview[]
+  @@index([archivedAt, reviewDueAt])
   @@unique([wordId, fingerprint])
   @@index([wordId, archivedAt])
+}
+
+model WordSenseReview {
+  id String @id
+  senseId String
+  rating Int
+  reviewedAt DateTime
+  previousVersion Int
+  nextDueAt DateTime
+  previousCard Json
+  nextCard Json
+  part String
+  meaning String
+  example String
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  @@index([senseId, reviewedAt])
 }
