@@ -3,6 +3,7 @@ import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 import CoreVocabularyGrowth from './CoreVocabularyGrowth.vue';
 import TopicSpiralPaths from './TopicSpiralPaths.vue';
 import SpiralGrammarPanel from './SpiralGrammarPanel.vue';
+import TopicDiagnostic, {type Diagnostic} from './TopicDiagnostic.vue';
 import CoreCoverageDashboard from './CoreCoverageDashboard.vue';
 import CoreTransferLab from './CoreTransferLab.vue';
 import CoreRelationMap from './CoreRelationMap.vue';
@@ -18,7 +19,7 @@ type Unit={id:string;title:string;zh:string;series?:Series&{reading:{en:string;z
 type ArgumentMiss={id:string;focus:ArgumentQuestion['focus']};
 type ArgumentStage={unitId:string;title:string;zh:string;attempts:number;latest:{correct:number;total:number;createdAt:string}|null;reason:'transfer'|'retry'|'new'|'review';focuses:ArgumentQuestion['focus'][];missed:ArgumentMiss[]};
 type ArgumentRoute={skills:{focus:ArgumentQuestion['focus'];total:number;assessed:number;correct:number;missed:number}[];assessedUnits:number;totalUnits:number;recommended:ArgumentStage;alternatives:ArgumentStage[];notice:string};
-type Catalog={argumentRoute:ArgumentRoute|null;units:{id:string;title:string;zh:string;size:number;sourceCounts:{ielts:number;graduate:number;overlap:number;extension:number};series?:Series;attempts:number;latest:{correct:number;total:number;selfAssessment:string;createdAt:string;argument:{correct:number;total:number}|null}|null;argumentMissed:ArgumentMiss[];missed:{id:string;phrase:string;meaning:string}[]}[];completed:number;total:number;attempts:number;correct:number;questions:number;argumentCorrect:number;argumentQuestions:number;notice:string};
+type Catalog={diagnostic:Diagnostic;argumentRoute:ArgumentRoute|null;units:{id:string;title:string;zh:string;size:number;sourceCounts:{ielts:number;graduate:number;overlap:number;extension:number};series?:Series;attempts:number;latest:{correct:number;total:number;selfAssessment:string;createdAt:string;argument:{correct:number;total:number}|null}|null;argumentMissed:ArgumentMiss[];missed:{id:string;phrase:string;meaning:string}[]}[];completed:number;total:number;attempts:number;correct:number;questions:number;argumentCorrect:number;argumentQuestions:number;notice:string};
 type Result={id:string;correct:number;total:number;expression:string;selfAssessment:string;reference:string;items:(Item&{correct:number;selected:number;explanation:string})[];argument?:{title:string;correct:number;total:number;questions:(ArgumentQuestion&{correct:number;selected:number;explanation:string})[]}};
 const props=defineProps<{level:StoryLevel}>();
 const topicLevel=ref<TopicLevel>(props.level);
@@ -89,6 +90,7 @@ watch(()=>props.level,next=>{topicLevel.value=next;reset();catalog.value=null;sh
 <template v-if="!unit&&catalog">
 <div class="topic-grid"><article><small>已练单元</small><h3>{{catalog.completed}} / {{catalog.total}}</h3></article><article><small>真实练习次数</small><h3>{{catalog.attempts}}</h3></article><article><small>累计搭配正确 / 总题</small><h3>{{catalog.correct}} / {{catalog.questions}}</h3></article><article v-if="catalog.argumentQuestions"><small>阅读理解正确 / 总题</small><h3>{{catalog.argumentCorrect}} / {{catalog.argumentQuestions}}</h3></article></div>
 <p class="sub">{{catalog.notice}}</p>
+<TopicDiagnostic v-if="catalog.diagnostic" :report="catalog.diagnostic" :disabled="busy||readingBusy" @open="open"/>
 <section v-if="catalog.argumentRoute" class="argument-route">
  <div class="topic-head"><div><small>ADAPTIVE CLOSE READING · {{topicLevel}}</small><h3>自适应精读路线</h3><p class="sub">已检验 {{catalog.argumentRoute.assessedUnits}} / {{catalog.argumentRoute.totalUnits}} 篇精读课程</p></div></div>
  <div class="argument-next"><small>{{routeReasons[catalog.argumentRoute.recommended.reason]}}</small><h3 lang="en">{{catalog.argumentRoute.recommended.title}}</h3><p>{{catalog.argumentRoute.recommended.zh}}</p><p class="sub">本次重点：{{catalog.argumentRoute.recommended.focuses.map(f=>focusLabels[f]).join('、')}}</p><button :disabled="busy" @click="open(catalog.argumentRoute.recommended.unitId)">开始推荐阅读</button></div>
