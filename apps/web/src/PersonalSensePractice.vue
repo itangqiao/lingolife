@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { bankLabel } from './vocabulary-tags';
+const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
+type Item={id:string;wordId:string;text:string;part:string;meaning:string;example:string;reviewDueAt:string|null;reviewVersion:number};
+type Queue={due:number;newCount:number;upcoming:number;missingExample:number;nextDueAt:string|null;items:Item[]};
+const scope=ref(props.current??''),summary=ref<Queue|null>(null),session=ref<Item[]>([]),index=ref(0),ratings=ref<number[]>([]),started=ref(false),revealed=ref(false),busy=ref(false),error=ref('');
+const pending=ref<{id:string;version:number;rating:number}|null>(null);
+const currentItem=computed(()=>session.value[index.value]);
+const choices=[{value:1,label:'忘记'},{value:2,label:'困难'},{value:3,label:'记得'},{value:4,label:'容易'}];
+const saved=computed(()=>ratings.value.length);
+async function api<T>(path:string,init?:RequestInit):Promise<T>{
+ const r=await fetch('/api'+path,{...init,headers:{'Content-Type':'application/json'}});
+ const data=await r.json().catch(()=>null);
+ if(!r.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'请求失败');
+ return data;
+}
+async function run(action:()=>Promise<void>){
+ if(busy.value)return;
+ busy.value=true;error.value='';
+ try{await action()}catch(e){error.value=e instanceof Error?e.message:'请求失败'}finally{busy.value=false}
+}
+async function load(){
+ const query=scope.value?'?bankId='+encodeURIComponent(scope.value):'';
+ summary.value=await api<Queue>('/practice/personal-senses'+query);
+}
+function refresh(){void run(async()=>{summary.value=null;await load()})}
+function start(){void run(async()=>{
+ await load();
+ if(!summary.value?.items.length)return;
+ session.value=summary.value.items;index.value=0;ratings.value=[];pending.value=null;revealed.value=false;started.value=true;
+})}
+function submit(rating:number){void run(async()=>{
+ const item=currentItem.value;
+ if(!item||!revealed.value)return;
+ pending.value??={id:crypto.randomUUID(),version:item.reviewVersion,rating};
+ const sent=pending.value;
+ await api('/words/'+encodeURIComponent(item.wordId)+'/senses/'+encodeURIComponent(item.id)+'/review',{method:'POST',body:JSON.stringify(sent)});
+ ratings.value.push(sent.rating);index.value++;revealed.value=false;pending.value=null;
+})}
+function finish(){
+ if(busy.value)return;
+ if(pending.value&&!window.confirm('本次评分提交结果尚未确认，退出后请重新读取队列。仍要退出吗？'))return;
+ if(currentItem.value&&!pending.value&&!window.confirm('结束本轮？已保存的复习记录将保留。'))return;
+ started.value=false;session.value=[];pending.value=null;refresh();
+}
+onMounted(refresh);
+</script>
+<template>
+ <section class="personal-practice panel" aria-label="个人义项复习">
+  <div class="section-title"><div><h2>义项复习 · FSRS</h2><p class="sub">按具体语境回忆含义；与普通词卡及故事审核义项独立。</p></div></div>
+  <template v-if="!started">
+   <label class="scope">练习范围 <select v-model="scope" :disabled="busy" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+   <div v-if="summary" class="sense-counts">
+    <div><strong>{{summary.due}}</strong><span>已到期</span></div>
+    <div><strong>{{summary.newCount}}</strong><span>待学习</span></div>
+    <div><strong>{{summary.upcoming}}</strong><span>未来复习</span></div>
+    <div><strong>{{summary.missingExample}}</strong><span>待补例句</span></div>
+   </div>
+   <p v-if="summary" class="sub">每轮最多 10 个义项，优先最早到期的卡片，再加入新卡；归档义项不参与。</p>
+   <p v-if="summary?.nextDueAt" class="sub">下一次计划复习：{{new Date(summary.nextDueAt).toLocaleString()}}</p>
+   <p v-if="summary&&!summary.items.length" class="sub">当前范围暂无可练习的义项。可在目标词库的词汇编辑面板添加义项及例句，或等待已安排的复习到期。</p>
+   <div class="row"><button type="button" :disabled="busy||!summary?.items.length" @click="start">开始一轮义项复习</button><button type="button" class="quiet" :disabled="busy" @click="refresh">刷新队列</button></div>
+  </template>
+  <template v-else>
+   <div class="section-title"><span>已保存 {{saved}} / {{session.length}}</span><button type="button" class="quiet" :disabled="busy" @click="finish">{{currentItem?'结束本轮':'返回队列'}}</button></div>
+   <progress :value="saved" :max="session.length" aria-label="本轮已保存进度"/>
+   <template v-if="currentItem">
+    <h3>{{currentItem.text}} <small>{{currentItem.part}}</small></h3>
+    <p class="context">{{currentItem.example}}</p>
+    <p class="sub">回忆这个语境中的具体含义，再查看释义并自评。</p>
+    <button v-if="!revealed" type="button" @click="revealed=true">查看释义</button>
+    <template v-else>
+     <p><strong>{{currentItem.meaning}}</strong></p>
+     <div class="row rating-buttons"><button v-for="choice in choices" :key="choice.value" type="button" :disabled="busy||!!pending&&pending.rating!==choice.value" @click="submit(choice.value)">{{pending?.rating===choice.value?'重试 · ':''}}{{choice.label}}</button></div>
+    </template>
+   </template>
+   <template v-else>
+    <h3>本轮复习完成</h3>
+    <p>已保存 {{saved}} 条自评及下一次复习计划。</p>
+    <div class="sense-counts"><div v-for="choice in choices" :key="choice.value"><strong>{{ratings.filter(x=>x===choice.value).length}}</strong><span>{{choice.label}}</span></div></div>
+    <p class="sub">本轮为回忆自评，星级及普通答题正确率保持独立。</p>
+   </template>
+  </template>
+  <p v-if="busy" class="sub" aria-live="polite">正在处理…</p>
+  <p v-if="error" role="alert">{{error}}</p>
+ </section>
+</template>
+<style scoped>
+.personal-practice{margin-top:18px;min-width:0}.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0}.sense-counts div{display:grid;gap:5px;border:1px solid #8884;border-radius:8px;padding:10px}.sense-counts strong{font-size:1.35rem;font-variant-numeric:tabular-nums}.sense-counts span{font-size:.8rem}.context{font-size:1.15rem;line-height:1.6}.row{flex-wrap:wrap}progress{width:100%}small{font-size:.8rem;font-weight:400}@media(max-width:600px){.sense-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
