@@ -6,6 +6,7 @@ import { decodeRevision, revisionInclude } from './story-store';
 import { importStoryBundle, validateBundle } from './story-import';
 import { isPublishedLevel } from './story-seasons';
 import { generateStoryChapter } from './story-generate';
+import { rewriteStoryChapter } from './story-rewrite';
 import { dictionaryCatalog, reviewDictionarySense } from './shared-lexicon';
 import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
@@ -57,6 +58,7 @@ export class StoryCmsController{
   return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
  }
  @Post('generate') async generate(@Body() raw:unknown){return generateStoryChapter(this.db,raw)}
+ @Post('rewrite') async rewrite(@Body() raw:unknown){return rewriteStoryChapter(this.db,raw)}
  @Post('validate') async validate(@Body() raw:unknown){
   try{const b=validateBundle(raw);return {valid:true,chapters:b.chapters.length,targets:b.chapters.reduce((n,c)=>n+c.targets.length,0),profile:b.chapters.length===1?await auditVocabularyProfile(this.db,storyText(b.chapters[0]),b.chapters[0].level):null,learner:b.chapters.length===1?await auditLearnerDifficulty(this.db,storyText(b.chapters[0])):null,notice:'结构与目标词检查通过；保存及发布时还会检查数据库关联、并发与前章依赖。'};}catch(e){return bundleError(e)}
  }
