@@ -13,6 +13,7 @@ import { usageQueue, submitUsage } from './sense-usage';
 import { roleCatalog, createRoleSession, getRoleSession, sendRoleTurn, finishRoleSession } from './story-role';
 import { getStoryWorld, chooseWorldEvent, advanceWorldDay } from './story-world';
 import { doStoryLifeAction } from './story-life';
+import { readMissions, claimMission } from './story-missions';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -81,6 +82,11 @@ class LifeActionDto {
 }
 class WorldDayDto { @IsInt() @Min(0) version!:number; }
 
+class MissionClaimDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(100) missionId!:string;
+ @IsString() @MaxLength(100) period!:string;
+}
 @Controller('story')
 export class StoryController{
  constructor(private readonly db:Database){}
@@ -134,6 +140,14 @@ export class StoryController{
  @Post('world/day') async worldDay(@Query('level') level:string,@Body() dto:WorldDayDto,@Headers('origin') origin?:string){
   roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
   return advanceWorldDay(this.db,level,dto.version);
+ }
+ @Get('missions') async missions(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return this.db.$transaction(tx=>readMissions(tx,level),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+ }
+ @Post('missions/claim') async missionClaim(@Query('level') level:string,@Body() dto:MissionClaimDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return claimMission(this.db,level,dto);
  }
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
