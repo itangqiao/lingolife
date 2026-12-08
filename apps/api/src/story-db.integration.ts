@@ -722,6 +722,27 @@ async function verify(){
    const c2ArgumentUrl=topicBase+'/'+encodeURIComponent('c2:topic-uncertain-evidence:02:v1');
    const c2ArgumentLesson=await (await fetch(c2ArgumentUrl+'?level=C2')).json() as {argument:{questions:{id:string}[]}};
    assert.equal(c2ArgumentLesson.argument.questions.length,4);
+   const routeReport=async(level:string)=>await (await fetch(topicBase+'?level='+level)).json() as {argumentRoute:{assessedUnits:number;recommended:{unitId:string;reason:string;focuses:string[]};skills:{focus:string;missed:number;assessed:number}[]}|null;units:{id:string;argumentMissed:{id:string;focus:string}[];latest:{argument:{correct:number;total:number}|null}|null}[]};
+   const initialRoute=(await routeReport('C1')).argumentRoute!;
+   assert.equal(initialRoute.recommended.unitId,'c1:topic-public-decisions:02:v1');assert.equal(initialRoute.recommended.reason,'new');
+   const missResponse=await fetch(c1ArgumentUrl+'?level=C1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...c1ArgumentInput,id:randomUUID(),analysisAnswers:[0,0,1,2]})});
+   assert.equal(missResponse.status,201);
+   const afterMiss=await routeReport('C1');
+   assert.equal(afterMiss.argumentRoute!.recommended.reason,'transfer');
+   assert.deepEqual(afterMiss.argumentRoute!.recommended.focuses,['thesis']);
+   assert.equal(afterMiss.argumentRoute!.skills.find(s=>s.focus==='thesis')?.missed,1);
+   assert.equal(afterMiss.units.find(u=>u.id==='c1:topic-public-decisions:01:v1')?.argumentMissed.length,1);
+   const {analysisAnswers:omitted,...legacyArgumentInput}=c1ArgumentInput;
+   const legacyArgumentResponse=await fetch(c1ArgumentUrl+'?level=C1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...legacyArgumentInput,id:randomUUID()})});
+   assert.equal(legacyArgumentResponse.status,201);
+   const afterLegacy=await routeReport('C1');
+   assert.equal(afterLegacy.units.find(u=>u.id==='c1:topic-public-decisions:01:v1')?.latest?.argument?.correct,3);
+   assert.equal(afterLegacy.argumentRoute!.recommended.reason,'transfer');
+   assert.equal((await routeReport('C2')).argumentRoute!.assessedUnits,0);
+   assert.equal((await routeReport('A2')).argumentRoute,null);
+   const nullArgumentResponse=await fetch(c1ArgumentUrl+'?level=C1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...c1ArgumentInput,id:randomUUID(),analysisAnswers:null})});
+   assert.equal(nullArgumentResponse.status,400);
+   console.log('Verified same-level argument reading route, skill evidence and legacy attempt compatibility.');
    console.log('Verified C1–C2 argument analysis redaction, grading, idempotency and persistent course summaries.');
    console.log('Verified topic catalog, grade evidence, idempotent attempt history, latest mistakes and level isolation.');
 
