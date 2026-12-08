@@ -19,7 +19,10 @@ export function topicVocabularyTags(item:{core?:CoreSense}){
 export const topicLevels=['A1','A2','B1','B2','C1','C2'] as const;
 export type TopicLevel=typeof topicLevels[number];
 export function isTopicLevel(level:string):level is TopicLevel{return (topicLevels as readonly string[]).includes(level)}
-export type TopicUnit<L extends TopicLevel=PublishedLevel>={id:string;level:L;title:string;zh:string;series?:{title:string;episode:number;reading:{en:string;zh:string}[]};items:{id:string;phrase:string;meaning:string;example:string;translation:string;question:string;options:string[];correct:number;explanation:string;core?:CoreSense;tags?:string[]}[];prompt:string;reference:string};
+export type ArgumentFocus='thesis'|'evidence'|'concession'|'counterargument'|'inference'|'implication';
+export type ArgumentQuestion={id:string;focus:ArgumentFocus;quote:string;prompt:string;options:[string,string,string];correct:0|1|2;explanation:string};
+export type ArgumentLab={title:string;intro:string;questions:ArgumentQuestion[]};
+export type TopicUnit<L extends TopicLevel=PublishedLevel>={id:string;level:L;title:string;zh:string;series?:{title:string;episode:number;reading:{en:string;zh:string}[]};items:{id:string;phrase:string;meaning:string;example:string;translation:string;question:string;options:string[];correct:number;explanation:string;core?:CoreSense;tags?:string[]}[];argument?:ArgumentLab;prompt:string;reference:string};
 // Original editorial practice; levels are targets, not independent CEFR certification.
 import { coreReadingUnits } from './core-reading-content';
 import { adaptiveReadingUnits } from './adaptive-reading-content';
