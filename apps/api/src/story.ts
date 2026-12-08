@@ -11,6 +11,7 @@ import { readSenseProgress, sensePriority, senseReviewQueue, summarizeSense } fr
 import { senseDueQueue, rateSense } from './sense-srs';
 import { usageQueue, submitUsage } from './sense-usage';
 import { roleCatalog, createRoleSession, getRoleSession, sendRoleTurn, finishRoleSession } from './story-role';
+import { getStoryWorld, chooseWorldEvent, advanceWorldDay } from './story-world';
 import { lexicalEvidence, textAudit } from './story-difficulty';
 import { normalizeStoryTerm } from './story-forms';
 
@@ -50,6 +51,7 @@ class RoleCreateDto {
  @IsUUID() id!:string;
  @IsString() @MaxLength(200) scenarioId!:string;
  @IsIn(['codex','api']) provider!:'codex'|'api';
+ @IsOptional() @IsBoolean() remember?:boolean;
 }
 class RoleTurnDto {
  @IsUUID() id!:string;
@@ -64,6 +66,14 @@ class RoleFinishDto {
  @IsBoolean() aiReview!:boolean;
 }
 function roleOrigin(origin?:string){if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new ForbiddenException('不允许此来源访问角色对话')}
+
+class WorldChoiceDto {
+ @IsUUID() id!:string;
+ @IsString() @MaxLength(200) eventId!:string;
+ @IsInt() @Min(0) @Max(2) choice!:number;
+ @IsInt() @Min(0) version!:number;
+}
+class WorldDayDto { @IsInt() @Min(0) version!:number; }
 
 @Controller('story')
 export class StoryController{
@@ -103,6 +113,18 @@ export class StoryController{
  @Get('role/:id') async role(@Param('id') id:string){return getRoleSession(this.db,id)}
  @Post('role/:id/turn') async roleTurn(@Param('id') id:string,@Body() dto:RoleTurnDto,@Headers('origin') origin?:string){roleOrigin(origin);return sendRoleTurn(this.db,id,dto)}
  @Post('role/:id/finish') async roleFinish(@Param('id') id:string,@Body() dto:RoleFinishDto,@Headers('origin') origin?:string){roleOrigin(origin);return finishRoleSession(this.db,id,dto)}
+ @Get('world') async world(@Query('level') level='A2'){
+  if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return getStoryWorld(this.db,level);
+ }
+ @Post('world/choice') async worldChoice(@Query('level') level:string,@Body() dto:WorldChoiceDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return chooseWorldEvent(this.db,level,dto);
+ }
+ @Post('world/day') async worldDay(@Query('level') level:string,@Body() dto:WorldDayDto,@Headers('origin') origin?:string){
+  roleOrigin(origin);if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');
+  return advanceWorldDay(this.db,level,dto.version);
+ }
  @Get(':id') async get(@Param('id') id:string){
   const {level,index}=await chapterIdentity(this.db,id);
   const history=await this.db.storyChapterCompletion.findMany({where:{level},orderBy:{chapterIndex:'asc'}});
