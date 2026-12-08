@@ -95,3 +95,5 @@ npm run dev
 ## 主线内容数据库化
 
 A2–B2 主线的 24 章内容由 PostgreSQL 提供，初始内容通过 Prisma migration 写入；后续新增或编辑章节通过 JSON 内容导入、草稿与发布流程完成，无需修改 TS 或重新部署。详见 [内容数据库及发布流程](docs/story-content-database.md)。
+
+内容工作台已加入侧边栏：在本机 `.env` 设置随机 `LINGO_CMS_TOKEN`（至少 24 字符）并重启 API 后，可通过图形界面编辑章节、查看版本、导入草稿及审核发布。具体操作参见上述内容数据库文档。
