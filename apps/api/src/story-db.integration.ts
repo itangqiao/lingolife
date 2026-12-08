@@ -706,7 +706,7 @@ async function verify(){
    assert.equal(c1ArgumentPublic.argument.questions.length,4);
    assert.ok(c1ArgumentPublic.argument.questions.every(q=>q.quote&&q.options.length===3&&!('correct' in q)&&!('explanation' in q)));
    assert.equal((await fetch(c1ArgumentUrl+'?level=C2')).status,400);
-   const c1ArgumentInput={id:randomUUID(),answers:[0,1,2,0],analysisAnswers:[1,0,1,2],expression:'The authority should expand in phases and review the evidence.',selfAssessment:'independent'};
+   const c1ArgumentInput={id:randomUUID(),answers:[1,2,0,1],analysisAnswers:[1,0,1,2],expression:'The authority should expand in phases and review the evidence.',selfAssessment:'independent'};
    const c1ArgumentSubmit=()=>fetch(c1ArgumentUrl+'?level=C1',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c1ArgumentInput)});
    const c1ArgumentSaved=await c1ArgumentSubmit();assert.equal(c1ArgumentSaved.status,201);
    const c1ArgumentResult=await c1ArgumentSaved.json() as {correct:number;total:number;argument:{correct:number;total:number;questions:{selected:number;correct:number;explanation:string}[]}};
