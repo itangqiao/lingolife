@@ -489,3 +489,17 @@ model StoryListeningAttempt {
   @@index([level,createdAt])
   @@index([lessonId])
 }
+
+model TopicVocabularyAttempt {
+  id String @id
+  unitId String
+  level String
+  answers Json
+  correct Int
+  total Int
+  expression String
+  selfAssessment String
+  createdAt DateTime @default(now())
+  @@index([level,createdAt])
+  @@index([unitId,createdAt])
+}
