@@ -28,7 +28,7 @@ async function eligibleSenses(db:PrismaClient|Prisma.TransactionClient,level:Pub
  }
  return result;
 }
-export async function senseDueQueue(db:PrismaClient,level:PublishedLevel,now=new Date()){
+export async function senseDueQueue(db:PrismaClient|Prisma.TransactionClient,level:PublishedLevel,now=new Date()){
  const eligible=await eligibleSenses(db,level);
  const cards=await db.senseReviewCard.findMany({where:{level},select:{senseId:true,dueAt:true,version:true}});
  const byId=new Map(cards.map(c=>[c.senseId,c]));
