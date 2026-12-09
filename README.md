@@ -101,3 +101,7 @@ A2–B2 主线的 24 章内容由 PostgreSQL 提供，初始内容通过 Prisma 
 内容工作台支持使用已有 Codex CLI 或第三方 API 生成下一章候选，按 A2/B1/B2 规则检查结构、词汇复现与素材引用，可选个人词库排序。生成仅进入待编辑预览，需手动保存草稿并审核发布；全文 CEFR 和 i+1 难度仍需审核。
 
 CEFR 词表参考数据：迁移并生成 Prisma 客户端后运行 `npm run profile:import`，导入 CEFR-J 1.5 与 Octanove 1.0 共 9,935 条原始记录。词表等级与具体义项审核独立，内容工作台可筛选词表等级并扫描章节词汇难度；许可及署名见 `packages/db/content/cefr/UPSTREAM-README.md` 和内容数据库文档。
+
+### 前端路由
+
+数据库版使用 Vue Router 4 的 HTML5 History 模式。各学习模块具有独立 URL，可刷新、直接访问及使用浏览器前进/后退；练习与故事入口的初始上下文通过查询参数传递。Vite 开发服务器提供 SPA fallback。后续静态部署须将非文件前端路径回退至 `index.html`，保持 `/api`、`/prototype` 与真实静态资源的转发和 404 行为独立。本轮保留 App 的共享状态及现有面板结构。

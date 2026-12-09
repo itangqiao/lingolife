@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-type Page='banks'|'chat'|'reading'|'practice'|'spatial'|'life'|'progress'|'home'|'words'|'mission'|'events'|'story'|'cms'|'explore';
-const props=defineProps<{active:Page}>();
+import type { Page } from './route-state';
+const props=defineProps<{active:Page|'not-found'}>();
 const emit=defineEmits<{navigate:[page:Page]}>();
 const open=ref(false);
 const groups=[

@@ -13,7 +13,8 @@
     "vue": "^3.5.25",
     "xlsx": "^0.18.5",
     "inkjs": "2.4.0",
-    "gsap": "3.15.0"
+    "gsap": "3.15.0",
+    "vue-router": "4.5.1"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.3",
