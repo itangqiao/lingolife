@@ -3,9 +3,11 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { parseSubtitles, cueAt, playableCue, formatMediaTime, MAX_SUBTITLE_BYTES, type SubtitleCue } from './local-subtitles';
 import { gradeLocalDictation, speechTokens } from './speech-comparison';
 import MediaVocabularyPanel from './MediaVocabularyPanel.vue';
+import AdaptiveMediaPanel from './AdaptiveMediaPanel.vue';
 const emit=defineEmits<{back:[];saved:[]}>();
 const props=defineProps<{targetBankId:string|null}>();
-const captureBusy=ref(false);
+const captureBusy=ref(false),vocabRevision=ref(0);
+function captureSaved(){vocabRevision.value++;emit('saved')}
 type Score=NonNullable<ReturnType<typeof gradeLocalDictation>>;
 type Attempt={cueId:string;start:number;end:number;reference:string;response:string;score:Score;createdAt:string};
 const media=ref<HTMLMediaElement|null>(null),mediaUrl=ref(''),mediaName=ref(''),mediaKind=ref<'audio'|'video'>('video');
@@ -14,6 +16,7 @@ const segment=ref(false),playing=ref(false),heard=ref(false),input=ref(''),resul
 let loadEpoch=0,playEpoch=0,disposed=false,frame:number|null=null,internalSeek:number|null=null;
 const current=computed(()=>cues.value.find(c=>c.id===selected.value));
 const latest=computed(()=>new Map(attempts.value.map(a=>[a.cueId,a])));
+const latestWer=computed(()=>new Map([...latest.value].map(([id,a])=>[id,a.score.wordErrorRate])));
 const filtered=computed(()=>cues.value.filter(c=>(!wrongOnly.value||(latest.value.get(c.id)?.score.wordErrorRate??0)>0)&&(!query.value.trim()||c.text.toLowerCase().includes(query.value.trim().toLowerCase()))));
 const pages=computed(()=>Math.max(1,Math.ceil(filtered.value.length/50)));
 const visible=computed(()=>filtered.value.slice((page.value-1)*50,page.value*50));
@@ -56,6 +59,7 @@ function choose(cue:SubtitleCue){
  if(input.value.trim()&&!result.value&&!window.confirm('切换片段会丢弃未提交听写，继续？'))return;
  pause();selected.value=cue.id;resetExercise();
 }
+function chooseRecommended(id:string){const target=cues.value.find(c=>c.id===id);if(!target)return;choose(target);if(selected.value===id){query.value='';wrongOnly.value=false;page.value=Math.floor(cues.value.findIndex(c=>c.id===id)/50)+1}}
 function move(step:number){const i=cues.value.findIndex(c=>c.id===selected.value),target=cues.value[i+step];if(target)choose(target)}
 function changeRate(){if(media.value)media.value.playbackRate=rate.value}
 function tick(){
@@ -120,6 +124,7 @@ onUnmounted(()=>{disposed=true;loadEpoch++;clearMedia()});
   <div class="row controls"><button type="button" class="quiet" @click="playFull">连续播放</button><button type="button" class="quiet" @click="pause">暂停</button><label>语速 <select v-model.number="rate" @change="changeRate"><option v-for="r in [.5,.75,1,1.25,1.5]" :key="r" :value="r">{{r}}×</option></select></label><span class="sub">{{formatMediaTime(time)}} / {{formatMediaTime(duration)}}</span></div>
   <p v-if="showText&&activeCue" class="caption-text" lang="en">{{activeCue.text}}</p>
  </div>
+ <AdaptiveMediaPanel v-if="cues.length" :key="subtitleName" :cues="cues" :target-bank-id="props.targetBankId" :duration="mediaUrl&&Number.isFinite(duration)&&duration>0?duration:null" :latest="latestWer" :selected="selected" :disabled="captureBusy" :revision="vocabRevision" @choose="chooseRecommended"/>
  <div v-if="cues.length" class="workspace">
   <aside><div class="row controls"><label><input v-model="showText" type="checkbox" :disabled="captureBusy"> 显示原文</label><label><input v-model="wrongOnly" type="checkbox" @change="page=1"> 本次错句</label></div>
    <input v-model="query" type="search" placeholder="搜索字幕文本（可能透露答案）" aria-label="搜索字幕" @input="page=1">
@@ -135,7 +140,7 @@ onUnmounted(()=>{disposed=true;loadEpoch++;clearMedia()});
    <p v-if="!eligible" class="sub">此片段无有效词或超过 200 词，只提供播放。</p>
    <template v-else><label>听写英文<textarea v-model="input" rows="4" maxlength="4000" :disabled="!heard||!!result" placeholder="输入实际听到的文本"></textarea></label><div v-if="!result" class="row controls"><button type="button" :disabled="!heard||playing||!input.trim()" @click="check()">检查听写</button><button type="button" class="quiet" :disabled="!heard||playing" @click="check(true)">没听懂</button></div>
    <div v-else class="feedback" role="status"><p lang="en">{{current.text}}</p><p>匹配 {{result.matches}} / {{result.expectedCount}} · 漏词 {{result.missing}} · 多词 {{result.extra}} · 替换 {{result.substitutions}} · WER {{Math.round(result.wordErrorRate*100)}}%</p><div class="alignment"><div v-for="(word,i) in result.alignment" :key="i" :class="word.kind"><span>{{word.expected||'—'}}</span><span>{{word.actual||'—'}}</span></div></div><button type="button" class="quiet" :disabled="captureBusy" @click="retry">遮住原文再练</button></div></template>
-   <MediaVocabularyPanel v-if="showText||result" :key="subtitleName+current.id" :cue="current" :cues="cues" :media-name="mediaName" :subtitle-name="subtitleName" :target-bank-id="props.targetBankId" @saved="emit('saved')" @busy="captureBusy=$event"/>
+   <MediaVocabularyPanel v-if="showText||result" :key="subtitleName+current.id" :cue="current" :cues="cues" :media-name="mediaName" :subtitle-name="subtitleName" :target-bank-id="props.targetBankId" @saved="captureSaved" @busy="captureBusy=$event"/>
   </div>
  </div>
  <div class="row controls"><span class="sub">本次 {{attempts.length}} 次提交 · {{latest.size}} 个不同片段</span><button type="button" class="quiet" :disabled="!attempts.length" @click="exportSession">导出本次练习 JSON</button></div>
