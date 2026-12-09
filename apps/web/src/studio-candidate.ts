@@ -41,3 +41,21 @@ export function reviewStudioCandidate(raw:string,mode:CandidateMode,level:Creati
  if(issues.length)return fail(issues);
  return {issues:[],candidate:{format:1,mode,level,title:(value.title as string).trim(),questions,...(mode==='reading'?{paragraphs,vocabulary,mainIdea}:{})}};
 }
+
+export function readingCandidateIssues(candidate:Candidate):string[]{
+ if(candidate.mode!=='reading'||!candidate.paragraphs||!candidate.vocabulary)return ['需要完整阅读候选'];
+ const body=candidate.paragraphs.join('\n\n');
+ const tokens=(text:string)=>(text.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").match(/[a-z]+(?:['-][a-z]+)*/g)||[]);
+ const words=tokens(body),seen=new Set<string>(),issues:string[]=[];
+ if(words.length<30)issues.push('正文至少需要 30 个英文词次');
+ for(const v of candidate.vocabulary){
+  const term=tokens(v.text),key=term.join(' ');
+  if(!term.length||!words.some((_,i)=>term.every((word,j)=>words[i+j]===word)))issues.push('目标词未在正文精确出现：'+v.text);
+  if(seen.has(key))issues.push('重复目标词：'+v.text);
+  seen.add(key);
+ }
+ return issues;
+}
+export function readingWordCount(candidate:Candidate){
+ return (candidate.paragraphs?.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)||[]).length;
+}

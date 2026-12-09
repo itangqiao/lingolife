@@ -73,6 +73,7 @@ model ReadingDocument {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   radarPlans ReadingRadarPlan[]
+  studioContent StudioReadingPublication?
 }
 
 enum ChatProvider {
@@ -1399,4 +1400,15 @@ model StudioLibraryRevision {
   payload String
   checksum String
   createdAt DateTime @default(now())
+}
+
+model StudioReadingPublication {
+  documentId String @id
+  document ReadingDocument @relation(fields:[documentId],references:[id],onDelete:Restrict)
+  assetId String
+  digest String
+  level String
+  candidate Json
+  createdAt DateTime @default(now())
+  @@unique([assetId,digest])
 }
