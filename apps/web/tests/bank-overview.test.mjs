@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewWords, masteryCounts, filterOverview, qualityCounts, filterQuality, vocabularyReviewExport, classifyPart, posCounts, filterPos } from '../src/bank-overview.ts';
+import { overviewWords, masteryCounts, filterOverview, qualityCounts, qualityByBank, missingQualityFields, filterQuality, vocabularyReviewExport, classifyPart, posCounts, filterPos } from '../src/bank-overview.ts';
 import { buildVocabularyTags } from '../src/vocabulary-tags.ts';
 
 const apple={id:'a',text:'apple',meaning:'苹果',mastery:'NEW'};
@@ -86,4 +86,13 @@ test('POS counts allow multi-category words, keep original labels and compose wi
   assert.deepEqual(filterPos(words,'verb').map(w=>w.id),['a']);
   assert.deepEqual(filterPos(filterOverview(words,'PASSIVE',''),'noun').map(w=>w.id),['c']);
   assert.equal(filterPos(words,'noun')[0].part,'n.; v.');
+});
+
+ test('quality center counts shared words separately per bank and deduplicates within a bank',()=>{
+  const rows=qualityByBank([{id:'a',words:[complete,incomplete,incomplete]},{id:'b',words:[incomplete,noMeaning]},{id:'empty',words:[]}]);
+  assert.deepEqual(rows.map(r=>[r.id,r.total,r.complete,r.incomplete]),[['a',2,1,1],['b',2,0,2],['empty',0,0,0]]);
+  assert.deepEqual(rows[1].missing,{part:1,meaning:1,phonetic:1,example:1});
+  assert.deepEqual(missingQualityFields(incomplete),['part','phonetic']);
+  assert.deepEqual(missingQualityFields(complete),[]);
+  assert.deepEqual(filterQuality(qualityWords,'complete').map(w=>w.id),['a']);
 });

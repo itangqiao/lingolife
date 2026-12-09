@@ -10,8 +10,10 @@ import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
-import { buildCurationReferences, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
+import { referenceBackfill, type BackfillField } from './reference-backfill';
+import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
 import { senseReference } from './personal-sense-reference';
+import { parseCurationFilter, curationWordWhere } from './curation-filter';
 import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
 import { createHash } from 'node:crypto';
@@ -29,6 +31,9 @@ class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
 class SenseCurationDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>SenseCurationItemDto) items!:SenseCurationItemDto[]; }
+class ReferenceBackfillItemDto { @IsString() @MaxLength(100) wordId!:string; @IsIn(['part','meaning']) field!:BackfillField; @IsString() @MaxLength(64) token!:string; }
+class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>ReferenceBackfillItemDto) items!:ReferenceBackfillItemDto[]; }
+const referenceBackfillSelect={id:true,text:true,normalized:true,part:true,meaning:true,lexemeKey:true,lexeme:{select:{text:true,profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},senses:{select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}} satisfies Prisma.WordSelect;
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
@@ -225,6 +230,37 @@ export class AppController {
       return {missing,updated,remaining:await tx.word.count({where:{part:''}})};
     },{timeout:120000});
   }
+  @Get('words/reference-backfill/preview') async previewReferenceBackfill(@Query('bankId') bankId?:string,@Query('page') rawPage?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    const page=rawPage===undefined?1:Number(rawPage),pageSize=50;
+    if(rawPage!==undefined&&(typeof rawPage!=='string'||!Number.isInteger(page)||page<1||page>100000))throw new BadRequestException('无效页码');
+    if(bankId&&!await this.db.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
+    const where:Prisma.WordWhereInput={OR:[{part:''},{meaning:''}],...(bankId?{banks:{some:{bankId}}}:{})};
+    const [total,words]=await this.db.$transaction([
+      this.db.word.count({where}),
+      this.db.word.findMany({where,select:referenceBackfillSelect,orderBy:[{normalized:'asc'},{id:'asc'}],skip:(page-1)*pageSize,take:pageSize})
+    ]);
+    return {bankId:bankId||null,page,pageSize,total,rows:words.map(referenceBackfill)};
+  }
+  @Post('words/reference-backfill/apply') async applyReferenceBackfill(@Body() dto:ReferenceBackfillDto){
+    const keys=new Set(dto.items.map(item=>JSON.stringify([item.wordId,item.field])));
+    if(keys.size!==dto.items.length||dto.items.some(item=>!/^[a-f0-9]{64}$/.test(item.token)))throw new BadRequestException('无效或重复的补全候选');
+    return this.db.$transaction(async tx=>{
+      if(dto.bankId&&!await tx.bank.findUnique({where:{id:dto.bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
+      const scope=dto.bankId?{banks:{some:{bankId:dto.bankId}}}:{};
+      const words=await tx.word.findMany({where:{id:{in:dto.items.map(item=>item.wordId)},...scope},select:referenceBackfillSelect});
+      const byId=new Map(words.map(word=>[word.id,word]));
+      let updated=0;
+      for(const item of dto.items){
+        const word=byId.get(item.wordId);
+        const candidate=word&&referenceBackfill(word).suggestions.find(s=>s.field===item.field&&s.token===item.token);
+        if(!word||!candidate)continue;
+        const where:Prisma.WordWhereInput={id:word.id,normalized:word.normalized,lexemeKey:word.lexemeKey,[item.field]:'',...scope};
+        updated+=(await tx.word.updateMany({where,data:{[item.field]:candidate.value}})).count;
+      }
+      return {updated,skipped:dto.items.length-updated};
+    },{timeout:60000});
+  }
   @Get('journey') async journey() { return await this.db.learningJourney.findUnique({where:{id:1}}) || {id:1,spatialIndex:0,sceneIndex:0,alex:45,mia:30,choices:0}; }
   @Post('journey/spatial') async spatial(@Body() dto:SpatialDto) { const current=await this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{}}); if(current.spatialIndex!==dto.expected||dto.expected>=6)throw new BadRequestException('关卡状态已更改，请刷新后重试'); const changed=await this.db.learningJourney.updateMany({where:{id:1,spatialIndex:dto.expected},data:{spatialIndex:{increment:1}}});if(!changed.count)throw new BadRequestException('关卡状态已更改，请刷新后重试');return this.db.learningJourney.findUnique({where:{id:1}}); }
   @Post('journey/spatial/reset') async resetSpatial() { return this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{spatialIndex:0}}); }
@@ -259,14 +295,15 @@ export class AppController {
       await tx.bankWord.deleteMany({where:{bankId:id,wordId}});return {ok:true};
     });
   }
-  @Get('banks/:id/sense-curation') async bankSenseCuration(@Param('id') id:string,@Query('offset') rawOffset?:string,@Query('limit') rawLimit?:string,@Query('q') rawQuery?:string){
+  @Get('banks/:id/sense-curation') async bankSenseCuration(@Param('id') id:string,@Query('offset') rawOffset?:string,@Query('limit') rawLimit?:string,@Query('q') rawQuery?:string,@Query('filter') rawFilter?:string){
     const offset=rawOffset===undefined?0:Number(rawOffset),limit=rawLimit===undefined?50:Number(rawLimit);
+    const filter=parseCurationFilter(rawFilter);if(!filter)throw new BadRequestException('无效建卡筛选条件');
     if(rawOffset!==undefined&&(typeof rawOffset!=='string'||!Number.isInteger(offset)||offset<0||offset>100000))throw new BadRequestException('无效分页位置');
     if(rawLimit!==undefined&&(typeof rawLimit!=='string'||!Number.isInteger(limit)||limit<1||limit>100))throw new BadRequestException('每页最多 100 个词条');
     if(rawQuery!==undefined&&typeof rawQuery!=='string')throw new BadRequestException('搜索内容无效');
     const query=(rawQuery||'').trim();if(query.length>100)throw new BadRequestException('搜索内容过长');
     if(!await this.db.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
-    const base={bankId:id,...(query?{word:{OR:[{text:{contains:query,mode:'insensitive' as const}},{meaning:{contains:query,mode:'insensitive' as const}}]}}:{})};
+    const base:Prisma.BankWordWhereInput={bankId:id,word:curationWordWhere(filter,query)};
     const [total,wordsWithSenses,activeSenses,missingSenses,missingPart,missingMeaning,missingPhonetic,missingExample,matchedTotal,items]=await Promise.all([
       this.db.bankWord.count({where:{bankId:id}}),
       this.db.bankWord.count({where:{bankId:id,word:{personalSenses:{some:{archivedAt:null}}}}}),
@@ -277,7 +314,7 @@ export class AppController {
       this.db.bankWord.count({where:{bankId:id,word:{phonetic:''}}}),
       this.db.bankWord.count({where:{bankId:id,word:{example:''}}}),
       this.db.bankWord.count({where:base}),
-      this.db.bankWord.findMany({where:base,orderBy:{word:{text:'asc'}},skip:offset,take:limit,select:{word:{select:{
+      this.db.bankWord.findMany({where:base,orderBy:[{word:{text:'asc'}},{wordId:'asc'}],skip:offset,take:limit,select:{word:{select:{
         id:true,text:true,normalized:true,part:true,meaning:true,phonetic:true,example:true,mastery:true,
         personalSenses:{orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,part:true,meaning:true,example:true,archivedAt:true}},
         lexeme:{select:{
@@ -286,7 +323,7 @@ export class AppController {
         }}
       }}}})
     ]);
-    return {bankId:id,offset,limit,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses, ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
+    return {bankId:id,offset,limit,filter,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses, ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
   }
   @Post('banks/:id/sense-curation') async saveBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationDto){
     let items;try{items=normalizeCurationItems(dto.items)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}
@@ -297,11 +334,14 @@ export class AppController {
       if(members.length!==wordIds.length)throw new BadRequestException('部分词条不属于当前词库，请刷新后重试');
       const created=await tx.wordSense.createMany({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true});
       let updatedWords=0;
-      for(const item of items){
-        const current=await tx.word.findUnique({where:{id:item.wordId},select:{part:true}});
-        if(!current)continue;
-        const part=mergeWordPartSummary(current.part,item.part);
-        if(part!==current.part)updatedWords+=(await tx.word.updateMany({where:{id:item.wordId,part:current.part},data:{part}})).count;
+      for(const [wordId,parts] of groupCurationParts(items)){
+        const current=await tx.word.findUnique({where:{id:wordId},select:{part:true}});
+        if(!current)throw new ConflictException('词条已变化，请刷新后重试');
+        const part=parts.reduce(mergeWordPartSummary,current.part);
+        if(part===current.part)continue;
+        const updated=await tx.word.updateMany({where:{id:wordId,part:current.part},data:{part}});
+        if(updated.count!==1)throw new ConflictException('词条词性已被修改，本批义项未保存，请刷新后重试');
+        updatedWords++;
       }
       return {created:created.count,duplicates:items.length-created.count,updatedWords};
     },{timeout:60000});
