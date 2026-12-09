@@ -27,6 +27,8 @@ model Word {
   attempts PracticeAttempt[]
   missionAnswer MissionAnswer?
   encounters VocabularyEncounter[]
+  breadthState WordBreadthState?
+  breadthDecisions WordBreadthDecision[]
   readingCaptures CoreReadingCapture[]
   mediaCaptures MediaVocabularyCapture[]
   personalSenses WordSense[]
@@ -866,4 +868,25 @@ model DictionaryEntryReference {
   snapshot DictionaryImportSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
   @@id([snapshotId, normalized])
   @@index([normalized])
+}
+
+model WordBreadthState {
+  wordId String @id
+  deferCount Int @default(0)
+  dueAt DateTime?
+  updatedAt DateTime @updatedAt
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@index([dueAt])
+}
+model WordBreadthDecision {
+  id String @id
+  wordId String
+  action String
+  before Mastery
+  after Mastery
+  dueAt DateTime?
+  createdAt DateTime @default(now())
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@index([createdAt])
+  @@index([wordId, createdAt])
 }

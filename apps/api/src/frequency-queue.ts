@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { duePriority } from './breadth-learning';
 
 function boundedInt(raw:unknown,fallback:number,max:number){
  if(raw===undefined)return fallback;
@@ -17,20 +18,24 @@ export function listFrequencySnapshots(db:PrismaClient){
  return db.vocabularyFrequencySnapshot.findMany({orderBy:[{importedAt:'desc'},{id:'asc'}],include:{_count:{select:{entries:true}}}});
 }
 export async function readFrequencyQueue(db:PrismaClient,raw:Parameters<typeof parseFrequencyQuery>[0]){
- const q=parseFrequencyQuery(raw),pageSize=100;
+ const q=parseFrequencyQuery(raw),pageSize=100,now=new Date();
  return db.$transaction(async tx=>{
   const snapshot=await tx.vocabularyFrequencySnapshot.findUnique({where:{id:q.snapshotId}});
   if(!snapshot)throw new NotFoundException('词频快照不存在');
   const entries=await tx.lexemeFrequency.findMany({where:{snapshotId:q.snapshotId,rank:{gte:(q.band-1)*1000+1,lte:q.band*1000}},orderBy:{rank:'asc'}});
-  const words=await tx.word.findMany({where:{normalized:{in:entries.map(x=>x.lexemeKey)}},select:{id:true,text:true,normalized:true,meaning:true,part:true,phonetic:true,example:true,mastery:true}});
+  const words=await tx.word.findMany({where:{normalized:{in:entries.map(x=>x.lexemeKey)}},select:{id:true,text:true,normalized:true,meaning:true,part:true,phonetic:true,example:true,mastery:true,breadthState:{select:{dueAt:true}}}});
   const index=new Map(words.map(w=>[w.normalized,w]));
   const rows=entries.map(entry=>{
    const word=index.get(entry.lexemeKey)??null;
    const pending=!word||word.mastery==='NEW';
-   const ready=!!word&&pending&&!!word.meaning.trim();
-   return {...entry,word,pending,ready};
+   const hasMeaning=!!word&&pending&&!!word.meaning.trim();
+   const priority=duePriority(word?.breadthState?.dueAt,now);
+   const cooling=hasMeaning&&priority===2;
+   const ready=hasMeaning&&!cooling;
+   return {...entry,word,pending,ready,cooling,priority,hasMeaning};
   });
   const filtered=rows.filter(r=>q.mode==='all'||(q.mode==='new'?r.pending:r.ready));
-  return {snapshot,...q,pageSize,total:filtered.length,bandTotal:rows.length,pending:rows.filter(r=>r.pending).length,ready:rows.filter(r=>r.ready).length,rows:filtered.slice((q.page-1)*pageSize,q.page*pageSize)};
+  if(q.mode==='ready')filtered.sort((a,b)=>a.priority-b.priority||a.rank-b.rank);
+  return {snapshot,...q,pageSize,total:filtered.length,bandTotal:rows.length,pending:rows.filter(r=>r.pending).length,ready:rows.filter(r=>r.ready).length,cooling:rows.filter(r=>r.cooling).length,missingMeaning:rows.filter(r=>r.pending&&!r.hasMeaning).length,due:rows.filter(r=>r.ready&&r.priority===0).length,rows:filtered.slice((q.page-1)*pageSize,q.page*pageSize)};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
