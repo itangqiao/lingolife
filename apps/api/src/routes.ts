@@ -10,6 +10,7 @@ import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-
 import { listFrequencySnapshots, readFrequencyQueue } from './frequency-queue';
 import { expansionQueue, expansionKind, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
+import { saveGapBatch } from './breadth-gap-batch';
 import { readBreadthStatus, recordBreadthDecision, type BreadthAction } from './breadth-learning';
 import { readCorpusCollocations, saveCorpusCollocation } from './corpus-collocations';
 import { dictionaryReferences } from './ecdict-import';
@@ -74,6 +75,16 @@ class ReferenceBackfillItemDto { @IsString() @MaxLength(100) wordId!:string; @Is
 class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>ReferenceBackfillItemDto) items!:ReferenceBackfillItemDto[]; }
 const referenceBackfillSelect={id:true,text:true,normalized:true,part:true,meaning:true,lexemeKey:true,lexeme:{select:{text:true,profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},senses:{select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}} satisfies Prisma.WordSelect;
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
+class GapDraftDto {
+ @IsIn(['sense','collocation']) kind!:'sense'|'collocation';
+ @IsString() @MaxLength(200) wordId!:string; @IsString() @MaxLength(200) expectedText!:string;
+ @IsString() @MaxLength(128) snapshotId!:string; @IsString() @MaxLength(2000) meaning!:string;
+ @IsOptional() @IsString() @MaxLength(100) part?:string; @IsOptional() @IsString() @MaxLength(4000) example?:string;
+ @IsOptional() @IsString() @MaxLength(2200) sourceLine?:string;
+ @IsOptional() @IsString() @MaxLength(32) pos?:string; @IsOptional() @IsString() @MaxLength(32) relation?:string; @IsOptional() @IsString() @MaxLength(200) partner?:string;
+ @IsOptional() @IsString() @MaxLength(200) senseId?:string; @IsOptional() @IsString() @MaxLength(200) senseFingerprint?:string; @IsOptional() @IsString() @MaxLength(200) phrase?:string;
+}
+class GapBatchDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({each:true}) @Type(()=>GapDraftDto) items!:GapDraftDto[]; }
 class ExpansionConfirmDto { @IsString() @MaxLength(200) senseId!:string; @IsString() @MaxLength(200) senseFingerprint!:string; @IsOptional() @IsString() @MaxLength(200) fingerprint?:string; @IsOptional() @IsInt() @Min(0) version?:number; }
 class ExpansionDeferDto extends ExpansionConfirmDto { @IsUUID() requestId!:string; }
 class BreadthDecisionDto { @IsUUID() id!:string; @IsIn(['known','later']) action!:BreadthAction; }
@@ -397,7 +408,8 @@ export class AppController {
   @Get('words/:id/dictionary-references') async dictionaryReference(@Param('id') id:string){const result=await dictionaryReferences(this.db,id);if(!result)throw new NotFoundException('词汇不存在');return result;}
   @Patch('words/:id/senses/:senseId/collocations/:collocationId/mastery') async collocationMastery(@Param('id') id:string,@Param('senseId') senseId:string,@Param('collocationId') collocationId:string,@Body() dto:CollocationMasteryDto){return setCollocationMastery(this.db,id,senseId,collocationId,dto);}
   @Post('vocabulary/breadth/expansion/:kind/:id/later') async expansionLater(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionDeferDto){return deferExpansion(this.db,expansionKind(kind),id,dto);}
-  @Get('vocabulary/breadth/gaps') async breadthGaps(@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('page') page:unknown,@Query('filter') filter:unknown,@Query('minimum') minimum:unknown){return readBreadthGaps(this.db,{snapshotId,band,page,filter,minimum});}
+  @Get('vocabulary/breadth/gaps') async breadthGaps(@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('page') page:unknown,@Query('filter') filter:unknown,@Query('minimum') minimum:unknown,@Query('sort') sort:unknown){return readBreadthGaps(this.db,{snapshotId,band,page,filter,minimum,sort});}
+  @Post('vocabulary/breadth/gaps/batch') async saveBreadthGapBatch(@Body() dto:GapBatchDto){return saveGapBatch(this.db,dto.items);}
   @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown,@Query('ids') ids:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly,ids});}
   @Patch('vocabulary/breadth/expansion/:kind/:id') async expansionConfirm(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionConfirmDto){return confirmExpansion(this.db,expansionKind(kind),id,dto);}
   @Get('vocabulary/breadth/status') async breadthStatus(){return readBreadthStatus(this.db);}
