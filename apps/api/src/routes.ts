@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -13,6 +13,14 @@ import { listSenseExamples, saveSenseExample, recordSenseExample, manageSenseExa
 import { readCollocations, saveCollocation, archiveCollocation, type CollocationKind } from './sense-collocations';
 import { readContextReport } from './sense-context-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
+import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode } from './collocation-quiz';
+import { readProductionFeedback, reviewProduction, recheckProductionRevision, type FeedbackProvider } from './collocation-production-feedback';
+import { saveProductionRevision, readProductionRevision, readProductionHistory, productionCategories, type ProductionCategory } from './collocation-production-history';
+import { issueErrorTransfer, answerErrorTransfer, readErrorTransferReport } from './collocation-error-transfer';
+import { issueComposition, answerComposition, readCompositions, readCompositionRecommendation, compositionSupports, type CompositionSupport } from './collocation-composition';
+import { reviewComposition, readCompositionFeedback } from './collocation-composition-feedback';
+import { compositionModes, type CompositionMode } from './collocation-exam-composition-content';
+import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
 import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
@@ -28,6 +36,15 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
+class CollocationRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(0) reviewVersion!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
+class CollocationQuizDto { @IsOptional() @IsIn(['cloze','recall','contrast','production']) mode?:CollocationQuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
+class CompositionDto { @IsOptional() @IsIn([...compositionSupports]) support?:CompositionSupport; @IsOptional() @IsIn([...compositionModes]) mode?:CompositionMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsIn(['A1','A2','B1','B2','C1','C2']) level?:string; }
+class CompositionAnswerDto { @IsString() @MaxLength(4000) response!:string; }
+class ErrorTransferDto { @IsOptional() @IsString() @MaxLength(100) ruleId?:string; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsString() @MaxLength(100) senseId?:string; @IsOptional() @IsIn(['grammar','collocation']) category?:string; }
+class ErrorTransferAnswerDto { @IsInt() @Min(0) @Max(3) selected!:number; }
+class ProductionRevisionDto { @IsString() @MaxLength(2000) response!:string; }
+class ProductionFeedbackDto { @IsIn(['api','codex']) provider!:FeedbackProvider; @IsBoolean() consent!:boolean; }
+class CollocationAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsBoolean() novelContext?:boolean; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; @IsOptional() @IsString() @MaxLength(200) exampleId?:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
@@ -71,7 +88,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationFeedback:await tx.wordSenseCollocationFeedback.findMany(),wordSenseCollocationRevisions:await tx.wordSenseCollocationRevision.findMany(),wordSenseErrorTransfers:await tx.wordSenseErrorTransfer.findMany(),wordSenseCollocationCompositions:await tx.wordSenseCollocationComposition.findMany(),wordSenseCompositionFeedback:await tx.wordSenseCompositionFeedback.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),intensiveDictationAttempts:await tx.intensiveDictationAttempt.findMany(),mediaVocabularyCaptures:await tx.mediaVocabularyCapture.findMany(),wordFamilies:await tx.wordFamily.findMany(),wordFamilyMembers:await tx.wordFamilyMember.findMany(),wordFamilyAttempts:await tx.wordFamilyAttempt.findMany(),wordFormationAttempts:await tx.wordFormationAttempt.findMany(),wordFormationTransferAttempts:await tx.wordFormationTransferAttempt.findMany(),wordFamilyRelationReviews:await tx.wordFamilyRelationReview.findMany(),semanticContrastAttempts:await tx.semanticContrastAttempt.findMany(),registerRewriteAttempts:await tx.registerRewriteAttempt.findMany(),rewriteDiagnostics:await tx.rewriteDiagnostic.findMany(),rewriteDiagnosticIssues:await tx.rewriteDiagnosticIssue.findMany(),errorDrillAttempts:await tx.errorDrillAttempt.findMany(),errorRetentionAttempts:await tx.errorRetentionAttempt.findMany(),grammarPathAttempts:await tx.grammarPathAttempt.findMany(),sentenceStructureAttempts:await tx.sentenceStructureAttempt.findMany(),personalSentences:await tx.personalSentence.findMany(),personalSentenceAnalyses:await tx.personalSentenceAnalysis.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -149,6 +166,83 @@ export class AppController {
     const fingerprint=createHash('sha256').update(JSON.stringify([part,meaning])).digest('hex');
     return {part,meaning,example,fingerprint};
   }
+  @Post('practice/collocation-quiz') async collocationQuiz(@Body() dto:CollocationQuizDto){
+    return issueCollocationQuiz(this.db,dto.bankId,dto.limit,dto.senseId,dto.mode??'cloze');
+  }
+  @Get('practice/collocation-quiz/:id/revision') async collocationRevision(@Param('id') id:string){
+    return readProductionRevision(this.db,id);
+  }
+  @Post('practice/collocation-quiz/:id/revision/recheck') async recheckCollocationRevision(@Param('id') id:string,@Body() dto:ProductionFeedbackDto,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
+    if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new HttpException('不允许此来源访问模型服务',HttpStatus.FORBIDDEN);
+    if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+    return recheckProductionRevision(this.db,id,dto.provider,dto.consent);
+  }
+  @Post('practice/collocation-quiz/:id/revision') async reviseCollocationProduction(@Param('id') id:string,@Body() dto:ProductionRevisionDto){
+    return saveProductionRevision(this.db,id,dto.response);
+  }
+  private productionHistoryQuery(rawPage?:string,category?:string,pending?:string){
+    const page=rawPage===undefined?1:Number(rawPage);
+    if(rawPage!==undefined&&(typeof rawPage!=='string'||!Number.isInteger(page)||page<1||page>100000))throw new BadRequestException('无效页码');
+    if(category!==undefined&&!productionCategories.includes(category as ProductionCategory))throw new BadRequestException('无效问题类别');
+    if(pending!==undefined&&pending!=='true'&&pending!=='false')throw new BadRequestException('无效改写筛选');
+    return {page,filter:{category:category as ProductionCategory|undefined,pending:pending==='true'}};
+  }
+  @Get('words/:id/senses/:senseId/collocations/production-history') async collocationProductionHistory(@Param('id') id:string,@Param('senseId') senseId:string,@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string){
+    const query=this.productionHistoryQuery(rawPage,category,pending);
+    return readProductionHistory(this.db,id,senseId,query.page,query.filter);
+  }
+  @Get('practice/collocation-composition/recommendation') async compositionRecommendation(@Query('bankId') bankId?:string,@Query('level') level?:string,@Query('mode') mode:CompositionMode='general',@Query('support') support:CompositionSupport='full'){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    return readCompositionRecommendation(this.db,bankId,level,mode,support);
+  }
+  @Post('practice/collocation-composition') async composition(@Body() dto:CompositionDto){
+    return issueComposition(this.db,dto.bankId,dto.level,dto.mode,dto.support);
+  }
+  @Get('practice/collocation-composition/:id/feedback') async compositionFeedback(@Param('id') id:string){
+    return readCompositionFeedback(this.db,id);
+  }
+  @Post('practice/collocation-composition/:id/feedback') async reviewCompositionFeedback(@Param('id') id:string,@Body() dto:ProductionFeedbackDto,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
+    if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new HttpException('不允许此来源访问模型服务',HttpStatus.FORBIDDEN);
+    if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+    return reviewComposition(this.db,id,dto.provider,dto.consent);
+  }
+  @Post('practice/collocation-composition/:id/answer') async compositionAnswer(@Param('id') id:string,@Body() dto:CompositionAnswerDto){
+    return answerComposition(this.db,id,dto.response);
+  }
+  @Get('practice/collocation-composition/history') async compositionHistory(@Query('bankId') bankId?:string,@Query('mode') mode?:CompositionMode,@Query('support') support?:CompositionSupport){
+    if(support!==undefined&&!compositionSupports.includes(support))throw new BadRequestException('无效表达提示等级');
+    if(mode!==undefined&&!compositionModes.includes(mode))throw new BadRequestException('无效表达任务类型');
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    return {items:await readCompositions(this.db,bankId,mode,support)};
+  }
+  @Get('practice/collocation-error-transfer/report') async errorTransferReport(@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
+    return readErrorTransferReport(this.db,bankId,senseId);
+  }
+  @Post('practice/collocation-error-transfer') async errorTransfer(@Body() dto:ErrorTransferDto){
+    return issueErrorTransfer(this.db,dto.bankId,dto.senseId,dto.category,dto.ruleId);
+  }
+  @Post('practice/collocation-error-transfer/:id/answer') async errorTransferAnswer(@Param('id') id:string,@Body() dto:ErrorTransferAnswerDto){
+    return answerErrorTransfer(this.db,id,dto.selected);
+  }
+  @Get('practice/collocation-production-history') async productionHistoryWorkbench(@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string,@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
+    const query=this.productionHistoryQuery(rawPage,category,pending);
+    return readProductionHistory(this.db,undefined,senseId,query.page,query.filter,bankId);
+  }
+  @Get('practice/collocation-quiz/:id/feedback') async collocationFeedback(@Param('id') id:string){
+    return readProductionFeedback(this.db,id);
+  }
+  @Post('practice/collocation-quiz/:id/feedback') async reviewCollocationProduction(@Param('id') id:string,@Body() dto:ProductionFeedbackDto,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
+    if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new HttpException('不允许此来源访问模型服务',HttpStatus.FORBIDDEN);
+    if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+    return reviewProduction(this.db,id,dto.provider,dto.consent);
+  }
+  @Post('practice/collocation-quiz/:id/answer') async collocationAnswer(@Param('id') id:string,@Body() dto:CollocationAnswerDto){
+    return answerCollocationQuiz(this.db,id,dto.answer);
+  }
   @Post('practice/personal-sense-quiz') async personalQuiz(@Body() dto:PersonalQuizDto){
     return issuePersonalQuiz(this.db,dto.mode,dto.bankId,dto.limit,dto.senseId,dto.novelContext??false);
   }
@@ -195,6 +289,16 @@ export class AppController {
   }
   @Patch('words/:id/senses/:senseId/example') async fillPersonalExample(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:FillSenseExampleDto){
     return fillSenseExample(this.db,id,senseId,dto);
+  }
+  @Get('practice/collocation-reviews') async collocationReviews(@Query('bankId') bankId?:string,@Query('limit') rawLimit?:string,@Query('senseId') senseId?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
+    const limit=rawLimit===undefined?10:Number(rawLimit);
+    if(rawLimit!==undefined&&(typeof rawLimit!=='string'||!Number.isInteger(limit)||limit<1||limit>10))throw new BadRequestException('每轮搭配数须为 1–10');
+    if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
+    return collocationReviewQueue(this.db,bankId,new Date(),limit,senseId);
+  }
+  @Post('practice/collocation-reviews/:id') async collocationRating(@Param('id') id:string,@Body() dto:CollocationRatingDto){
+    return rateCollocation(this.db,id,dto);
   }
   @Get('practice/personal-senses') async personalSensePractice(@Query('bankId') bankId?:string,@Query('limit') rawLimit?:string,@Query('senseId') senseId?:string){
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
