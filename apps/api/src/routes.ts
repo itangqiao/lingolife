@@ -18,6 +18,7 @@ import { readProductionFeedback, reviewProduction, recheckProductionRevision, ty
 import { saveProductionRevision, readProductionRevision, readProductionHistory, productionCategories, type ProductionCategory } from './collocation-production-history';
 import { issueErrorTransfer, answerErrorTransfer, readErrorTransferReport } from './collocation-error-transfer';
 import { issueComposition, answerComposition, readCompositions } from './collocation-composition';
+import { reviewComposition, readCompositionFeedback } from './collocation-composition-feedback';
 import { compositionModes, type CompositionMode } from './collocation-exam-composition-content';
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
@@ -87,7 +88,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationFeedback:await tx.wordSenseCollocationFeedback.findMany(),wordSenseCollocationRevisions:await tx.wordSenseCollocationRevision.findMany(),wordSenseErrorTransfers:await tx.wordSenseErrorTransfer.findMany(),wordSenseCollocationCompositions:await tx.wordSenseCollocationComposition.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationFeedback:await tx.wordSenseCollocationFeedback.findMany(),wordSenseCollocationRevisions:await tx.wordSenseCollocationRevision.findMany(),wordSenseErrorTransfers:await tx.wordSenseErrorTransfer.findMany(),wordSenseCollocationCompositions:await tx.wordSenseCollocationComposition.findMany(),wordSenseCompositionFeedback:await tx.wordSenseCompositionFeedback.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),intensiveDictationAttempts:await tx.intensiveDictationAttempt.findMany(),mediaVocabularyCaptures:await tx.mediaVocabularyCapture.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -192,6 +193,14 @@ export class AppController {
   }
   @Post('practice/collocation-composition') async composition(@Body() dto:CompositionDto){
     return issueComposition(this.db,dto.bankId,dto.level,dto.mode);
+  }
+  @Get('practice/collocation-composition/:id/feedback') async compositionFeedback(@Param('id') id:string){
+    return readCompositionFeedback(this.db,id);
+  }
+  @Post('practice/collocation-composition/:id/feedback') async reviewCompositionFeedback(@Param('id') id:string,@Body() dto:ProductionFeedbackDto,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
+    if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new HttpException('不允许此来源访问模型服务',HttpStatus.FORBIDDEN);
+    if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+    return reviewComposition(this.db,id,dto.provider,dto.consent);
   }
   @Post('practice/collocation-composition/:id/answer') async compositionAnswer(@Param('id') id:string,@Body() dto:CompositionAnswerDto){
     return answerComposition(this.db,id,dto.response);

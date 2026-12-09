@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ref} from 'vue';
+import CollocationCompositionFeedback from './CollocationCompositionFeedback.vue';
 const props=defineProps<{bankId?:string}>();
 type Mode='general'|'speaking-p1'|'speaking-p2'|'speaking-p3'|'writing-t2';
 const modes:Record<Mode,string>={general:'综合表达','speaking-p1':'IELTS 口语 Part 1','speaking-p2':'IELTS 口语 Part 2','speaking-p3':'IELTS 口语 Part 3','writing-t2':'IELTS 写作 Task 2 段落'};
@@ -33,10 +34,10 @@ function loadHistory(){void run(async()=>{const params=new URLSearchParams({mode
     <p>{{task.prompt}}</p><div v-if="task.mode!=='general'" class="exam-guide"><p class="sub">自编 IELTS 风格分项练习 · {{task.mode==='speaking-p1'?'建议 2–4 句':task.mode==='speaking-p2'?'建议先准备要点，再口头表达约 1–2 分钟':task.mode==='speaking-p3'?'建议给出观点、理由与例子':'建议一个论证段落，约 60–100 词'}}；初级等级可缩短。口语以文字稿记录，不测发音。</p><ul><li v-for="g in task.guidance" :key="g">{{g}}</li></ul></div><p class="sub">在语义合适时使用以下目标词块，保持表达连贯。</p>
     <div v-for="t in task.targets" :key="t.phrase"><strong>{{t.phrase}}</strong> · {{t.meaning}}</div>
     <form v-if="!result" class="composition-form" @submit.prevent="submit"><textarea v-model="answer" rows="6" maxlength="4000" aria-label="综合英文表达" placeholder="Write a short connected response..." :disabled="busy||!!pending"/><button :disabled="busy||!answer.trim()">{{pending?'重试原文':'提交表达'}}</button></form>
-    <template v-else><p class="sub">已保存 · 命中 {{result.evidence.filter(e=>e.hit).length}} / {{result.evidence.length}} 个目标词块</p><p class="composition-text">{{result.response}}</p><div v-for="e in result.evidence" :key="e.phrase">{{e.phrase}} · {{e.hit?'检测到原形':'未检测到原形'}}</div><details><summary>课程参考例句</summary><p v-for="e in result.examples" :key="e.phrase">{{e.example}}</p></details><button type="button" :disabled="busy" @click="start">下一主题</button></template>
+    <template v-else><p class="sub">已保存 · 命中 {{result.evidence.filter(e=>e.hit).length}} / {{result.evidence.length}} 个目标词块</p><p class="composition-text">{{result.response}}</p><div v-for="e in result.evidence" :key="e.phrase">{{e.phrase}} · {{e.hit?'检测到原形':'未检测到原形'}}</div><details><summary>课程参考例句</summary><p v-for="e in result.examples" :key="e.phrase">{{e.example}}</p></details><CollocationCompositionFeedback :key="task.id" :composition-id="task.id" /><button type="button" :disabled="busy" @click="start">下一主题</button></template>
    </template>
    <button type="button" class="quiet" :disabled="busy" @click="loadHistory">当前类型最近 10 条表达历史</button>
-   <template v-if="historyOpen"><p v-if="!entries.length" class="sub">暂无记录</p><details v-for="e in entries" :key="e.id"><summary>{{modes[e.mode]}} · {{e.title}} · {{e.level}} · {{new Date(e.answeredAt).toLocaleString()}}</summary><p>{{e.prompt}}</p><p class="composition-text">{{e.response}}</p><p v-for="hit in e.evidence" :key="hit.phrase">{{hit.phrase}} · {{hit.hit?'命中':'未命中'}}</p></details></template>
+   <template v-if="historyOpen"><p v-if="!entries.length" class="sub">暂无记录</p><details v-for="e in entries" :key="e.id"><summary>{{modes[e.mode]}} · {{e.title}} · {{e.level}} · {{new Date(e.answeredAt).toLocaleString()}}</summary><p>{{e.prompt}}</p><p class="composition-text">{{e.response}}</p><p v-for="hit in e.evidence" :key="hit.phrase">{{hit.phrase}} · {{hit.hit?'命中':'未命中'}}</p><CollocationCompositionFeedback :composition-id="e.id" /></details></template>
    <p v-if="error" role="alert">{{error}}</p><p v-if="busy" class="sub" role="status">正在处理…</p>
   </template>
  </section>

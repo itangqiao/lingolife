@@ -877,6 +877,7 @@ model WordSenseErrorTransfer {
 
 model WordSenseCollocationComposition {
   id String @id
+  feedback WordSenseCompositionFeedback?
   mode String @default("general")
   guidance Json @default("[]")
   bankId String?
@@ -891,4 +892,12 @@ model WordSenseCollocationComposition {
   answeredAt DateTime?
   @@index([bankId, answeredAt])
   @@index([unitId, answeredAt])
+}
+
+model WordSenseCompositionFeedback {
+  compositionId String @id
+  composition WordSenseCollocationComposition @relation(fields: [compositionId], references: [id], onDelete: Restrict)
+  provider String
+  feedback Json
+  createdAt DateTime @default(now())
 }
