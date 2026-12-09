@@ -30,7 +30,7 @@ watch(state,s=>{try{localStorage.setItem(key,JSON.stringify(s));storageError.val
 watch(step,async()=>{stop();translation.value=false;speechError.value='';await nextTick();playScene()});
 watch(reaction,async(value)=>{await nextTick();if(!portraitRef.value||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;gsap.to(portraitRef.value,{rotation:value?.expression==='angry'?-1.1:value?.expression==='soft'?.6:0,duration:.45,ease:'power2.out',transformOrigin:'50% 45%'});});
 function playScene(){
- motionTimeline?.kill();motionContext?.revert();
+ motionTimeline?.kill();if(portraitRef.value)gsap.killTweensOf(portraitRef.value);motionContext?.revert();
  const root=chapterRef.value;if(!root)return;
  const reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
  motionContext=gsap.context(()=>{
@@ -72,7 +72,8 @@ const expressions={guarded:'警觉 · 克制',soft:'放松 · 微笑',angry:'恼
       <rect width="700" height="260" fill="#192831"/><ellipse class="ambient-glow" cx="510" cy="58" rx="180" ry="112" fill="#d9b477" opacity=".09"/>
       <g v-if="step===0" fill="#453039" stroke="#b59562" stroke-width="2"><path d="M34 216V50Q34 28 56 28H176Q198 28 198 50V216ZM220 216V50Q220 28 242 28H362Q384 28 384 50V216Z"/><path d="M0 200H460V260H0Z" fill="#352726"/><path d="M60 110H172M60 150H172M246 110H358M246 150H358"/></g>
       <g v-else-if="step===1" stroke="#53656a"><path d="M0 0H230L180 260H0ZM700 0H490L540 260H700Z" fill="#233b42"/><path d="M235 0 190 260M295 0 270 260M365 0 350 260M435 0 420 260" stroke="#a5bbc0" stroke-opacity=".22"/><path d="M0 260 350 170 700 260" fill="#253139"/></g>
-      <g v-else fill="#223f4a" stroke="#9e865f" stroke-width="2"><path d="M35 220V42Q35 17 60 17H400Q425 17 425 42V220Z"/><path d="M230 17V220M35 120H425"/><path d="M48 197 85 145 125 197 160 105 205 197 250 165 300 197 340 120 410 197" fill="#172b36"/></g>
+      <g v-else-if="step===2" stroke="#b49a70" stroke-width="2"><path d="M20 0H680V260H20Z" fill="#302a35"/><path d="M45 0V260M655 0V260" stroke="#9b6571" stroke-width="12" opacity=".55"/><path d="M65 26H290V178H65Z" fill="#182a35"/><path d="M75 36H280V168H75Z" fill="#29434b"/><path d="M75 36 175 110 280 36" fill="none" stroke="#b8a078" opacity=".4"/><path d="M335 158Q430 105 535 158L565 193H305Z" fill="#171d23" stroke="#b79b6c"/><path d="M326 190H556V205H326Z" fill="#71513f"/><path d="M382 155Q410 130 438 155L450 184H370Z" fill="#9b7650"/><path d="M395 148Q412 128 430 148" fill="none" stroke="#e0bd87" stroke-width="3"/></g>
+      <g v-else fill="#223f4a" stroke="#9e865f" stroke-width="2"><path d="M35 220V42Q35 17 60 17H400Q425 17 425 42V220Z"/><path d="M230 17V220M35 120H425"/><path d="M48 197 85 145 125 197 160 105 205 197 250 165 300 197 340 120 410 197" fill="#172b36"/><circle cx="530" cy="64" r="34" fill="#d4bd8a" stroke="#d4bd8a"/><path d="M530 30V98M496 64H564" stroke="#7b6b51" opacity=".7"/></g>
       <g v-if="step===0 || step===3" ref="portraitRef" transform="translate(510 20)">
        <path d="M-68 239Q-61 156-30 136L-26 103H26L31 136Q65 156 72 239Z" fill="#293940" stroke="#a58b69" stroke-width="2"/>
        <path d="M-43 80Q-49 17 0 13Q48 13 48 82L36 120-36 120Z" fill="#c4c8c5"/>
