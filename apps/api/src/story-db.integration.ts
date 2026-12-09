@@ -327,6 +327,9 @@ async function verify(){
    const roleWord=await db.word.create({data:{text:firstTarget,normalized:'role-fixture-'+randomUUID(),meaning:sourceTarget.sense.meaning,mastery:'NEW',lexemeKey:sourceTarget.sense.lexemeKey}});
   const roleSense=await db.wordSense.create({data:{wordId:roleWord.id,part:'fixture',meaning:sourceTarget.sense.meaning,example:'I can use '+firstTarget+' in this situation.',fingerprint:randomUUID()}});
   const roleInput={id:randomUUID(),scenarioId:'a2-01:role',provider:'api',targetSenseId:roleSense.id};
+  const wrongRoleSense=await db.wordSense.create({data:{wordId:roleWord.id,part:'fixture',meaning:'与故事义项不同的测试释义',example:'This sentence contains '+firstTarget+'.',fingerprint:randomUUID()}});
+  assert.equal((await roleStart({id:randomUUID(),scenarioId:'a2-01:role',provider:'api',targetSenseId:wrongRoleSense.id})).status,400);
+  await db.wordSense.delete({where:{id:wrongRoleSense.id}});
    assert.equal((await roleStart({...roleInput,id:randomUUID(),scenarioId:'a2-12:role'})).status,400);
    assert.equal((await roleStart({...roleInput,id:randomUUID()},'B1')).status,400);
    const roleCreated=await roleStart(roleInput);
