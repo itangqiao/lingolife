@@ -36,3 +36,9 @@ test('route keys preserve bank filters and distinguish practice/story contexts',
   assert.equal(routeViewKey('story','/story?chapter=1#reader'),'/story?chapter=1');
   assert.notEqual(routeViewKey('practice','/practice?word=a'),routeViewKey('practice','/practice?word=b'));
 });
+
+test('breadth is an independent deep link and has a distinct component lifecycle key',()=>{
+ assert.equal(pagePaths.breadth,'/vocabulary/breadth');
+ assert.equal(pageFromName('breadth'),'breadth');
+ assert.notEqual(routeViewKey('breadth','/vocabulary/breadth'),routeViewKey('words','/vocabulary'));
+});
