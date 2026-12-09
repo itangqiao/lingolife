@@ -7,3 +7,9 @@ test('pool deduplicated inputs prioritize due, then reading and rank; known and 
  const rows=poolCandidates([word('rank',{rank:1}),word('read',{lookups:5}),word('due',{dueAt:now}),word('cool',{rank:2,dueAt:new Date(now.getTime()+1)}),word('missing',{lookups:2,meaning:' '}),word('handled',{rank:3}),word('depth',{mastery:'ACTIVE',pendingCollocations:1}),word('known',{mastery:'PASSIVE',lookups:3}),word('unrelated')],new Set(['handled']),now);
  assert.deepEqual(rows.map(r=>[r.id,r.state]),[['due','due'],['read','ready'],['rank','ready'],['depth','depth'],['missing','missing'],['cool','cooling'],['handled','handled'],['known','known']]);
 });
+
+test('return-to-new and repeated defer evidence prioritize only within eligible state',()=>{
+ const flags={deferDays:0,promotions:1,returnedNew:true,repeatDefer:false,repeatLookup:false,lookupAfterPromotion:false,flagged:true};
+ const rows=poolCandidates([word('fresh',{rank:1}),word('returned',{retention:flags}),word('due',{dueAt:now}),word('cooling',{retention:flags,dueAt:new Date(now.getTime()+1)}),word('known',{mastery:'PASSIVE',retention:{...flags,returnedNew:false,repeatDefer:true}})],new Set(),now);
+ assert.deepEqual(rows.map(r=>[r.id,r.state]),[['due','due'],['returned','ready'],['fresh','ready'],['cooling','cooling'],['known','known']]);
+});
