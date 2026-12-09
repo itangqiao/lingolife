@@ -1124,6 +1124,41 @@ async function verify(){
     console.log('Verified personal sense quiz generation, answer hiding, grading, wrong-first replay and learning isolation.');
    }
    }
+   {
+    const tag='dotcuration-'+randomUUID();
+    const bank=await db.bank.create({data:{name:tag,nameKey:tag}});
+    const makeWord=(suffix:string)=>db.word.create({data:{text:tag+'-'+suffix,normalized:tag+'-'+suffix,part:'manual',meaning:'original definition',mastery:'NEW'}});
+    const [first,second,other,outside]=await Promise.all(['match-a','match-b','other','outside'].map(makeWord));
+    await db.bankWord.createMany({data:[first,second,other].map(word=>({bankId:bank.id,wordId:word.id}))});
+    const url=base+'/api/banks/'+encodeURIComponent(bank.id)+'/sense-curation';
+    async function page(offset:number){
+      const response=await fetch(url+'?q=match&limit=1&offset='+offset);
+      assert.equal(response.status,200);
+      return await response.json() as {total:number;matchedTotal:number;items:{word:{id:string}}[]};
+    }
+    const page0=await page(0),page1=await page(1),page2=await page(2);
+    assert.equal(page0.total,3);
+    assert.equal(page0.matchedTotal,2);
+    assert.deepEqual(page0.items.map(x=>x.word.id),[first.id]);
+    assert.deepEqual(page1.items.map(x=>x.word.id),[second.id]);
+    assert.equal(page2.items.length,0);
+    const submit=(items:unknown[])=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});
+    const sense={wordId:first.id,part:'noun',meaning:'synthetic sense',example:'This is a sample.'};
+    assert.equal((await submit([sense,{...sense,wordId:outside.id}])).status,400);
+    assert.equal(await db.wordSense.count({where:{wordId:{in:[first.id,outside.id]}}}),0);
+    const created=await submit([sense]);
+    assert.equal(created.status,201);
+    assert.equal((await created.json() as {created:number}).created,1);
+    const repeated=await submit([sense]);
+    assert.equal(repeated.status,201);
+    assert.equal((await repeated.json() as {duplicates:number}).duplicates,1);
+    assert.equal(await db.wordSense.count({where:{wordId:first.id}}),1);
+    const preservedWord=await db.word.findUniqueOrThrow({where:{id:first.id}});
+    assert.equal(preservedWord.part,'manual; noun');
+    assert.equal(preservedWord.meaning,'original definition');
+    assert.equal(preservedWord.mastery,'NEW');
+    console.log('Verified bulk sense pagination, bank membership, idempotence and preserved word data over HTTP.');
+   }
   }finally{await app.close();}
  }finally{await db.$disconnect()}
 }
