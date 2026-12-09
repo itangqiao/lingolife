@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canSendChat,shouldSendOnEnter,needsChatLeaveConfirmation} from '../src/chat-compose.ts';
-import {studioGroups,studioSection} from '../src/content-studio.ts';
+import {studioGroups,studioSection,studioManagementLinks,recentStudioDrafts} from '../src/content-studio.ts';
 const event={key:'Enter',shiftKey:false,altKey:false,ctrlKey:false,metaKey:false,isComposing:false,keyCode:13,repeat:false};
 test('enter submits only when ordinary unmodified key outside composition',()=>{
  assert.equal(shouldSendOnEnter(event),true);
@@ -22,4 +22,16 @@ test('content navigation has stable sections and preview belongs to editor',()=>
  assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','dictionary','edit','assets','import','quality']);
  assert.equal(studioSection('preview'),'edit');
  assert.equal(studioSection('quality'),'quality');
+});
+
+test('content studio links expose management tools only',()=>{
+ assert.deepEqual(studioManagementLinks.map(item=>item.route),['banks','words']);
+});
+test('draft queue excludes published and missing revisions and sorts recent drafts',()=>{
+ const chapter=(id,createdAt,publishedAt=null)=>({id,level:'A2',latest:{title:id,zh:'',version:2,createdAt,publishedAt}});
+ const rows=[chapter('old','2026-12-01T00:00:00Z'),chapter('new','2026-12-03T00:00:00Z'),chapter('published','2026-12-04T00:00:00Z','2026-12-04T00:00:00Z'),{id:'missing',level:'B1',latest:null}];
+ assert.deepEqual(recentStudioDrafts(rows).map(row=>row.id),['new','old']);
+ assert.deepEqual(recentStudioDrafts(rows,1).map(row=>row.id),['new']);
+ assert.deepEqual(recentStudioDrafts(rows,0),[]);
+ assert.deepEqual(recentStudioDrafts([]),[]);
 });
