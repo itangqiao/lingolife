@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
-import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, type DraftEntry } from './curation-drafts';
-import { draftFieldsValid, planBatchSelection, batchPreviewCounts } from './curation-batch';
+import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, type DraftEntry } from './curation-drafts';
+import { planBatchSelection, batchPreviewCounts } from './curation-batch';
 type Bank={id:string;name:string;words:unknown[]};
 type Profile={headword:string;pos:string;cefr:string;sourceId:string;source:{title:string;version:string;sourceUrl:string;attribution:string}};
 type ReferenceSense={id:string;meaning:string;cefr:string|null;source:string|null;evidence:string|null;reviewedAt:string|null;reviewed:boolean};
@@ -19,7 +19,7 @@ const loading=ref(false),saving=ref(false),error=ref(''),notice=ref('');
 const filter=ref<CurationFilter>('all');
 const filterOptions:{value:CurationFilter;label:string}[]=[{value:'all',label:'全部词条'},{value:'unbuilt',label:'待建卡（无有效个人义项）'},{value:'built',label:'已有有效个人义项'},{value:'part',label:'原词条缺词性'},{value:'meaning',label:'原词条缺释义'},{value:'phonetic',label:'原词条缺音标'},{value:'example',label:'原词条缺例句'}];
 const batchLimit=100;
-const previewOpen=ref(false),previewHeading=ref<HTMLElement|null>(null);
+const previewOpen=ref(false),previewHeading=ref<HTMLElement|null>(null),savedBank=ref('');
 const cachedDrafts=ref<DraftEntry[]>([]),storageWarning=ref(''),renameWarning=ref('');
 const bankDrafts=computed(()=>cachedDrafts.value.filter(entry=>entry.bankId===bankId.value));
 const baseline=new Map<string,string>();
@@ -41,6 +41,10 @@ onMounted(()=>window.addEventListener('beforeunload',guardUnload));
 onBeforeUnmount(()=>window.removeEventListener('beforeunload',guardUnload));
 function clearPage(){hydrating=true;previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
 function canLeavePage(){return !loading.value&&!saving.value}
+// The parent route keeps this panel alive; only an in-flight database write must block navigation.
+function allowLeave(){return !saving.value}
+function hasUnsavedWork(){return saving.value||unsynced}
+defineExpose({allowLeave,hasUnsavedWork});
 function storeChangedDrafts(){
   if(hydrating||!result.value)return;
   for(const item of result.value.items){
@@ -54,15 +58,16 @@ watch(drafts,storeChangedDrafts,{deep:true,flush:'sync'});
 clearPage();
 const pageCount=computed(()=>Math.max(1,Math.ceil((result.value?.matchedTotal||0)/limit)));
 const page=computed(()=>Math.floor(offset.value/limit)+1);
-const selectedItems=computed(()=>result.value?.items.flatMap(item=>(drafts.value[item.word.id]||[]).filter(d=>d.selected).map(d=>({wordId:item.word.id,part:d.part.trim(),meaning:d.meaning.trim(),example:d.example.trim()})))||[]);
-const invalidCount=computed(()=>result.value?.items.reduce((count,item)=>(drafts.value[item.word.id]||[]).reduce((n,d,index)=>n+(d.selected&&(!draftFieldsValid(d)||isDuplicate(item,d,index))?1:0),count),0)||0);
-const selectable=computed(()=>planBatchSelection((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses})),batchLimit));
+const selectedItems=computed(()=>selectedBankDrafts(cachedDrafts.value,bankId.value));
+const pageSelected=computed(()=>Object.values(drafts.value).reduce((n,rows)=>n+rows.filter(d=>d.selected).length,0));
+const invalidCount=computed(()=>countInvalidSelection(selectedItems.value)+(result.value?.items.reduce((count,item)=>(drafts.value[item.word.id]||[]).reduce((n,d,index)=>n+(d.selected&&item.existingSenses.some(s=>s.part.trim()===d.part.trim()&&s.meaning.trim()===d.meaning.trim())?1:0),count),0)||0));
+const selectable=computed(()=>planBatchSelection((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses})),Math.max(0,batchLimit-selectedItems.value.length+pageSelected.value)));
 const previewCounts=computed(()=>batchPreviewCounts(selectedItems.value));
-const wordNames=computed(()=>new Map((result.value?.items||[]).map(item=>[item.word.id,item.word.text])));
 const canSave=computed(()=>!!selectedItems.value.length&&selectedItems.value.length<=batchLimit&&!invalidCount.value&&!loading.value&&!saving.value&&result.value?.bankId===bankId.value);
 watch(()=>JSON.stringify(selectedItems.value),()=>{previewOpen.value=false});
 function selectComplete(){if(loading.value||saving.value)return;for(const pick of selectable.value){drafts.value[pick.wordId][pick.index].selected=true}}
 function clearSelection(){if(loading.value||saving.value)return;for(const rows of Object.values(drafts.value))for(const draft of rows)draft.selected=false;previewOpen.value=false}
+function clearBankSelection(){if(!canLeavePage()||!window.confirm('取消当前词库所有跨页选择？草稿内容保留。'))return;clearSelection();for(const entry of [...bankDrafts.value])if(entry.drafts.some(d=>d.selected))persistDraft({...entry,drafts:entry.drafts.map(d=>({...d,selected:false}))});}
 async function openPreview(){if(!canSave.value)return;previewOpen.value=true;await nextTick();previewHeading.value?.focus()}
 watch(()=>[props.currentBankId,props.banks[0]?.id] as const,([current,first])=>{
   const value=current||first;
@@ -94,6 +99,7 @@ function initDrafts(items:Candidate[]){
     const cached=cachedDrafts.value.find(entry=>entry.bankId===bankId.value&&entry.wordId===item.word.id);
     if(cached&&cached.text!==item.word.text)renameWarning.value='部分词条名称已变更，原草稿内容已保留，相关选择已取消，请重新核对。';
     next[item.word.id]=cached?restoreDraft(cached,item.word.text):[{part,meaning,example:'',selected:false}];
+    if(cached&&cached.text!==item.word.text)persistDraft({...cached,text:item.word.text,drafts:next[item.word.id]});
     baseline.set(item.word.id,JSON.stringify(next[item.word.id]));
   }
   hydrating=true;drafts.value=next;hydrating=false;
@@ -144,12 +150,11 @@ async function save(){
   if(!previewOpen.value||!canSave.value)return;
   saving.value=true;error.value='';notice.value='';
   try{
-    const saved=await request<{created:number;duplicates:number;updatedWords:number}>('/banks/'+encodeURIComponent(bankId.value)+'/sense-curation',{method:'POST',body:JSON.stringify({items:selectedItems.value})});
+    const submittedBank=bankId.value,submitted=selectedItems.value,entries=bankDrafts.value.filter(e=>e.drafts.some(d=>d.selected));
+    const saved=await request<{created:number;duplicates:number;updatedWords:number}>('/banks/'+encodeURIComponent(submittedBank)+'/sense-curation',{method:'POST',body:JSON.stringify({items:submitted})});
     notice.value='已保存 '+saved.created+' 条义项；重复跳过 '+saved.duplicates+' 条；同步词条词性摘要 '+saved.updatedWords+' 个。';
-    for(const item of result.value?.items||[]){
-      const rows=drafts.value[item.word.id]||[];
-      if(rows.some(d=>d.selected))persistDraft({bankId:bankId.value,wordId:item.word.id,text:item.word.text,drafts:remainingAfterSave(rows)});
-    }
+    savedBank.value=submittedBank;
+    for(const entry of entries)persistDraft({...entry,drafts:remainingAfterSave(entry.drafts)});
     if(filter.value!=='all')offset.value=0;
     clearPage();emit('saved');await load(true);
   }catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{saving.value=false}
@@ -190,11 +195,11 @@ async function save(){
       <p v-if="renameWarning" class="sub" role="status">{{renameWarning}}</p>
       <details class="curation-cache"><summary>本机未保存草稿（{{bankDrafts.length}} 个词条）</summary><p class="sub">当前词库的编辑和勾选自动保存在此浏览器。可跨页、搜索和刷新恢复；正式义项仍需确认写入数据库。</p><div v-if="!bankDrafts.length" class="sub">暂无缓存草稿。</div><div v-for="entry in bankDrafts" :key="entry.wordId" class="row curation-cache-row"><span><strong>{{entry.text}}</strong> · {{entry.drafts.length}} 条草稿</span><button type="button" class="quiet" :disabled="loading||saving" @click="openCachedDraft(entry)">搜索定位</button><button type="button" class="quiet" :disabled="loading||saving" @click="discardCachedDraft(entry)">清除草稿</button></div></details>
       <p v-if="error" class="error" role="alert">{{error}}</p>
-      <p v-if="notice" class="success" role="status">{{notice}}</p>
+      <p v-if="notice" class="success" role="status">{{notice}}</p><div v-if="notice&&savedBank===bankId" class="row"><RouterLink :to="{name:'practice',query:{kind:'quiz',limit:'10',bank:savedBank,mode:'meaning'}}">进入该词库义项练习</RouterLink><RouterLink :to="{name:'practice',query:{kind:'review',limit:'10',bank:savedBank}}">进入该词库义项复习</RouterLink></div>
       <p v-if="loading" class="sub" aria-live="polite">正在读取词库资料…</p>
       <p v-if="result" class="sub" aria-live="polite">当前队列：{{filterOptions.find(option=>option.value===filter)?.label}} · 匹配 {{result.matchedTotal}} / {{result.total}} 词。原词条资料与个人义项分别维护，原词条释义、音标和例句可在全量词汇列表中编辑。</p>
       <div v-if="result&&!loading&&!result.items.length" class="empty">当前筛选范围没有待整理词条。</div>
-      <div v-if="result?.items.length" class="row curation-batch-actions"><button type="button" class="quiet" :disabled="loading||saving||!selectable.length" @click="selectComplete">选中本页可用草稿（{{selectable.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!selectedItems.length" @click="clearSelection">取消全部选择</button><span class="sub">仅检查字段和重复记录；词性与释义是否对应仍需核对。</span></div>
+      <div v-if="result?.items.length" class="row curation-batch-actions"><button type="button" class="quiet" :disabled="loading||saving||!selectable.length" @click="selectComplete">选中本页可用草稿（{{selectable.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!selectedItems.length" @click="clearSelection">取消本页选择</button><span class="sub">仅检查字段和重复记录；词性与释义是否对应仍需核对。</span></div>
       <fieldset class="curation-fields" :disabled="loading||saving">
       <article v-for="item in result?.items||[]" :key="item.word.id" class="curation-word">
         <div class="curation-word-heading">
@@ -236,14 +241,14 @@ async function save(){
         </div>
       </article>
       </fieldset>
-      <div v-if="result&&result.matchedTotal" class="curation-footer">
+      <div v-if="result" class="curation-footer">
         <div class="row"><button class="quiet" type="button" :disabled="loading||saving||page===1" @click="changePage(page-1)">上一页</button><span class="sub">第 {{page}} / {{pageCount}} 页 · 当前匹配 {{result.matchedTotal}} 词 · 每页 {{limit}} 词</span><button class="quiet" type="button" :disabled="loading||saving||page===pageCount" @click="changePage(page+1)">下一页</button></div>
-        <div class="row"><span class="sub">已选择 {{selectedItems.length}} / {{batchLimit}} 条 · 无效或重复 {{invalidCount}} 条</span><button type="button" :disabled="!canSave" @click="openPreview">预览批量保存</button></div>
+        <div class="row"><span class="sub">全词库已选择 {{selectedItems.length}} / {{batchLimit}} 条 · 本页 {{pageSelected}} 条 · 已检测无效或重复 {{invalidCount}} 条</span><button type="button" class="quiet" :disabled="loading||saving||!selectedItems.length" @click="clearBankSelection">取消跨页选择</button><button type="button" :disabled="!canSave" @click="openPreview">预览跨页批量保存</button></div>
       </div>
       <section v-if="previewOpen" class="curation-preview" aria-labelledby="curation-preview-title">
         <div class="section-title"><div><h3 id="curation-preview-title" ref="previewHeading" tabindex="-1">核对本次保存内容</h3><p class="sub">{{previewCounts.words}} 个单词 · {{previewCounts.senses}} 条个人义项 · {{previewCounts.missingExample}} 条待补例句</p></div></div>
-        <p class="sub">请核对每组词性与具体释义。缺例句的义项可保存，补齐后才可进入回忆练习。保存成功后仅移除本次选中的草稿，其余草稿继续保留，可在本机未保存草稿列表找到。</p>
-        <div class="curation-preview-list"><article v-for="(item,index) in selectedItems" :key="index" class="curation-preview-row"><strong>{{wordNames.get(item.wordId)}} · {{item.part}}</strong><span>{{item.meaning}}</span><span class="sub">{{item.example||'待补例句'}}</span></article></div>
+        <p class="sub">本批包含当前词库各页已勾选的草稿，请核对每组词性与具体释义。后台会再次校验词库成员与词条名称，已存在的重复义项跳过。缺例句的义项可保存，补齐后才可进入回忆练习。保存成功后仅移除本次选中的草稿，其余草稿继续保留，可在本机未保存草稿列表找到。</p>
+        <div class="curation-preview-list"><article v-for="(item,index) in selectedItems" :key="index" class="curation-preview-row"><strong>{{item.expectedText}} · {{item.part}}</strong><span>{{item.meaning}}</span><span class="sub">{{item.example||'待补例句'}}</span></article></div>
         <div class="row"><button type="button" class="quiet" :disabled="saving" @click="previewOpen=false">返回修改</button><button type="button" :disabled="!canSave" @click="save">{{saving?'正在保存…':'确认写入数据库'}}</button></div>
       </section>
     </template>
