@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Compiler,Story} from 'inkjs/full';
-import {scenes,cast,loadNight,chooseNight,relationship,ending,nightContext,availableNightChoices,nightInkSource} from '../src/exploration-night.ts';
+import {scenes,cast,loadNight,restoreNight,encodeNight,chooseNight,relationship,ending,nightContext,availableNightChoices,nightInkSource} from '../src/exploration-night.ts';
 
 const inkJson=new Compiler(nightInkSource()).Compile().ToJson();
 test('all 81 paths run through Ink and relationship variables determine the ending',()=>{
@@ -40,4 +40,13 @@ test('choice wrapper, history replay, invalid saves and vocabulary links stay st
  assert.ok(cast.every(c=>c.age>=18));
  assert.ok(scenes.every(s=>s.dialogue.toLowerCase().includes(s.word.toLowerCase())), 'each target word appears in its actual dialogue');
  assert.equal(cast.length,3);
+});
+
+test('scene-keyed saves restore the valid prefix and preserve ambiguous legacy histories',()=>{
+ const completed={choices:[0,2,1,0]};
+ assert.deepEqual(restoreNight(encodeNight(completed),null),{state:completed,ambiguous:false});
+ assert.deepEqual(restoreNight(null,'{"choices":[1,2,0]}'),{state:{choices:[1,2]},ambiguous:true});
+ assert.deepEqual(restoreNight(null,'{"choices":[1,2,0,2]}'),{state:{choices:[1,2,0,2]},ambiguous:false});
+ assert.deepEqual(restoreNight('{"version":2,"history":[{"scene":"black-kite","choice":1},{"scene":"clocktower","choice":0}]}',null),{state:{choices:[1]},ambiguous:false});
+ assert.deepEqual(restoreNight(encodeNight({choices:[]}), '{"choices":[1,2,0]}'),{state:{choices:[]},ambiguous:false});
 });
