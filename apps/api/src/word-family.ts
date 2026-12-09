@@ -1,6 +1,6 @@
 export const familyParts=['noun','verb','adjective','adverb'] as const;
 export type FamilyMember={id:string;text:string;normalized:string;part:string;meaning:string;collocation:string;example:string;source:string};
-export function familyHeadword(value:string){const text=value.trim();return /^[A-Za-z]+(?:-[A-Za-z]+)*$/.test(text)&&text.length<=100?text.toLowerCase():null}
+export function familyHeadword(value:unknown){if(typeof value!=='string')return null;const text=value.trim();return /^[A-Za-z]+(?:-[A-Za-z]+)*$/.test(text)&&text.length<=100?text.toLowerCase():null}
 export function familyBlank(example:string,word:string){
  if(!familyHeadword(word))return null;
  const pattern=new RegExp('(?<![A-Za-z\\-])'+word.replace(/-/g,'\\-')+'(?![A-Za-z\\-])','gi');

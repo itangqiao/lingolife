@@ -4,7 +4,7 @@ type Part='noun'|'verb'|'adjective'|'adverb';
 type Personal={id:string;mastery:string;meaning:string;part:string};
 type Member={id:string;text:string;part:Part;meaning:string;collocation:string;example:string;source:string;personal:Personal|null};
 type Family={id:string;root:string;label:string;source:string;members:Member[]};
-type Question={id:string;prompt:string;options:string[]};
+type Question={id:string;prompt:string;options:string[];part:Part;meaning:string};
 type Feedback={correct:boolean;answer:number;example:string;meaning:string;part:Part;collocation:string};
 type Stat={familyId:string;total:number;correct:number};
 const props=defineProps<{word?:string}>();
@@ -84,7 +84,7 @@ onUnmounted(()=>{active=false});
  </template>
  <template v-else-if="mode==='quiz'">
   <div class="row controls"><span class="sub">{{current?.root}} · {{Math.min(index+1,queue.length)}} / {{queue.length}}</span><button type="button" class="quiet" :disabled="busy" @click="finish">结束本轮</button></div>
-  <template v-if="question"><p>选择适合句法及语义的词族成员。</p><h3 lang="en">{{question.prompt}}</h3><div class="quiz-options"><button v-for="(option,i) in question.options" :key="option" type="button" class="quiet" :disabled="busy||!!feedback||(choice!==null&&choice!==i)" :aria-pressed="choice===i" @click="submit(i)">{{option}}</button></div>
+  <template v-if="question"><p>选择适合句法及语义的词族成员。</p><p class="sub">提示：{{partLabels[question.part]}} · {{question.meaning}}</p><h3 lang="en">{{question.prompt}}</h3><div class="quiz-options"><button v-for="(option,i) in question.options" :key="option" type="button" class="quiet" :disabled="busy||!!feedback||(choice!==null&&choice!==i)" :aria-pressed="choice===i" @click="submit(i)">{{option}}</button></div>
    <div v-if="feedback" class="family-feedback" role="status"><strong>{{feedback.correct?'回答正确':'正确答案：'+question.options[feedback.answer]}}</strong><p lang="en">{{feedback.example}}</p><p>{{partLabels[feedback.part]}} · {{feedback.meaning}}</p><p lang="en">{{feedback.collocation}}</p><button type="button" @click="next">{{index+1===queue.length?'查看结果':'下一题'}}</button></div>
   </template><template v-else><h3>本轮完成</h3><p>已提交 {{answered}} 题，答对 {{correct}} 题。</p><button type="button" @click="finish">返回词族</button></template>
  </template>

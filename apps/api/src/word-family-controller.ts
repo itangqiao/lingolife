@@ -67,7 +67,7 @@ export class WordFamilyController{
   const members=await this.db.wordFamilyMember.findMany({where:{familyId:id},orderBy:{id:'asc'}});
   const recent=await this.db.wordFamilyAttempt.findMany({where:{familyId:id},orderBy:[{createdAt:'desc'},{id:'desc'}],take:500,select:{memberId:true,correct:true}});
   const questions=members.flatMap(m=>{const q=familyQuestion(m,members);return q?[q]:[]});
-  return rankFamilyQuestions(questions,recent).slice(0,10).map(({id,prompt,options})=>({id,prompt,options}));
+  return rankFamilyQuestions(questions,recent).slice(0,10).map(({id,prompt,options,part,meaning})=>({id,prompt,options,part,meaning}));
  }
  @Get('stats') async stats(){
   const rows=await this.db.wordFamilyAttempt.groupBy({by:['familyId','correct'],_count:{_all:true}});
