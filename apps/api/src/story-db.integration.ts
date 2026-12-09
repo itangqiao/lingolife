@@ -1086,10 +1086,26 @@ async function verify(){
     assert.equal(limitedReview.items.length,1);
     const limitedQuiz=await (await sendSense(quizUrl,'POST',{mode:'mixed',bankId:quizBank.id,limit:1})).json() as {items:unknown[]};
     assert.equal(limitedQuiz.items.length,1);
+    const targetQuery='?bankId='+encodeURIComponent(quizBank.id)+'&senseId='+encodeURIComponent(nounSense.id);
+    const targetedReview=await (await fetch(base+'/api/practice/personal-senses'+targetQuery)).json() as {items:{id:string}[]};
+    assert.deepEqual(targetedReview.items.map(x=>x.id),[nounSense.id]);
+    const targetedQuiz=await (await sendSense(quizUrl,'POST',{mode:'meaning',bankId:quizBank.id,senseId:nounSense.id,limit:1})).json() as {items:{prompt:string;options:string[]}[]};
+    assert.equal(targetedQuiz.items.length,1);
+    assert.equal(targetedQuiz.items[0].prompt,noun.example);
+    assert.equal(targetedQuiz.items[0].options.length,2);
+    const absentQuiz=await (await sendSense(quizUrl,'POST',{mode:'mixed',bankId:quizBank.id,senseId:'not-a-sense'})).json() as {items:unknown[]};
+    assert.equal(absentQuiz.items.length,0);
+    const absentReview=await (await fetch(base+'/api/practice/personal-senses?bankId='+encodeURIComponent(quizBank.id)+'&senseId=not-a-sense')).json() as {items:unknown[]};
+    assert.equal(absentReview.items.length,0);
+
     assert.equal((await sendSense(quizUrl,'POST',{mode:'mixed',bankId:quizBank.id,limit:11})).status,400);
     assert.equal((await fetch(base+'/api/practice/personal-senses?limit=0')).status,400);
     assert.equal((await fetch(base+'/api/practice/personal-sense-daily?timeZone=invalid')).status,400);
     await sendSense(senseUrl+'/'+nounSense.id+'/archive','PATCH',{archived:true});
+    const archivedTarget=await (await fetch(base+'/api/practice/personal-senses'+targetQuery)).json() as {items:unknown[]};
+    assert.equal(archivedTarget.items.length,0);
+    const archivedTargetQuiz=await (await sendSense(quizUrl,'POST',{mode:'mixed',bankId:quizBank.id,senseId:nounSense.id})).json() as {items:unknown[]};
+    assert.equal(archivedTargetQuiz.items.length,0);
     const archivedDiagnostic=await (await fetch(diagnosticUrl)).json() as {senses:number;skills:{kind:string;attempts:number}[]};
     assert.equal(archivedDiagnostic.senses,1);
     assert.equal(archivedDiagnostic.skills.find(s=>s.kind==='meaning')?.attempts,0);
