@@ -1,0 +1,2 @@
+ALTER TABLE "WordSense" ADD COLUMN "breadthDueAt" TIMESTAMP(3), ADD COLUMN "breadthDeferCount" INTEGER NOT NULL DEFAULT 0, ADD COLUMN "breadthDeferKey" TEXT, ADD COLUMN "breadthDeferRequestId" TEXT;
+ALTER TABLE "WordSenseCollocation" ADD COLUMN "breadthDueAt" TIMESTAMP(3), ADD COLUMN "breadthDeferCount" INTEGER NOT NULL DEFAULT 0, ADD COLUMN "breadthDeferKey" TEXT, ADD COLUMN "breadthDeferRequestId" TEXT;
