@@ -4,19 +4,31 @@ const props=defineProps<{bankId?:string;senseId?:string}>();
 type Item={id:string;prompt:string;options:string[];level:string;sourceCount:number;seen:boolean};
 type Answer={correct:boolean;answerIndex:number;explanation:string;ruleLabel:string};
 type Batch={items:Item[];scanned:number;limited:boolean;matchedRules:number};
+type RuleScore={ruleId:string;ruleLabel:string;category:string;level:string;attempts:number;correct:number;accuracy:number;distinctQuestions:number;repeatedQuestionAttempts:number;crossContextRetests:number;crossContextMisses:number;recurrenceRate:number|null;lastCorrect:boolean;lastAnsweredAt:string};
+type Report={rules:RuleScore[];summary:{rules:number;attempts:number;latestMissed:number;crossContextRetests:number;crossContextMisses:number};asOf:string};
+const report=ref<Report|null>(null),reportOpen=ref(false),reportBusy=ref(false),reportError=ref('');
 const category=ref(''),batch=ref<Batch|null>(null),index=ref(0),answers=ref<Answer[]>([]),pending=ref<number|null>(null),busy=ref(false),error=ref('');
 const item=computed(()=>batch.value?.items[index.value]),feedback=computed(()=>answers.value[index.value]),active=computed(()=>!!item.value);
 async function api<T>(path:string,data:unknown):Promise<T>{
  const r=await fetch('/api/practice/collocation-error-transfer'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
  const body=await r.json().catch(()=>null);if(!r.ok)throw Error(Array.isArray(body?.message)?body.message.join('；'):body?.message||'请求失败');return body;
 }
+async function loadReport(){
+ if(reportBusy.value)return;reportBusy.value=true;reportError.value='';
+ try{
+  const query=new URLSearchParams({...(props.bankId?{bankId:props.bankId}:{}),...(props.senseId?{senseId:props.senseId}:{})});
+  const r=await fetch('/api/practice/collocation-error-transfer/report?'+query);
+  const body=await r.json().catch(()=>null);if(!r.ok)throw Error(Array.isArray(body?.message)?body.message.join('；'):body?.message||'读取失败');report.value=body;
+ }catch(e){reportError.value=e instanceof Error?e.message:'读取失败'}finally{reportBusy.value=false}
+}
+function toggleReport(){reportOpen.value=!reportOpen.value;if(reportOpen.value)void loadReport()}
 async function start(){
  if(busy.value||active.value)return;busy.value=true;error.value='';
  try{batch.value=await api<Batch>('',{...(props.bankId?{bankId:props.bankId}:{}),...(props.senseId?{senseId:props.senseId}:{}),...(category.value?{category:category.value}:{})});index.value=0;answers.value=[];pending.value=null}catch(e){error.value=e instanceof Error?e.message:'出题失败'}finally{busy.value=false}
 }
 async function submit(selected:number){
  if(busy.value||!item.value||feedback.value)return;busy.value=true;error.value='';pending.value??=selected;
- try{const a=await api<Answer>('/'+encodeURIComponent(item.value.id)+'/answer',{selected:pending.value});answers.value.push(a);pending.value=null}catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{busy.value=false}
+ try{const a=await api<Answer>('/'+encodeURIComponent(item.value.id)+'/answer',{selected:pending.value});answers.value.push(a);pending.value=null;if(reportOpen.value)void loadReport()}catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{busy.value=false}
 }
 function stop(){if(!busy.value&&(!item.value||window.confirm('结束本轮？已保存的答题记录会保留。'))){batch.value=null;index.value=0;answers.value=[];pending.value=null;error.value=''}}
 </script>
@@ -34,10 +46,30 @@ function stop(){if(!busy.value&&(!item.value||window.confirm('结束本轮？已
    </template>
    <p v-else-if="batch.items.length">本轮答对 {{answers.filter(a=>a.correct).length}} / {{answers.length}}；仅反映这些客观题表现。</p>
   </template>
+  <section v-if="!active" class="transfer-report">
+   <button type="button" class="quiet" :aria-expanded="reportOpen" @click="toggleReport">{{reportOpen?'收起知识点历史':'知识点历史与跨题复发'}}</button>
+   <template v-if="reportOpen">
+    <p class="sub">统计当前范围内来源搭配关联的已答迁移题。前一次答对、下一次换题后答错，计为一次跨题复发；同题反复作答不计入该指标。该指标仅反映本模块客观题。</p>
+    <button type="button" class="quiet" :disabled="reportBusy" @click="loadReport">刷新统计</button>
+    <p v-if="reportError" role="alert">{{reportError}}</p><p v-if="reportBusy" class="sub">正在读取…</p>
+    <template v-if="report">
+     <p>已练 {{report.summary.rules}} 个知识点 · {{report.summary.attempts}} 次作答 · {{report.summary.latestMissed}} 个最近答错</p>
+     <p>跨题复发 {{report.summary.crossContextMisses}} / {{report.summary.crossContextRetests}} 次可比较复测</p>
+     <p v-if="!report.rules.length" class="sub">暂无已答迁移题。</p>
+     <article v-for="row in report.rules" :key="row.ruleId" class="transfer-score">
+      <strong>{{row.ruleLabel}}</strong><span class="sub">{{row.level}} · {{row.lastCorrect?'最近答对':'最近答错'}}</span>
+      <p>正确 {{row.correct}} / {{row.attempts}} · {{Math.round(row.accuracy*100)}}%</p>
+      <progress :value="row.correct" :max="row.attempts" aria-label="知识点正确率"/>
+      <p class="sub">{{row.distinctQuestions}} 道不同题目 · {{row.repeatedQuestionAttempts}} 次重复题作答</p>
+      <p class="sub">跨题复发：{{row.recurrenceRate===null?'暂无可比较复测':row.crossContextMisses+' / '+row.crossContextRetests+' · '+Math.round(row.recurrenceRate*100)+'%'}} · 最近作答 {{new Date(row.lastAnsweredAt).toLocaleString()}}</p>
+     </article>
+    </template>
+   </template>
+  </section>
   <p v-if="error" role="alert">{{error}}</p><p v-if="busy" role="status" class="sub">正在处理…</p>
   <button v-if="pending!==null&&!busy&&!feedback" type="button" @click="submit(pending)">重试原选项</button>
  </section>
 </template>
 <style scoped>
-.transfer{border-top:1px solid #8884;margin:14px 0;padding-top:12px}.transfer-options{display:grid;gap:8px}.transfer-options button{text-align:left;white-space:normal}.transfer-prompt{font-size:1.1rem;line-height:1.6}.transfer .row{flex-wrap:wrap}
+.transfer{border-top:1px solid #8884;margin:14px 0;padding-top:12px}.transfer-report,.transfer-score{border-top:1px solid #8884;padding-top:10px;margin-top:10px}.transfer-score{display:grid;gap:4px}.transfer-score p{margin:0}.transfer-score progress{width:100%;height:6px}.transfer-options{display:grid;gap:8px}.transfer-options button{text-align:left;white-space:normal}.transfer-prompt{font-size:1.1rem;line-height:1.6}.transfer .row{flex-wrap:wrap}
 </style>

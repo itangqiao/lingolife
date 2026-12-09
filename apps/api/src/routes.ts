@@ -16,7 +16,7 @@ import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal
 import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode } from './collocation-quiz';
 import { readProductionFeedback, reviewProduction, type FeedbackProvider } from './collocation-production-feedback';
 import { saveProductionRevision, readProductionRevision, readProductionHistory, productionCategories, type ProductionCategory } from './collocation-production-history';
-import { issueErrorTransfer, answerErrorTransfer } from './collocation-error-transfer';
+import { issueErrorTransfer, answerErrorTransfer, readErrorTransferReport } from './collocation-error-transfer';
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
@@ -180,6 +180,11 @@ export class AppController {
   @Get('words/:id/senses/:senseId/collocations/production-history') async collocationProductionHistory(@Param('id') id:string,@Param('senseId') senseId:string,@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string){
     const query=this.productionHistoryQuery(rawPage,category,pending);
     return readProductionHistory(this.db,id,senseId,query.page,query.filter);
+  }
+  @Get('practice/collocation-error-transfer/report') async errorTransferReport(@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
+    return readErrorTransferReport(this.db,bankId,senseId);
   }
   @Post('practice/collocation-error-transfer') async errorTransfer(@Body() dto:ErrorTransferDto){
     return issueErrorTransfer(this.db,dto.bankId,dto.senseId,dto.category);
