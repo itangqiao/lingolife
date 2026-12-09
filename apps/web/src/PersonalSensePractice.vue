@@ -3,10 +3,10 @@ import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 import SenseExampleQueue from './SenseExampleQueue.vue';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number;senseId?:string}>();
-type Item={id:string;wordId:string;text:string;part:string;meaning:string;example:string;reviewDueAt:string|null;reviewVersion:number};
+type Item={id:string;wordId:string;text:string;part:string;meaning:string;example:string;exampleId:string|null;reviewDueAt:string|null;reviewVersion:number};
 type Queue={due:number;newCount:number;upcoming:number;missingExample:number;nextDueAt:string|null;items:Item[]};
 const scope=ref(props.current??''),summary=ref<Queue|null>(null),session=ref<Item[]>([]),index=ref(0),ratings=ref<number[]>([]),started=ref(false),revealed=ref(false),busy=ref(false),error=ref('');
-const pending=ref<{id:string;version:number;rating:number}|null>(null);
+const pending=ref<{id:string;version:number;rating:number;example:string;exampleId?:string}|null>(null);
 const exampleQueueOpen=ref(false);
 const currentItem=computed(()=>session.value[index.value]);
 const choices=[{value:1,label:'忘记'},{value:2,label:'困难'},{value:3,label:'记得'},{value:4,label:'容易'}];
@@ -37,7 +37,7 @@ function start(){void run(async()=>{
 function submit(rating:number){void run(async()=>{
  const item=currentItem.value;
  if(!item||!revealed.value)return;
- pending.value??={id:crypto.randomUUID(),version:item.reviewVersion,rating};
+ pending.value??={id:crypto.randomUUID(),version:item.reviewVersion,rating,example:item.example,...(item.exampleId?{exampleId:item.exampleId}:{})};
  const sent=pending.value;
  await api('/words/'+encodeURIComponent(item.wordId)+'/senses/'+encodeURIComponent(item.id)+'/review',{method:'POST',body:JSON.stringify(sent)});
  ratings.value.push(sent.rating);index.value++;revealed.value=false;pending.value=null;
@@ -52,7 +52,7 @@ onMounted(refresh);
 </script>
 <template>
  <section class="personal-practice panel" aria-label="个人义项复习">
-  <div class="section-title"><div><h2>义项复习 · FSRS</h2><p class="sub">按具体语境回忆含义；与普通词卡及故事审核义项独立。</p></div></div>
+  <div class="section-title"><div><h2>义项复习 · FSRS</h2><p class="sub">按不同语境回忆同一义项；优先近期未练习的例句，保留同一 FSRS 卡片。</p></div></div>
   <template v-if="!started">
    <label class="scope">练习范围 <select v-model="scope" :disabled="busy||!!props.senseId||exampleQueueOpen" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
    <div v-if="summary" class="sense-counts">
