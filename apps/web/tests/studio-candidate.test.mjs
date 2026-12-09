@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reviewStudioCandidate} from '../src/studio-candidate.ts';
+const question=(prompt)=>({prompt,options:['One','Two','Three'],answer:1,explanation:'答案依据原文。'});
+const exercise={format:1,mode:'exercise',level:'B1',title:'Practice',questions:[question('First?'),question('Second?')]};
+const reading={...exercise,mode:'reading',paragraphs:['First paragraph.','Second paragraph.'],vocabulary:[{text:'paragraph',meaning:'段落'}],mainIdea:'两段文章'};
+test('parses reading and exercise without mutating original content',()=>{
+ assert.deepEqual(reviewStudioCandidate(JSON.stringify(exercise),'exercise','B1').candidate,exercise);
+ assert.deepEqual(reviewStudioCandidate(JSON.stringify(reading),'reading','B1').candidate,reading);
+ assert.ok(reviewStudioCandidate('\x60\x60\x60json\n'+JSON.stringify(exercise)+'\n\x60\x60\x60','exercise','B1').candidate);
+});
+test('rejects malformed structure, wrong target, duplicate choices and invalid answers',()=>{
+ for(const bad of [{...exercise,level:'C1'},{...exercise,mode:'reading'},{...exercise,questions:[question('Same?'),question('Same?')]},{...exercise,questions:[{...question('First?'),answer:5},question('Second?')]},{...exercise,questions:[{...question('First?'),options:['One',' one ']},question('Second?')]}]){
+  const result=reviewStudioCandidate(JSON.stringify(bad),'exercise','B1');assert.equal(result.candidate,null);assert.ok(result.issues.length);
+ }
+ assert.equal(reviewStudioCandidate('plain text','exercise','B1').candidate,null);
+ assert.equal(reviewStudioCandidate(JSON.stringify({...reading,paragraphs:[]}), 'reading','B1').candidate,null);
+});

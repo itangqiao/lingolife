@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import StudioCardHandoff from './StudioCardHandoff.vue';
 import StudioLibraryBackup from './StudioLibraryBackup.vue';
+import StudioCandidateReview from './StudioCandidateReview.vue';
 import { shouldSendOnEnter, chatRequestId } from './chat-compose';
 import { studioLibraryKey, emptyStudioLibrary, decodeStudioLibrary, encodeStudioLibrary, upsertStudioSession, upsertStudioAsset, filterStudioLibrary, studioSessionTitle, sessionContentKey, type CreationSession, type CreationAsset, type CreationMode, type CreationLevel } from './studio-library';
 type Mode='cards'|'reading'|'exercise'|'story';
@@ -58,19 +59,20 @@ function removeSession(session:CreationSession){
  if(locked.value||!window.confirm('删除这份本机创作历史？已收藏的候选、建卡草稿和正式内容保留。'))return;
  if(persistLibrary({...library.value,sessions:library.value.sessions.filter(s=>s.id!==session.id)})){if(currentSessionId.value===session.id)currentSessionId.value=null;libraryNotice.value='已删除历史记录';changed()}
 }
-function openAsset(asset:CreationAsset){
- if(locked.value||assetDirty.value&&!window.confirm('放弃当前尚未保存的候选编辑？'))return;
+function openAsset(asset:CreationAsset,confirmed=false){
+ if(locked.value||!confirmed&&assetDirty.value&&!window.confirm('放弃当前尚未保存的候选编辑？'))return;
  editingAsset.value={...asset};assetSnapshot.value=JSON.stringify(editingAsset.value);libraryView.value='assets';historyOpen.value=true;changed()
 }
 function collectAsset(index:number){
  if(locked.value||turns.value[index]?.role!=='assistant')return;
+ if(assetDirty.value&&!window.confirm('放弃当前尚未保存的候选编辑？'))return;
  if(!sessionSaved.value&&!saveSession())return;
  const id=currentSessionId.value;if(!id)return;
  const existing=library.value.assets.find(a=>a.sessionId===id&&a.turnIndex===index);
- if(existing){openAsset(existing);return}
+ if(existing){openAsset(existing,true);return}
  try{
   const asset:CreationAsset={id:chatRequestId(),sessionId:id,turnIndex:index,mode:mode.value,level:level.value,title:(turns.value[index-1]?.content||'AI 候选').trim().replace(/\s+/gu,' ').slice(0,120),content:turns.value[index].content,updatedAt:new Date().toISOString()};
-  if(persistLibrary(upsertStudioAsset(library.value,asset))){libraryNotice.value='候选已收藏';openAsset(asset)}
+  if(persistLibrary(upsertStudioAsset(library.value,asset))){libraryNotice.value='候选已收藏';openAsset(asset,true)}
  }catch(e){libraryError.value=e instanceof Error?e.message:'收藏失败'}
 }
 function saveAsset(){
@@ -142,7 +144,7 @@ async function copyCandidate(text:string){
     <p v-if="!filteredLibrary.assets.length" class="sub">还没有匹配的候选资产。在模型回复中点击收藏候选。</p>
     <article v-for="asset in filteredLibrary.assets" :key="asset.id" class="library-item"><div><strong>{{asset.title}}</strong><p class="sub">{{modeLabel(asset.mode)}} · {{asset.level}} · {{new Date(asset.updatedAt).toLocaleString('zh-CN')}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked" @click="openAsset(asset)">编辑</button><button type="button" class="quiet" :disabled="locked" @click="removeAsset(asset)">删除</button></div></article>
    </div>
-   <div v-if="editingAsset" class="library-editor"><div class="section-title"><strong>候选资产编辑 · {{modeLabel(editingAsset.mode)}} · {{editingAsset.level}}</strong><button type="button" class="quiet" :disabled="locked" @click="closeAsset">关闭</button></div><label>标题<input v-model="editingAsset.title" maxlength="120" :disabled="locked"></label><label>候选正文<textarea v-model="editingAsset.content" rows="8" maxlength="12000" :disabled="locked"></textarea></label><div class="row"><button type="button" :disabled="locked||!editingAsset.title.trim()||!editingAsset.content.trim()" @click="saveAsset">保存修订</button><button type="button" class="quiet" @click="copyCandidate(editingAsset.content)">复制正文</button><button v-if="editingAsset.mode==='cards'" type="button" class="quiet" :disabled="locked||!editingAsset.content.trim()" @click="startHandoff(editingAsset.content)">匹配并加入建卡</button></div><p class="sub">修订只改变候选资产，原始创作回复保留。</p></div>
+   <div v-if="editingAsset" class="library-editor"><div class="section-title"><strong>候选资产编辑 · {{modeLabel(editingAsset.mode)}} · {{editingAsset.level}}</strong><button type="button" class="quiet" :disabled="locked" @click="closeAsset">关闭</button></div><label>标题<input v-model="editingAsset.title" maxlength="120" :disabled="locked"></label><label>候选正文<textarea v-model="editingAsset.content" rows="8" maxlength="12000" :disabled="locked"></textarea></label><div class="row"><button type="button" :disabled="locked||!editingAsset.title.trim()||!editingAsset.content.trim()" @click="saveAsset">保存修订</button><button type="button" class="quiet" @click="copyCandidate(editingAsset.content)">复制正文</button><button v-if="editingAsset.mode==='cards'" type="button" class="quiet" :disabled="locked||!editingAsset.content.trim()" @click="startHandoff(editingAsset.content)">匹配并加入建卡</button></div><StudioCandidateReview v-if="editingAsset.mode==='reading'||editingAsset.mode==='exercise'" :key="editingAsset.id" :raw="editingAsset.content" :mode="editingAsset.mode" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked"/><p class="sub">修订只改变候选资产，原始创作回复保留。</p></div>
   </template>
   <StudioLibraryBackup :library="library" :disabled="disabled||busy||handoffBusy" @busy="backupStatus" @apply="applyBackup"/>
  </section>
@@ -154,7 +156,7 @@ async function copyCandidate(text:string){
  <p class="sub">仅发送本次创作对话；不自动附加个人词库、历史学习记录或当前章节。生成内容未经来源及难度验证。每次最多 5 轮，切换类型或等级请开始新创作。</p>
  <div ref="list" class="assistant-messages" role="log" aria-live="polite" :aria-busy="busy">
   <div v-if="!turns.length&&!pending" class="assistant-empty"><strong>从一条创作指令开始</strong><p class="sub">可进一步要求调整难度、内容长度、词汇覆盖或题型。</p><button type="button" class="quiet" :disabled="locked" @click="fillPrompt">使用 {{modes.find(m=>m.value===mode)?.label}} 示例指令</button></div>
-  <article v-for="(turn,i) in turns" :key="i" class="assistant-turn" :class="turn.role"><small>{{turn.role==='user'?'你':'AI · 待审核候选'}}</small><div>{{turn.content}}</div><button v-if="turn.role==='assistant'" type="button" class="quiet" @click="copyCandidate(turn.content)">复制候选</button><button v-if="turn.role==='assistant'&&mode==='cards'" type="button" class="quiet" :disabled="locked" @click="startHandoff(turn.content)">匹配并加入建卡</button><button v-if="turn.role==='assistant'" type="button" class="quiet" :disabled="locked" @click="collectAsset(i)">收藏候选</button></article>
+  <article v-for="(turn,i) in turns" :key="i" class="assistant-turn" :class="turn.role"><small>{{turn.role==='user'?'你':'AI · 待审核候选'}}</small><div>{{turn.content}}</div><button v-if="turn.role==='assistant'" type="button" class="quiet" @click="copyCandidate(turn.content)">复制候选</button><button v-if="turn.role==='assistant'&&mode==='cards'" type="button" class="quiet" :disabled="locked" @click="startHandoff(turn.content)">匹配并加入建卡</button><button v-if="turn.role==='assistant'" type="button" class="quiet" :disabled="locked" @click="collectAsset(i)">{{mode==='reading'||mode==='exercise'?'收藏并审核':'收藏候选'}}</button></article>
   <article v-if="pending" class="assistant-turn user"><small>你 · 发送中</small><div>{{pending}}</div></article><p v-if="busy" class="sub">正在生成候选内容…</p>
  </div>
  <StudioCardHandoff v-if="handoff!==null" :key="handoff" :raw="handoff" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy" @busy="handoffStatus" @cancel="handoff=null" @staged="finishHandoff"/>
