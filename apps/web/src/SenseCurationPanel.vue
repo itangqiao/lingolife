@@ -59,7 +59,7 @@ function initDrafts(items:Candidate[]){
   drafts.value=next;
   initialDrafts.value=JSON.stringify(next);
 }
-async function load(preserveNotice=false){
+async function load(preserveNotice=false):Promise<void>{
   const version=++loadVersion;
   if(!bankId.value){clearPage();loading.value=false;return}
   const requestedBank=bankId.value,requestedFilter=filter.value;
@@ -141,7 +141,7 @@ async function save(){
       <p v-if="error" class="error" role="alert">{{error}}</p>
       <p v-if="notice" class="success" role="status">{{notice}}</p>
       <p v-if="loading" class="sub" aria-live="polite">正在读取词库资料…</p>
-      <p v-if="result" class="sub" aria-live="polite">当前队列：{{filterOptions.find(option=>option.value===filter)?.label}} · 匹配 {{result.matchedTotal}} / {{result.total}} 词。原词条资料与个人义项分别维护，原词条释义、音标和例句可在词汇质量中心编辑。</p>
+      <p v-if="result" class="sub" aria-live="polite">当前队列：{{filterOptions.find(option=>option.value===filter)?.label}} · 匹配 {{result.matchedTotal}} / {{result.total}} 词。原词条资料与个人义项分别维护，原词条释义、音标和例句可在全量词汇列表中编辑。</p>
       <div v-if="result&&!loading&&!result.items.length" class="empty">当前筛选范围没有待整理词条。</div>
       <fieldset class="curation-fields" :disabled="loading||saving">
       <article v-for="item in result?.items||[]" :key="item.word.id" class="curation-word">
@@ -198,7 +198,7 @@ async function save(){
 .curation-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
 .curation-controls label{display:grid;gap:6px;font-size:.88rem}
 .curation-controls select,.curation-search input,.curation-word input,.curation-word select,.curation-word textarea{box-sizing:border-box;width:100%;min-width:0;font:inherit;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:var(--surface,#fff);color:inherit}
- .curation-search{display:flex;gap:8px;align-items:end;grid-column:1/-1}
+.curation-search{display:flex;gap:8px;align-items:end;grid-column:1/-1}
 .curation-search button{flex:none}
 .curation-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
 .curation-metrics>div{display:grid;gap:5px;padding:10px;border:1px solid #8884;border-radius:9px;min-width:0}
