@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue';
 import WordFormationPanel from './WordFormationPanel.vue';
+import VocabularyGraphPanel from './VocabularyGraphPanel.vue';
 type Part='noun'|'verb'|'adjective'|'adverb';
 type Personal={id:string;mastery:string;meaning:string;part:string};
 type Member={id:string;text:string;part:Part;meaning:string;collocation:string;example:string;source:string;personal:Personal|null};
@@ -9,7 +10,7 @@ type Question={id:string;prompt:string;options:string[];part:Part;meaning:string
 type Feedback={correct:boolean;answer:number;example:string;meaning:string;part:Part;collocation:string};
 type Stat={familyId:string;total:number;correct:number};
 const props=defineProps<{word?:string}>();
-const formationOpen=ref(false);
+const formationOpen=ref(false),graphOpen=ref(false),graphWord=ref('');
 const emit=defineEmits<{back:[];saved:[]}>();
 const families=ref<Family[]>([]),stats=ref<Stat[]>([]),selected=ref(''),search=ref(''),busy=ref(false),loading=ref(true),error=ref(''),notice=ref(''),mode=ref<'browse'|'quiz'>('browse'),editing=ref<'family'|'member'|null>(null);
 const form=ref({text:'',part:'noun' as Part,meaning:'',collocation:'',example:'',label:''});
@@ -52,6 +53,8 @@ async function collect(member:Member){
  busy.value=true;error.value='';notice.value='';
  try{const result=await api<{created:boolean}>('/members/'+encodeURIComponent(member.id)+'/collect',{});notice.value=result.created?'已加入我的词汇库。':'词条已经存在。';emit('saved');try{await load()}catch{notice.value+=' 刷新失败，请手动刷新。'}}catch(e){error.value=e instanceof Error?e.message:'收藏失败'}finally{busy.value=false}
 }
+function showGraph(word:string){graphWord.value=word;graphOpen.value=true;editing.value=null}
+async function fromGraph(id:string){graphOpen.value=false;await refresh();const family=families.value.find(f=>f.id===id);if(family)open(family)}
 function resetQuestion(){choice.value=null;feedback.value=null;attemptId.value=crypto.randomUUID();error.value=''}
 async function start(){
  if(busy.value||!current.value)return;busy.value=true;error.value='';notice.value='';
@@ -71,16 +74,17 @@ onMounted(async()=>{try{await load()}catch(e){error.value=e instanceof Error?e.m
 onUnmounted(()=>{active=false});
 </script>
 <template>
-<WordFormationPanel v-if="formationOpen" @back="formationOpen=false"/>
+<WordFormationPanel v-if="formationOpen" @back="formationOpen=false;void refresh()"/>
+<VocabularyGraphPanel v-else-if="graphOpen" :initial-word="graphWord" :allow-practice="!word" @back="graphOpen=false" @family="fromGraph"/>
 <section v-else class="family-panel" :class="{'panel':!word}" aria-label="词族学习">
  <div class="section-title"><div><h2>{{word?'关联词族':'词族学习工作台'}}</h2><p class="sub">同一词族中的派生词与部分分词形容词，各自保留独立释义、词性和掌握记录。</p></div><button v-if="!word" type="button" class="quiet" :disabled="busy" @click="back">返回练习中心</button></div>
  <p v-if="loading" class="sub">正在读取词族…</p><p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p>
  <template v-if="mode==='browse'&&!loading">
-  <div class="row controls"><input v-if="!word" v-model="search" placeholder="搜索词族、单词或释义" aria-label="搜索词族"><button v-if="!word" type="button" :disabled="busy" @click="formationOpen=true;editing=null">构词法专项</button><button v-if="!word" type="button" class="quiet" :disabled="busy" @click="edit('family')">新建词族</button><button type="button" class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
+  <div class="row controls"><input v-if="!word" v-model="search" placeholder="搜索词族、单词或释义" aria-label="搜索词族"><button v-if="!word" type="button" :disabled="busy" @click="formationOpen=true;editing=null">构词法专项</button><button type="button" class="quiet" :disabled="busy" @click="showGraph(word||current?.root||'')">知识图谱</button><button v-if="!word" type="button" class="quiet" :disabled="busy" @click="edit('family')">新建词族</button><button type="button" class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
   <p v-if="!filtered.length" class="sub">{{word?'该词暂无词族关联。':'没有匹配的词族。'}}</p>
   <div v-if="filtered.length" class="family-list"><button v-for="f in filtered" :key="f.id" type="button" class="quiet" :aria-pressed="selected===f.id" :disabled="busy" @click="open(f)"><strong>{{f.root}}</strong><small>{{f.label}} · {{f.members.length}} 词</small></button></div>
   <div v-if="current" class="family-detail"><div class="row controls"><h3>{{current.root}} · {{current.label}}</h3><span class="sub">{{current.members.filter(m=>m.personal).length}} / {{current.members.length}} 已收录</span></div>
-   <div class="members"><article v-for="member in current.members" :key="member.id"><div class="row controls"><h4 lang="en">{{member.text}}</h4><span class="sub">{{partLabels[member.part]||member.part}}</span><span class="sub">{{member.source==='manual'?'人工维护':'项目原创'}}</span></div><p>{{member.meaning}}</p><p v-if="member.collocation" class="collocation" lang="en">{{member.collocation}}</p><p lang="en">{{member.example}}</p><p v-if="member.personal" class="sub">{{masteryLabels[member.personal.mastery]||member.personal.mastery}} · {{member.personal.meaning||'个人释义待补'}}</p><button v-else type="button" class="quiet" :disabled="busy" @click="collect(member)">加入我的词汇库</button></article></div>
+   <div class="members"><article v-for="member in current.members" :key="member.id"><div class="row controls"><h4 lang="en">{{member.text}}</h4><span class="sub">{{partLabels[member.part]||member.part}}</span><span class="sub">{{member.source==='manual'?'人工维护':'项目原创'}}</span></div><p>{{member.meaning}}</p><p v-if="member.collocation" class="collocation" lang="en">{{member.collocation}}</p><p lang="en">{{member.example}}</p><button type="button" class="quiet" :disabled="busy" @click="showGraph(member.text)">展开图谱</button><p v-if="member.personal" class="sub">{{masteryLabels[member.personal.mastery]||member.personal.mastery}} · {{member.personal.meaning||'个人释义待补'}}</p><button v-else type="button" class="quiet" :disabled="busy" @click="collect(member)">加入我的词汇库</button></article></div>
    <div v-if="!word" class="row controls"><button type="button" :disabled="busy||current.members.filter(m=>m.source==='project-v1').length<3" @click="start">词形填空练习</button><button type="button" class="quiet" :disabled="busy" @click="edit('member')">补充成员</button><span class="sub" v-if="statsByFamily.has(current.id)">历史 {{statsByFamily.get(current.id)?.correct}} / {{statsByFamily.get(current.id)?.total}} 正确</span></div>
   </div>
   <form v-if="editing&&!word" class="family-form" @submit.prevent="save"><h3>{{editing==='family'?'新建自定义词族':'补充词族成员'}}</h3><p class="sub">自行核对派生关系。人工资料不会自动进入客观题库。</p><label v-if="editing==='family'">词族主题<input v-model="form.label" maxlength="120" required :disabled="busy"></label><label>单词<input v-model="form.text" maxlength="100" required :disabled="busy"></label><label>词性<select v-model="form.part" :disabled="busy"><option v-for="(label,key) in partLabels" :key="key" :value="key">{{label}}</option></select></label><label>释义<input v-model="form.meaning" maxlength="2000" required :disabled="busy"></label><label>搭配<input v-model="form.collocation" maxlength="400" :disabled="busy"></label><label>完整英文例句<textarea v-model="form.example" maxlength="4000" rows="3" required :disabled="busy"></textarea></label><p class="sub">例句须恰好出现所填单词一次（完整词形）。</p><div class="row controls"><button :disabled="busy">保存资料</button><button type="button" class="quiet" :disabled="busy" @click="editing=null">取消</button></div></form>
