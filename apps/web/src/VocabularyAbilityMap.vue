@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue';
+import {computed,nextTick,onMounted,ref,watch} from 'vue';
+import {useRoute} from 'vue-router';
 import {frequencyGaps,nextFrequencyGap,themeGaps,coveragePercent,type GapBand,type GapTheme} from './vocabulary-ability';
 import {posMasteryMatrix} from './bank-overview';
 const props=defineProps<{frequency?:{snapshotId:string;sourceKey:string;bands:GapBand[]};themes:GapTheme[];words?:{id:string;part:string;mastery:string}[];wordsReady:boolean}>();
+const route=useRoute();
+const region=ref<HTMLElement|null>(null);
+function scrollToMap(){if(route.hash==='#vocabulary-ability')void nextTick(()=>region.value?.scrollIntoView({block:'start'}))}
+onMounted(scrollToMap);watch(()=>route.hash,scrollToMap);
 const view=ref<'frequency'|'theme'|'pos'>('frequency'),level=ref('all'),showAllThemes=ref(false);
 const levels=['all','A1','A2','B1','B2','C1','C2'];
 const bands=computed(()=>frequencyGaps(props.frequency?.bands??[]));
@@ -16,7 +21,7 @@ function frequencyLink(band:number){return {name:'breadth',query:{snapshot:props
 function themeLink(levels:string[]){const chosen=level.value!=='all'?level.value:levels.find(l=>['A2','B1','B2'].includes(l));return {name:'story',query:{destination:'topics',...(chosen&&['A2','B1','B2'].includes(chosen)?{level:chosen}:{})}}}
 </script>
 <template>
- <section id="vocabulary-ability" class="ability-map" aria-label="个人词汇能力地图">
+ <section ref="region" id="vocabulary-ability" class="ability-map" aria-label="个人词汇能力地图">
   <div class="ability-heading"><div><h3>个人词汇能力地图</h3><p class="sub">按频率、主题与词性寻找下一步学习缺口。</p></div></div>
   <div class="ability-tabs" role="group" aria-label="切换能力维度"><button v-for="tab in ([{id:'frequency',label:'词频梯度'},{id:'theme',label:'课程主题'},{id:'pos',label:'词性 × 掌握度'}] as const)" :key="tab.id" type="button" :class="{selected:view===tab.id}" :aria-pressed="view===tab.id" @click="view=tab.id">{{tab.label}}</button></div>
   <template v-if="view==='frequency'">
