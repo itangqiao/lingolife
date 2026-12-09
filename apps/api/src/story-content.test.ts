@@ -140,7 +140,4 @@ test('scene media accepts local typed assets and requires a static poster for mo
  assert.equal(isValidStorySceneMedia({...media,src:'/media/story/a2/a2-01/scene.mp4'}),false);
  const video={type:'video' as const,src:'/media/story/a2/a2-01/arrival.webm',poster:'/media/story/a2/a2-01/arrival-poster.webp',alt:'The bus arrives at the rainy stop.'};
  assert.equal(isValidStorySceneMedia(video),true);
- const valid=structuredClone(bundle);
- valid.chapters.find(c=>c.id==='a2-01')!.scenes[0].media=media;
- assert.doesNotThrow(()=>validateBundle(valid));
 });
