@@ -83,13 +83,13 @@ const expressions={guarded:'警觉 · 克制',soft:'放松 · 微笑',angry:'恼
        <path :d="reaction?.expression==='angry'?'M-23 70l14 4M9 74l14 -4':'M-23 70h14M9 70h14'" stroke="#54413b" stroke-width="2"/>
        <path :d="reaction?.expression==='soft'?'M-9 105Q0 111 9 105':'M-9 106H9'" fill="none" stroke="#875f59" stroke-width="2"/>
       </g>
-      <g v-else-if="step===1" ref="portraitRef" transform="translate(510 20)"><path d="M-80 239Q-75 155-33 140L-28 100H28L33 140Q75 155 80 239Z" fill="#26343b" stroke="#8d7b61" stroke-width="2"/><path d="M-36 47Q0 19 36 47L32 108 15 130H-15L-32 108Z" fill="#b39880"/><path d="M-38 61Q-43 16 1 17Q39 17 39 54L18 41-36 64Z" fill="#39332e"/><path d="M-24 75l14 2m20 0 14-2" stroke="#40332d" stroke-width="3"/><path d="M-12 108H12M-33 140 0 173 33 140" stroke="#5f4a3b" stroke-width="2" fill="none"/></g>
+      <g v-else-if="step===1" ref="portraitRef" transform="translate(510 20)"><path d="M-80 239Q-75 155-33 140L-28 100H28L33 140Q75 155 80 239Z" fill="#26343b" stroke="#8d7b61" stroke-width="2"/><path d="M-36 47Q0 19 36 47L32 108 15 130H-15L-32 108Z" fill="#b39880"/><path d="M-38 61Q-43 16 1 17Q39 17 39 54L18 41-36 64Z" fill="#39332e"/><path :d="reaction?.expression==='angry'?'M-24 77l14 -3m20 -3 14 3':'M-24 75h14m20 0h14'" stroke="#40332d" stroke-width="3"/><path :d="reaction?.expression==='soft'?'M-12 105Q0 115 12 105':'M-12 108H12'" stroke="#5f4a3b" stroke-width="2" fill="none"/><path d="M-33 140 0 173 33 140" stroke="#5f4a3b" stroke-width="2" fill="none"/></g>
       <g v-else ref="portraitRef" transform="translate(510 20)">
        <path d="M-78 239Q-72 158-31 137L-26 104H26L32 137Q72 158 78 239Z" fill="#422c36" stroke="#b99a75" stroke-width="2"/>
        <path d="M-36 48Q0 18 36 48L31 108 14 130H-14L-31 108Z" fill="#d0ae91"/>
        <path d="M-48 76Q-58 15-3 10Q48 10 47 65L42 113 29 94 32 49 5 29-19 47-38 106Z" fill="#25252a"/>
-       <path d="M-29 75h15m28 0h15" stroke="#4b3031" stroke-width="3"/>
-       <path d="M-11 107Q0 114 11 105" fill="none" stroke="#8c4c50" stroke-width="2"/>
+       <path :d="reaction?.expression==='angry'?'M-29 77l15 -3m28 -3 15 3':'M-29 75h15m28 0h15'" stroke="#4b3031" stroke-width="3"/>
+       <path :d="reaction?.expression==='soft'?'M-12 105Q0 119 12 105':'M-11 107H11'" fill="none" stroke="#8c4c50" stroke-width="2"/>
        <path d="M-37 140 0 168 37 140M0 168V239" stroke="#c09b7b" stroke-width="2" fill="none"/>
        <circle cx="-34" cy="116" r="3" fill="#d7b878"/><circle cx="34" cy="116" r="3" fill="#d7b878"/>
       </g>
