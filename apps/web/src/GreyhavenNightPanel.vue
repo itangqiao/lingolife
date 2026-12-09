@@ -28,6 +28,8 @@ function stop(){if(canSpeak)window.speechSynthesis.cancel()}
 function speak(text:string){if(!canSpeak)return;stop();speechError.value='';const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.92;u.onerror=e=>{if(e.error!=='canceled'&&e.error!=='interrupted')speechError.value='当前语音播放失败，可继续阅读原文。'};window.speechSynthesis.speak(u)}
 watch(state,s=>{try{localStorage.setItem(key,JSON.stringify(s));storageError.value=false}catch{storageError.value=true}},{flush:'sync'});
 watch(step,async()=>{stop();translation.value=false;speechError.value='';await nextTick();playScene()});
+watch(consent,async(enabled)=>{if(enabled){await nextTick();playScene()}});
+watch(showEnding,async(ended)=>{if(!ended&&consent.value){await nextTick();playScene()}});
 watch(reaction,async(value)=>{await nextTick();if(!portraitRef.value||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;gsap.to(portraitRef.value,{rotation:value?.expression==='angry'?-1.1:value?.expression==='soft'?.6:0,duration:.45,ease:'power2.out',transformOrigin:'50% 45%'});});
 function playScene(){
  motionTimeline?.kill();if(portraitRef.value)gsap.killTweensOf(portraitRef.value);motionContext?.revert();
