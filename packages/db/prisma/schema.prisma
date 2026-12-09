@@ -67,6 +67,7 @@ model LegacyBackup {
 model ReadingDocument {
   id        String   @id @default(cuid())
   sourceBackupId String? @unique
+  generation Json?
   name      String
   text      String
   position  Int      @default(0)
