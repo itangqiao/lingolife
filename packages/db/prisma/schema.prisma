@@ -28,6 +28,7 @@ model Word {
   missionAnswer MissionAnswer?
   encounters VocabularyEncounter[]
   readingCaptures CoreReadingCapture[]
+  mediaCaptures MediaVocabularyCapture[]
   personalSenses WordSense[]
   lexemeKey String?
   lexeme Lexeme? @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
@@ -477,6 +478,7 @@ model StoryListeningLesson {
   content Json
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   attempts StoryListeningAttempt[]
+  dictations IntensiveDictationAttempt[]
   @@index([revisionId])
 }
 model StoryListeningAttempt {
@@ -632,4 +634,73 @@ model PhoneticsAttempt {
   locale String
   createdAt DateTime @default(now())
   @@index([kind,createdAt])
+}
+
+model ShadowingAttempt {
+  id String @id
+  lessonId String
+  level String
+  text String
+  locale String
+  durationMs Int
+  rating String
+  createdAt DateTime @default(now())
+  @@index([level,createdAt])
+  @@index([lessonId])
+}
+
+model ConnectedSpeechAttempt {
+ id String @id
+ questionId String
+ kind String
+ level String
+ speech String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ locale String
+ cue String
+ note String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([kind,createdAt])
+ @@index([questionId,createdAt])
+}
+
+model IntensiveDictationAttempt {
+ id String @id
+ lessonId String
+ revisionId String
+ level String
+ turnIndex Int
+ speaker String
+ reference String
+ response String
+ locale String
+ matches Int
+ missing Int
+ extra Int
+ substitutions Int
+ expectedCount Int
+ errors Int
+ createdAt DateTime @default(now())
+ lesson StoryListeningLesson @relation(fields:[lessonId],references:[id],onDelete:Restrict)
+ @@index([lessonId,turnIndex,createdAt])
+ @@index([level,createdAt])
+}
+
+model MediaVocabularyCapture {
+ id String @id
+ wordId String
+ surface String
+ context String
+ title String
+ subtitleName String
+ startMs Int
+ endMs Int
+ createdAt DateTime @default(now())
+ word Word @relation(fields:[wordId],references:[id],onDelete:Restrict)
+ @@index([wordId,createdAt])
 }
