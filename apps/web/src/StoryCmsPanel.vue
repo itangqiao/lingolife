@@ -4,6 +4,8 @@ import ContentStudioAssistant from './ContentStudioAssistant.vue';
 import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
+import ContentStudioTraining from './ContentStudioTraining.vue';
+import type { TrainingCatalog } from './studio-training-types';
 import SenseCurationPanel from './SenseCurationPanel.vue';
 import { useVocabulary } from './vocabulary-state';
 import { recentStudioDrafts, studioSection as sectionForTab, type StudioLevel as Level, type StudioTab, type ChapterStatus } from './content-studio';
@@ -175,6 +177,8 @@ function openBankDictionary(id:string){
  changeTab('dictionary');
 }
 function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
+const training=ref<TrainingCatalog|null>(null);
+function loadTraining(){void run(async()=>{training.value=await api<TrainingCatalog>('/training')})}
 function changeTab(value:typeof tab.value){
  if(assistantBusy.value||busy.value||cardLocked.value)return;
  if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
@@ -182,6 +186,7 @@ function changeTab(value:typeof tab.value){
  tab.value=value;
  if(value==='dictionary')loadDictionary();
  if(value==='quality')loadQuality();
+ if(value==='training')loadTraining();
 }
 async function fetchDictionary(){
  const query=new URLSearchParams({q:dictSearch.value,bankId:dictBank.value,level:dictLevel.value,profileLevel:dictProfileLevel.value,status:dictStatus.value,page:String(dictionaryPage.value)});
@@ -229,6 +234,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
+ <ContentStudioTraining v-else-if="tab==='training'" :catalog="training" :busy="busy" @refresh="loadTraining"/>
  <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary" @cards="openBankCards"/>
  <template v-else-if="tab==='cards'">
   <section v-if="!cardBanksLoaded" class="panel"><p class="sub" role="status">{{vocabulary.busy.value?'正在读取词库…':vocabulary.error.value||'词库尚未加载。'}}</p><button type="button" class="quiet" :disabled="vocabulary.busy.value" @click="refreshCardVocabulary">刷新词库</button></section>

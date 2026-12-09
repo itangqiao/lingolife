@@ -26,6 +26,7 @@ const emit=defineEmits<{navigate:[tab:StudioTab];browse:[level:StudioLevel,statu
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','banks')"><strong>目标词库</strong><span>词库资产与字段完整性检查</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','dictionary')"><strong>词汇义项</strong><span>共享词条、词性、CEFR 来源及义项审核</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','edit')"><strong>阅读与故事</strong><span>章节编辑、AI 生成、预览与版本发布</span></button>
+   <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','training')"><strong>训练内容</strong><span>固定题库、答案解析和结构审核</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','assets')"><strong>媒体素材</strong><span>{{assets}} 个已注册素材</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','cards')"><strong>批量建卡</strong><span>待建卡队列、词典候选、人工审核与批量保存</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','assistant')"><strong>AI 创作助手</strong><span>生成词卡、阅读、练习和故事策划候选</span></button>
