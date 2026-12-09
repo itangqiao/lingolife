@@ -10,6 +10,7 @@ import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
+import { referenceBackfill, type BackfillField } from './reference-backfill';
 import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
 import { senseReference } from './personal-sense-reference';
 import { parseCurationFilter, curationWordWhere } from './curation-filter';
@@ -30,6 +31,9 @@ class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
 class SenseCurationDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>SenseCurationItemDto) items!:SenseCurationItemDto[]; }
+class ReferenceBackfillItemDto { @IsString() @MaxLength(100) wordId!:string; @IsIn(['part','meaning']) field!:BackfillField; @IsString() @MaxLength(64) token!:string; }
+class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>ReferenceBackfillItemDto) items!:ReferenceBackfillItemDto[]; }
+const referenceBackfillSelect={id:true,text:true,normalized:true,part:true,meaning:true,lexemeKey:true,lexeme:{select:{text:true,profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},senses:{select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}} satisfies Prisma.WordSelect;
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
@@ -225,6 +229,37 @@ export class AppController {
       }
       return {missing,updated,remaining:await tx.word.count({where:{part:''}})};
     },{timeout:120000});
+  }
+  @Get('words/reference-backfill/preview') async previewReferenceBackfill(@Query('bankId') bankId?:string,@Query('page') rawPage?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    const page=rawPage===undefined?1:Number(rawPage),pageSize=50;
+    if(rawPage!==undefined&&(typeof rawPage!=='string'||!Number.isInteger(page)||page<1||page>100000))throw new BadRequestException('无效页码');
+    if(bankId&&!await this.db.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
+    const where:Prisma.WordWhereInput={OR:[{part:''},{meaning:''}],...(bankId?{banks:{some:{bankId}}}:{})};
+    const [total,words]=await this.db.$transaction([
+      this.db.word.count({where}),
+      this.db.word.findMany({where,select:referenceBackfillSelect,orderBy:[{normalized:'asc'},{id:'asc'}],skip:(page-1)*pageSize,take:pageSize})
+    ]);
+    return {bankId:bankId||null,page,pageSize,total,rows:words.map(referenceBackfill)};
+  }
+  @Post('words/reference-backfill/apply') async applyReferenceBackfill(@Body() dto:ReferenceBackfillDto){
+    const keys=new Set(dto.items.map(item=>JSON.stringify([item.wordId,item.field])));
+    if(keys.size!==dto.items.length||dto.items.some(item=>!/^[a-f0-9]{64}$/.test(item.token)))throw new BadRequestException('无效或重复的补全候选');
+    return this.db.$transaction(async tx=>{
+      if(dto.bankId&&!await tx.bank.findUnique({where:{id:dto.bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
+      const scope=dto.bankId?{banks:{some:{bankId:dto.bankId}}}:{};
+      const words=await tx.word.findMany({where:{id:{in:dto.items.map(item=>item.wordId)},...scope},select:referenceBackfillSelect});
+      const byId=new Map(words.map(word=>[word.id,word]));
+      let updated=0;
+      for(const item of dto.items){
+        const word=byId.get(item.wordId);
+        const candidate=word&&referenceBackfill(word).suggestions.find(s=>s.field===item.field&&s.token===item.token);
+        if(!word||!candidate)continue;
+        const where:Prisma.WordWhereInput={id:word.id,normalized:word.normalized,lexemeKey:word.lexemeKey,[item.field]:'',...scope};
+        updated+=(await tx.word.updateMany({where,data:{[item.field]:candidate.value}})).count;
+      }
+      return {updated,skipped:dto.items.length-updated};
+    },{timeout:60000});
   }
   @Get('journey') async journey() { return await this.db.learningJourney.findUnique({where:{id:1}}) || {id:1,spatialIndex:0,sceneIndex:0,alex:45,mia:30,choices:0}; }
   @Post('journey/spatial') async spatial(@Body() dto:SpatialDto) { const current=await this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{}}); if(current.spatialIndex!==dto.expected||dto.expected>=6)throw new BadRequestException('关卡状态已更改，请刷新后重试'); const changed=await this.db.learningJourney.updateMany({where:{id:1,spatialIndex:dto.expected},data:{spatialIndex:{increment:1}}});if(!changed.count)throw new BadRequestException('关卡状态已更改，请刷新后重试');return this.db.learningJourney.findUnique({where:{id:1}}); }
