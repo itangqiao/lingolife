@@ -29,7 +29,7 @@ function themeLink(levels:string[]){const chosen=level.value!=='all'?level.value
    <template v-else>
     <div v-if="next" class="ability-next"><div><span class="sub">建议下一步 · {{next.reason==='due'?'到期复现优先':next.reason==='ready'?'高频新词优先':'资料补充优先'}}</span><strong>{{next.band.start.toLocaleString()}}–{{next.band.end.toLocaleString()}} · {{next.count}} 词</strong></div><RouterLink :to="frequencyLink(next.band.band)">进入梯度 →</RouterLink></div>
     <div class="ability-bands"><RouterLink v-for="b in bands" :key="b.band" :to="frequencyLink(b.band)" class="band-cell" :title="'认识 '+b.known+'；到期 '+b.due+'；可学 '+b.ready+'；待补释义 '+b.missingMeaning+'；未收录 '+b.unrecorded"><span>{{b.start.toLocaleString()}}–{{b.end.toLocaleString()}}</span><strong>{{fmt(b.known,b.total)}}</strong><div class="band-meter"><i :style="{width:Math.min(100,b.known/b.total*100)+'%'}"></i></div><small>可学 {{b.ready}} · 到期 {{b.due}}</small></RouterLink></div>
-    <p class="sub">各梯度使用来源实际收录词头作分母；进入梯度时已有速览断点优先。详细状态见下方万词地图。</p>
+    <p class="sub">各梯度使用来源实际收录词头作分母；进入梯度时已有速览断点优先。词频来源：{{frequency?.sourceKey}}，可在下方万词地图切换。</p>
    </template>
   </template>
   <template v-else-if="view==='theme'">
@@ -37,7 +37,7 @@ function themeLink(levels:string[]){const chosen=level.value!=='all'?level.value
    <p v-if="!themes.length" class="sub">此范围暂无课程词汇记录。</p>
    <article v-for="t in themeRows" :key="t.title" class="theme-row"><div><strong>{{t.title}}</strong><p class="sub">{{t.levels.join(' / ')}} · 尚有 {{t.headwordGap}} 个词头、{{t.expressionGap}} 个表达待认识</p></div><div class="theme-meter"><span class="sub">词头 {{t.knownHeadwords}}/{{t.headwords}} · {{fmt(t.knownHeadwords,t.headwords)}}</span><progress :value="t.knownHeadwords" :max="Math.max(1,t.headwords)"></progress><span class="sub">表达 {{t.knownExpressions}}/{{t.expressions}}</span><progress :value="t.knownExpressions" :max="Math.max(1,t.expressions)"></progress></div></article>
    <button v-if="themes.length>8" class="quiet" @click="showAllThemes=!showAllThemes">{{showAllThemes?'收起':'查看全部 '+themes.length+' 个主题'}}</button>
-   <RouterLink v-if="themes.length" :to="themeLink(themes.flatMap(t=>t.levels))">打开主题词汇课程目录 →</RouterLink><p class="sub">课程词头与表达分别统计；主题间可能重复，覆盖程度属于词条自评。A1/C1/C2 可在课程目录内切换。</p>
+   <RouterLink v-if="themes.length" :to="themeLink(themes.flatMap(t=>t.levels))">打开主题词汇课程目录 →</RouterLink><p class="sub">等级用于筛选相关主题；数值仍为主题全部收录内容的汇总。课程词头与表达分别统计，主题间可能重复，覆盖程度属于词条自评。A1/C1/C2 可在课程目录内切换。</p>
   </template>
   <template v-else>
    <p v-if="!wordsReady" class="sub">个人词汇记录尚未成功加载。</p>
