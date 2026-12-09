@@ -21,6 +21,7 @@ import { topicCatalog, topicLesson, submitTopic, topicPaths } from './topic-voca
 import {readGrammar,submitGrammar} from './spiral-grammar-evidence';
 import { readCoreGrowth } from './core-vocabulary-growth';
 import { readCoreCoverage } from './core-coverage';
+import {learningDiagnostics} from './learning-diagnostics';
 import { transferCatalog, submitTransfer } from './core-transfer';
 import { relationNodes } from './core-relations';
 import { readCoreReadingPlan } from './adaptive-reading-plan';
@@ -205,6 +206,7 @@ export class StoryController{
  }
  @Get('topics/paths') async paths(){return topicPaths(this.db)}
  @Get('topics/reading-plan') async readingPlan(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return readCoreReadingPlan(this.db,level)}
+ @Get('topics/diagnostics') async topicDiagnostics(@Query('level') level='A2'){if(!isTopicLevel(level))throw new BadRequestException('该等级尚未发布');return learningDiagnostics(this.db,level)}
  @Get('topics/coverage') async coreCoverage(){return readCoreCoverage(this.db)}
  @Get('topics/growth') async topicGrowth(){return readCoreGrowth(this.db)}
  @Get('topics/relations') async relations(@Query('level') level='A2'){if(!isPublishedLevel(level))throw new BadRequestException('该等级尚未发布');return {nodes:relationNodes.filter(n=>n.level===level),notice:'关联词为原创编辑学习内容；来源标签仅对应核心词头。'}}

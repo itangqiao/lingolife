@@ -54,7 +54,11 @@ function changeLevel(event:Event){const select=event.target as HTMLSelectElement
 function resumeChapter(chapterId:string){const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
 const sentenceCaptures=ref<InstanceType<typeof ReadingSentenceCapture>[]>([]);
 const modulePanel=ref<{allowLeave:()=>boolean;hasUnsavedWork?:()=>boolean}|null>(null);
-function allowLeave(){if(busy.value||recallSaving.value||wordSaving.value)return false;if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))return window.confirm('离开本章？未提交的答案不会保存。');return (modulePanel.value?.allowLeave()??true)&&sentenceCaptures.value.every(panel=>panel.allowLeave())}
+function allowLeave(){
+ if(busy.value||recallSaving.value||wordSaving.value||!sentenceCaptures.value.every(panel=>panel.allowLeave()))return false;
+ if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null)&&!window.confirm('离开本章？未提交的答案不会保存。'))return false;
+ return modulePanel.value?.allowLeave()??true;
+}
 function goDestination(d:StoryDestination,source:'content'|'navigation'='content'){
  if(d===destination.value)return;
  const target=storyLocation(d,{level:level.value});

@@ -4,6 +4,7 @@ import TrainingModuleHeader from './TrainingModuleHeader.vue';
 import CoreVocabularyGrowth from './CoreVocabularyGrowth.vue';
 import TopicSpiralPaths from './TopicSpiralPaths.vue';
 import SpiralGrammarPanel from './SpiralGrammarPanel.vue';
+import LearningDiagnostics from './LearningDiagnostics.vue';
 import CoreCoverageDashboard from './CoreCoverageDashboard.vue';
 import CoreTransferLab from './CoreTransferLab.vue';
 import CoreRelationMap from './CoreRelationMap.vue';
@@ -80,7 +81,8 @@ async function open(id:string,next:TopicLevel=topicLevel.value){if(!allowLeave()
 function allowLeave(){if(busy.value||readingBusy.value||(grammarPanel.value&&!grammarPanel.value.allowLeave())||(recurrencePanel.value&&!recurrencePanel.value.allowLeave())||(capturePanel.value&&!capturePanel.value.allowLeave())||(transferLab.value&&!transferLab.value.allowLeave())||(relationLab.value&&!relationLab.value.allowLeave()))return false;return !unit.value||stage.value!=='practice'||(!pending.value&&!answers.value.some(a=>a!==null)&&!analysisAnswers.value.some(a=>a!==null)&&!expression.value.trim())||window.confirm('离开练习？未提交内容将丢失，已保存成绩会保留。')}
 async function back(){if(!allowLeave())return;reset();await load()}
 async function submit(){if(busy.value||!unit.value||!ready.value||result.value)return;const e=epoch;busy.value=true;pending.value=true;error.value='';try{const r=await request<Result>('/'+encodeURIComponent(unit.value.id),{id:requestId.value,answers:answers.value,...(unit.value.argument?{analysisAnswers:analysisAnswers.value}:{}),expression:expression.value,selfAssessment:assessment.value});if(e===epoch){result.value=r;stage.value='result';pending.value=false}}catch(err){if(e===epoch)error.value=(err instanceof Error?err.message:'保存失败')+'。请重试同一答案。'}finally{if(e===epoch)busy.value=false}}
-watch(()=>props.level,next=>{topicLevel.value=next;reset();catalog.value=null;showMissed.value=false;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});defineExpose({allowLeave});
+watch(()=>props.level,next=>{topicLevel.value=next;reset();catalog.value=null;showMissed.value=false;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});function hasUnsavedWork(){return busy.value||readingBusy.value||!!(unit.value&&stage.value==='practice'&&(pending.value||answers.value.some(a=>a!==null)||analysisAnswers.value.some(a=>a!==null)||expression.value.trim()))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
 <section class="panel topic-vocabulary training-module">
@@ -92,6 +94,7 @@ watch(()=>props.level,next=>{topicLevel.value=next;reset();catalog.value=null;sh
 <template v-if="!unit&&catalog">
 <div class="topic-grid training-metrics"><article class="training-metric"><small>已练单元</small><h3>{{catalog.completed}} / {{catalog.total}}</h3></article><article class="training-metric"><small>真实练习次数</small><h3>{{catalog.attempts}}</h3></article><article class="training-metric"><small>累计搭配正确 / 总题</small><h3>{{catalog.correct}} / {{catalog.questions}}</h3></article><article v-if="catalog.argumentQuestions" class="training-metric"><small>阅读理解正确 / 总题</small><h3>{{catalog.argumentCorrect}} / {{catalog.argumentQuestions}}</h3></article></div>
 <p class="sub">{{catalog.notice}}</p>
+<LearningDiagnostics :level="topicLevel" :disabled="busy||readingBusy" @open="open"/>
 <section v-if="catalog.argumentRoute" class="argument-route training-content-card">
  <div class="topic-head"><div><small>ADAPTIVE CLOSE READING · {{topicLevel}}</small><h3>自适应精读路线</h3><p class="sub">已检验 {{catalog.argumentRoute.assessedUnits}} / {{catalog.argumentRoute.totalUnits}} 篇精读课程</p></div></div>
  <div class="argument-next training-practice-card"><small>{{routeReasons[catalog.argumentRoute.recommended.reason]}}</small><h3 lang="en">{{catalog.argumentRoute.recommended.title}}</h3><p>{{catalog.argumentRoute.recommended.zh}}</p><p class="sub">本次重点：{{catalog.argumentRoute.recommended.focuses.map(f=>focusLabels[f]).join('、')}}</p><button :disabled="busy" @click="open(catalog.argumentRoute.recommended.unitId)">开始推荐阅读</button></div>

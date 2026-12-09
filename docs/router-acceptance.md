@@ -75,3 +75,8 @@
 ## 生命周期质量检查（十二）
 - 同步 main 6104b56b，保留词族、语法知识树、阅读句子采集及全部后端与迁移；在四个重叠页面保留路由增强，并接入新增模块的外层退出保护。#88 尚开放，保持独立。
 - 本轮实际运行 git ls-remote 仍无法解析 github.com；完整项目构建与浏览器运行仍待验证。
+
+## 生命周期质量检查（十三）
+- 同步 main 89b98e6b 的学习诊断及剧情数据更新，后端和数据库相对该主分支保持一致。修复剧情退出确认提前返回绕过句子采集提交保护的边界；主题词汇加入自身作答、待提交和读取/提交忙状态的关闭提醒（深层子模块尚未全部提供 hasUnsavedWork）。侧栏显式设置 RouterLink 的 aria-current-value，保持精确匹配和自定义导航父级的 location 语义。
+- #92（d70ac19d）为 #88 已批准范围的独立 PR，仍开放；其描述记录了完整构建、82 项前端测试和 7 项专项 API 测试、隔离库及浏览器验收。该证据只适用于 #92 的提交，不能直接视为本路由分支验收。#89、#90、#91 同样尚开放。后续以已合并的实际 main 为整合基准。
+- 本轮实际 git ls-remote 失败：Could not resolve host: github.com。本地 Node 22.16.0 运行 latest-request.test.mjs 两项均通过，TS 5.8.3 --noEmit --strict --target ES2022 检查 latest-request.ts 通过；两个文件 git hash-object 与 GitHub blob fdb0ba6d68afd0694c44ce151842ad4f04592542、369e31f58bd789bc003c0c4ed3abc2fa1ba192b7 完全一致。其余完整构建、Vue Router 测试与真实浏览器仍未执行。
