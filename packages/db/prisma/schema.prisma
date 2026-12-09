@@ -999,3 +999,20 @@ model GrammarPathAttempt {
  @@index([questionId,createdAt])
  @@index([courseId,createdAt])
 }
+
+model SentenceStructureAttempt {
+ id String @id
+ lessonId String
+ level String
+ questionId String
+ sentence String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ explanation String
+ createdAt DateTime @default(now())
+ @@index([questionId,createdAt])
+ @@index([lessonId,createdAt])
+}

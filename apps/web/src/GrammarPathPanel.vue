@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
+import SentenceStructurePanel from './SentenceStructurePanel.vue';
 type Level='A1'|'A2'|'B1'|'B2'|'C1';
 type Progress={assessed:number;correct:number;missed:number;results:{id:string;correct:boolean|null}[]};
 type Course={id:string;level:Level;title:string;category:string;requires:string[];example:string;translation:string;note:string;questionCount:number;progress:Progress;recommendation:{prerequisites:string[];linked:number;reason:'recent-miss'|'linked-error'|'unassessed'|'latest-correct'};story:{unitId:string;title:string;summary:{total:number;assessed:number;missed:number;correct:number}}|null};
@@ -10,6 +11,9 @@ const props=defineProps<{initialLevel?:Level}>();
 const emit=defineEmits<{back:[];busy:[value:boolean]}>();
 const levels:Level[]=['A1','A2','B1','B2','C1'];
 const level=ref<Level>(props.initialLevel||'A2'),catalog=ref<Catalog|null>(null),selected=ref(''),loading=ref(true),busy=ref(false),error=ref(''),notice=ref('');
+const sentenceOpen=ref(false),sentenceCourse=ref(''),sentenceBusy=ref(false);
+watch(sentenceBusy,v=>emit('busy',v),{flush:'sync'});
+function openSentences(courseId=''){sentenceCourse.value=courseId;sentenceOpen.value=true}
 const queue=ref<Question[]>([]),index=ref(0),quiz=ref(false),choice=ref<number|null>(null),attemptId=ref(''),feedback=ref<Feedback|null>(null),answered=ref(0),correct=ref(0);
 const current=computed(()=>catalog.value?.courses.find(c=>c.id===selected.value));
 const courses=computed(()=>catalog.value?.courses.filter(c=>c.level===level.value)||[]);
@@ -52,10 +56,12 @@ function back(){if(canLeave())emit('back')}
 onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',false)});
 </script>
 <template>
-<section class="panel grammar-path" aria-label="语法知识树与学习路径">
+<SentenceStructurePanel v-if="sentenceOpen" :initial-course="sentenceCourse" @back="sentenceOpen=false" @busy="sentenceBusy=$event"/>
+<section v-else class="panel grammar-path" aria-label="语法知识树与学习路径">
  <div class="section-title"><div><h2>语法知识树</h2><p class="sub">从完整句子理解结构，按学习证据安排补弱课程。</p></div><button type="button" class="quiet" :disabled="busy" @click="back">返回</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p>
  <template v-if="!quiz">
+  <button type="button" :disabled="busy||loading" @click="openSentences()">长难句解析工作台</button>
   <div class="row controls"><button v-for="item in levels" :key="item" type="button" class="quiet" :disabled="busy||loading" :aria-pressed="level===item" @click="chooseLevel(item)">{{item}}</button><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
   <p v-if="loading" role="status" class="sub">正在读取语法学习证据…</p>
   <template v-if="catalog">
@@ -66,7 +72,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',fal
     <article v-if="current" class="course"><div class="row controls"><h3>{{current.title}}</h3><span class="sub">{{current.level}} · {{current.category}}</span></div><p class="example" lang="en">{{current.example}}</p><p>{{current.translation}}</p><p>{{current.note}}</p>
      <div v-if="current.requires.length" class="dependencies"><h4>建议前置课程</h4><button v-for="id in current.requires" :key="id" type="button" class="quiet" :disabled="busy||loading" @click="openCourse(id)">{{findCourse(id)?.title||id}} · {{current.recommendation.prerequisites.includes(id)?'待巩固／评估':'最近全对'}}</button></div>
      <div class="course-evidence"><p>本课题目：已评估 {{current.progress.assessed}} / {{current.questionCount}}，最近正确 {{current.progress.correct}}，最近答错 {{current.progress.missed}}。</p><p>关联已确认建议：{{current.recommendation.linked}} 条（最近扫描范围）。</p><p v-if="current.story">故事微课「{{current.story.title}}」：{{current.story.summary.correct}} / {{current.story.summary.total}} 最近正确（独立证据）。</p></div>
-     <button type="button" :disabled="busy||loading" @click="start">开始本课识别练习（{{current.questionCount}} 题）</button>
+     <button type="button" :disabled="busy||loading" @click="start">开始本课识别练习（{{current.questionCount}} 题）</button><button type="button" class="quiet" :disabled="busy||loading" @click="openSentences(current.id)">查看关联长难句</button>
     </article>
    </div>
    <p class="sub">错误证据扫描 {{catalog.scanned}} / {{catalog.total}} 条，{{catalog.unmatched}} 条未匹配现有错误规则。建议前置课程可跳过。</p>
