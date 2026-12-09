@@ -5,11 +5,11 @@ import { normalizeStoryTerm } from './story-forms';
 type Db=PrismaClient|Prisma.TransactionClient;
 export type PersonalSenseForRecurrence={id:string;wordId:string;part:string;meaning:string;word:{text:string;normalized:string;lexemeKey:string|null}};
 type StoryTargetEvidence={senseId:string;surface:string;sense:{id:string;lexemeKey:string;meaning:string};revision:{id:string;title:string;chapterId:string;version:number;chapter:{level:string;chapterIndex:number};feedback:{target:string;lookedUp:boolean;understood:boolean;recall:string|null;updatedAt:Date}[]}};
-type UsageEvidence={senseId:string;kind:string;correct:boolean|null;selfAssessment:string|null;createdAt:Date;sense:{lexemeKey:string;meaning:string};revision:{title:string;chapter:{level:string;chapterIndex:number}}};
+type UsageEvidence={senseId:string;kind:string;correct:boolean|null;selfAssessment:string|null;createdAt:Date;sense:{lexemeKey:string;meaning:string};revision:{title:string;chapterId:string;chapter:{level:string;chapterIndex:number}}};
 type RoleEvidence={id:string;level:string;snapshot:Prisma.JsonValue;turns:Prisma.JsonValue;updatedAt:Date};
 type ReadingEvidence={id:string;wordId:string;unitId:string;level:string;paragraph:number;surface:string;meaning:string;context:string;createdAt:Date};
 type QuizEvidence={senseId:string;kind:string;correct:boolean|null;_count:{_all:number}};
-export type RecurrenceContext={source:'story'|'reading'|'dialogue'|'practice';label:string;detail:string;surface:string;date:string|null;status:'recorded'|'available';evidence:string|null};
+export type RecurrenceContext={source:'story'|'reading'|'dialogue'|'practice';label:string;detail:string;surface:string;date:string|null;chapterId?:string;level?:string;status:'recorded'|'available';evidence:string|null};
 type Aggregate={sense:PersonalSenseForRecurrence;storyOpportunities:Map<string,RecurrenceContext>;storyTouched:Map<string,RecurrenceContext>;storyLookups:number;storyUnderstood:number;storyRecallKnown:number;storyRecallMissed:number;storyUsageAttempts:number;storyChoiceCorrect:number;storyExpressions:number;independentExpressions:number;readingCaptures:number;dialogueSessions:Set<string>;dialogueTurns:number;quizAttempts:number;quizCorrect:number;contexts:RecurrenceContext[];lastAt:Date|null};
 const meaningKey=(value:string)=>value.normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('en-US');
 const wordKey=(sense:PersonalSenseForRecurrence)=>sense.word.lexemeKey||normalizeStoryTerm(sense.word.text);
@@ -38,7 +38,7 @@ export function summarizePersonalSenseRecurrence(input:{senses:PersonalSenseForR
   if(!opportunitySeen.has(contextKey)){
    opportunitySeen.add(contextKey);
    const a=aggregates.get(personal.id)!;
-   a.storyOpportunities.set(contextKey,{source:'story',label:row.revision.title,detail:row.revision.chapter.level+' · 第 '+row.revision.chapter.chapterIndex+' 章',surface:row.surface,date:null,status:'available',evidence:'已发布正文包含此词义'});
+   a.storyOpportunities.set(contextKey,{source:'story',label:row.revision.title,detail:row.revision.chapter.level+' · 第 '+row.revision.chapter.chapterIndex+' 章',surface:row.surface,date:null,chapterId:row.revision.chapterId,level:row.revision.chapter.level,status:'available',evidence:'已发布正文包含此词义'});
   }
   const feedback=row.revision.feedback.find(f=>f.target===row.surface&&(f.lookedUp||f.understood||f.recall!==null));
   if(feedback){const prior=feedbackByContext.get(contextKey);if(!prior||feedback.updatedAt>prior.feedback.updatedAt)feedbackByContext.set(contextKey,{row,feedback})}
@@ -51,7 +51,7 @@ export function summarizePersonalSenseRecurrence(input:{senses:PersonalSenseForR
   if(feedback.recall==='known')a.storyRecallKnown++;
   if(feedback.recall==='missed')a.storyRecallMissed++;
   const evidence=[feedback.lookedUp?'查词':null,feedback.understood?'确认理解':null,feedback.recall==='known'?'回忆记得':feedback.recall==='missed'?'回忆遗漏':null].filter(Boolean).join(' · ');
-  const context={source:'story' as const,label:row.revision.title,detail:row.revision.chapter.level+' · 第 '+row.revision.chapter.chapterIndex+' 章',surface:row.surface,date:iso(feedback.updatedAt),status:'recorded' as const,evidence};
+  const context={source:'story' as const,label:row.revision.title,detail:row.revision.chapter.level+' · 第 '+row.revision.chapter.chapterIndex+' 章',surface:row.surface,date:iso(feedback.updatedAt),chapterId:row.revision.chapterId,level:row.revision.chapter.level,status:'recorded' as const,evidence};
   a.storyTouched.set(contextKey,context);add(a,context,feedback.updatedAt);
  }
  for(const attempt of input.usage){
@@ -59,7 +59,7 @@ export function summarizePersonalSenseRecurrence(input:{senses:PersonalSenseForR
   const a=aggregates.get(personal.id)!;a.storyUsageAttempts++;
   if(attempt.kind==='choice'&&attempt.correct===true)a.storyChoiceCorrect++;
   if(attempt.kind==='expression'){a.storyExpressions++;if(attempt.selfAssessment==='independent')a.independentExpressions++}
-  add(a,{source:'story',label:attempt.revision.title,detail:attempt.revision.chapter.level+' · '+(attempt.kind==='choice'?'原句选词':'主动表达'),surface:personal.word.text,date:iso(attempt.createdAt),status:'recorded',evidence:attempt.kind==='choice'?(attempt.correct?'原句选择正确':'原句选择错误'):'本人表达 · '+(attempt.selfAssessment||'未自评')},attempt.createdAt);
+  add(a,{source:'story',label:attempt.revision.title,detail:attempt.revision.chapter.level+' · '+(attempt.kind==='choice'?'原句选词':'主动表达'),surface:personal.word.text,date:iso(attempt.createdAt),chapterId:attempt.revision.chapterId,level:attempt.revision.chapter.level,status:'recorded',evidence:attempt.kind==='choice'?(attempt.correct?'原句选择正确':'原句选择错误'):'本人表达 · '+(attempt.selfAssessment||'未自评')},attempt.createdAt);
  }
  for(const session of input.sessions){
   const snapshot=session.snapshot as unknown as {title?:string;targets?:{senseId:string;text:string;meaning:string}[]};
@@ -107,7 +107,7 @@ export async function readPersonalSenseRecurrence(db:Db,senses:PersonalSenseForR
  const wordIds=[...new Set(senses.map(s=>s.wordId))],lexemeKeys=[...new Set(senses.map(wordKey).filter(Boolean))];
  const [targets,usage,sessions,captures,quizzes]=await Promise.all([
   lexemeKeys.length?db.storyRevisionTarget.findMany({where:{revision:{publishedAt:{not:null}},sense:{lexemeKey:{in:lexemeKeys}}},select:{senseId:true,surface:true,sense:{select:{id:true,lexemeKey:true,meaning:true}},revision:{select:{id:true,title:true,chapterId:true,version:true,chapter:{select:{level:true,chapterIndex:true}},feedback:{select:{target:true,lookedUp:true,understood:true,recall:true,updatedAt:true}}}}}}):Promise.resolve([]),
-  lexemeKeys.length?db.senseUsageAttempt.findMany({where:{sense:{lexemeKey:{in:lexemeKeys}}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:500,select:{senseId:true,kind:true,correct:true,selfAssessment:true,createdAt:true,sense:{select:{lexemeKey:true,meaning:true}},revision:{select:{title:true,chapter:{select:{level:true,chapterIndex:true}}}}}}):Promise.resolve([]),
+  lexemeKeys.length?db.senseUsageAttempt.findMany({where:{sense:{lexemeKey:{in:lexemeKeys}}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:500,select:{senseId:true,kind:true,correct:true,selfAssessment:true,createdAt:true,sense:{select:{lexemeKey:true,meaning:true}},revision:{select:{title:true,chapterId:true,chapter:{select:{level:true,chapterIndex:true}}}}}}):Promise.resolve([]),
   lexemeKeys.length?db.storyRoleSession.findMany({where:{status:{in:['active','completed']}},orderBy:[{updatedAt:'desc'},{id:'desc'}],take:500,select:{id:true,level:true,snapshot:true,turns:true,updatedAt:true}}):Promise.resolve([]),
   db.coreReadingCapture.findMany({where:{wordId:{in:wordIds}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:500,select:{id:true,wordId:true,unitId:true,level:true,paragraph:true,surface:true,meaning:true,context:true,createdAt:true}}),
   db.wordSenseQuiz.groupBy({by:['senseId','kind','correct'],where:{senseId:{in:senses.map(s=>s.id)},answeredAt:{not:null}},_count:{_all:true}})
