@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
 const emit=defineEmits<{go:[page:'banks'|'practice']}>();
-type Report={words:number;wordsWithoutSenses:number;senses:number;mastery:Record<string,number>;memory:{reviewed:number;new:number;targetRetention:number;belowTarget:number;critical:number;atTarget:number;meanRetrievability:number|null;medianStabilityDays:number|null;meanDifficulty:number|null;totalLapses:number;overdue:number;riskItems:{id:string;text:string;part:string;meaning:string;stability:number;difficulty:number;retrievability:number;elapsedDays:number;scheduledDays:number;reps:number;lapses:number;lastReviewedAt:string;dueAt:string;risk:string;overdueDays:number}[]};skills:{kind:string;attempts:number;correct:number;accuracy:number|null;recentAssessed:number;recentWrong:number}[];review:{due:number;fresh:number;upcoming:number;missingExample:number;reviewed:number;forgotten:number;events:number};priorityCount:number;priorities:{id:string;wordId:string;text:string;part:string;meaning:string;reasons:string[];lastRating:number|null;reviewDueAt:string|null}[];recentLimit:number};
+type Report={words:number;wordsWithoutSenses:number;senses:number;mastery:Record<string,number>;memory:{reviewed:number;new:number;targetRetention:number;belowTarget:number;critical:number;atTarget:number;meanRetrievability:number|null;medianStabilityDays:number|null;meanDifficulty:number|null;totalLapses:number;overdue:number;riskItems:{id:string;text:string;part:string;meaning:string;stability:number;difficulty:number;retrievability:number;elapsedDays:number;scheduledDays:number;reps:number;lapses:number;lastReviewedAt:string;dueAt:string;risk:string;overdueDays:number}[]};recurrence:{summary:{senses:number;mappedToStory:number;unmapped:number;ambiguous:number;multiChannel:number;singleChannel:number;noEvidence:number;storyOpportunities:number;storyTouched:number;readingCaptures:number;dialogueTurns:number;quizAttempts:number;roleSessionsScanned:number;roleHistoryLimited:boolean};items:{senseId:string;wordId:string;text:string;part:string;meaning:string;channels:string[];channelCount:number;storyOpportunities:number;storyTouched:number;storyLookups:number;storyUnderstood:number;storyUsageAttempts:number;storyChoiceCorrect:number;storyExpressions:number;independentExpressions:number;readingCaptures:number;dialogueSessions:number;dialogueTurns:number;quizAttempts:number;quizCorrect:number;lastEncounterAt:string|null;nextSuggested:string[];contexts:{source:'story'|'reading'|'dialogue'|'practice';label:string;detail:string;surface:string;date:string|null;status:'recorded'|'available';evidence:string|null}[];ambiguous:boolean;mappedToStory:boolean}[];notice:string};skills:{kind:string;attempts:number;correct:number;accuracy:number|null;recentAssessed:number;recentWrong:number}[];review:{due:number;fresh:number;upcoming:number;missingExample:number;reviewed:number;forgotten:number;events:number};priorityCount:number;priorities:{id:string;wordId:string;text:string;part:string;meaning:string;reasons:string[];lastRating:number|null;reviewDueAt:string|null}[];recentLimit:number};
 const scope=ref(props.current??''),report=ref<Report|null>(null),busy=ref(false),error=ref('');
 const levels=[{key:'NEW',label:'½ 星 · 生词'},{key:'PASSIVE',label:'1 星 · 能理解'},{key:'LEARNING',label:'2 星 · 正在运用'},{key:'ACTIVE',label:'3 星 · 主动使用'}];
 const reasons:Record<string,string>={'due':'复习到期','meaning-wrong':'最近辨析错误','blank-wrong':'最近填空错误','forgotten':'上次回忆忘记','missing-example':'待补例句'};
@@ -53,6 +53,32 @@ onMounted(()=>void refresh());
    <p class="sub">上次复习 {{new Date(item.lastReviewedAt).toLocaleDateString()}} · {{item.overdueDays?(item.overdueDays<1?'已逾期不足 1 天':'已逾期 '+item.overdueDays.toFixed(1)+' 天'):'尚未逾期'}} · 遗忘 {{item.lapses}} 次</p>
   </article>
 
+
+  <h3>跨场景词汇复现</h3>
+  <div class="sense-grid">
+   <div><strong>{{report.recurrence.summary.multiChannel}}</strong><span>已跨多个场景</span></div>
+   <div><strong>{{report.recurrence.summary.storyTouched}} / {{report.recurrence.summary.storyOpportunities}}</strong><span>故事已触达 / 可复现</span></div>
+   <div><strong>{{report.recurrence.summary.readingCaptures}}</strong><span>阅读语境收藏</span></div>
+   <div><strong>{{report.recurrence.summary.dialogueTurns}}</strong><span>对话主动提及</span></div>
+  </div>
+  <p class="sub">覆盖 {{report.recurrence.summary.senses}} 个有效义项 · 与故事词义唯一对应 {{report.recurrence.summary.mappedToStory}} 个 · 待关联 {{report.recurrence.summary.unmapped}} 个 · 词性/释义对应歧义 {{report.recurrence.summary.ambiguous}} 个 · 义项练习 {{report.recurrence.summary.quizAttempts}} 次。</p>
+  <p class="sub">故事可复现机会来自已发布章节；故事已触达来自查词、确认理解、回忆及故事练习。阅读记录来自主动收藏的原文。对话只统计学习者消息命中目标词形。精确词形命中不证明具体词义使用正确；多词性且释义相同的义项暂不自动关联。</p>
+  <h3>跨场景复现缺口 · {{report.recurrence.items.length}} 个义项</h3>
+  <p v-if="!report.recurrence.items.length" class="sub">当前没有可分析的个人义项。</p>
+  <article v-for="item in report.recurrence.items" :key="item.senseId" class="priority">
+   <div class="section-title"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><span>{{item.channelCount}} / 4 场景</span></div>
+   <p class="sub">已触达：{{item.channels.join(' · ')||'尚无场景证据'}} · 故事 {{item.storyTouched}} / {{item.storyOpportunities}} · 阅读 {{item.readingCaptures}} · 对话 {{item.dialogueTurns}} 轮 · 义项练习 {{item.quizAttempts}} 次</p>
+   <p v-if="item.nextSuggested.length" class="sub">下一步建议：{{item.nextSuggested.join(' → ')}}</p>
+   <details v-if="item.contexts.length">
+    <summary>查看语境记录与可复现机会 · {{item.contexts.length}}</summary>
+    <div v-for="(context,i) in item.contexts" :key="context.source+context.label+context.surface+i" class="recurrence-context">
+     <div class="section-title"><strong>{{context.label}}</strong><span>{{context.status==='recorded'?'已记录':'可复现'}}</span></div>
+     <p class="sub">{{context.detail}} · {{context.surface}}<span v-if="context.date"> · {{new Date(context.date).toLocaleDateString()}}</span></p>
+     <p v-if="context.evidence" class="sub">{{context.evidence}}</p>
+    </div>
+   </details>
+  </article>
+  <p class="sub">{{report.recurrence.notice}}<span v-if="report.recurrence.summary.roleHistoryLimited"> 对话统计已达到最近 500 个会话的扫描上限。</span></p>
   <h3>优先处理 · {{report.priorityCount}} 个义项</h3>
   <p v-if="!report.priorities.length" class="sub">当前没有到期、近期错题、忘记或缺例句的义项。新卡仍可在练习中心学习。</p>
   <article v-for="item in report.priorities" :key="item.id" class="priority"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><p class="sub">{{item.reasons.map(reason=>reasons[reason]||reason).join(' · ')}}</p></article>
@@ -63,5 +89,5 @@ onMounted(()=>void refresh());
 </section>
 </template>
 <style scoped>
-.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.sense-grid>div{display:grid;gap:5px;border:1px solid #8884;padding:10px;border-radius:8px}.sense-grid strong{font-size:1.3rem;font-variant-numeric:tabular-nums}.sense-grid span{font-size:.8rem}.skill,.priority{border-bottom:1px solid #8884;padding:12px 0}.skill progress{width:100%}.priority strong{overflow-wrap:anywhere}.risk-critical{color:#dc2626}.risk-watch{color:#d97706}.risk-ok{color:#16a34a}.row{flex-wrap:wrap}@media(max-width:600px){.sense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.sense-grid>div{display:grid;gap:5px;border:1px solid #8884;padding:10px;border-radius:8px}.sense-grid strong{font-size:1.3rem;font-variant-numeric:tabular-nums}.sense-grid span{font-size:.8rem}.skill,.priority{border-bottom:1px solid #8884;padding:12px 0}.recurrence-context{padding:8px 10px;margin:8px 0;border-left:2px solid #8886}.recurrence-context p{margin:5px 0}.priority details{margin-top:8px}.priority summary{cursor:pointer;font-size:.85rem}.skill progress{width:100%}.priority strong{overflow-wrap:anywhere}.risk-critical{color:#dc2626}.risk-watch{color:#d97706}.risk-ok{color:#16a34a}.row{flex-wrap:wrap}@media(max-width:600px){.sense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
