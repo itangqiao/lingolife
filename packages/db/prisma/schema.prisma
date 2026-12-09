@@ -818,3 +818,23 @@ model WordFamilyAttempt {
  @@index([familyId,createdAt])
  @@index([memberId,createdAt])
 }
+
+model WordFormationAttempt {
+ id String @id
+ questionId String
+ kind String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ base String
+ derived String
+ breakdown String
+ note String
+ example String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([kind,createdAt])
+ @@index([questionId,createdAt])
+}
