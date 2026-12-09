@@ -40,7 +40,7 @@ function changeLevel(event:Event){const select=event.target as HTMLSelectElement
 function resumeChapter(chapterId:string){if(!allowLeave())return;const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
 const modulePanel=ref<{allowLeave:()=>boolean}|null>(null);
 function allowLeave(){if(busy.value||recallSaving.value||wordSaving.value)return false;if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))return window.confirm('离开本章？未提交的答案不会保存。');return modulePanel.value?.allowLeave()??true}
-function goDestination(d:StoryDestination){if(d===destination.value||!allowLeave())return;destination.value=d;lastDestinations[storyNavigationGroup(d).id]=d;window.scrollTo({top:0,behavior:'auto'});if(d==='reading'||d==='review')void run(loadBoard)}
+function goDestination(d:StoryDestination){if(d===destination.value||!allowLeave())return;lastDestinations[storyNavigationGroup(destination.value).id]=destination.value;destination.value=d;lastDestinations[storyNavigationGroup(d).id]=d;window.scrollTo({top:0,behavior:'auto'});if(d==='reading'||d==='review')void run(loadBoard)}
 defineExpose({allowLeave});
 let audioToken=0;
 const wordFeedback=ref(''),wordSaving=ref(false),wordFromBody=ref(false);
