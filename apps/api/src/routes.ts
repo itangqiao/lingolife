@@ -7,6 +7,7 @@ import { readVocabularyMilestones, captureVocabularySnapshot } from './vocabular
 import { previewKnownWords, applyKnownWords } from './known-word-import';
 import { readReadingCatalog, startReadingLab, lookupReadingLab, finishReadingLab, readDocumentCoverage, readReadingGrowth } from './reading-lab';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
+import { captureReadingLookup } from './reading-auto-capture';
 import { listFrequencySnapshots, readFrequencyQueue } from './frequency-queue';
 import { expansionQueue, expansionKind, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
@@ -103,6 +104,7 @@ class AttemptDto { @IsUUID() id!:string; @IsString() @MaxLength(100) wordId!:str
 class SpatialDto { @IsInt() @Min(0) @Max(6) expected!:number; }
 class ChoiceDto { @IsInt() @Min(0) @Max(4) scene!:number; @IsInt() @Min(0) @Max(2) choice!:number; }
 class MissionDto { @IsString() @MaxLength(4000) answer!:string; @IsEnum(Mastery) mastery!:Mastery; }
+class ReadingAutoCaptureDto { @IsString() @MaxLength(200) token!:string; @IsInt() @Min(0) @Max(8000000) offset!:number; @IsInt() @Min(0) @Max(8000000) pageStart!:number; }
 class ReadingEncounterDto { @IsString() @MaxLength(100) wordId!:string; @IsOptional() @IsString() @MaxLength(100) documentId?:string; @IsInt() @Min(0) @Max(8000000) offset!:number; @IsIn(['reading_lookup','reading_understood']) kind!:string; }
 class PositionDto { @IsInt() @Min(0) @Max(8000000) position!: number; }
 @Injectable()
@@ -144,6 +146,7 @@ export class AppController {
   @Post('vocabulary/reading/:id/lookup') async readingLabLookup(@Param('id') id:string,@Body() dto:ReadingLabLookupDto){return lookupReadingLab(this.db,id,dto.token,dto.capture);}
   @Post('vocabulary/reading/:id/finish') async readingLabFinish(@Param('id') id:string,@Body() dto:ReadingLabFinishDto){return finishReadingLab(this.db,id,dto);}
   @Get('vocabulary/reading/growth') async readingLabGrowth(){return readReadingGrowth(this.db);}
+  @Post('reading/:id/lookup') async captureDocumentLookup(@Param('id') id:string,@Body() dto:ReadingAutoCaptureDto){return captureReadingLookup(this.db,id,dto);}
   @Get('reading/:id/radar') async readingRadar(@Param('id') id:string){return readReadingRadar(this.db,id);}
   @Post('reading/:id/radar') async saveRadar(@Param('id') id:string,@Body() dto:RadarPlanDto){return saveReadingRadar(this.db,id,dto);}
   @Post('reading/:id/radar/:planId/meaning') async radarMeaning(@Param('id') id:string,@Param('planId') planId:string,@Body() dto:RadarMeaningDto){return fillRadarMeaning(this.db,id,planId,dto);}
