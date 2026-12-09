@@ -10,6 +10,7 @@ import { useWordSpeech } from './use-word-speech';
 import MediaCaptureHistory from './MediaCaptureHistory.vue';
 import WordFamilyPanel from './WordFamilyPanel.vue';
 import WordGraphExplorer from './WordGraphExplorer.vue';
+import {useBreadthTiming} from './use-breadth-timing';
 import VocabularyTags from './VocabularyTags.vue';
 import CorpusCollocationReference from './CorpusCollocationReference.vue';
 import DictionaryReference from './DictionaryReference.vue';
@@ -165,6 +166,9 @@ const batch=ref<Word[]>([]), decisions=ref<Record<string,'known'|'later'>>({}), 
 const candidates=computed(()=>words.value.filter(w=>w.mastery==='NEW'&&(scope.value==='all'||tagIndex.value.get(w.id)?.some(t=>t.key===scope.value))));
 const ready=computed(()=>candidates.value.filter(w=>hasMeaning(w)&&priorityOf(w.id)!==2).sort((a,b)=>priorityOf(a.id)-priorityOf(b.id)||collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)||a.id.localeCompare(b.id)));
 const remaining=computed(()=>batch.value.filter(w=>!Object.hasOwn(decisions.value,w.id)));
+const timingEligible=computed(()=>breadth.value&&!initializingBreadth.value&&!batchBusy.value&&!expansionActive.value&&remaining.value.length>0);
+const timing=useBreadthTiming(timingEligible,breadthPanel);
+watch(batchIds,()=>timing.reset());
 const processed=computed(()=>Object.keys(decisions.value).length+skipped.value.length);
 const hasPending=computed(()=>Object.keys(pendingRequests.value).length>0);
 const batchRanks=computed(()=>Object.values(rankMap.value).map(r=>r.rank));
@@ -279,9 +283,11 @@ async function assess(w:Word,known:boolean){
  if(!existing&&(w.mastery!=='NEW'||!hasMeaning(w))){batchError.value='词条状态已变化，请结束本批后重新开始。';return}
  if(existing&&existing.action!==action){batchError.value='上一次提交尚未确认，请重试原操作或刷新页面。';return}
  const request=existing??{id:crypto.randomUUID(),action};pendingRequests.value[w.id]=request;persistCheckpoint();
+ const milliseconds=timing.take();
  batchBusy.value=true;
  try{
-  const result=await api<{mastery:Mastery;decision:{dueAt:string|null}}>('/words/'+encodeURIComponent(w.id)+'/breadth-decision',{method:'POST',body:JSON.stringify(request)});
+  const result=await api<{mastery:Mastery;replayed:boolean;decision:{id:string;wordId:string;createdAt:string;before:Mastery;after:Mastery;dueAt:string|null}}>('/words/'+encodeURIComponent(w.id)+'/breadth-decision',{method:'POST',body:JSON.stringify(request)});
+  if(!existing&&!result.replayed&&result.decision.id===request.id&&result.decision.wordId===w.id)timing.save({id:request.id,wordId:w.id,createdAt:result.decision.createdAt,milliseconds,promoted:result.decision.before==='NEW'&&result.decision.after==='PASSIVE'});
   delete pendingRequests.value[w.id];
   stop();
   w.mastery=result.mastery;const local=words.value.find(x=>x.id===w.id);if(local)local.mastery=result.mastery;
@@ -329,7 +335,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
 <h2>接受性词汇积累</h2><p v-if="initializingBreadth" class="sub" role="status">正在读取学习状态与语料来源…</p><p>连续浏览单词、释义和例句。确认能理解后保存为一星；暂缓保持原星级，并在 1、3、7 天后自动复现。</p>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
 <div v-if="status" class="breadth-daily" aria-live="polite"><span class="sub">{{status.date}} · 今日学习（UTC+8）</span><div class="row"><strong>已处理 {{status.today.words}} 词</strong><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">全部学习范围：{{status.due}} 个到期复现 · {{status.deferred}} 个暂缓中 · 今日 {{status.today.actions}} 次操作（含复现）</p><div class="row"><span class="sub">今日建议 {{status.recommended.budget}} 词条 · 剩余 {{status.recommended.left}} 条</span><button type="button" :disabled="!status.recommended.left||batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" @click="startBatch(true)">按今日预算组批（最多 100）</button></div><p class="sub">自动组批使用全个人词库，优先到期、排除今日已处理与冷却词条；手动组批可继续按语料选择。</p></div>
-<p v-if="statusError" class="notice error" role="alert">{{statusError}} <button class="quiet" :disabled="batchBusy" @click="loadStatus">重试</button></p>
+<p v-if="remaining.length" class="sub">本次操作计时 {{timing.seconds.value}} 秒 · {{timing.active.value?'计时中':'暂停'}}（后台、失焦与 60 秒无操作自动暂停）</p><p v-if="timing.storageError.value" class="sub" role="status">{{timing.storageError.value}}</p><p v-if="statusError" class="notice error" role="alert">{{statusError}} <button class="quiet" :disabled="batchBusy" @click="loadStatus">重试</button></p>
 <p v-if="checkpointError" class="notice error" role="alert">{{checkpointError}}</p><p v-if="resumed" class="sub" role="status">已从本浏览器恢复批次；已重新核对数据库词条，状态变化跳过 {{skipped.length}} 词。<span v-if="hasPending"> 上次未确认的提交需按原操作重试。</span></p><div class="row breadth-controls">
 <label>每批 <select v-model.number="size" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option v-for="n in [30,50,75,100]" :key="n" :value="n">{{n}} 词</option></select></label>
 <label>推荐来源 <select v-model="snapshotId" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option value="">个人词库 / 考试收录</option><option v-for="s in snapshots" :key="s.id" :value="s.id">{{s.unit==='lemma'?'OANC 书面词头':'OANC 口语词形'}} · {{s._count.entries}} · {{s.id.slice(-8)}}</option></select></label>
