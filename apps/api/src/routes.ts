@@ -10,6 +10,8 @@ import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
+import { buildCurationReferences, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
+import { senseReference } from './personal-sense-reference';
 import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
 import { createHash } from 'node:crypto';
@@ -25,6 +27,8 @@ class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
+class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
+class SenseCurationDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>SenseCurationItemDto) items!:SenseCurationItemDto[]; }
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
@@ -153,6 +157,17 @@ export class AppController {
     if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
     return personalSenseQueue(this.db,bankId,new Date(),limit,senseId);
   }
+  @Get('words/:id/sense-reference') async wordSenseReference(@Param('id') id:string){
+    const word=await this.db.word.findUnique({where:{id},select:{
+      normalized:true,part:true,meaning:true,example:true,
+      lexeme:{select:{profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true}},senses:{orderBy:{meaning:'asc'},select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}
+    }});
+    if(!word)throw new NotFoundException('词汇不存在');
+    const reference=senseReference(word,word.lexeme?.profiles||[],word.lexeme?.senses||[]);
+    const ids=[...new Set(reference.profiles.map(p=>p.sourceId))];
+    const sources=await this.db.vocabularyProfileSource.findMany({where:{id:{in:ids}},select:{id:true,title:true,version:true,sourceUrl:true,attribution:true}});
+    return {...reference,sources};
+  }
   @Get('words/:id/senses') async wordSenses(@Param('id') id:string){
     if(!await this.db.word.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词汇不存在');
     return this.db.wordSense.findMany({where:{wordId:id},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,part:true,meaning:true,example:true,archivedAt:true,mastery:true,reviewDueAt:true,reviewVersion:true}});
@@ -243,6 +258,53 @@ export class AppController {
       if(sourceSnapshot(bank.name))throw new BadRequestException('来源快照保留原始成员，请使用自定义词库');
       await tx.bankWord.deleteMany({where:{bankId:id,wordId}});return {ok:true};
     });
+  }
+  @Get('banks/:id/sense-curation') async bankSenseCuration(@Param('id') id:string,@Query('offset') rawOffset?:string,@Query('limit') rawLimit?:string,@Query('q') rawQuery?:string){
+    const offset=rawOffset===undefined?0:Number(rawOffset),limit=rawLimit===undefined?50:Number(rawLimit);
+    if(rawOffset!==undefined&&(typeof rawOffset!=='string'||!Number.isInteger(offset)||offset<0||offset>100000))throw new BadRequestException('无效分页位置');
+    if(rawLimit!==undefined&&(typeof rawLimit!=='string'||!Number.isInteger(limit)||limit<1||limit>100))throw new BadRequestException('每页最多 100 个词条');
+    if(rawQuery!==undefined&&typeof rawQuery!=='string')throw new BadRequestException('搜索内容无效');
+    const query=(rawQuery||'').trim();if(query.length>100)throw new BadRequestException('搜索内容过长');
+    if(!await this.db.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
+    const base={bankId:id,...(query?{word:{OR:[{text:{contains:query,mode:'insensitive' as const}},{meaning:{contains:query,mode:'insensitive' as const}}]}}:{})};
+    const [total,wordsWithSenses,activeSenses,missingSenses,missingPart,missingMeaning,missingPhonetic,missingExample,matchedTotal,items]=await Promise.all([
+      this.db.bankWord.count({where:{bankId:id}}),
+      this.db.bankWord.count({where:{bankId:id,word:{personalSenses:{some:{archivedAt:null}}}}}),
+      this.db.wordSense.count({where:{archivedAt:null,word:{banks:{some:{bankId:id}}}}}),
+      this.db.bankWord.count({where:{bankId:id,word:{personalSenses:{none:{archivedAt:null}}}}}),
+      this.db.bankWord.count({where:{bankId:id,word:{part:''}}}),
+      this.db.bankWord.count({where:{bankId:id,word:{meaning:''}}}),
+      this.db.bankWord.count({where:{bankId:id,word:{phonetic:''}}}),
+      this.db.bankWord.count({where:{bankId:id,word:{example:''}}}),
+      this.db.bankWord.count({where:base}),
+      this.db.bankWord.findMany({where:base,orderBy:{word:{text:'asc'}},skip:offset,take:limit,select:{word:{select:{
+        id:true,text:true,normalized:true,part:true,meaning:true,phonetic:true,example:true,mastery:true,
+        personalSenses:{orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,part:true,meaning:true,example:true,archivedAt:true}},
+        lexeme:{select:{
+          profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},
+          senses:{orderBy:[{meaning:'asc'},{id:'asc'}],select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}
+        }}
+      }}}})
+    ]);
+    return {bankId:id,offset,limit,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses, ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
+  }
+  @Post('banks/:id/sense-curation') async saveBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationDto){
+    let items;try{items=normalizeCurationItems(dto.items)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}
+    return this.db.$transaction(async tx=>{
+      if(!await tx.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
+      const wordIds=[...new Set(items.map(x=>x.wordId))];
+      const members=await tx.bankWord.findMany({where:{bankId:id,wordId:{in:wordIds}},select:{wordId:true}});
+      if(members.length!==wordIds.length)throw new BadRequestException('部分词条不属于当前词库，请刷新后重试');
+      const created=await tx.wordSense.createMany({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true});
+      let updatedWords=0;
+      for(const item of items){
+        const current=await tx.word.findUnique({where:{id:item.wordId},select:{part:true}});
+        if(!current)continue;
+        const part=mergeWordPartSummary(current.part,item.part);
+        if(part!==current.part)updatedWords+=(await tx.word.updateMany({where:{id:item.wordId,part:current.part},data:{part}})).count;
+      }
+      return {created:created.count,duplicates:items.length-created.count,updatedWords};
+    },{timeout:60000});
   }
   @Post('banks/:id/words') async importWords(@Param('id') id:string,@Body() dto:ImportDto) {
     const unique = new Map<string,WordDto>();
