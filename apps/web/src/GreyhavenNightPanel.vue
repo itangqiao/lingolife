@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import {computed,onUnmounted,ref,watch} from 'vue';
+import {computed,nextTick,onMounted,onUnmounted,ref,watch} from 'vue';
+import {gsap} from 'gsap';
 import {DialogRoot,DialogPortal,DialogOverlay,DialogContent,DialogTitle,DialogDescription,DialogClose,ProgressRoot,ProgressIndicator} from 'reka-ui';
 import {scenes,loadNight,chooseNight,relationship,ending,nightContext,availableNightChoices} from './exploration-night';
 const props=defineProps<{banks:{id:string;words:{id:string;text:string;meaning:string}[]}[];current:string|null}>();
 const emit=defineEmits<{review:[id:string]}>();
 const key='lingolife:greyhaven-night:v1';
+const chapterRef=ref<HTMLElement|null>(null),portraitRef=ref<SVGGElement|null>(null);
+let motionContext:gsap.Context|undefined,motionTimeline:gsap.core.Timeline|undefined;
 const storageError=ref(false);
 function read(){try{return loadNight(localStorage.getItem(key))}catch{storageError.value=true;return loadNight(null)}}
 const state=ref(read()), step=ref(Math.min(state.value.choices.length,scenes.length-1));
@@ -23,8 +26,25 @@ const canSpeak=typeof window!=='undefined'&&'speechSynthesis' in window&&typeof 
 function stop(){if(canSpeak)window.speechSynthesis.cancel()}
 function speak(text:string){if(!canSpeak)return;stop();speechError.value='';const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.92;u.onerror=e=>{if(e.error!=='canceled'&&e.error!=='interrupted')speechError.value='当前语音播放失败，可继续阅读原文。'};window.speechSynthesis.speak(u)}
 watch(state,s=>{try{localStorage.setItem(key,JSON.stringify(s));storageError.value=false}catch{storageError.value=true}},{flush:'sync'});
-watch(step,()=>{stop();translation.value=false;speechError.value=''});
-onUnmounted(stop);
+watch(step,async()=>{stop();translation.value=false;speechError.value='';await nextTick();playScene()});
+function playScene(){
+ motionTimeline?.kill();motionContext?.revert();
+ const root=chapterRef.value;if(!root)return;
+ const reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
+ motionContext=gsap.context(()=>{
+  const sceneArt=root.querySelector('.stage svg'),location=root.querySelector('.location'),dialogue=root.querySelector('.dialogue');
+  if(reduce){gsap.set([sceneArt,location,dialogue],{clearProps:'all'});return}
+  motionTimeline=gsap.timeline({defaults:{ease:'power2.out'}});
+  motionTimeline.fromTo(sceneArt,{autoAlpha:0,y:12,scale:1.012},{autoAlpha:1,y:0,scale:1,duration:.72});
+  motionTimeline.fromTo(location,{autoAlpha:0,x:-10},{autoAlpha:1,x:0,duration:.4},'-.34');
+  motionTimeline.fromTo(dialogue,{autoAlpha:0,y:8},{autoAlpha:1,y:0,duration:.42},'-.16');
+  if(portraitRef.value)motionTimeline.to(portraitRef.value,{y:-2,duration:1.6,repeat:2,yoyo:true,ease:'sine.inOut'},'-.1');
+  const glow=root.querySelector('.ambient-glow');
+  if(glow)motionTimeline.to(glow,{opacity:.16,duration:1.4,repeat:2,yoyo:true,ease:'sine.inOut'},'<');
+ },root);
+}
+onMounted(()=>playScene());
+onUnmounted(()=>{stop();motionTimeline?.kill();motionContext?.revert()});
 function choose(i:number){if(!consent.value||selected.value!==undefined||step.value!==state.value.choices.length)return;state.value=chooseNight(state.value,i)}
 function next(){if(!reaction.value)return;stop();if(step.value===scenes.length-1)showEnding.value=true;else step.value++}
 function reset(){if(!window.confirm('重新体验本章？仅重置灰港夜话的选择记录。'))return;stop();state.value={choices:[]};step.value=0;showEnding.value=false;translation.value=false}
@@ -43,14 +63,14 @@ const expressions={guarded:'警觉 · 克制',soft:'放松 · 微笑',angry:'恼
  <section v-if="!consent" class="chapter"><h2>午夜之前</h2><p>阅读内容提示后进入剧情。</p><button @click="notice=true">查看内容提示</button></section>
  <template v-else>
   <div class="status"><div><span>章节进度 · {{state.choices.length}} / {{scenes.length}}</span><ProgressRoot class="track" :model-value="state.choices.length" :max="scenes.length" aria-label="剧情进度"><ProgressIndicator class="fill" :style="{width:state.choices.length/scenes.length*100+'%'}"/></ProgressRoot></div><div>Vesper 信任 <b>{{stats.vesper}}</b></div><div>Silas 信任 <b>{{stats.silas}}</b></div><div>立场 <b>{{stats.resolve}}</b></div></div>
-  <section v-if="!showEnding" class="chapter">
+  <section v-if="!showEnding" ref="chapterRef" class="chapter">
    <div class="stage" :class="'place-'+step">
     <svg viewBox="0 0 700 260" role="img" :aria-label="scene.place+'风格化场景与角色剪影'">
-      <rect width="700" height="260" fill="#192831"/>
+      <rect width="700" height="260" fill="#192831"/><ellipse class="ambient-glow" cx="510" cy="58" rx="180" ry="112" fill="#d9b477" opacity=".09"/>
       <g v-if="step===0" fill="#453039" stroke="#b59562" stroke-width="2"><path d="M34 216V50Q34 28 56 28H176Q198 28 198 50V216ZM220 216V50Q220 28 242 28H362Q384 28 384 50V216Z"/><path d="M0 200H460V260H0Z" fill="#352726"/><path d="M60 110H172M60 150H172M246 110H358M246 150H358"/></g>
       <g v-else-if="step===1" stroke="#53656a"><path d="M0 0H230L180 260H0ZM700 0H490L540 260H700Z" fill="#233b42"/><path d="M235 0 190 260M295 0 270 260M365 0 350 260M435 0 420 260" stroke="#a5bbc0" stroke-opacity=".22"/><path d="M0 260 350 170 700 260" fill="#253139"/></g>
       <g v-else fill="#223f4a" stroke="#9e865f" stroke-width="2"><path d="M35 220V42Q35 17 60 17H400Q425 17 425 42V220Z"/><path d="M230 17V220M35 120H425"/><path d="M48 197 85 145 125 197 160 105 205 197 250 165 300 197 340 120 410 197" fill="#172b36"/></g>
-      <g v-if="step!==1" transform="translate(510 20)">
+      <g v-if="step!==1" ref="portraitRef" transform="translate(510 20)">
        <path d="M-68 239Q-61 156-30 136L-26 103H26L31 136Q65 156 72 239Z" fill="#293940" stroke="#a58b69" stroke-width="2"/>
        <path d="M-43 80Q-49 17 0 13Q48 13 48 82L36 120-36 120Z" fill="#c4c8c5"/>
        <path d="M-28 48Q0 19 29 48L32 83Q28 120 0 128Q-29 117-32 83Z" fill="#cdb7a2"/>
@@ -59,7 +79,7 @@ const expressions={guarded:'警觉 · 克制',soft:'放松 · 微笑',angry:'恼
        <path :d="reaction?.expression==='angry'?'M-23 70l14 4M9 74l14 -4':'M-23 70h14M9 70h14'" stroke="#54413b" stroke-width="2"/>
        <path :d="reaction?.expression==='soft'?'M-9 105Q0 111 9 105':'M-9 106H9'" fill="none" stroke="#875f59" stroke-width="2"/>
       </g>
-      <g v-else transform="translate(510 20)"><path d="M-80 239Q-75 155-33 140L-28 100H28L33 140Q75 155 80 239Z" fill="#26343b" stroke="#8d7b61" stroke-width="2"/><path d="M-36 47Q0 19 36 47L32 108 15 130H-15L-32 108Z" fill="#b39880"/><path d="M-38 61Q-43 16 1 17Q39 17 39 54L18 41-36 64Z" fill="#39332e"/><path d="M-24 75l14 2m20 0 14-2" stroke="#40332d" stroke-width="3"/><path d="M-12 108H12M-33 140 0 173 33 140" stroke="#5f4a3b" stroke-width="2" fill="none"/></g>
+      <g v-else ref="portraitRef" transform="translate(510 20)"><path d="M-80 239Q-75 155-33 140L-28 100H28L33 140Q75 155 80 239Z" fill="#26343b" stroke="#8d7b61" stroke-width="2"/><path d="M-36 47Q0 19 36 47L32 108 15 130H-15L-32 108Z" fill="#b39880"/><path d="M-38 61Q-43 16 1 17Q39 17 39 54L18 41-36 64Z" fill="#39332e"/><path d="M-24 75l14 2m20 0 14-2" stroke="#40332d" stroke-width="3"/><path d="M-12 108H12M-33 140 0 173 33 140" stroke="#5f4a3b" stroke-width="2" fill="none"/></g>
       <rect x="7" y="7" width="686" height="246" fill="none" stroke="#bda778" stroke-opacity=".55"/>
     </svg>
     <div class="location"><span class="kicker">{{scene.time}} / {{scene.theme}}</span><h2>{{scene.place}}</h2><strong>{{scene.name}} · {{scene.age}} 岁</strong><p>{{scene.role}} · {{reaction?expressions[reaction.expression]:'观察中'}}</p></div>
