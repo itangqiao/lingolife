@@ -29,7 +29,7 @@ test('candidate list is bounded but reports total, and preserves repeated source
  assert.notEqual(result.items[0].start,result.items[1].start);
 });
 test('paragraph numbering follows blank-line boundaries and clamps offsets',()=>{
- const text='First.\\n\\nSecond.\\n\\nThird.';
+ const text='First.\n\nSecond.\n\nThird.';
  assert.equal(paragraphNumberAt(text,0),1);
  assert.equal(paragraphNumberAt(text,text.indexOf('Second')),2);
  assert.equal(paragraphNumberAt(text,text.indexOf('Third')),3);
