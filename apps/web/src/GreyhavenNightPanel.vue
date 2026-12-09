@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,onUnmounted,ref,watch} from 'vue';
 import {DialogRoot,DialogPortal,DialogOverlay,DialogContent,DialogTitle,DialogDescription,DialogClose,ProgressRoot,ProgressIndicator} from 'reka-ui';
-import {scenes,loadNight,chooseNight,relationship,ending} from './exploration-night';
+import {scenes,loadNight,chooseNight,relationship,ending,nightContext,availableNightChoices} from './exploration-night';
 const props=defineProps<{banks:{id:string;words:{id:string;text:string;meaning:string}[]}[];current:string|null}>();
 const emit=defineEmits<{review:[id:string]}>();
 const key='lingolife:greyhaven-night:v1';
@@ -14,6 +14,10 @@ const selected=computed(()=>state.value.choices[step.value]);
 const reaction=computed(()=>selected.value===undefined?undefined:scene.value.choices[selected.value]);
 const stats=computed(()=>relationship(state.value));
 const result=computed(()=>ending(state.value));
+const beforeScene=computed(()=>({choices:state.value.choices.slice(0,step.value)}));
+const context=computed(()=>nightContext(beforeScene.value));
+const labels=computed(()=>availableNightChoices(beforeScene.value));
+const epilogue=computed(()=>result.value?nightContext(state.value):'');
 const word=computed(()=>{const b=props.banks.find(x=>x.id===props.current);return (b?[b]:props.banks).flatMap(x=>x.words).find(w=>w.text.trim().toLowerCase()===scene.value.word)});
 const canSpeak=typeof window!=='undefined'&&'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined';
 function stop(){if(canSpeak)window.speechSynthesis.cancel()}
@@ -62,18 +66,18 @@ const expressions={guarded:'警觉 · 克制',soft:'放松 · 微笑',angry:'恼
    </div>
    <div class="dialogue">
     <p class="direction" lang="en">{{scene.action}}</p><p v-if="translation" class="translation">{{scene.actionZh}}</p>
-    <p v-if="step===2" class="direction">{{stats.silas>0?'Silas agreed to talk. Vesper seems relieved.':'Vesper has heard about your refusal to get involved.'}}</p>
+    <p v-if="context" class="direction" lang="en">{{context}}</p>
     <p class="line" lang="en">“{{scene.dialogue}}”</p><p v-if="translation" class="translation">{{scene.zh}}</p>
     <div class="tools"><button class="ghost" @click="translation=!translation">{{translation?'隐藏中文':'显示中文'}}</button><button v-if="canSpeak" class="ghost" @click="speak(scene.dialogue)">听角色台词</button><button v-if="canSpeak" class="ghost" @click="stop">停止</button></div>
     <p v-if="speechError" role="status">{{speechError}}</p>
-    <div class="choices" aria-label="选择你的回应"><button v-for="(c,i) in scene.choices" :key="c.line" :disabled="selected!==undefined" :class="{chosen:selected===i}" @click="choose(i)"><span lang="en">{{c.line}}</span><small v-if="translation">{{c.zh}}</small></button></div>
+    <div class="choices" aria-label="选择你的回应"><button v-for="(c,i) in scene.choices" :key="c.line" :disabled="selected!==undefined" :class="{chosen:selected===i}" @click="choose(i)"><span lang="en">{{labels[i]??c.line}}</span><small v-if="translation">{{c.zh}}</small></button></div>
     <div v-if="reaction" class="reaction" role="status"><p class="kicker">{{scene.name}} · {{expressions[reaction.expression]}}</p><p lang="en">{{reaction.reaction}}</p><p v-if="translation" class="translation">{{reaction.zhReaction}}</p><button v-if="canSpeak" class="ghost" @click="speak(reaction.reaction)">听角色反应</button><button @click="next">{{step===scenes.length-1?'查看结局':'继续剧情'}}</button></div>
     <div class="phrase"><strong lang="en">{{scene.word}}</strong> · {{scene.meaning}} <button v-if="word" class="ghost" @click="emit('review',word.id)">进入个人词汇复习</button></div>
    </div>
   </section>
-  <section v-else class="chapter ending"><p class="kicker">END OF THE NIGHT</p><h2>{{result}}</h2><p>你的选择已保存。角色关系与立场仅反映本章剧情结果。</p><button @click="reset">体验另一条路线</button></section>
+  <section v-else class="chapter ending"><p class="kicker">END OF THE NIGHT</p><h2>{{result}}</h2><p v-if="epilogue" lang="en" class="line">{{epilogue}}</p><p>你的选择已保存。角色关系与立场仅反映本章剧情结果。</p><button @click="reset">体验另一条路线</button></section>
  </template>
- <footer>原创成人向剧情实验 · B1–B2 目标难度，未独立审核。存档仅在当前浏览器；剧情指标独立于真实学习能力和词汇星级。</footer>
+ <footer>InkJS 分支剧情引擎 · 原创成人向剧情实验 · B1–B2 目标难度，未独立审核。存档仅在当前浏览器；剧情指标独立于真实学习能力和词汇星级。</footer>
 </main>
 </template>
 <style scoped>
