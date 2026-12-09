@@ -297,7 +297,7 @@ async function save(){
       <div v-if="result" class="curation-gaps">
         <span>词条资料待补：词性 {{result.missing.part}} · 释义 {{result.missing.meaning}} · 音标 {{result.missing.phonetic}} · 例句 {{result.missing.example}}</span>
       </div>
-      <CurationHistory :bank-id="bankId" :revision="historyRevision"/>
+      <CurationHistory :bank-id="bankId" :revision="historyRevision" @archived="emit('saved');load(true)"/>
       <SenseExampleQueue v-if="bankId" :key="bankId" :bank-id="bankId" @saved="load(true)" @open-change="exampleQueueOpen=$event"/>
       <p v-if="exampleQueueOpen" class="sub">请完成或收起例句维护队列后继续建卡。</p>
       <p class="sub">每条义项单独选择词性和释义。来源词表的词性与共享词典的释义各自展示，系统保留它们的来源关系；你确认组合后才写入个人义项。审核状态和来源资料不会自动继承为个人审核结论。</p>

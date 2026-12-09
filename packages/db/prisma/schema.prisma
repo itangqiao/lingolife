@@ -1375,6 +1375,8 @@ model SenseCurationBatch {
   updatedWords Int
   items Json
   partChanges Json
+  undoneAt DateTime?
+  undoneSenseIds Json?
   createdAt DateTime @default(now())
   @@index([bankId, createdAt, id])
   @@index([createdAt, id])
