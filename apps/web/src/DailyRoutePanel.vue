@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
-import { type Dashboard,type StoryDestination,type StoryLevel } from './story-dashboard';
+import { nextReadyStep,type Dashboard,type StoryDestination,type StoryLevel } from './story-dashboard';
 import { adaptiveLabels } from './story-adaptive';
-const props=defineProps<{level:StoryLevel}>();
-const emit=defineEmits<{go:[destination:StoryDestination]}>();
+import StoryIllustration from './StoryIllustration.vue';
+const props=defineProps<{level:StoryLevel;seasonArt?:string;navigationBusy?:boolean}>();
+const emit=defineEmits<{go:[destination:StoryDestination];resume:[chapterId:string]}>();
 const board=ref<Dashboard|null>(null),busy=ref(false),error=ref('');
 let epoch=0;
-const next=computed(()=>board.value?.route.steps.find(s=>s.id===board.value?.route.next));
+const next=computed(()=>nextReadyStep(board.value));
+const navigationLocked=computed(()=>busy.value||props.navigationBusy);
+const featuredChapter=computed(()=>next.value?.id==='reading'?board.value?.story.nextChapter:null);
+function startNext(){if(navigationLocked.value)return;if(featuredChapter.value)emit('resume',featuredChapter.value.id);else if(next.value)emit('go',next.value.id);else emit('go','missions')}
 const labels={ready:'待学习',done:'今日目标达成',waiting:'暂未开放'};
 async function load(){
  const e=++epoch;busy.value=true;error.value='';
@@ -17,25 +21,47 @@ async function load(){
 watch(()=>props.level,()=>{board.value=null;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});
 </script>
 <template>
-<section class="panel daily-route">
- <div class="route-header"><div><p class="eyebrow">TODAY'S LEARNING · {{level}}</p><h2>每日学习路线</h2><p class="note">优先完成当前可学的任务，按自己的节奏安排其余内容。</p></div><button class="quiet" :disabled="busy" @click="load">刷新进度</button></div>
- <p v-if="error" role="alert" class="note">{{error}}。仍可使用下方功能入口。</p>
+<div class="daily-route" :aria-busy="busy">
+ <p v-if="error" role="alert" class="notice error">{{error}}。仍可使用上方功能入口。</p>
  <template v-if="board">
-  <div class="route-focus"><div><small>{{board.date}} · {{adaptiveLabels[board.adaptive.mode]}}</small><h3>{{next?next.title:board.daily.completed===board.daily.total?'今日目标已达成':'当前可学任务已处理或待解锁'}}</h3><p>{{next?.detail||'按需回顾已有内容，或进入任务成就领取奖励。'}}</p></div><button v-if="next" @click="emit('go',next.id)">开始学习</button><button v-else class="quiet" @click="emit('go','missions')">查看任务</button></div>
-  <div class="route-metrics">
-   <div><small>今日任务达成</small><strong>{{board.daily.completed}} / {{board.daily.total}}</strong><progress :value="board.daily.completed" :max="board.daily.total"/></div>
-   <div><small>主线已完成</small><strong>{{board.story.completed}} / {{board.story.total}}</strong><progress :value="board.story.completed" :max="Math.max(1,board.story.total)"/></div>
-   <div><small>到期 / 新义项</small><strong>{{board.review.due}} / {{board.review.newCount}}</strong><button class="quiet" @click="emit('go','review')">复习</button></div>
-   <div><small>学习 / 生活积分</small><strong>{{board.points.learning}} / {{board.points.world}}</strong><button class="quiet" @click="emit('go','missions')">成就</button></div>
-  </div>
-  <div class="route-steps"><article v-for="(s,i) in board.route.steps" :key="s.id" class="step"><div class="step-number">{{i+1}}</div><div><strong>{{s.title}}</strong><p class="note">{{s.detail}}</p><small>{{labels[s.status]}}</small></div><button class="quiet" @click="emit('go',s.id)">{{s.status==='ready'?'开始':'查看'}}</button></article></div>
-  <div class="route-extra"><div><strong>本等级学习证据</strong><p class="note">原句还原 {{board.usage.choiceCorrect}} / {{board.usage.choiceAttempts}} 次正确 · 英文表达 {{board.usage.expressionAttempts}} 次 · 已解锁角色 {{board.role.unlocked}} 个</p><p class="note">听力材料 {{board.listening.completed}} / {{board.listening.total}} · 累计答对 {{board.listening.correct}} / {{board.listening.questions}} 题 · 今日 {{board.listening.today}} 次作答</p><p class="note">近期理解题 {{board.adaptive.accuracy===null?'暂无':board.adaptive.accuracy+'%'}} · 回忆自评 {{board.adaptive.recallRate===null?'暂无':board.adaptive.recallRate+'%'}}（最近 {{board.adaptive.chapters}} 章）</p></div><button class="quiet" @click="emit('go','missions')">待领取 {{board.route.rewards}} 项</button></div>
-  <p class="note">{{board.notice}}</p>
+  <div class="route-header"><div><h2>继续你的旅程</h2><p class="note">{{board.date}} · {{adaptiveLabels[board.adaptive.mode]}}</p></div><button class="refresh-link" :disabled="busy" @click="load">{{busy?'刷新中…':'刷新进度'}}</button></div>
+  <section class="route-focus" :class="{'with-art':featuredChapter&&seasonArt}">
+   <div class="focus-copy">
+    <p class="focus-kicker">{{featuredChapter?'当前章节':next?'下一项学习':'今日学习'}}</p>
+    <h3 :lang="featuredChapter?'en':undefined">{{featuredChapter?.title||next?.title||(board.daily.completed===board.daily.total?'今日目标已达成':'当前可学任务已处理或待解锁')}}</h3>
+    <p v-if="featuredChapter" class="chapter-sub">{{featuredChapter.zh}} · {{featuredChapter.words}} 词</p>
+    <p class="focus-detail">{{next?.detail||'按需回顾已有内容，或进入任务成就领取奖励。'}}</p>
+    <button class="focus-action" :disabled="navigationLocked" @click="startNext">{{featuredChapter?'开始阅读':next?'开始学习':'查看任务'}} <span aria-hidden="true">→</span></button>
+   </div>
+   <div v-if="featuredChapter&&seasonArt" class="focus-art"><StoryIllustration :art="seasonArt" :caption="board.story.title"/></div>
+  </section>
+  <section class="route-metrics" aria-label="学习概况">
+   <div class="metric"><span>今日任务</span><strong>{{board.daily.completed}}<small> / {{board.daily.total}}</small></strong><progress aria-label="今日任务进度" :value="board.daily.completed" :max="Math.max(1,board.daily.total)"/></div>
+   <div class="metric"><span>主线进度</span><strong>{{board.story.completed}}<small> / {{board.story.total}} 章</small></strong><progress aria-label="主线进度" :value="board.story.completed" :max="Math.max(1,board.story.total)"/></div>
+   <div class="metric"><span>待复习义项</span><strong>{{board.review.due}}<small> 项</small></strong><button class="text-action" :disabled="navigationLocked" @click="emit('go','review')">新义项 {{board.review.newCount}} →</button></div>
+   <div class="metric"><span>学习积分</span><strong>{{board.points.learning}}</strong><button class="text-action" :disabled="navigationLocked" @click="emit('go','missions')">生活积分 {{board.points.world}} →</button></div>
+  </section>
+  <section class="panel route-plan">
+   <div class="plan-header"><h2>今日学习计划</h2><span class="note">{{board.daily.completed}} / {{board.daily.total}} 已完成</span></div>
+   <div class="route-steps">
+    <article v-for="(s,i) in board.route.steps" :key="s.id" class="step" :class="{'current-step':s.id===next?.id,'waiting-step':s.status==='waiting'}">
+     <div class="step-number" :class="{'done-number':s.status==='done'}" aria-hidden="true">{{s.status==='done'?'✓':String(i+1).padStart(2,'0')}}</div>
+     <div class="step-copy"><strong>{{s.title}}</strong><p class="note">{{s.detail}}</p></div>
+     <div class="step-end"><span class="step-status">{{s.id===next?.id?'当前任务':labels[s.status]}}</span><button v-if="s.id!==next?.id&&s.status!=='waiting'" class="text-action" :disabled="navigationLocked" @click="emit('go',s.id)" :aria-label="(s.status==='ready'?'开始':'查看')+s.title">{{s.status==='ready'?'开始':'查看'}} →</button><button v-else-if="s.status==='waiting'" class="text-action" :disabled="navigationLocked" @click="emit('go',s.id)" :aria-label="'查看'+s.title">查看 →</button></div>
+    </article>
+   </div>
+  </section>
+  <details class="route-extra">
+   <summary>学习证据与更多数据</summary>
+   <div class="evidence-body"><div><p class="note">原句还原 {{board.usage.choiceCorrect}} / {{board.usage.choiceAttempts}} 次正确 · 英文表达 {{board.usage.expressionAttempts}} 次 · 已解锁角色 {{board.role.unlocked}} 个</p><p class="note">听力材料 {{board.listening.completed}} / {{board.listening.total}} · 累计答对 {{board.listening.correct}} / {{board.listening.questions}} 题 · 今日 {{board.listening.today}} 次作答</p><p class="note">近期理解题 {{board.adaptive.accuracy===null?'暂无':board.adaptive.accuracy+'%'}} · 回忆自评 {{board.adaptive.recallRate===null?'暂无':board.adaptive.recallRate+'%'}}（最近 {{board.adaptive.chapters}} 章）</p><p class="note">{{board.notice}}</p></div><button class="quiet" :disabled="navigationLocked" @click="emit('go','missions')">待领取 {{board.route.rewards}} 项</button></div>
+  </details>
  </template>
- <p v-else-if="busy" class="note">读取学习记录…</p>
- <div class="route-shortcuts"><button class="quiet" @click="emit('go','reading')">章节目录</button><button class="quiet" @click="emit('go','review')">复习中心</button><button class="quiet" @click="emit('go','listening')">听力训练</button><button class="quiet" @click="emit('go','topics')">主题词汇</button><button class="quiet" @click="emit('go','usage')">语境练习</button><button class="quiet" @click="emit('go','role')">角色对话</button><button class="quiet" @click="emit('go','world')">开放世界</button><button class="quiet" @click="emit('go','missions')">任务成就</button></div>
-</section>
+ <p v-else-if="busy" class="note" role="status">读取学习记录…</p>
+ <button v-else class="quiet" @click="load">重新读取学习记录</button>
+</div>
 </template>
 <style scoped>
-.route-header,.route-focus,.route-extra{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.route-focus{padding:16px;border-radius:12px;background:#5268d80c;border:1px solid #5268d840;margin:12px 0}.route-focus h3{font-size:21px;margin:5px 0}.route-focus p,.note{font-size:13px;line-height:1.6;opacity:.8}.route-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}.route-metrics>div{border:1px solid #99999940;border-radius:10px;padding:12px}.route-metrics strong{display:block;font-size:24px;margin:5px 0}.route-metrics progress{width:100%}.route-metrics button{padding:4px 8px}.route-steps{display:grid;gap:5px;margin:12px 0}.step{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #99999930}.step-number{width:28px;height:28px;display:grid;place-items:center;border:1px solid #99999940;border-radius:50%;font-size:13px}.step p{margin:4px 0}.route-extra{border-top:1px solid #99999940;padding-top:12px}.route-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.daily-route{display:grid;gap:16px;min-width:0;container-type:inline-size}.route-header,.plan-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.route-header .note{margin:4px 0 0}.note{font-size:13px;line-height:1.6;color:#59677a;margin:0}.refresh-link,.text-action{background:transparent;color:#344dbb;padding:6px 0;font-size:13px;font-weight:600}.refresh-link:hover,.text-action:hover{text-decoration:underline}.route-focus{display:grid;gap:20px;align-items:center;background:#edf0fc;border-radius:16px;padding:24px 28px;min-width:0}.route-focus.with-art{grid-template-columns:minmax(0,1fr) minmax(0,.85fr)}.focus-copy{min-width:0}.focus-kicker{font-size:12px;font-weight:600;letter-spacing:.06em;color:#52618e;margin:0 0 8px}.route-focus h3{font-size:26px;color:#26366c;line-height:1.25;margin:0;overflow-wrap:anywhere}.chapter-sub{margin:8px 0 0;font-size:14px;color:#475675}.focus-detail{font-size:14px;line-height:1.6;color:#475675;margin:8px 0 16px}.focus-action{min-height:44px}.focus-art{min-width:0;border-radius:10px;overflow:hidden}.focus-art :deep(figure){margin:0}.focus-art :deep(svg){display:block;width:100%;height:auto}.focus-art :deep(figcaption){display:none}.route-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:white;border:1px solid #e3e7ee;border-radius:12px;padding:16px 0}.metric{display:grid;gap:6px;align-content:start;min-width:0;padding:0 18px;border-right:1px solid #edf0f3}.metric:last-child{border-right:0}.metric>span{font-size:13px;color:#59677a}.metric strong{font-size:25px;line-height:1.25;font-variant-numeric:tabular-nums}.metric small{font-weight:500;font-size:13px;color:#59677a}.metric progress{width:100%;height:6px;accent-color:#5268d8;margin:7px 0}.metric .text-action{justify-self:start;text-align:left;padding:0}.route-plan{margin:0;padding:20px 24px}.plan-header{margin-bottom:8px}.step{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #edf0f3}.step:last-child{border-bottom:0;padding-bottom:0}.step-number{width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:#f0f2f6;color:#59677a;font-size:12px;font-weight:600}.current-step .step-number{background:#e8edff;color:#344dbb}.done-number{background:#e7f4ec;color:#21674a}.step-copy{min-width:0}.step-copy .note{margin-top:3px;overflow-wrap:anywhere}.step-end{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0}.step-status{font-size:12px;color:#59677a}.current-step .step-status{color:#344dbb;font-weight:600}.waiting-step .step-number{color:#727d8e}.route-extra{padding:12px 4px;color:#59677a;font-size:13px}.route-extra summary{cursor:pointer;font-weight:600}.evidence-body{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:start;padding-top:12px}.evidence-body p+p{margin-top:5px}
+@container (max-width:740px){.route-metrics{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:16px}.metric:nth-child(2){border-right:0}.route-focus.with-art{grid-template-columns:minmax(0,1fr) minmax(0,.65fr)}}
+@container (max-width:480px){.route-focus,.route-focus.with-art{grid-template-columns:1fr;padding:20px}.focus-art{order:-1}.route-focus h3{font-size:23px}.route-plan{padding:16px}.metric{padding:0 12px}.step{gap:8px;grid-template-columns:30px minmax(0,1fr)}.step-end{grid-column:2;flex-direction:row;justify-content:space-between;align-items:center}.step-end .text-action{min-height:36px}.plan-header{flex-wrap:wrap}}
 </style>

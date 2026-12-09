@@ -1,0 +1,44 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRouter, createMemoryHistory } from 'vue-router';
+import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey } from '../src/route-state.ts';
+
+test('module paths are unique and resolve from direct URLs',async()=>{
+  const component={render:()=>null};
+  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,component]));
+  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+  assert.equal(new Set(Object.values(pagePaths)).size,Object.keys(pagePaths).length);
+  await router.push('/?source=test#entry');
+  assert.equal(router.currentRoute.value.name,'home');
+  assert.equal(router.currentRoute.value.query.source,'test');
+  assert.equal(router.currentRoute.value.hash,'#entry');
+  for(const [name,path] of Object.entries(pagePaths)){
+    assert.equal(router.resolve(path).name,name);
+    assert.equal(pageFromName(name),name);
+  }
+  assert.equal(router.resolve('/unknown').name,'not-found');
+  assert.equal(pageFromName('toString'),'not-found');
+});
+test('personal practice context survives URL serialization',()=>{
+  const task={kind:'quiz',limit:10,senseId:'sense-1',bankId:null,mode:'mixed'};
+  assert.deepEqual(readPracticeTask(practiceTaskQuery(task)),task);
+  assert.equal(readPracticeTask({kind:'quiz',limit:'0'}),null);
+  assert.equal(readPracticeTask({kind:'quiz',limit:['10']}),null);
+});
+test('story links validate level and destination',()=>{
+  assert.deepEqual(readStoryContext({destination:'role',chapter:'c1',level:'B2',sense:'s1'}),{destination:'role',chapterId:'c1',level:'B2',senseId:'s1'});
+  assert.deepEqual(readStoryContext({destination:'invalid',level:'C2'}),{destination:'overview',chapterId:null,level:null,senseId:null});
+});
+
+test('route keys preserve bank filters and distinguish practice/story contexts',()=>{
+  assert.equal(routeViewKey('banks','/wordbooks?gaps=1'),'banks');
+  assert.equal(routeViewKey('banks','/wordbooks#bank-management'),'banks');
+  assert.equal(routeViewKey('story','/story?chapter=1#reader'),'/story?chapter=1');
+  assert.notEqual(routeViewKey('practice','/practice?word=a'),routeViewKey('practice','/practice?word=b'));
+});
+
+test('breadth is an independent deep link and has a distinct component lifecycle key',()=>{
+ assert.equal(pagePaths.breadth,'/vocabulary/breadth');
+ assert.equal(pageFromName('breadth'),'breadth');
+ assert.notEqual(routeViewKey('breadth','/vocabulary/breadth'),routeViewKey('words','/vocabulary'));
+});

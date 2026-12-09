@@ -27,7 +27,12 @@ model Word {
   attempts PracticeAttempt[]
   missionAnswer MissionAnswer?
   encounters VocabularyEncounter[]
+  breadthState WordBreadthState?
+  breadthDecisions WordBreadthDecision[]
+  knownImportEntries KnownVocabularyImportEntry[]
   readingCaptures CoreReadingCapture[]
+  mediaCaptures MediaVocabularyCapture[]
+  personalSenses WordSense[]
   lexemeKey String?
   lexeme Lexeme? @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
   @@index([lexemeKey])
@@ -38,6 +43,7 @@ model Bank {
   nameKey   String    @unique
   createdAt DateTime  @default(now())
   words     BankWord[]
+  readingRadarPlans ReadingRadarPlan[]
 }
 model BankWord {
   bankId String
@@ -66,6 +72,7 @@ model ReadingDocument {
   position  Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  radarPlans ReadingRadarPlan[]
 }
 
 enum ChatProvider {
@@ -245,6 +252,9 @@ model Lexeme {
   senses LexemeSense[]
   words Word[]
   profiles LexemeProfile[]
+  pronunciations LexemePronunciation[]
+  frequencies LexemeFrequency[]
+  corpusCollocations LexemeCorpusCollocation[]
 }
 
 model LexemeSense {
@@ -476,6 +486,7 @@ model StoryListeningLesson {
   content Json
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   attempts StoryListeningAttempt[]
+  dictations IntensiveDictationAttempt[]
   @@index([revisionId])
 }
 model StoryListeningAttempt {
@@ -557,4 +568,790 @@ model SpiralGrammarAttempt {
   correct Boolean
   createdAt DateTime @default(now())
   @@index([unitId,level,createdAt])
+}
+
+ 
+// Personal dictionary notes, independent of reviewed story senses.
+model WordSense {
+  id String @id @default(cuid())
+  wordId String
+  part String
+  meaning String
+  example String @default("")
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  fingerprint String
+  mastery Mastery @default(NEW)
+  reviewCard Json?
+  reviewDueAt DateTime?
+  reviewVersion Int @default(0)
+  collocations WordSenseCollocation[]
+  examples WordSenseExample[]
+  reviewLogs WordSenseReview[]
+  quizItems WordSenseQuiz[]
+  @@index([archivedAt, reviewDueAt])
+  @@unique([wordId, fingerprint])
+  @@index([wordId, archivedAt])
+}
+
+model WordSenseReview {
+  id String @id
+  senseId String
+  rating Int
+  reviewedAt DateTime
+  previousVersion Int
+  nextDueAt DateTime
+  previousCard Json
+  nextCard Json
+  part String
+  meaning String
+  example String
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  @@index([senseId, reviewedAt])
+}
+
+model WordSenseQuiz {
+  id String @id
+  novelContext Boolean @default(false)
+  senseId String
+  exampleId String?
+  contextExample WordSenseExample? @relation(fields: [exampleId], references: [id], onDelete: Restrict)
+  kind String
+  wordText String
+  part String
+  meaning String
+  example String
+  prompt String
+  options Json
+  answer String
+  response String?
+  correct Boolean?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  @@index([senseId, kind, answeredAt])
+  @@index([exampleId, answeredAt])
+}
+
+model PhoneticsAttempt {
+  id String @id
+  questionId String
+  kind String
+  word String
+  options String[]
+  selected Int
+  answer Int
+  correct Boolean
+  explanation String
+  locale String
+  createdAt DateTime @default(now())
+  @@index([kind,createdAt])
+}
+
+model ShadowingAttempt {
+  id String @id
+  lessonId String
+  level String
+  text String
+  locale String
+  durationMs Int
+  rating String
+  createdAt DateTime @default(now())
+  @@index([level,createdAt])
+  @@index([lessonId])
+}
+
+model ConnectedSpeechAttempt {
+ id String @id
+ questionId String
+ kind String
+ level String
+ speech String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ locale String
+ cue String
+ note String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([kind,createdAt])
+ @@index([questionId,createdAt])
+}
+
+model IntensiveDictationAttempt {
+ id String @id
+ lessonId String
+ revisionId String
+ level String
+ turnIndex Int
+ speaker String
+ reference String
+ response String
+ locale String
+ matches Int
+ missing Int
+ extra Int
+ substitutions Int
+ expectedCount Int
+ errors Int
+ createdAt DateTime @default(now())
+ lesson StoryListeningLesson @relation(fields:[lessonId],references:[id],onDelete:Restrict)
+ @@index([lessonId,turnIndex,createdAt])
+ @@index([level,createdAt])
+}
+
+model MediaVocabularyCapture {
+ id String @id
+ wordId String
+ surface String
+ matchKind String @default("exact")
+ context String
+ title String
+ subtitleName String
+ startMs Int
+ endMs Int
+ createdAt DateTime @default(now())
+ word Word @relation(fields:[wordId],references:[id],onDelete:Restrict)
+ @@index([wordId,createdAt])
+}
+
+model PronunciationSource {
+  id String @id
+  title String
+  version String
+  locale String
+  sourceUrl String
+  license String
+  attribution String
+  blobSha String
+  importedAt DateTime @default(now())
+  entries LexemePronunciation[]
+}
+
+model LexemePronunciation {
+  sourceId String
+  rowNumber Int
+  lexemeKey String
+  headword String
+  ipa String[]
+  source PronunciationSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([sourceId,rowNumber])
+  @@index([lexemeKey])
+}
+
+model WordSenseExample {
+  id String @id @default(cuid())
+  collocations WordSenseCollocation[]
+  quizItems WordSenseQuiz[]
+  senseId String
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  senseFingerprint String
+  text String
+  textHash String
+  sourceKind String
+  sourceId String?
+  sourceLabel String?
+  sourceLocation String?
+  sourceLevel String?
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  @@unique([senseId, senseFingerprint, textHash])
+  @@index([senseId, createdAt])
+}
+
+model WordSenseCollocation {
+  id String @id @default(cuid())
+  quizItems WordSenseCollocationQuiz[]
+  reviewLogs WordSenseCollocationReview[]
+  reviewCard Json?
+  reviewDueAt DateTime?
+  reviewVersion Int @default(0)
+  senseId String
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  senseFingerprint String
+  phrase String
+  meaning String
+  kind String
+  fingerprint String
+  mastery Mastery @default(NEW)
+  corpusEvidence Json?
+  sourceExampleId String?
+  sourceExample WordSenseExample? @relation(fields: [sourceExampleId], references: [id], onDelete: Restrict)
+  sourceText String?
+  archivedAt DateTime?
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([senseId, senseFingerprint, fingerprint])
+  @@index([senseId, archivedAt])
+  @@index([sourceExampleId])
+}
+
+model WordSenseCollocationQuiz {
+  id String @id
+  productionFeedback WordSenseCollocationFeedback?
+  mode String @default("cloze")
+  options Json @default("[]")
+  explanation String?
+  referenceId String?
+  referenceLabel String?
+  referenceLevel String?
+  collocationId String
+  collocation WordSenseCollocation @relation(fields: [collocationId], references: [id], onDelete: Restrict)
+  collocationVersion Int
+  collocationFingerprint String
+  senseFingerprint String
+  exampleId String?
+  example String
+  prompt String
+  phrase String
+  meaning String
+  part String
+  response String?
+  correct Boolean?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  @@index([collocationId, answeredAt])
+  @@index([collocationId, mode, answeredAt])
+}
+
+model WordSenseCollocationReview {
+  id String @id
+  collocationId String
+  collocation WordSenseCollocation @relation(fields: [collocationId], references: [id], onDelete: Restrict)
+  collocationVersion Int
+  collocationFingerprint String
+  senseFingerprint String
+  rating Int
+  reviewedAt DateTime
+  previousVersion Int
+  nextDueAt DateTime
+  previousCard Json
+  nextCard Json
+  phrase String
+  meaning String
+  kind String
+  example String
+  @@index([collocationId, reviewedAt])
+}
+
+model WordSenseCollocationFeedback {
+  quizId String @id
+  errorTransfers WordSenseErrorTransfer[]
+  revision WordSenseCollocationRevision?
+  quiz WordSenseCollocationQuiz @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  provider String
+  feedback Json
+  createdAt DateTime @default(now())
+}
+
+model WordSenseCollocationRevision {
+  quizId String @id
+  feedback WordSenseCollocationFeedback @relation(fields: [quizId], references: [quizId], onDelete: Restrict)
+  response String
+  targetHit Boolean
+  recheckProvider String?
+  recheck Json?
+  recheckedAt DateTime?
+  createdAt DateTime @default(now())
+}
+
+model WordSenseErrorTransfer {
+  id String @id
+  sourceQuizId String
+  source WordSenseCollocationFeedback @relation(fields: [sourceQuizId], references: [quizId], onDelete: Restrict)
+  ruleId String
+  ruleLabel String
+  category String
+  level String
+  questionId String
+  prompt String
+  options Json
+  answerIndex Int
+  explanation String
+  sourceCount Int
+  selected Int?
+  correct Boolean?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  @@index([ruleId, answeredAt])
+  @@index([sourceQuizId])
+}
+
+model WordSenseCollocationComposition {
+  id String @id
+  support String @default("full")
+  feedback WordSenseCompositionFeedback?
+  mode String @default("general")
+  guidance Json @default("[]")
+  bankId String?
+  unitId String
+  title String
+  level String
+  prompt String
+  targets Json
+  response String?
+  evidence Json?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  @@index([bankId, answeredAt])
+  @@index([unitId, answeredAt])
+}
+
+model WordSenseCompositionFeedback {
+  compositionId String @id
+  composition WordSenseCollocationComposition @relation(fields: [compositionId], references: [id], onDelete: Restrict)
+  provider String
+  feedback Json
+  createdAt DateTime @default(now())
+}
+
+model VocabularyFrequencySnapshot {
+  id String @id
+  sourceKey String
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  unit String
+  methodVersion String
+  sourceRows Int
+  importedAt DateTime @default(now())
+  entries LexemeFrequency[]
+  @@index([sourceKey, importedAt])
+}
+
+model LexemeFrequency {
+  snapshotId String
+  lexemeKey String
+  rank Int
+  count Int
+  perMillion Float
+  details Json
+  snapshot VocabularyFrequencySnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([snapshotId, lexemeKey])
+  @@unique([snapshotId, rank])
+  @@index([lexemeKey])
+}
+
+model CorpusCollocationSnapshot {
+  id String @id
+  sourceKey String
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  methodVersion String
+  meta Json
+  headwordCount Int
+  groupCount Int
+  pairCount Int
+  importedAt DateTime @default(now())
+  groups LexemeCorpusCollocation[]
+  @@index([sourceKey, importedAt])
+}
+
+model LexemeCorpusCollocation {
+  snapshotId String
+  lexemeKey String
+  pos String
+  headword String
+  frequency Int
+  partners Json
+  digest String
+  snapshot CorpusCollocationSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([snapshotId, lexemeKey, pos])
+  @@index([lexemeKey])
+}
+
+model DictionaryImportSnapshot {
+  id String @id
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  importedAt DateTime @default(now())
+  entries DictionaryEntryReference[]
+}
+model DictionaryEntryReference {
+  snapshotId String
+  normalized String
+  headword String
+  translation String
+  definition String
+  phonetic String
+  part String
+  exchange String
+  sourcePos String
+  filledFields String[] @default([])
+  snapshot DictionaryImportSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  @@id([snapshotId, normalized])
+  @@index([normalized])
+}
+
+model WordBreadthState {
+  wordId String @id
+  deferCount Int @default(0)
+  dueAt DateTime?
+  updatedAt DateTime @updatedAt
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@index([dueAt])
+}
+model WordBreadthDecision {
+  id String @id
+  wordId String
+  action String
+  before Mastery
+  after Mastery
+  dueAt DateTime?
+  createdAt DateTime @default(now())
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@index([createdAt])
+  @@index([wordId, createdAt])
+}
+
+model KnownVocabularyImport {
+  id String @id
+  sourceName String
+  itemCount Int
+  createdAt DateTime @default(now())
+  entries KnownVocabularyImportEntry[]
+}
+model KnownVocabularyImportEntry {
+  importId String
+  wordId String
+  normalized String
+  before Mastery?
+  after Mastery
+  batch KnownVocabularyImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@id([importId, wordId])
+  @@index([wordId])
+}
+model ReadingLabSession {
+  id String @id
+  passageId String
+  level String
+  strategy String @default("full")
+  passageDigest String
+  tokenCount Int
+  exactKnown Int
+  mappedKnown Int
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  readingSeconds Int?
+  answers Json?
+  correct Int?
+  total Int?
+  lookups String[] @default([])
+  captures String[] @default([])
+  @@index([startedAt])
+  @@index([passageId, finishedAt])
+}
+
+model ReadingRadarPlan {
+  id String @id
+  documentId String
+  bankId String
+  contentSha256 String
+  targets String[]
+  tokenCount Int
+  baselineExactKnown Int
+  baselineMappedKnown Int
+  projectedGain Int
+  createdAt DateTime @default(now())
+  document ReadingDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  bank Bank @relation(fields: [bankId], references: [id], onDelete: Restrict)
+  @@index([documentId, createdAt])
+  @@index([bankId])
+}
+
+model VocabularyDailySnapshot {
+  date String @id
+  capturedAt DateTime
+  method String
+  recorded Int
+  knownForms Int
+  headwordEstimate Int
+  knownPhrases Int
+}
+
+model WordFamily {
+ id String @id @default(cuid())
+ root String
+ normalized String @unique
+ label String
+ source String
+ createdAt DateTime @default(now())
+ members WordFamilyMember[]
+ relationReviews WordFamilyRelationReview[]
+}
+model WordFamilyMember {
+ id String @id @default(cuid())
+ familyId String
+ text String
+ normalized String
+ part String
+ meaning String
+ collocation String @default("")
+ example String
+ source String
+ createdAt DateTime @default(now())
+ family WordFamily @relation(fields:[familyId],references:[id],onDelete:Restrict)
+ attempts WordFamilyAttempt[]
+ @@unique([familyId,normalized])
+ @@index([normalized])
+}
+model WordFamilyAttempt {
+ id String @id
+ memberId String
+ familyId String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ createdAt DateTime @default(now())
+ member WordFamilyMember @relation(fields:[memberId],references:[id],onDelete:Restrict)
+ @@index([familyId,createdAt])
+ @@index([memberId,createdAt])
+}
+
+model WordFormationAttempt {
+ id String @id
+ questionId String
+ kind String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ base String
+ derived String
+ breakdown String
+ note String
+ example String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([kind,createdAt])
+ @@index([questionId,createdAt])
+}
+
+model WordFormationTransferAttempt {
+ id String @id
+ questionId String
+ lessonId String
+ kind String
+ firstExposure Boolean
+ base String
+ expected String
+ part String
+ prompt String
+ hint String
+ note String
+ example String
+ translation String
+ issuedAt DateTime @default(now())
+ answeredAt DateTime?
+ response String?
+ correct Boolean?
+ @@index([questionId,issuedAt])
+ @@index([firstExposure,answeredAt])
+}
+
+model WordFamilyRelationReview {
+ id String @id
+ lessonId String
+ base String
+ derived String
+ baseWordId String
+ derivedWordId String
+ fingerprint String
+ status String
+ familyId String?
+ family WordFamily? @relation(fields:[familyId],references:[id],onDelete:Restrict)
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([lessonId,base,derived])
+ @@index([status])
+}
+
+model SemanticContrastAttempt {
+ id String @id
+ questionId String
+ groupId String
+ prompt String
+ hint String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ expected String
+ explanation String
+ example String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([groupId,createdAt])
+ @@index([questionId,createdAt])
+}
+
+model RegisterRewriteAttempt {
+ id String @id
+ taskId String
+ kind String
+ level String
+ title String
+ source String
+ instruction String
+ criteria String[]
+ references String[]
+ note String
+ response String
+ rating String?
+ createdAt DateTime @default(now())
+ ratedAt DateTime?
+ diagnostic RewriteDiagnostic?
+ @@index([taskId,createdAt])
+ @@index([kind,createdAt])
+}
+
+model RewriteDiagnostic {
+ id String @id @default(cuid())
+ attemptId String @unique
+ attempt RegisterRewriteAttempt @relation(fields:[attemptId],references:[id],onDelete:Restrict)
+ provider String
+ summary String
+ revision String
+ createdAt DateTime @default(now())
+ issues RewriteDiagnosticIssue[]
+}
+model RewriteDiagnosticIssue {
+ id String @id @default(cuid())
+ diagnosticId String
+ diagnostic RewriteDiagnostic @relation(fields:[diagnosticId],references:[id],onDelete:Restrict)
+ index Int
+ kind String
+ quote String
+ replacement String
+ reason String
+ start Int
+ end Int
+ status String @default("pending")
+ createdAt DateTime @default(now())
+ reviewedAt DateTime?
+ drillAttempts ErrorDrillAttempt[]
+ @@unique([diagnosticId,index])
+ @@index([status,kind])
+}
+
+model ErrorDrillAttempt {
+ id String @id
+ issueId String
+ issue RewriteDiagnosticIssue @relation(fields:[issueId],references:[id],onDelete:Restrict)
+ kind String
+ mode String
+ questionId String
+ prompt String
+ options String[]
+ answer Int
+ explanation String
+ example String
+ selected Int?
+ correct Boolean?
+ createdAt DateTime @default(now())
+ answeredAt DateTime?
+ @@index([issueId,createdAt])
+ @@index([mode,questionId,answeredAt])
+}
+
+model ErrorRetentionAttempt {
+ id String @id
+ topicId String
+ questionId String @unique
+ stage Int
+ prompt String
+ options String[]
+ answer Int
+ explanation String
+ example String
+ selected Int?
+ correct Boolean?
+ createdAt DateTime @default(now())
+ answeredAt DateTime?
+ @@unique([topicId,stage])
+}
+
+model GrammarPathAttempt {
+ id String @id
+ courseId String
+ questionId String
+ level String
+ prompt String
+ options String[]
+ answer Int
+ selected Int
+ correct Boolean
+ explanation String
+ createdAt DateTime @default(now())
+ @@index([questionId,createdAt])
+ @@index([courseId,createdAt])
+}
+
+model SentenceStructureAttempt {
+ id String @id
+ lessonId String
+ level String
+ questionId String
+ sentence String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ explanation String
+ createdAt DateTime @default(now())
+ @@index([questionId,createdAt])
+ @@index([lessonId,createdAt])
+ durationMs Int?
+}
+
+model PersonalSentence {
+ id String @id @default(cuid())
+ key String @unique
+ sentence String
+ title String @default("")
+ source String @default("")
+ version Int @default(0)
+ archivedAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ analyses PersonalSentenceAnalysis[]
+ @@index([archivedAt,updatedAt])
+}
+model PersonalSentenceAnalysis {
+ id String @id @default(cuid())
+ sentenceId String
+ sentence PersonalSentence @relation(fields:[sentenceId],references:[id],onDelete:Restrict)
+ version Int
+ data Json
+ createdAt DateTime @default(now())
+ readingAttempts PersonalSentenceReadingAttempt[]
+ @@unique([sentenceId,version])
+}
+model PersonalSentenceReadingAttempt {
+ id String @id
+ analysisId String
+ analysis PersonalSentenceAnalysis @relation(fields:[analysisId],references:[id],onDelete:Restrict)
+ rating String
+ focus String
+ createdAt DateTime @default(now())
+ @@index([analysisId,createdAt])
 }

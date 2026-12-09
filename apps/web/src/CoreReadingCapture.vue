@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 import type { TopicLevel } from './story-dashboard';
+import ReadingSentenceCapture from './ReadingSentenceCapture.vue';
 type Item={id:string;phrase:string;meaning:string};
 type Unit={id:string;items:Item[];series?:{reading:{en:string;zh:string}[]}};
 type Capture={id:string;surface:string;meaning:string;context:string;paragraph:number;unitId:string;word:{text:string;meaning:string;mastery:string;reviewSchedule:{dueAt:string|null}|null}};
@@ -30,6 +31,7 @@ defineExpose({allowLeave:()=>!busy.value});
 <h3>阅读生词工作台</h3><p class="sub">从正文选择单词或已编写的搭配；可确认本处释义或留待补充。收藏保留原段落。</p>
 <div class="capture-row"><label>正文段落 <select :value="paragraph" :disabled="busy" @change="chooseParagraph(Number(($event.target as HTMLSelectElement).value))"><option v-for="(_,i) in unit.series?.reading||[]" :key="i" :value="i+1">第 {{i+1}} 段</option></select></label><input v-model="query" placeholder="筛选本段词汇" aria-label="筛选本段词汇" :disabled="busy"></div>
 <p lang="en" class="capture-context">{{current?.en}}</p>
+<ReadingSentenceCapture v-if="current" :key="level+unit.id+paragraph" :text="current.en" :title="'主题阅读 · '+unit.id" :source="'LingoLife 主题阅读 '+level+' · '+unit.id+' · 第 '+paragraph+' 段'"/>
 <div class="capture-tokens"><button v-for="t in candidates" :key="t" class="quiet" :class="{selected:t===surface}" :aria-pressed="t===surface" :disabled="busy" @click="select(t)">{{t}}</button></div>
 <div v-if="surface" class="capture-form"><strong lang="en">{{surface}}</strong><label>本处释义 <textarea v-model="meaning" maxlength="2000" rows="2" :disabled="busy" placeholder="填写确认过的释义，也可留空待补充"/></label><button :disabled="busy" @click="save">{{meaning.trim()?'确认释义并收藏':'暂存待补释义'}}</button><p class="sub">已有词汇保留原释义、星级、例句及复习安排；本处释义另存为阅读语境。</p></div>
 <p v-if="message" role="status">{{message}}</p><p v-if="error" role="alert">{{error}}</p>

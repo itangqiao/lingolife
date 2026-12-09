@@ -1,73 +1,71 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
-import { ProgressIndicator, ProgressRoot } from 'reka-ui';
-import ChatPanel from './ChatPanel.vue';
-import ReadingPanel from './ReadingPanel.vue';
-import PracticePanel from './PracticePanel.vue';
-import JourneyPanel from './JourneyPanel.vue';
-import ChallengePanel from './ChallengePanel.vue';
-import ProgressPanel from './ProgressPanel.vue';
-import HomePanel from './HomePanel.vue';
-import WordsPanel from './WordsPanel.vue';
-import VocabularyTags from './VocabularyTags.vue';
-import { buildVocabularyTags, bankLabel } from './vocabulary-tags';
-import MissionPanel from './MissionPanel.vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
-import StoryPanel from './StoryPanel.vue';
-import type { StoryDestination } from './story-dashboard';
-import StoryCmsPanel from './StoryCmsPanel.vue';
-import LifeEventPanel from './LifeEventPanel.vue';
-import * as XLSX from 'xlsx';
-const storyPanel=ref<InstanceType<typeof StoryPanel>|null>(null);
-const storyDestination=ref<StoryDestination>('overview');
-const cmsPanel=ref<InstanceType<typeof StoryCmsPanel>|null>(null);
-const view=ref<'banks'|'chat'|'reading'|'practice'|'spatial'|'life'|'progress'|'home'|'words'|'mission'|'events'|'story'|'cms'>('home');
-type Mastery = 'NEW' | 'PASSIVE' | 'LEARNING' | 'ACTIVE';
-type Word = { id:string; text:string; meaning:string; example:string; part:string; phonetic:string; mastery:Mastery };
-type Bank = { id:string; name:string; words:Word[] };
-type Entry = { text:string; meaning?:string; example?:string };
-const banks=ref<Bank[]>([]), current=ref<string|null>(null), name=ref(''), source=ref(''), format=ref('txt'), preview=ref<Entry[]>([]), message=ref(''), error=ref(''), busy=ref(false), search=ref('');
-const tagIndex=computed(()=>buildVocabularyTags(banks.value));
-const selected=computed(()=>banks.value.find(x=>x.id===current.value));
-const visible=computed(()=>selected.value?.words.filter(w=>`${w.text} ${w.meaning}`.toLowerCase().includes(search.value.toLowerCase()))||[]);
-const bankPage=ref(1);
-const bankPageCount=computed(()=>Math.max(1,Math.ceil(visible.value.length/100)));
-const bankPaged=computed(()=>visible.value.slice((bankPage.value-1)*100,bankPage.value*100));
-watch([current,search],()=>bankPage.value=1);
-watch(bankPageCount,n=>bankPage.value=Math.min(bankPage.value,n));
-const counts=computed(()=>{const words=selected.value?.words||[];return {total:words.length,unknown:words.filter(w=>w.mastery==='NEW').length,known:words.filter(w=>w.mastery!=='NEW').length,active:words.filter(w=>w.mastery==='ACTIVE').length}});
-const editing=ref<Word|null>(null);
-const reviewWordId=ref<string|null>(null);
-const legacy=shallowRef<unknown>(null), legacyPreview=ref<{words:number;banks:number;existingWords:number;existingBanks:number;hasReading:boolean;alreadyImported:boolean}|null>(null), legacyFiles=ref<{id:string;importedAt:string}[]>([]);
-const levels: {value:Mastery; label:string}[]=[{value:'NEW',label:'½ 星 · 生词'},{value:'PASSIVE',label:'1 星 · 能理解'},{value:'LEARNING',label:'2 星 · 正在运用'},{value:'ACTIVE',label:'3 星 · 主动使用'}];
-async function api<T>(url:string, init?:RequestInit):Promise<T>{const response=await fetch('/api'+url,{...init,headers:{'Content-Type':'application/json',...init?.headers}}); if(!response.ok){let d;try{d=await response.json()}catch{throw new Error('服务暂不可用')}throw new Error(Array.isArray(d.message)?d.message.join('；'):d.message||'请求失败')}return response.json()}
-async function refresh(){const result=await api<{banks:Bank[];currentBankId:string|null}>('/banks'); banks.value=result.banks;current.value=result.currentBankId}
-async function run(action:()=>Promise<void>){busy.value=true;error.value='';message.value='';try{await action()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
-function csvRows(s:string){let rows:string[][]=[],row:string[]=[],field='',quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(quoted){if(c==='"'&&s[i+1]==='"'){field+='"';i++}else if(c==='"')quoted=false;else field+=c}else if(c==='"')quoted=true;else if(c===','){row.push(field);field=''}else if(c==='\n'){row.push(field.replace(/\r$/, ''));rows.push(row);row=[];field=''}else field+=c}if(quoted)throw new Error('CSV 引号未闭合');if(field||row.length){row.push(field.replace(/\r$/, ''));rows.push(row)}return rows}
-function entriesFromRows(rows:string[][]){const aliases={word:['word','text','term','vocabulary','单词','词汇','英文','词条'],meaning:['meaning','definition','translation','释义','中文','意思'],example:['example','sentence','例句','示例']};const header=rows[0]?.map(x=>x.trim().toLowerCase())||[];const indexes={word:header.findIndex(x=>aliases.word.includes(x)),meaning:header.findIndex(x=>aliases.meaning.includes(x)),example:header.findIndex(x=>aliases.example.includes(x))};const hasHeader=Object.values(indexes).some(i=>i>=0);return (hasHeader?rows.slice(1):rows).map(r=>({text:r[indexes.word>=0?indexes.word:0]||'',meaning:r[indexes.meaning>=0?indexes.meaning:(hasHeader?-1:1)]||'',example:r[indexes.example>=0?indexes.example:(hasHeader?-1:2)]||''}))}
-function normalizeEntries(arr:Entry[]){const seen=new Set<string>();return arr.map(x=>({...x,text:String(x.text||'').trim().replace(/\s+/gu,' ')})).filter(x=>{const k=x.text.toLowerCase();if(!k||seen.has(k))return false;seen.add(k);return true})}
-function parse(){let text=source.value.replace(/^\uFEFF/,'').trim();if(!text)throw new Error('请先选择文件或粘贴词表');let arr:Entry[]=[];if(format.value==='json'){const data=JSON.parse(text);const list=Array.isArray(data)?data:data.words;if(!Array.isArray(list))throw new Error('JSON 须为数组或包含 words 数组');arr=list.map((x:unknown)=>{if(typeof x==='string')return {text:x};if(x&&typeof x==='object'){const o=x as Record<string,unknown>;return {text:String(o.word??o.text??o.term??o['单词']??''),meaning:String(o.meaning??o['释义']??''),example:String(o.example??o['例句']??'')}}return {text:''}})}else if(format.value==='csv')arr=entriesFromRows(csvRows(text));else arr=text.split(/\r?\n/).map(x=>({text:x}));return normalizeEntries(arr)}
-function makePreview(){error.value='';try{preview.value=parse();if(!preview.value.length)throw new Error('没有有效词汇');if(preview.value.length>5000)throw new Error('单次最多导入 5000 词，请分批导入')}catch(e){preview.value=[];error.value=e instanceof Error?e.message:'无法解析'}}
-async function loadFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];if(!file)return;error.value='';preview.value=[];try{const ext=file.name.split('.').pop()?.toLowerCase();if(ext==='xlsx'||ext==='xls'){if(file.size>20*1024*1024)throw new Error('Excel 文件超过 20 MB，请拆分后导入');const workbook=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false});const sheet=workbook.Sheets[workbook.SheetNames[0]];if(!sheet)throw new Error('Excel 文件中没有可读取的工作表');const rows=XLSX.utils.sheet_to_json<unknown[]>(sheet,{header:1,defval:'',raw:false});preview.value=normalizeEntries(entriesFromRows(rows.map(row=>row.map(value=>String(value??'')))));if(!preview.value.length)throw new Error('首个工作表中没有识别到词汇');if(preview.value.length>5000)throw new Error('单次最多导入 5000 词，请分批导入');source.value='';format.value='xlsx';return}if(ext==='txt'||ext==='csv'||ext==='json')format.value=ext;else throw new Error('暂不支持此文件类型，请选择 TXT、CSV、JSON 或 Excel 文件');source.value=await file.text();makePreview()}catch(e){preview.value=[];error.value=e instanceof Error?e.message:'无法读取文件'}finally{input.value=''}}
-function createBank(){void run(async()=>{const b=await api<{id:string}>('/banks',{method:'POST',body:JSON.stringify({name:name.value})});name.value='';await api(`/banks/${b.id}/select`,{method:'POST'});await refresh();message.value='词库已创建'})}
-function selectBank(id:string){void run(async()=>{await api(`/banks/${id}/select`,{method:'POST'});await refresh()})}
-function importWords(){void run(async()=>{if(!selected.value)throw new Error('请先选择词库');const entries=format.value==='xlsx'?preview.value:parse();if(!entries.length||entries.length>5000)throw new Error('请输入 1 至 5000 个有效词汇');const result=await api<{added:number;existing:number}>(`/banks/${selected.value.id}/words`,{method:'POST',body:JSON.stringify({words:entries})});await refresh();message.value=`导入完成：新增 ${result.added} 个，已有 ${result.existing} 个`;preview.value=[]})}
-function setMastery(w:Word,level:Mastery){void run(async()=>{await api(`/words/${w.id}/mastery`,{method:'PATCH',body:JSON.stringify({mastery:level})});await refresh();message.value='星级已同步到所有词库'})}
-function saveEdit(){void run(async()=>{if(!editing.value)return;const {id,meaning,part,phonetic,example}=editing.value;await api('/words/'+id,{method:'PATCH',body:JSON.stringify({meaning,part,phonetic,example})});editing.value=null;await refresh();message.value='词汇资料已保存'})}
-const restoredHistory=ref<string|null>(null);
-async function refreshArchives(){const [files,status]=await Promise.all([api<typeof legacyFiles.value>('/legacy/backups'),api<{history:{backupId:string}|null}>('/legacy/history')]);legacyFiles.value=files;restoredHistory.value=status.history?.backupId??null}
-function restoreHistory(id:string){if(!window.confirm('恢复这份备份的学习历史？已有新版计划、个人造句和剧情优先保留；历史汇总仅允许选择一份备份，建议选择最新且最完整的一份。'))return;void run(async()=>{const result=await api<{alreadyRestored:boolean;schedules:number;missions:number;journey:number}>('/legacy/backups/'+encodeURIComponent(id)+'/restore-history',{method:'POST'});await refreshArchives();message.value=result.alreadyRestored?'这份历史已经恢复。':`历史恢复完成：新增 ${result.schedules} 份复习计划、${result.missions} 条造句，${result.journey?'已恢复剧情与方位进度':'已有剧情进度保持不变'}；旧练习汇总已计入。`})}
-async function prepareLegacy(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];legacy.value=null;legacyPreview.value=null;if(!file)return;await run(async()=>{if(file.size>12*1024*1024)throw new Error('备份文件超过 12 MB，请先保留原始备份并联系开发者');const payload:unknown=JSON.parse(await file.text());const result=await api<NonNullable<typeof legacyPreview.value>>('/legacy/preview',{method:'POST',body:JSON.stringify(payload)});legacy.value=payload;legacyPreview.value=result});input.value=''}
-function importLegacy(){void run(async()=>{if(!legacy.value||!legacyPreview.value||legacyPreview.value.alreadyImported)throw new Error('请先预览未导入的备份');const result=await api<{createdWords:number;createdBanks:number;addedLinks:number}>('/legacy/import',{method:'POST',body:JSON.stringify(legacy.value)});legacy.value=null;legacyPreview.value=null;await Promise.all([refresh(),refreshArchives()]);message.value=`迁移完成：新增 ${result.createdWords} 词、${result.createdBanks} 个词库，建立 ${result.addedLinks} 条关联；原始备份已保存。`})}
-function navigate(page:typeof view.value){if(view.value==='story'&&page!=='story'&&storyPanel.value&&!storyPanel.value.allowLeave())return;if(page==='story'&&view.value!=='story')storyDestination.value='overview';if(view.value==='cms'&&page!=='cms'&&cmsPanel.value&&!cmsPanel.value.allowLeave())return;reviewWordId.value=null;view.value=page}
-function openStory(destination:StoryDestination){storyDestination.value=destination;reviewWordId.value=null;view.value='story'}
-onMounted(()=>void run(async()=>{await Promise.all([refresh(),refreshArchives()])}));
+import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, type Page } from './route-state';
+import { provideVocabulary } from './vocabulary-state';
+import type { PersonalTask } from './personal-daily';
+import type { StoryDestination, StoryLevel } from './story-dashboard';
+
+const route=useRoute(),router=useRouter();
+const view=computed(()=>pageFromName(route.name));
+const {banks,current,refresh,run}=provideVocabulary();
+const activePanel=ref<{allowLeave?:()=>boolean}|null>(null);
+const storyContext=computed(()=>readStoryContext(route.query));
+const reviewWordId=computed(()=>typeof route.query.word==='string'?route.query.word:null);
+const personalTask=computed(()=>readPracticeTask(route.query));
+const contextKey=computed(()=>routeViewKey(route.name,route.fullPath));
+
+const removeGuard=router.beforeEach((to,from)=>{
+  if(to.path===from.path&&JSON.stringify(to.query)===JSON.stringify(from.query))return true;
+  if(from.name==='story'||from.name==='cms'||from.name==='breadth'||from.name==='words')return activePanel.value?.allowLeave?.()??true;
+  return true;
+});
+onUnmounted(removeGuard);
+onMounted(()=>void run(refresh));
+
+function navigate(page:Page,query:LocationQueryRaw={}){void router.push({name:page,query})}
+function openPersonalTask(task:PersonalTask){navigate('practice',practiceTaskQuery(task))}
+function openWordReview(word:string){navigate('practice',{word})}
+function managePersonalGaps(){navigate('banks',{gaps:'1'})}
+function openStory(destination:StoryDestination){navigate('story',{destination})}
+function openStoryContext(target:{chapterId:string;level:StoryLevel;destination:'reading'|'role';senseId?:string}){
+  navigate('story',{destination:target.destination,chapter:target.chapterId,level:target.level,sense:target.senseId});
+}
+const refreshSafely=()=>void run(refresh);
+const panelProps=computed<Record<string,unknown>>(()=>{
+  const bankProps={banks:banks.value,current:current.value};
+  switch(view.value){
+    case 'home':case 'mission':case 'reading':case 'progress':case 'explore':return bankProps;
+    case 'words':case 'breadth':return {banks:banks.value,initialBreadth:view.value==='breadth'};
+    case 'practice':return {...bankProps,reviewWordId:reviewWordId.value,initialSenseTask:personalTask.value};
+    case 'story':return {banks:banks.value,initialDestination:storyContext.value.destination,initialChapterId:storyContext.value.chapterId,initialLevel:storyContext.value.level,initialSenseId:storyContext.value.senseId};
+    case 'life':return {page:'life'};
+    default:return {};
+  }
+});
+const panelEvents=computed<Record<string,Function>>(():Record<string,Function>=>{
+  switch(view.value){
+    case 'home':return {go:navigate,storyGo:openStory,personalTask:openPersonalTask,personalManage:managePersonalGaps};
+    case 'words':case 'breadth':return {refresh:refreshSafely,review:openWordReview};
+    case 'mission':return {back:()=>navigate('home'),refresh};
+    case 'practice':return {refresh:refreshSafely};
+    case 'reading':return {refresh};
+    case 'story':return {saved:refreshSafely};
+    case 'explore':return {review:openWordReview};
+    case 'progress':return {go:navigate,task:openPersonalTask,story:openStoryContext};
+    default:return {};
+  }
+});
 </script>
+
 <template>
-<div class="shell"><AppSidebar :active="view" @navigate="navigate" /><main v-if="view==='banks'" id="banks"><header><div><p class="eyebrow">YOUR VOCABULARY</p><h1>让词汇，成为你的语言。</h1><p>建立自己的目标词库，记录每一个词的成长。</p></div><span class="badge">数据库版 · 早期开发</span></header>
-<div v-if="error" class="notice error" role="alert">{{error}}<span v-if="error.includes('fetch')">：请确认数据库和服务已启动。</span></div><div v-if="message" class="notice" role="status">{{message}}</div>
-<section class="panel prototype-entry" aria-label="原有功能"><div><h2>原有学习功能</h2><p class="sub">数据库版已加入阅读、练习、方位闯关和人生模拟。</p><p class="sub">这些功能目前使用原型自己的本地数据，尚未与下方数据库词库实时同步。如果曾直接打开本地 HTML，请先在原文件中导出备份，再在原型中恢复。</p></div><a class="prototype-link" href="/prototype/lingolife_demo.html">打开原有功能 ↗</a></section><div class="layout"><div><section class="panel"><div class="section-title"><h2>我的词库</h2><span>{{banks.length}} 个</span></div><form class="row" @submit.prevent="createBank"><input v-model="name" maxlength="120" placeholder="新词库名称，例如雅思" aria-label="新词库名称" required><button :disabled="busy">创建词库</button></form><div v-if="!banks.length" class="empty">还没有词库，先创建一个开始吧。</div><div v-for="bank in banks" :key="bank.id" class="bank-row"><div><strong>{{bankLabel(bank.name)}}</strong><div class="sub">{{bank.words.length}} 词 <span v-if="bank.id===current">· 当前目标</span></div></div><button class="quiet" :disabled="busy||bank.id===current" @click="selectBank(bank.id)">{{bank.id===current?'已选择':'设为目标'}}</button></div></section>
-<section class="panel"><div class="section-title"><div><h2>导入词汇</h2><p class="sub">导入到：{{selected?bankLabel(selected.name):'请先选择词库'}}</p></div></div><p class="sub">自动识别 TXT、CSV、JSON 和 Excel；支持常见中英文列名，Excel 默认读取首个工作表。</p><div class="row"><label class="file">选择文件<input type="file" accept=".txt,.csv,.json,.xlsx,.xls" @change="loadFile"></label></div><textarea v-model="source" rows="7" placeholder="粘贴词表，或选择文件" @input="preview=[];format='txt'"></textarea><div class="row"><button class="quiet" @click="makePreview">预览</button><button :disabled="busy||!selected||!preview.length" @click="importWords">导入 {{preview.length||''}} 个词</button></div><p v-if="preview.length" class="sub">{{format==='xlsx'?'已读取 Excel · ':''}}去重后 {{preview.length}} 个词 · {{preview.slice(0,6).map(w=>w.text).join('、')}}{{preview.length>6?'……':''}}</p></section></div>
-<div><section class="panel"><div class="section-title"><h2>迁移原型备份</h2></div><p class="sub">在原型的「学习进度」下载 JSON 备份，选择后先预览。词库和词汇会合并；已有词汇的星级和资料不会被覆盖。</p><label class="file">选择原型备份<input type="file" accept=".json,application/json" :disabled="busy" @change="prepareLegacy"></label><div v-if="legacyPreview" class="migration-preview"><p><strong>备份内容</strong> · {{legacyPreview.words}} 词 · {{legacyPreview.banks}} 个词库</p><p class="sub">其中 {{legacyPreview.existingWords}} 个词、{{legacyPreview.existingBanks}} 个词库已存在；同名词库合并，已有词汇保持不变。</p><p class="sub">阅读材料可在故事阅读中恢复；归档后可在下方恢复一份历史学习记录。{{legacyPreview.hasReading?'备份中含阅读材料。':''}}</p><p v-if="legacyPreview.alreadyImported" class="sub">这份备份已导入过。</p><button :disabled="busy||legacyPreview.alreadyImported" @click="importLegacy">确认导入并保存原始备份</button></div><div v-if="legacyFiles.length" style="margin-top:18px"><strong>已保存的原型备份</strong><div v-for="item in legacyFiles" :key="item.id" class="row" style="margin-top:8px"><a class="sub" :href="'/api/legacy/backups/'+item.id" download>下载原始备份 · {{new Date(item.importedAt).toLocaleString()}}</a><button class="quiet" :disabled="busy||!!restoredHistory" @click="restoreHistory(item.id)">{{restoredHistory===item.id?'历史已恢复':'恢复历史记录'}}</button></div><p class="sub">历史汇总仅恢复一次，请选最新且最完整的备份。已有新版复习、造句和剧情优先保留。</p></div></section><section class="panel summary"><h2>当前目标</h2><template v-if="selected"><h3>{{bankLabel(selected.name)}}</h3><div class="large">{{counts.unknown}} <small>/ {{counts.total}} 词</small></div><p class="sub">剩余生词</p><ProgressRoot class="bar" :model-value="counts.unknown" :max="Math.max(counts.total,1)" :get-value-label="() => '剩余生词'" :get-value-text="() => `共 ${counts.total} 词，剩余 ${counts.unknown} 个生词`"><ProgressIndicator as="i" :style="{width:(counts.total?counts.unknown/counts.total*100:0)+'%'}" /></ProgressRoot><div class="metrics"><span>已认识 <b>{{counts.known}}</b></span><span>能主动使用 <b>{{counts.active}}</b></span></div><p class="sub">同一个词在不同词库共享星级；点击第一颗星左半边设为半星，右半边设为一星。</p></template><p v-else class="empty">创建并选择词库后查看进度。</p></section>
-<section class="panel"><div class="section-title"><h2>词汇列表</h2><span>{{visible.length}} 词</span></div><input v-model="search" placeholder="搜索词汇或释义" aria-label="搜索词汇"><div v-if="!visible.length" class="empty">{{selected?'暂无匹配词汇。':'选择一个词库。'}}</div><div v-for="word in bankPaged" :key="word.id" class="word"><div><strong>{{word.text}}</strong><VocabularyTags :tags="tagIndex.get(word.id)"/><div class="sub">{{word.phonetic}} <strong v-if="word.part">{{word.part}}</strong> {{word.meaning||'暂无释义'}}</div></div><button class="quiet" @click="editing={...word}">编辑</button><div class="rating" role="group" :aria-label="word.text+' 掌握程度'"><span class="rating-star" :class="{half:word.mastery==='NEW'}"><span aria-hidden="true">★</span><button class="half-hit" :disabled="busy" :aria-label="word.text+' 设为半星'" :aria-pressed="word.mastery==='NEW'" @click="setMastery(word,'NEW')"></button><button class="full-hit" :disabled="busy" :aria-label="word.text+' 设为一星'" :aria-pressed="word.mastery==='PASSIVE'" @click="setMastery(word,'PASSIVE')"></button></span><span v-for="(level,i) in (['LEARNING','ACTIVE'] as const)" :key="level" class="rating-star"><span aria-hidden="true">{{(i===0&&['LEARNING','ACTIVE'].includes(word.mastery))||(i===1&&word.mastery==='ACTIVE')?'★':'☆'}}</span><button :disabled="busy" :aria-label="word.text+' 设为'+(i+2)+'星'" :aria-pressed="word.mastery===level" @click="setMastery(word,level)"></button></span></div></div><div v-if="bankPageCount>1" class="row"><button class="quiet" :disabled="bankPage===1" @click="bankPage--">上一页</button><span class="sub">{{bankPage}} / {{bankPageCount}}</span><button class="quiet" :disabled="bankPage===bankPageCount" @click="bankPage++">下一页</button></div></section><section v-if="editing" class="panel"><h2>编辑 {{editing.text}}</h2><form @submit.prevent="saveEdit"><p><label>词性 <input v-model="editing.part" maxlength="100" placeholder="例如 n.、v."></label></p><p><label>音标 <input v-model="editing.phonetic" maxlength="200"></label></p><p><label>释义 <input v-model="editing.meaning" maxlength="2000"></label></p><label>例句 <textarea v-model="editing.example" maxlength="4000" rows="3"></textarea></label><div class="row"><button :disabled="busy">保存</button><button type="button" class="quiet" @click="editing=null">取消</button></div></form></section></div></div><footer>原型数据不会自动迁移。可在原型导出备份，再通过上方迁移入口导入。</footer></main><HomePanel v-else-if="view==='home'" :banks="banks" :current="current" @go="navigate" @story-go="openStory" /><WordsPanel v-else-if="view==='words'" :banks="banks" @refresh="()=>void run(refresh)" @review="reviewWordId=$event;view='practice'" /><MissionPanel v-else-if="view==='mission'" :banks="banks" :current="current" @back="view='home'" @refresh="refresh" /><PracticePanel v-else-if="view==='practice'" :banks="banks" :current="current" :review-word-id="reviewWordId" /><ReadingPanel v-else-if="view==='reading'" :banks="banks" :current="current" @refresh="refresh" /><ChallengePanel v-else-if="view==='spatial'" /><StoryPanel v-else-if="view==='story'" :banks="banks" ref="storyPanel" :initial-destination="storyDestination" @saved="()=>void run(refresh)" /><StoryCmsPanel v-else-if="view==='cms'" ref="cmsPanel" /><LifeEventPanel v-else-if="view==='events'" /><JourneyPanel v-else-if="view==='life'" page="life" /><ProgressPanel v-else-if="view==='progress'" @go="view=$event" /><ChatPanel v-else /></div>
+  <div class="shell">
+    <AppSidebar :active="view" />
+    <RouterView v-slot="{ Component }">
+      <KeepAlive include="BanksPanel">
+        <component :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
+      </KeepAlive>
+    </RouterView>
+  </div>
 </template>
