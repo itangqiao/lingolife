@@ -52,3 +52,21 @@ export function curationReviewShortcut(event:{key:string;repeat:boolean;modified
  if(event.repeat||event.modified||event.composing||event.blocked)return null;
  return event.key==='1'?'approve':event.key==='2'?'skip':null;
 }
+
+export type DenseDraftFilter='all'|'ready'|'selected'|'attention';
+export function denseDraftRows(rows:readonly CurationRow[]){
+ return rows.flatMap(row=>{
+  const existing=new Set(row.existing.map(pairKey));
+  const selected=new Map<string,number>();
+  for(const draft of row.drafts)if(draft.selected)selected.set(pairKey(draft),(selected.get(pairKey(draft))||0)+1);
+  return row.drafts.map((draft,index)=>{
+   const key=pairKey(draft);
+   const reason=draft.splitParent?'拆分原稿':!draftFieldsValid(draft)?'字段待完善':existing.has(key)||(selected.get(key)||0)>(draft.selected?1:0)?'重复义项':'';
+   const status=draft.selected?'selected':reason?'attention':'ready';
+   return {wordId:row.wordId,index,draft,reason,status} as const;
+  });
+ });
+}
+export function filterDenseDraftRows<T extends {status:'selected'|'attention'|'ready';reason:string}>(rows:readonly T[],filter:DenseDraftFilter):T[]{
+ return rows.filter(row=>filter==='all'||(filter==='attention'?!!row.reason:row.status===filter));
+}

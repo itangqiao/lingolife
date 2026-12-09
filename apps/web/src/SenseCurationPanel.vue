@@ -4,7 +4,7 @@ import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAf
 import SenseExampleQueue from './SenseExampleQueue.vue';
 import { splitGloss, stageSplitDrafts } from './curation-split';
 import { filterQualityRows, qualityFilters, type QualityFilter } from './curation-quality-filter';
-import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut } from './curation-batch';
+import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut, denseDraftRows, filterDenseDraftRows, type DenseDraftFilter } from './curation-batch';
 type Bank={id:string;name:string;words:unknown[]};
 type Profile={headword:string;pos:string;cefr:string;sourceId:string;source:{title:string;version:string;sourceUrl:string;attribution:string}};
 type ReferenceSense={id:string;meaning:string;cefr:string|null;source:string|null;evidence:string|null;reviewedAt:string|null;reviewed:boolean};
@@ -23,6 +23,8 @@ const loading=ref(false),saving=ref(false),error=ref(''),notice=ref('');
 const filter=ref<CurationFilter>('all');
 const filterOptions:{value:CurationFilter;label:string}[]=[{value:'all',label:'全部词条'},{value:'unbuilt',label:'待建卡（无有效个人义项）'},{value:'built',label:'已有有效个人义项'},{value:'part',label:'原词条缺词性'},{value:'meaning',label:'原词条缺释义'},{value:'phonetic',label:'原词条缺音标'},{value:'example',label:'原词条缺例句'}];
 const batchLimit=100;
+const denseMode=ref(false),denseFilter=ref<DenseDraftFilter>('all'),focusedWord=ref(''),detailEditor=ref<HTMLElement|null>(null);
+const denseFilters=[{value:'all',label:'全部'},{value:'ready',label:'待核对'},{value:'selected',label:'已选'},{value:'attention',label:'待修正'}] as const;
 const reviewOpen=ref(false),reviewPanel=ref<HTMLElement|null>(null),skipped=ref<string[]>([]),exampleQueueOpen=ref(false);
 const reviewKey=(row:{wordId:string;index:number;draft:Draft})=>JSON.stringify([row.wordId,row.index,row.draft.part,row.draft.meaning,row.draft.example]);
 const previewOpen=ref(false),previewHeading=ref<HTMLElement|null>(null),savedBank=ref('');
@@ -50,7 +52,7 @@ function persistDraft(entry:DraftEntry){
 function guardUnload(event:BeforeUnloadEvent){if(unsynced){event.preventDefault();event.returnValue=''}}
 onMounted(()=>window.addEventListener('beforeunload',guardUnload));
 onBeforeUnmount(()=>window.removeEventListener('beforeunload',guardUnload));
-function clearPage(){resetQuality();hydrating=true;reviewOpen.value=false;skipped.value=[];previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
+function clearPage(){focusedWord.value='';denseFilter.value='all';resetQuality();hydrating=true;reviewOpen.value=false;skipped.value=[];previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
 function canLeavePage(){return !loading.value&&!saving.value&&!exampleQueueOpen.value}
 function storeChangedDrafts(){
   if(hydrating||!result.value)return;
@@ -71,6 +73,27 @@ const pageSelected=computed(()=>Object.values(drafts.value).reduce((n,rows)=>n+r
 const invalidCount=computed(()=>countInvalidSelection(selectedItems.value)+(result.value?.items.reduce((count,item)=>(drafts.value[item.word.id]||[]).reduce((n,d,index)=>n+(d.selected&&item.existingSenses.some(s=>s.part.trim()===d.part.trim()&&s.meaning.trim()===d.meaning.trim())?1:0),count),0)||0));
 const selectable=computed(()=>planBatchSelection((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses})),Math.max(0,batchLimit-selectedItems.value.length+pageSelected.value)));
 const reviewRows=computed(()=>reviewDrafts((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses}))));
+const denseRows=computed(()=>denseDraftRows((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses}))));
+const denseCounts=computed(()=>denseFilters.map(option=>({...option,count:filterDenseDraftRows(denseRows.value,option.value).length})));
+const visibleDenseRows=computed(()=>filterDenseDraftRows(denseRows.value,denseFilter.value));
+const pageWords=computed(()=>new Map((result.value?.items||[]).map(item=>[item.word.id,item])));
+const editorItems=computed(()=>denseMode.value?(result.value?.items||[]).filter(item=>item.word.id===focusedWord.value):result.value?.items||[]);
+async function focusDenseWord(wordId:string){
+ if(!canLeavePage()||!pageWords.value.has(wordId))return;
+ focusedWord.value=wordId;
+ await nextTick();
+ detailEditor.value?.scrollIntoView({block:'nearest'});
+ detailEditor.value?.focus({preventScroll:true});
+}
+function toggleDenseSelection(wordId:string,index:number){
+ if(!canLeavePage())return;
+ const row=denseRows.value.find(r=>r.wordId===wordId&&r.index===index);
+ if(!row)return;
+ const draft=drafts.value[wordId]?.[index];
+ if(!draft)return;
+ if(draft.selected){draft.selected=false;return}
+ if(!row.reason&&selectedItems.value.length<batchLimit)draft.selected=true;
+}
 const reviewRemaining=computed(()=>reviewRows.value.filter(row=>!skipped.value.includes(reviewKey(row))));
 const activeReview=computed(()=>reviewRemaining.value[0]??null);
 const reviewWord=computed(()=>result.value?.items.find(item=>item.word.id===activeReview.value?.wordId));
@@ -205,7 +228,7 @@ function changeFilter(event:Event){
 }
 function search(){if(!canLeavePage())return;appliedQuery.value=query.value.trim();offset.value=0;void load()}
 function changePage(value:number){if(value<1||value>pageCount.value||!canLeavePage())return;offset.value=(value-1)*limit;void load()}
-function openCachedDraft(entry:DraftEntry){if(!canLeavePage())return;filter.value='all';query.value=entry.text;appliedQuery.value=entry.text;offset.value=0;void load()}
+async function openCachedDraft(entry:DraftEntry){if(!canLeavePage())return;filter.value='all';query.value=entry.text;appliedQuery.value=entry.text;offset.value=0;await load();if(denseMode.value&&bankId.value===entry.bankId)await focusDenseWord(entry.wordId)}
 function discardCachedDraft(entry:DraftEntry){
   if(!canLeavePage()||!window.confirm('清除 '+entry.text+' 的本机建卡草稿？已写入数据库的义项会保留。'))return;
   persistDraft({...entry,drafts:[]});
@@ -296,7 +319,7 @@ async function save(){
       <p v-if="loading" class="sub" aria-live="polite">正在读取词库资料…</p>
       <p v-if="result" class="sub" aria-live="polite">当前队列：{{filterOptions.find(option=>option.value===filter)?.label}} · 匹配 {{result.matchedTotal}} / {{result.total}} 词。原词条资料与个人义项分别维护，原词条释义、音标和例句可在全量词汇列表中编辑。</p>
       <div v-if="result&&!loading&&!result.items.length" class="empty">当前筛选范围没有待整理词条。</div>
-      <div v-if="result?.items.length" class="row curation-batch-actions"><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||!reviewRows.length" @click="startReview">逐条快捷审核（{{reviewRows.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!result.items.some(i=>i.dictionaryCandidates?.length)" @click="stagePageDictionary">本页词典候选加入草稿</button><button type="button" class="quiet" :disabled="loading||saving||!selectable.length" @click="selectComplete">选中本页可用草稿（{{selectable.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!pageSelected" @click="clearSelection">取消本页选择</button><span class="sub">仅检查字段和重复记录；词性与释义是否对应仍需核对。</span></div>
+      <div v-if="result?.items.length" class="row curation-batch-actions"><button type="button" class="quiet" :aria-pressed="denseMode" :disabled="loading||saving||exampleQueueOpen" @click="denseMode=!denseMode">{{denseMode?'切换详细编辑':'切换密集审核'}}</button><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||!reviewRows.length" @click="startReview">逐条快捷审核（{{reviewRows.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!result.items.some(i=>i.dictionaryCandidates?.length)" @click="stagePageDictionary">本页词典候选加入草稿</button><button type="button" class="quiet" :disabled="loading||saving||!selectable.length" @click="selectComplete">选中本页可用草稿（{{selectable.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!pageSelected" @click="clearSelection">取消本页选择</button><span class="sub">仅检查字段和重复记录；词性与释义是否对应仍需核对。</span></div>
       <section v-if="reviewOpen" ref="reviewPanel" tabindex="-1" class="curation-preview quick-review" aria-label="逐条审核" @keydown="reviewKeydown">
         <div class="row"><strong>逐条审核</strong><span class="sub">本页剩余 {{reviewRemaining.length}} · 暂跳 {{skipped.length}} · 全词库已选 {{selectedItems.length}} / {{batchLimit}}</span><button type="button" class="quiet" @click="reviewOpen=false">关闭</button></div>
         <template v-if="activeReview&&reviewWord">
@@ -308,8 +331,25 @@ async function save(){
         <p v-else class="sub">本页待审核草稿已处理，可重审暂跳项或继续下一页。</p>
         <button v-if="skipped.length" type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen" @click="startReview">重新审核暂跳项</button>
       </section>
-      <fieldset class="curation-fields" :disabled="loading||saving||exampleQueueOpen">
-      <article v-for="item in result?.items||[]" :key="item.word.id" class="curation-word">
+      <section v-if="denseMode&&result?.items.length" class="dense-curation" aria-label="密集审核">
+        <div class="row dense-filters"><button v-for="option in denseCounts" :key="option.value" type="button" class="quiet" :aria-pressed="denseFilter===option.value" @click="denseFilter=option.value">{{option.label}} {{option.count}}</button></div>
+        <p class="sub">本页显示 {{visibleDenseRows.length}} 条草稿。勾选后进入跨页待提交清单；Tab 移动焦点，空格切换勾选。完整来源与释义编辑可按词条展开。</p>
+        <div class="dense-scroll">
+          <table class="dense-table"><thead><tr><th scope="col">选择</th><th scope="col">词条 / 词性</th><th scope="col">具体释义</th><th scope="col">状态</th><th scope="col">编辑</th></tr></thead>
+            <tbody><tr v-for="row in visibleDenseRows" :key="row.wordId+':'+row.index">
+              <td><input type="checkbox" :checked="row.draft.selected" :aria-label="'选择 '+(pageWords.get(row.wordId)?.word.text||'')+' '+row.draft.meaning" :disabled="loading||saving||exampleQueueOpen||(!row.draft.selected&&(!!row.reason||selectedItems.length>=batchLimit))" @change="toggleDenseSelection(row.wordId,row.index)"></td>
+              <td><strong>{{pageWords.get(row.wordId)?.word.text}}</strong><small>{{row.draft.part||'待补词性'}}</small></td>
+              <td>{{row.draft.meaning||'待补释义'}}<small v-if="row.draft.example">{{row.draft.example}}</small></td>
+              <td>{{row.reason||(row.draft.selected?'已选':'待核对')}}<small v-if="!row.draft.example">缺例句</small></td>
+              <td><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen" @click="focusDenseWord(row.wordId)">编辑</button></td>
+            </tr></tbody>
+          </table>
+          <p v-if="!visibleDenseRows.length" class="sub">当前分类暂无草稿。</p>
+        </div>
+      </section>
+      <div v-if="denseMode&&focusedWord" class="row dense-filters"><strong>词条详细编辑</strong><button type="button" class="quiet" @click="focusedWord=''">收起编辑</button></div>
+      <fieldset ref="detailEditor" tabindex="-1" class="curation-fields" :disabled="loading||saving||exampleQueueOpen">
+      <article v-for="item in editorItems" :key="item.word.id" class="curation-word">
         <div class="curation-word-heading">
           <div><strong>{{item.word.text}}</strong><span class="sub"> · {{item.existingSenses.filter(s=>!s.archivedAt).length}} 条有效个人义项</span><p class="sub">{{item.word.part||'待补词性'}} · {{item.word.meaning||'待补释义'}} · {{item.word.phonetic||'待补音标'}}</p></div>
           <button type="button" class="quiet" :disabled="saving" @click="addDraft(item)">＋ 增加一个义项</button>
@@ -390,7 +430,7 @@ async function save(){
 
 <style scoped>
 .curation-panel{min-width:0}
-.curation-fields{border:0;padding:0;margin:0;min-width:0}
+.dense-curation{margin:12px 0;min-width:0}.dense-filters{flex-wrap:wrap;align-items:center}.dense-filters button[aria-pressed="true"]{font-weight:700;outline:1px solid currentColor}.dense-scroll{overflow:auto;max-height:520px;border:1px solid #8884;border-radius:8px}.dense-table{width:100%;border-collapse:collapse;min-width:520px;font-size:.86rem}.dense-table th,.dense-table td{text-align:left;padding:7px 9px;border-bottom:1px solid #8883;vertical-align:top;overflow-wrap:anywhere}.dense-table th{position:sticky;top:0;background:var(--surface,#fff);z-index:1}.dense-table small{display:block;color:var(--muted,#777);margin-top:3px}.dense-table td:nth-child(3){width:50%}.dense-table button{white-space:nowrap}.curation-fields{border:0;padding:0;margin:0;min-width:0}
 .curation-batch-actions{flex-wrap:wrap;margin:12px 0}
 .curation-cache{margin:12px 0;padding:12px;border:1px solid #8884;border-radius:8px}
 .curation-cache summary{cursor:pointer;font-weight:600}
