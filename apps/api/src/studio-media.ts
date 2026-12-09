@@ -1,0 +1,68 @@
+import {readdir,lstat} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import {isValidStoryMediaPath,isValidStorySceneMedia} from './story-content';
+export type Kind='builtin-svg'|'image'|'gif'|'video'|'audio'|'subtitle'|'unknown';
+export type Reference={chapterId:string|null;revisionId:string|null;version:number|null;title:string;level:string;published:boolean;scene:number|null;role:'cover'|'art'|'media'|'poster';issues:string[]};
+type Asset={key:string;kind:string;locator:string};
+type Season={level:string;title:string;coverAssetKey:string};
+type Revision={id:string;chapterId:string;version:number;title:string;publishedAt:Date|null;payload:unknown;chapter:{level:string}};
+export type FileEntry={path:string;kind:Kind;bytes:number};
+type Scan={files:FileEntry[];complete:boolean;notice:string};
+export type MediaRow={id:string;kind:Kind;locator:string;registered:boolean;bytes:number|null;status:'registered'|'present'|'missing'|'unknown'|'invalid';references:Reference[]};
+const extensions:Record<string,Kind>={webp:'image',avif:'image',png:'image',jpg:'image',jpeg:'image',gif:'gif',mp4:'video',webm:'video',mp3:'audio',m4a:'audio',aac:'audio',wav:'audio',ogg:'audio',flac:'audio',opus:'audio',srt:'subtitle',vtt:'subtitle'};
+export function mediaKind(path:string):Kind{return extensions[path.slice(path.lastIndexOf('.')+1).toLowerCase()]||'unknown'}
+export function safeMediaPath(path:string){return path.length<=300&&path.startsWith('/media/story/')&&!/[\u0000-\u001f\u007f?#%\\]/u.test(path)&&!path.includes('..')&&!path.includes('//')&&!path.split('/').includes('.')&&mediaKind(path)!=='unknown'}
+const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
+export async function scanStoryMedia(root=resolve(__dirname,'../../web/public/media/story')):Promise<Scan>{
+ const files:FileEntry[]=[];let complete=true,visited=0;
+ const walk=async(dir:string,rel:string,depth:number):Promise<void>=>{
+  if(depth>12||visited>=10000){complete=false;return}
+  try{
+   const entries=await readdir(dir,{withFileTypes:true});
+   for(const entry of entries){
+    if(++visited>10000){complete=false;break}
+    const name=rel+'/'+entry.name,absolute=join(dir,entry.name);
+    if(entry.isSymbolicLink())continue;
+    if(entry.isDirectory()){await walk(absolute,name,depth+1);continue}
+    const path='/media/story'+name;
+    if(!entry.isFile()||!safeMediaPath(path))continue;
+    try{const stat=await lstat(absolute);if(stat.isFile()&&!stat.isSymbolicLink())files.push({path,kind:mediaKind(path),bytes:stat.size});else complete=false}catch{complete=false}
+   }
+  }catch{complete=false}
+ };
+ try{const stat=await lstat(root);if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('invalid root');await walk(root,'',0)}catch{complete=false}
+ return {files,complete,notice:complete?'已扫描 API 可见的项目素材目录。':'素材目录不可用或扫描受限；缺失状态暂无法确认。'};
+}
+export function buildMediaCatalog(assets:Asset[],seasons:Season[],revisions:Revision[],scan:Scan,revisionComplete=true){
+ const rows=new Map<string,MediaRow>();
+ for(const asset of assets)rows.set('asset:'+asset.key,{id:'asset:'+asset.key,kind:asset.kind==='builtin-svg'?'builtin-svg':'unknown',locator:asset.locator,registered:true,bytes:null,status:asset.kind==='builtin-svg'?'registered':'invalid',references:[]});
+ for(const f of scan.files)rows.set('file:'+f.path,{id:'file:'+f.path,kind:f.kind,locator:f.path,registered:false,bytes:f.bytes,status:'present',references:[]});
+ function builtin(key:string,reference:Reference){
+  const id='asset:'+key;let row=rows.get(id);
+  if(!row){row={id,kind:'builtin-svg',locator:key,registered:false,bytes:null,status:'missing',references:[]};rows.set(id,row)}
+  row.references.push({...reference,issues:[...reference.issues,...(row.status==='missing'?['未注册内置素材']:[])]});
+ }
+ function file(path:string,reference:Reference,expected:Kind){
+  const valid=safeMediaPath(path)&&isValidStoryMediaPath(path,expected),id='file:'+path;
+  let row=rows.get(id);
+  if(!row){row={id,kind:mediaKind(path),locator:path,registered:false,bytes:null,status:!safeMediaPath(path)?'invalid':scan.complete?'missing':'unknown',references:[]};rows.set(id,row)}
+  row.references.push({...reference,issues:[...reference.issues,...(!valid?['路径或媒体类型无效']:[])]});
+ }
+ for(const season of seasons)builtin(season.coverAssetKey,{chapterId:null,revisionId:null,version:null,title:season.title,level:season.level,published:true,scene:null,role:'cover',issues:[]});
+ let unreadable=0;
+ for(const revision of revisions){
+  if(!object(revision.payload)||!Array.isArray(revision.payload.scenes)){unreadable++;continue}
+  for(const [i,scene] of revision.payload.scenes.entries()){
+   if(!object(scene)){unreadable++;continue}
+   const ref={chapterId:revision.chapterId,revisionId:revision.id,version:revision.version,title:revision.title,level:revision.chapter.level,published:!!revision.publishedAt,scene:i+1,issues:[]};
+   if(typeof scene.art==='string')builtin(scene.art,{...ref,role:'art'});else unreadable++;
+   if(scene.media===undefined||scene.media===null)continue;
+   if(!object(scene.media)){unreadable++;continue}
+   const media=scene.media,issues=isValidStorySceneMedia(media)?[]:['场景媒体类型、封面或替代文本需检查'];
+   if(typeof media.src==='string')file(media.src,{...ref,role:'media',issues},String(media.type) as Kind);else unreadable++;
+   if(typeof media.poster==='string')file(media.poster,{...ref,role:'poster',issues},'image');
+  }
+ }
+ const items=[...rows.values()].sort((a,b)=>a.locator.localeCompare(b.locator)||a.id.localeCompare(b.id));
+ return {items,scanComplete:scan.complete,referenceComplete:revisionComplete&&unreadable===0,revisionCount:revisions.length,unreadable,notice:scan.notice};
+}

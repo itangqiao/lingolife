@@ -14,6 +14,7 @@ import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
+import { buildMediaCatalog, scanStoryMedia } from './studio-media';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
@@ -51,6 +52,14 @@ export class StoryCmsController{
  @Get('quality/senses') async qualitySenses(){return this.db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000})}
  @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
+ @Get('media') async media(){
+  const [assets,seasons,revisions]=await this.db.$transaction([
+   this.db.storyAsset.findMany({orderBy:{key:'asc'}}),
+   this.db.storySeason.findMany({select:{level:true,title:true,coverAssetKey:true}}),
+   this.db.storyRevision.findMany({orderBy:{id:'asc'},take:5001,select:{id:true,chapterId:true,version:true,title:true,publishedAt:true,payload:true,chapter:{select:{level:true}}}})
+  ]);
+  return buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000);
+ }
  @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown}){
   return dictionaryCatalog(this.db,query);
  }

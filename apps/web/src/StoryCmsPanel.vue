@@ -4,6 +4,8 @@ import ContentStudioAssistant from './ContentStudioAssistant.vue';
 import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
+import ContentStudioMedia from './ContentStudioMedia.vue';
+import type { MediaCatalog } from './studio-media-types';
 import SenseCurationPanel from './SenseCurationPanel.vue';
 import { useVocabulary } from './vocabulary-state';
 import { recentStudioDrafts, studioSection as sectionForTab, type StudioLevel as Level, type StudioTab, type ChapterStatus } from './content-studio';
@@ -175,6 +177,13 @@ function openBankDictionary(id:string){
  changeTab('dictionary');
 }
 function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
+const mediaCatalog=ref<MediaCatalog|null>(null);
+function loadMedia(){void run(async()=>{mediaCatalog.value=await api<MediaCatalog>('/media')})}
+function openMediaReference(id:string,revision:string){
+ if(!allowLeave())return;
+ const target=catalog.value?.chapters.find(c=>c.id===id);
+ void run(async()=>{await load(id,revision);if(target){level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''}});
+}
 function changeTab(value:typeof tab.value){
  if(assistantBusy.value||busy.value||cardLocked.value)return;
  if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
@@ -182,6 +191,7 @@ function changeTab(value:typeof tab.value){
  tab.value=value;
  if(value==='dictionary')loadDictionary();
  if(value==='quality')loadQuality();
+ if(value==='assets')loadMedia();
 }
 async function fetchDictionary(){
  const query=new URLSearchParams({q:dictSearch.value,bankId:dictBank.value,level:dictLevel.value,profileLevel:dictProfileLevel.value,status:dictStatus.value,page:String(dictionaryPage.value)});
@@ -243,7 +253,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  <section v-else-if="tab==='quality'" class="panel quality-panel"><div class="section-title"><div><h2>课程质量审查</h2><p class="sub">按最新发布章节检查结构与证据，保留历史版本。逐章审核表达自然度和语义。</p></div><button class="quiet" :disabled="busy" @click="loadQuality">重新扫描</button></div>
  <template v-if="quality"><div class="row"><button class="quiet" :class="{active:qualityView==='chapters'}" @click="qualityView='chapters'">章节问题</button><button class="quiet" :class="{active:qualityView==='senses'}" @click="qualityView='senses'">义项审核队列 · {{senseAudit?.total??0}}</button></div><div v-if="qualityView==='senses'&&senseAudit"><p class="sub">{{senseAudit.notice}}</p><p>{{senseAudit.total}} 个待人工核对义项 · {{senseAudit.ungraded}} 个缺少完整等级来源</p><div class="row"><input v-model="senseQuery" @input="sensePage=1" placeholder="搜索词或释义"><select v-model="qualityLevel" @change="sensePage=1"><option value="all">全部等级</option><option v-for="l in ['A2','B1','B2']" :key="l" :value="l">{{l}}</option></select></div><article v-for="i in sensePageItems" :key="i.senseId" class="quality-card"><div class="section-title"><div><strong>{{i.text}} · {{i.meaning}}</strong><p class="sub">{{i.status==='ungraded'?'待分级':'已有来源待核对'}} · {{i.occurrences}} 次章节关联</p></div><button class="quiet" :disabled="busy" @click="reviewFromQueue(i)">人工审核</button></div><details><summary>语境与词表线索</summary><div v-for="c in i.contexts" :key="c.revisionId"><small>{{c.chapterId}} · {{c.level}}</small><p lang="en">{{c.excerpt}}</p></div><p v-if="!i.profiles.length" class="sub">暂无精确词头匹配；可在词典中核查。</p><p v-for="p in i.profiles" :key="p.source.id+':'+p.rowNumber" class="sub">{{p.headword}} · {{p.pos}} · {{p.cefr}} · <a :href="p.source.sourceUrl" target="_blank" rel="noopener noreferrer">{{p.source.title}} {{p.source.version}}</a>（词头参考）</p><p v-for="a in i.reviewedAlternatives" :key="a.id" class="sub">已审核候选：{{a.cefr}} · {{a.meaning}} · {{a.evidence}}（需编辑版本后采用）</p></details></article><p v-if="!senseResults.length" class="sub">暂无符合条件的义项。</p><div class="row"><button class="quiet" :disabled="sensePage<=1" @click="sensePage--">上一页</button><span>{{sensePage}} / {{Math.max(1,Math.ceil(senseResults.length/15))}}</span><button class="quiet" :disabled="sensePage*15>=senseResults.length" @click="sensePage++">下一页</button></div></div><template v-else><div class="quality-grid"><article v-for="l in quality.levels" :key="l.level" class="quality-card"><h3>{{l.level}} · {{l.chapters}} 章</h3><p>{{l.words.toLocaleString()}} 词 · {{l.targets}} 项目标词</p><p>精确复现 {{l.verifiedReviews}} / {{l.reviews}} · 待分级 {{l.ungraded}} 项</p><p>复现间隔：相邻 {{l.gaps.adjacent}} · 2–3章 {{l.gaps.twoToThree}} · 4章以上 {{l.gaps.fourOrMore}}</p><p>平均 {{l.gaps.mean??'—'}} 章 · 听力 {{l.listeningQuestions}} 题 · {{l.flagged}} 章有待核查项</p></article></div><p class="sub">{{quality.notice}}</p><div class="row"><label>等级 <select v-model="qualityLevel"><option value="all">全部</option><option v-for="l in ['A2','B1','B2']" :key="l" :value="l">{{l}}</option></select></label><label>筛选 <select v-model="qualityFilter"><option value="issues">待核查章节</option><option value="ungraded">有待分级义项</option><option value="all">全部章节</option></select></label></div>
  <article v-for="c in qualityRows" :key="c.id" class="quality-card"><div class="section-title"><div><strong>{{c.id}} · {{c.title}}</strong><p class="sub">{{c.zh}} · {{c.revisionId}}</p></div><button class="quiet" :disabled="busy" @click="editQualityChapter(c.id)">进入章节编辑</button><button v-if="c.issues.some(i=>i.kind==='review-without-prior')" class="quiet" :disabled="busy" @click="repairChapter(c)">更正复现标签并发布</button></div><p>{{c.words}} 词 · 近似平均句长 {{c.averageSentenceWords}} 词 · 最长 {{c.longestSentenceWords}} 词 · 复现 {{c.verifiedReviews}} / {{c.reviews}} · 待分级 {{c.ungraded}} · 听力 {{c.listeningQuestions}} 题</p><p v-for="(issue,i) in c.issues" :key="i" class="sub"><strong>{{qualityLabels[issue.kind]||issue.kind}}</strong>：{{issue.detail}}</p><p v-if="!c.issues.length" class="sub">本次结构扫描未发现异常；仍需人工审核。</p></article><p v-if="!qualityRows.length" class="sub">暂无符合筛选条件的章节。</p></template></template><p v-else class="sub">{{busy?'正在扫描课程…':'尚未读取质检报告。'}}</p></section>
- <section v-else-if="tab==='assets'" class="panel"><h2>素材库</h2><p class="sub">已注册的内置 SVG 场景。GIF、图片与短视频文件放入 apps/web/public/media/story/，再从章节编辑器填写路径；媒体引用随章节版本保存。</p><div class="asset-grid"><div v-for="a in catalog?.assets||[]" :key="a.key"><StoryIllustration :art="a.locator" :caption="a.key"/><p class="sub">{{a.key}} · {{a.kind}}</p></div></div></section>
+ <ContentStudioMedia v-else-if="tab==='assets'" :catalog="mediaCatalog" :busy="busy" @refresh="loadMedia" @open-revision="openMediaReference"/>
  <section v-else-if="tab==='import'" class="panel"><h2>导入内容包</h2><p class="sub">可导入新章节或批量更新现有章节。输入 format: 1 的内容 JSON，校验后只保存草稿。</p><label class="file">选择 JSON 文件<input type="file" accept=".json,application/json" @change="readImport"></label><textarea v-model="importText" rows="15" placeholder="粘贴 JSON 内容包" aria-label="JSON 内容包"></textarea><div class="row"><button class="quiet" :disabled="busy||!importText.trim()" @click="validateImport">校验 JSON</button><button :disabled="busy||!importText.trim()" @click="saveImport">保存为草稿</button></div></section>
  </template>
 </main>
