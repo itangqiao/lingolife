@@ -8,7 +8,9 @@ import { previewKnownWords, applyKnownWords } from './known-word-import';
 import { readReadingCatalog, startReadingLab, lookupReadingLab, finishReadingLab, readDocumentCoverage, readReadingGrowth } from './reading-lab';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { listFrequencySnapshots, readFrequencyQueue } from './frequency-queue';
-import { expansionQueue, expansionKind, confirmExpansion } from './breadth-expansion';
+import { expansionQueue, expansionKind, confirmExpansion, deferExpansion } from './breadth-expansion';
+import { readBreadthGaps } from './breadth-gaps';
+import { saveGapBatch } from './breadth-gap-batch';
 import { readBreadthStatus, recordBreadthDecision, type BreadthAction } from './breadth-learning';
 import { readCorpusCollocations, saveCorpusCollocation } from './corpus-collocations';
 import { dictionaryReferences } from './ecdict-import';
@@ -19,6 +21,7 @@ import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { missingExampleQueue, fillSenseExample } from './personal-sense-examples';
 import { inspectCurationQuality } from './curation-quality';
+import { curationBatchItems } from './curation-history';
 import { listSenseExamples, saveSenseExample, recordSenseExample, manageSenseExample, type ExampleAction } from './sense-example-library';
 import { readCollocations, saveCollocation, archiveCollocation, setCollocationMastery, type CollocationKind } from './sense-collocations';
 import { readContextReport } from './sense-context-diagnostics';
@@ -73,7 +76,18 @@ class ReferenceBackfillItemDto { @IsString() @MaxLength(100) wordId!:string; @Is
 class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>ReferenceBackfillItemDto) items!:ReferenceBackfillItemDto[]; }
 const referenceBackfillSelect={id:true,text:true,normalized:true,part:true,meaning:true,lexemeKey:true,lexeme:{select:{text:true,profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},senses:{select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}} satisfies Prisma.WordSelect;
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
+class GapDraftDto {
+ @IsIn(['sense','collocation']) kind!:'sense'|'collocation';
+ @IsString() @MaxLength(200) wordId!:string; @IsString() @MaxLength(200) expectedText!:string;
+ @IsString() @MaxLength(128) snapshotId!:string; @IsString() @MaxLength(2000) meaning!:string;
+ @IsOptional() @IsString() @MaxLength(100) part?:string; @IsOptional() @IsString() @MaxLength(4000) example?:string;
+ @IsOptional() @IsString() @MaxLength(2200) sourceLine?:string;
+ @IsOptional() @IsString() @MaxLength(32) pos?:string; @IsOptional() @IsString() @MaxLength(32) relation?:string; @IsOptional() @IsString() @MaxLength(200) partner?:string;
+ @IsOptional() @IsString() @MaxLength(200) senseId?:string; @IsOptional() @IsString() @MaxLength(200) senseFingerprint?:string; @IsOptional() @IsString() @MaxLength(200) phrase?:string;
+}
+class GapBatchDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({each:true}) @Type(()=>GapDraftDto) items!:GapDraftDto[]; }
 class ExpansionConfirmDto { @IsString() @MaxLength(200) senseId!:string; @IsString() @MaxLength(200) senseFingerprint!:string; @IsOptional() @IsString() @MaxLength(200) fingerprint?:string; @IsOptional() @IsInt() @Min(0) version?:number; }
+class ExpansionDeferDto extends ExpansionConfirmDto { @IsUUID() requestId!:string; }
 class BreadthDecisionDto { @IsUUID() id!:string; @IsIn(['known','later']) action!:BreadthAction; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class KnownWordsDto { @IsString() @MaxLength(2000000) text!:string; @IsIn(['txt','csv','tsv']) format!:'txt'|'csv'|'tsv'; @IsInt() @Min(0) @Max(100) column!:number; @IsBoolean() header!:boolean; @IsString() @MaxLength(255) sourceName!:string; }
@@ -109,9 +123,9 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationFeedback:await tx.wordSenseCollocationFeedback.findMany(),wordSenseCollocationRevisions:await tx.wordSenseCollocationRevision.findMany(),wordSenseErrorTransfers:await tx.wordSenseErrorTransfer.findMany(),wordSenseCollocationCompositions:await tx.wordSenseCollocationComposition.findMany(),wordSenseCompositionFeedback:await tx.wordSenseCompositionFeedback.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),senseCurationBatches:await tx.senseCurationBatch.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationFeedback:await tx.wordSenseCollocationFeedback.findMany(),wordSenseCollocationRevisions:await tx.wordSenseCollocationRevision.findMany(),wordSenseErrorTransfers:await tx.wordSenseErrorTransfer.findMany(),wordSenseCollocationCompositions:await tx.wordSenseCollocationComposition.findMany(),wordSenseCompositionFeedback:await tx.wordSenseCompositionFeedback.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
-      reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),intensiveDictationAttempts:await tx.intensiveDictationAttempt.findMany(),mediaVocabularyCaptures:await tx.mediaVocabularyCapture.findMany(),
+      reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),intensiveDictationAttempts:await tx.intensiveDictationAttempt.findMany(),mediaVocabularyCaptures:await tx.mediaVocabularyCapture.findMany(),wordFamilies:await tx.wordFamily.findMany(),wordFamilyMembers:await tx.wordFamilyMember.findMany(),wordFamilyAttempts:await tx.wordFamilyAttempt.findMany(),wordFormationAttempts:await tx.wordFormationAttempt.findMany(),wordFormationTransferAttempts:await tx.wordFormationTransferAttempt.findMany(),wordFamilyRelationReviews:await tx.wordFamilyRelationReview.findMany(),semanticContrastAttempts:await tx.semanticContrastAttempt.findMany(),registerRewriteAttempts:await tx.registerRewriteAttempt.findMany(),rewriteDiagnostics:await tx.rewriteDiagnostic.findMany(),rewriteDiagnosticIssues:await tx.rewriteDiagnosticIssue.findMany(),errorDrillAttempts:await tx.errorDrillAttempt.findMany(),errorRetentionAttempts:await tx.errorRetentionAttempt.findMany(),grammarPathAttempts:await tx.grammarPathAttempt.findMany(),sentenceStructureAttempts:await tx.sentenceStructureAttempt.findMany(),personalSentences:await tx.personalSentence.findMany(),personalSentenceAnalyses:await tx.personalSentenceAnalysis.findMany(),personalSentenceReadingAttempts:await tx.personalSentenceReadingAttempt.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
       chatSessions:await tx.chatSession.findMany(),chatMessages:await tx.chatMessage.findMany(),
       legacyBackups:await tx.legacyBackup.findMany(),legacyLearningHistory:await tx.legacyLearningHistory.findMany(),vocabularyEncounters:await tx.vocabularyEncounter.findMany(),lifeEventAttempts:await tx.lifeEventAttempt.findMany(),storyChapterCompletions:await tx.storyChapterCompletion.findMany(),storyTargetFeedback:await tx.storyTargetFeedback.findMany(),senseReviewCards:await tx.senseReviewCard.findMany(),senseReviewLogs:await tx.senseReviewLog.findMany(),senseUsageAttempts:await tx.senseUsageAttempt.findMany(),storyRoleScenarios:await tx.storyRoleScenario.findMany(),storyRoleSessions:await tx.storyRoleSession.findMany(),storyWorldCharacters:await tx.storyWorldCharacter.findMany(),storyWorldEvents:await tx.storyWorldEvent.findMany(),storyWorldStates:await tx.storyWorldState.findMany(),storyWorldDecisions:await tx.storyWorldDecision.findMany(),storyLifePlaces:await tx.storyLifePlace.findMany(),storyLifeActivities:await tx.storyLifeActivity.findMany(),storyLifeActions:await tx.storyLifeAction.findMany(),storyMissionClaims:await tx.storyMissionClaim.findMany(),storyListeningLessons:await tx.storyListeningLesson.findMany(),storyListeningAttempts:await tx.storyListeningAttempt.findMany(),topicVocabularyAttempts:await tx.topicVocabularyAttempt.findMany(),spiralGrammarAttempts:await tx.spiralGrammarAttempt.findMany(),coreReadingSignals:await tx.coreReadingSignal.findMany(),coreTransferAttempts:await tx.coreTransferAttempt.findMany(),coreReadingCaptures:await tx.coreReadingCapture.findMany(),storyAssets:await tx.storyAsset.findMany(),storySeasons:await tx.storySeason.findMany(),storyVolumes:await tx.storyVolume.findMany(),storyChapters:await tx.storyChapter.findMany(),storyRevisions:await tx.storyRevision.findMany(),lexemes:await tx.lexeme.findMany(),lexemeSenses:await tx.lexemeSense.findMany(),vocabularyProfileSources:await tx.vocabularyProfileSource.findMany(),lexemeProfiles:await tx.lexemeProfile.findMany(),pronunciationSources:await tx.pronunciationSource.findMany(),lexemePronunciations:await tx.lexemePronunciation.findMany(),storyRevisionTargets:await tx.storyRevisionTarget.findMany(),frequencySnapshots:await tx.vocabularyFrequencySnapshot.findMany(),lexemeFrequencies:await tx.lexemeFrequency.findMany(),corpusCollocationSnapshots:await tx.corpusCollocationSnapshot.findMany(),lexemeCorpusCollocations:await tx.lexemeCorpusCollocation.findMany(),dictionaryImportSnapshots:await tx.dictionaryImportSnapshot.findMany(),dictionaryEntryReferences:await tx.dictionaryEntryReference.findMany(),wordBreadthStates:await tx.wordBreadthState.findMany(),wordBreadthDecisions:await tx.wordBreadthDecision.findMany(),knownVocabularyImports:await tx.knownVocabularyImport.findMany(),knownVocabularyImportEntries:await tx.knownVocabularyImportEntry.findMany(),readingLabSessions:await tx.readingLabSession.findMany(),readingRadarPlans:await tx.readingRadarPlan.findMany(),vocabularyDailySnapshots:await tx.vocabularyDailySnapshot.findMany()
@@ -394,7 +408,10 @@ export class AppController {
   @Post('words/:id/corpus-collocations/save') async saveCorpus(@Param('id') id:string,@Body() dto:CorpusSaveDto){return saveCorpusCollocation(this.db,id,dto);}
   @Get('words/:id/dictionary-references') async dictionaryReference(@Param('id') id:string){const result=await dictionaryReferences(this.db,id);if(!result)throw new NotFoundException('词汇不存在');return result;}
   @Patch('words/:id/senses/:senseId/collocations/:collocationId/mastery') async collocationMastery(@Param('id') id:string,@Param('senseId') senseId:string,@Param('collocationId') collocationId:string,@Body() dto:CollocationMasteryDto){return setCollocationMastery(this.db,id,senseId,collocationId,dto);}
-  @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly});}
+  @Post('vocabulary/breadth/expansion/:kind/:id/later') async expansionLater(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionDeferDto){return deferExpansion(this.db,expansionKind(kind),id,dto);}
+  @Get('vocabulary/breadth/gaps') async breadthGaps(@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('page') page:unknown,@Query('filter') filter:unknown,@Query('minimum') minimum:unknown,@Query('sort') sort:unknown){return readBreadthGaps(this.db,{snapshotId,band,page,filter,minimum,sort});}
+  @Post('vocabulary/breadth/gaps/batch') async saveBreadthGapBatch(@Body() dto:GapBatchDto){return saveGapBatch(this.db,dto.items);}
+  @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown,@Query('ids') ids:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly,ids});}
   @Patch('vocabulary/breadth/expansion/:kind/:id') async expansionConfirm(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionConfirmDto){return confirmExpansion(this.db,expansionKind(kind),id,dto);}
   @Get('vocabulary/breadth/status') async breadthStatus(){return readBreadthStatus(this.db);}
   @Post('words/:id/breadth-decision') async breadthDecision(@Param('id') id:string,@Body() dto:BreadthDecisionDto){return recordBreadthDecision(this.db,id,dto);}
@@ -541,10 +558,25 @@ export class AppController {
       return inspectCurationQuality(items,words);
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   }
+  @Get('vocabulary/curation-history') async curationHistory(@Query('bankId') bankId?:string,@Query('page') rawPage?:string){
+    const page=Number(rawPage??'1');if(!Number.isSafeInteger(page)||page<1||page>100000)throw new BadRequestException('页码无效');
+    const where=bankId?{bankId}:{};
+    return this.db.$transaction(async tx=>{
+      const total=await tx.senseCurationBatch.count({where});
+      const items=await tx.senseCurationBatch.findMany({where,orderBy:[{createdAt:'desc'},{id:'desc'}],skip:(page-1)*20,take:20,select:{id:true,bankId:true,bankName:true,submitted:true,created:true,duplicates:true,updatedWords:true,createdAt:true}});
+      return {total,page,items};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+  }
+  @Get('vocabulary/curation-history/:batchId') async curationHistoryDetail(@Param('batchId') batchId:string){
+    const batch=await this.db.senseCurationBatch.findUnique({where:{id:batchId}});
+    if(!batch)throw new NotFoundException('建卡批次不存在');
+    return batch;
+  }
   @Post('banks/:id/sense-curation') async saveBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationDto){
     let items;try{items=normalizeCurationItems(dto.items)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}
     return this.db.$transaction(async tx=>{
-      if(!await tx.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
+      const bank=await tx.bank.findUnique({where:{id},select:{id:true,name:true}});if(!bank)throw new NotFoundException('词库不存在');
+      const names=new Map<string,string>();
       const wordIds=[...new Set(items.map(x=>x.wordId))];
       const members=await tx.bankWord.findMany({where:{bankId:id,wordId:{in:wordIds}},select:{wordId:true}});
       if(members.length!==wordIds.length)throw new BadRequestException('部分词条不属于当前词库，请刷新后重试');
@@ -553,10 +585,12 @@ export class AppController {
         await tx.$queryRaw`SELECT id FROM "Word" WHERE id = ${wordId} FOR UPDATE`;
         const word=await tx.word.findUnique({where:{id:wordId},select:{text:true}});
         if(!word||dto.items.some(item=>item.wordId.trim()===wordId&&item.expectedText!==undefined&&item.expectedText!==word.text))throw new ConflictException('部分草稿的词条已改名，请定位词条并重新核对');
+        names.set(wordId,word.text);
       }
-      const created=await tx.wordSense.createManyAndReturn({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true,select:{id:true,fingerprint:true,example:true}});
+      const created=await tx.wordSense.createManyAndReturn({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true,select:{id:true,wordId:true,fingerprint:true,example:true}});
       for(const sense of created)await recordSenseExample(tx,sense.id,sense.fingerprint,sense.example,{sourceKind:'manual'});
       let updatedWords=0;
+      const partChanges:{wordId:string;before:string;after:string}[]=[];
       for(const [wordId,parts] of groupCurationParts(items)){
         const current=await tx.word.findUnique({where:{id:wordId},select:{part:true}});
         if(!current)throw new ConflictException('词条已变化，请刷新后重试');
@@ -564,9 +598,11 @@ export class AppController {
         if(part===current.part)continue;
         const updated=await tx.word.updateMany({where:{id:wordId,part:current.part},data:{part}});
         if(updated.count!==1)throw new ConflictException('词条词性已被修改，本批义项未保存，请刷新后重试');
-        updatedWords++;
+        updatedWords++;partChanges.push({wordId,before:current.part,after:part});
       }
-      return {created:created.length,duplicates:items.length-created.length,updatedWords};
+      const duplicates=items.length-created.length;
+      const batch=await tx.senseCurationBatch.create({data:{bankId:id,bankName:bank.name,submitted:items.length,created:created.length,duplicates,updatedWords,items:curationBatchItems(items,created,names),partChanges},select:{id:true}});
+      return {created:created.length,duplicates,updatedWords,batchId:batch.id};
     },{timeout:60000});
   }
   @Post('banks/:id/words') async importWords(@Param('id') id:string,@Body() dto:ImportDto) {

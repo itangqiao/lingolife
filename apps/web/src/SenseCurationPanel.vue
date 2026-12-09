@@ -2,6 +2,8 @@
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, selectedDraftRows, deselectDraftAt, type DraftEntry } from './curation-drafts';
 import SenseExampleQueue from './SenseExampleQueue.vue';
+import CurationHistory from './CurationHistory.vue';
+const historyRevision=ref(0);
 import { splitGloss, stageSplitDrafts } from './curation-split';
 import { filterQualityRows, qualityFilters, type QualityFilter } from './curation-quality-filter';
 import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut, denseDraftRows, filterDenseDraftRows, type DenseDraftFilter } from './curation-batch';
@@ -256,6 +258,7 @@ async function save(){
   try{
     const submittedBank=bankId.value,submitted=selectedItems.value,entries=bankDrafts.value.filter(e=>e.drafts.some(d=>d.selected));
     const saved=await request<{created:number;duplicates:number;updatedWords:number}>('/banks/'+encodeURIComponent(submittedBank)+'/sense-curation',{method:'POST',body:JSON.stringify({items:submitted})});
+    historyRevision.value++;
     notice.value='已保存 '+saved.created+' 条义项；重复跳过 '+saved.duplicates+' 条；同步词条词性摘要 '+saved.updatedWords+' 个。';
     savedBank.value=submittedBank;
     for(const entry of entries)persistDraft({...entry,drafts:remainingAfterSave(entry.drafts)});
@@ -294,6 +297,7 @@ async function save(){
       <div v-if="result" class="curation-gaps">
         <span>词条资料待补：词性 {{result.missing.part}} · 释义 {{result.missing.meaning}} · 音标 {{result.missing.phonetic}} · 例句 {{result.missing.example}}</span>
       </div>
+      <CurationHistory :bank-id="bankId" :revision="historyRevision"/>
       <SenseExampleQueue v-if="bankId" :key="bankId" :bank-id="bankId" @saved="load(true)" @open-change="exampleQueueOpen=$event"/>
       <p v-if="exampleQueueOpen" class="sub">请完成或收起例句维护队列后继续建卡。</p>
       <p class="sub">每条义项单独选择词性和释义。来源词表的词性与共享词典的释义各自展示，系统保留它们的来源关系；你确认组合后才写入个人义项。审核状态和来源资料不会自动继承为个人审核结论。</p>
