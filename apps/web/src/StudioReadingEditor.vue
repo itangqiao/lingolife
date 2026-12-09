@@ -3,7 +3,7 @@ import {computed,ref,watch} from 'vue';
 import {reviewStudioCandidate,readingCandidateIssues,readingWordCount,type Candidate} from './studio-candidate';
 import type {CreationLevel} from './studio-library';
 const props=defineProps<{assetId:string;raw:string;level:CreationLevel;saved:boolean;disabled:boolean}>();
-const emit=defineEmits<{updateRaw:[raw:string];busy:[value:boolean]}>();
+const emit=defineEmits<{updateRaw:[raw:string];busy:[value:boolean];dirty:[value:boolean]}>();
 const form=ref<Candidate|null>(null),error=ref(''),notice=ref(''),busy=ref(false),confirmed=ref(false),published=ref<string|null>(null);
 type Audit={words:number;targets:number;questions:number;profile:{available:boolean;total:number;atOrBelow:number;above:number;ambiguous:number;unlisted:number}|null;notice:string};
 const audit=ref<Audit|null>(null);
@@ -12,11 +12,14 @@ const fingerprint=computed(()=>form.value?JSON.stringify(form.value):'');
 const clean=computed(()=>reviewStudioCandidate(fingerprint.value,'reading',props.level));
 const issues=computed(()=>[...clean.value.issues,...(clean.value.candidate?readingCandidateIssues(clean.value.candidate):[])]);
 const synced=computed(()=>!!source.value.candidate&&fingerprint.value===JSON.stringify(source.value.candidate));
+const formDirty=computed(()=>!!form.value&&!synced.value);
+watch(formDirty,value=>emit('dirty',value),{immediate:true,flush:'sync'});
 const locked=computed(()=>props.disabled||busy.value);
 watch(()=>[props.assetId,props.raw,props.level],()=>{form.value=source.value.candidate?JSON.parse(JSON.stringify(source.value.candidate)):null;audit.value=null;confirmed.value=false;published.value=null;error.value='';notice.value='';},{immediate:true});
 watch(fingerprint,()=>{audit.value=null;confirmed.value=false;published.value=null;},{flush:'sync'});
 function initialize(){if(locked.value)return;if(props.raw.trim()&&!window.confirm('创建空白结构化阅读候选？原始模型回复保持不变。'))return;form.value={format:1,mode:'reading',level:props.level,title:'',paragraphs:['',''],vocabulary:[{text:'',meaning:''}],mainIdea:'',questions:[{prompt:'',options:['',''],answer:0,explanation:''},{prompt:'',options:['',''],answer:0,explanation:''}]}}
-function apply(){if(locked.value||!form.value||issues.value.length)return;emit('updateRaw',JSON.stringify(clean.value.candidate,null,2));notice.value='已更新上方候选正文，请保存修订。'}
+function apply(){if(locked.value||!form.value||issues.value.length)return;emit('updateRaw',JSON.stringify(clean.value.candidate));notice.value='已更新上方候选正文，请保存修订。'}
+function discardForm(){if(locked.value||!window.confirm('放弃未应用的字段修改？'))return;form.value=source.value.candidate?JSON.parse(JSON.stringify(source.value.candidate)):null}
 async function run(path:'audit'|'publish'){
  if(locked.value||!props.saved||!synced.value||issues.value.length)return;
  if(path==='publish'&&(!confirmed.value||!audit.value||!window.confirm('将这份已保存阅读候选发布为独立阅读材料？原有文章和进度保留。')) )return;
@@ -42,7 +45,7 @@ async function run(path:'audit'|'publish'){
   <div class="row"><strong>理解题</strong><button type="button" class="quiet" :disabled="locked||form.questions.length>=12" @click="form.questions.push({prompt:'',options:['',''],answer:0,explanation:''})">添加题目</button></div>
   <article v-for="(q,i) in form.questions" :key="i" class="edit-row"><label>题目 {{i+1}}<input v-model="q.prompt" maxlength="1000" :disabled="locked"></label><div v-for="(_,j) in q.options" :key="j" class="word-row"><input v-model="q.options[j]" :aria-label="'选项 '+(j+1)" maxlength="500" :disabled="locked"><button type="button" class="quiet" :disabled="locked||q.options.length<=2" @click="q.options.splice(j,1);q.answer=0">移除选项</button></div><div class="row"><button type="button" class="quiet" :disabled="locked||q.options.length>=5" @click="q.options.push('')">添加选项</button><label>正确答案<select v-model.number="q.answer" :disabled="locked"><option v-for="(_,j) in q.options" :key="j" :value="j">{{j+1}}</option></select></label><button type="button" class="quiet" :disabled="locked||form.questions.length<=2" @click="form.questions.splice(i,1)">移除题目</button></div><label>解析<textarea v-model="q.explanation" rows="2" maxlength="2000" :disabled="locked"></textarea></label></article>
   <p v-for="issue in issues" :key="issue" class="sub">{{issue}}</p>
-  <div class="row"><button type="button" :disabled="locked||!issues.length&&synced||!!issues.length" @click="apply">应用字段到候选正文</button><button type="button" class="quiet" :disabled="locked||!saved||!synced||!!issues.length" @click="run('audit')">难度扫描</button></div>
+  <div class="row"><button type="button" :disabled="locked||synced||!!issues.length" @click="apply">应用字段到候选正文</button><button v-if="formDirty" type="button" class="quiet" :disabled="locked" @click="discardForm">放弃字段修改</button><button type="button" class="quiet" :disabled="locked||!saved||!synced||!!issues.length" @click="run('audit')">难度扫描</button></div>
   <p v-if="!saved||!synced" class="sub">先应用字段并保存候选修订。</p>
   <template v-if="audit"><p>{{audit.words}} 词次 · {{audit.targets}} 个目标词 · {{audit.questions}} 题</p><p v-if="audit.profile?.available" class="sub">词表范围内 {{audit.profile.atOrBelow}} · 偏高 {{audit.profile.above}} · 跨级 {{audit.profile.ambiguous}} · 未收录 {{audit.profile.unlisted}}</p><p v-else class="sub">当前等级或词表暂不支持自动扫描，请人工核对。</p><p class="sub">{{audit.notice}}</p><label class="review-check"><input v-model="confirmed" type="checkbox" :disabled="locked"> 已核对正文、目标等级、目标词和正确答案</label><button type="button" :disabled="locked||!confirmed||!saved||!synced||!!issues.length" @click="run('publish')">发布为阅读材料</button></template>
  </template>

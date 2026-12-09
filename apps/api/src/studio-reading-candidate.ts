@@ -44,13 +44,17 @@ export function reviewStudioCandidate(raw:string,mode:CandidateMode,level:Creati
 
 export function readingCandidateIssues(candidate:Candidate):string[]{
  if(candidate.mode!=='reading'||!candidate.paragraphs||!candidate.vocabulary)return ['需要完整阅读候选'];
- const body=candidate.paragraphs.join('\n\n');
- const tokens=(text:string)=>(text.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").match(/[a-z]+(?:['-][a-z]+)*/g)||[]);
- const words=tokens(body),seen=new Set<string>(),issues:string[]=[];
+ const normalize=(text:string)=>text.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'");
+ const paragraphs=candidate.paragraphs.map(normalize);
+ const words=paragraphs.flatMap(p=>p.match(/[a-z]+(?:['-][a-z]+)*/g)||[]);
+ const seen=new Set<string>(),issues:string[]=[];
  if(words.length<30)issues.push('正文至少需要 30 个英文词次');
  for(const v of candidate.vocabulary){
-  const term=tokens(v.text),key=term.join(' ');
-  if(!term.length||!words.some((_,i)=>term.every((word,j)=>words[i+j]===word)))issues.push('目标词未在正文精确出现：'+v.text);
+  const key=normalize(v.text).trim().replace(/\s+/g,' ');
+  const term=key.split(' ');
+  const valid=term.every(word=>/^[a-z]+(?:['-][a-z]+)*$/.test(word));
+  const pattern=valid?new RegExp("(^|[^a-z'\u002d])"+term.join('\\s+')+"(?=$|[^a-z'\u002d])"):null;
+  if(!pattern||!paragraphs.some(p=>pattern.test(p)))issues.push('目标词未在正文精确出现：'+v.text);
   if(seen.has(key))issues.push('重复目标词：'+v.text);
   seen.add(key);
  }
