@@ -7,7 +7,18 @@ type Item={novelContext?:boolean;id:string;kind:'meaning'|'blank'|'choice'|'prod
 type Result={response?:string;explanation?:string|null;referenceLabel?:string|null;referenceLevel?:string|null;novelContext?:boolean;correct:boolean;answer:string;wordText:string;meaning:string;example:string;part:string};
 const scope=ref(props.current??''),mode=ref<Mode>(props.initialMode??'mixed'),items=ref<Item[]>([]),results=ref<Result[]>([]),index=ref(0),answer=ref(''),pending=ref(''),feedback=ref<Result|null>(null),started=ref(false),busy=ref(false),error=ref('');
 const item=computed(()=>items.value[index.value]);
+type ModelFeedback={provider:'api'|'codex';createdAt:string;feedback:{corrected:string;natural:string;issues:{category:string;excerpt:string;replacement:string;reason:string}[];note:string}};
+const provider=ref<'api'|'codex'>('codex'),modelFeedback=ref<ModelFeedback|null>(null),modelError=ref('');
+const categories:Record<string,string>={grammar:'语法',collocation:'搭配','word-choice':'用词',spelling:'拼写',punctuation:'标点',clarity:'清晰度'};
 const correctCount=computed(()=>results.value.filter(r=>r.correct).length);
+function reviewExpression(){void run(async()=>{
+  if(!item.value||!feedback.value||mode.value!=='collocation-production'||modelFeedback.value)return;
+  if(!window.confirm('将已提交的英文句子、目标搭配和中文含义发送至所选模型服务？请确认内容不含敏感信息。可能消耗模型额度。'))return;
+  modelError.value='';
+  try{modelFeedback.value=await api<ModelFeedback>('/'+encodeURIComponent(item.value.id)+'/feedback',{provider:provider.value,consent:true})}
+  catch(e){modelError.value=e instanceof Error?e.message:'模型检查失败'}
+})}
+
 const isCollocation=computed(()=>mode.value==='collocation'||mode.value==='collocation-recall'||mode.value==='collocation-contrast'||mode.value==='collocation-production');
 async function api<T>(path:string,data:unknown):Promise<T>{
   const r=await fetch('/api/practice/'+(isCollocation.value?'collocation-quiz':'personal-sense-quiz')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -28,9 +39,9 @@ function submit(value:string){void run(async()=>{
   if(!item.value||feedback.value||!value.trim())return;
   pending.value ||= value.trim();
   const result=await api<Result>('/'+encodeURIComponent(item.value.id)+'/answer',{answer:pending.value});
-  feedback.value=result;results.value.push(result);pending.value='';
+  feedback.value=result;results.value.push(result);pending.value='';modelFeedback.value=null;modelError.value='';
 })}
-function next(){index.value++;answer.value='';feedback.value=null;pending.value='';error.value=''}
+function next(){index.value++;answer.value='';feedback.value=null;pending.value='';error.value='';modelFeedback.value=null;modelError.value=''}
 function finish(){
   if(busy.value)return;
   if(item.value&&!window.confirm('结束练习？已提交的答题记录会保留。'))return;
@@ -72,7 +83,20 @@ function finish(){
      <p><strong>{{mode==='collocation-production'?(feedback.correct?'检测到目标词块及额外英文词':'未检测到完整目标词块及额外英文词'):feedback.correct?'回答正确':mode==='collocation-recall'?'与收藏表达不同':'再辨析一次'}}</strong> · {{feedback.answer}}</p>
      <template v-if="mode==='collocation-production'"><p class="sub">你的表达</p><p class="production-text">{{feedback.response}}</p><p class="sub">词面命中仅表示目标表达出现，语法、句子完整性、实际含义及变形搭配仍需人工核对。</p><p v-if="feedback.example" class="sub">参考例句</p></template>
      <p v-if="feedback.example">{{feedback.example}}</p><p>{{feedback.part}} {{feedback.meaning}}</p><p v-if="feedback.explanation">{{feedback.explanation}}</p><p v-if="feedback.referenceLabel" class="sub">课程出处：{{feedback.referenceLabel}} · {{feedback.referenceLevel}}</p>
-     <button type="button" @click="next">{{index+1===items.length?'查看结果':'下一题'}}</button>
+     <section v-if="mode==='collocation-production'" class="model-feedback" aria-label="可选模型反馈">
+      <h3>按需表达检查</h3>
+      <p class="sub">可选模型建议；仅在确认后发送本句及目标词块、含义。原文与词面命中记录保持不变。模型可能出错，请核对建议。</p>
+      <template v-if="!modelFeedback"><label>模型 <select v-model="provider" :disabled="busy"><option value="codex">Codex CLI</option><option value="api">已配置的第三方 API</option></select></label> <button type="button" class="quiet" :disabled="busy" @click="reviewExpression">检查语法与搭配</button></template>
+      <p v-if="modelError" role="alert">{{modelError}}</p>
+      <template v-if="modelFeedback">
+       <p class="sub">模型建议 · {{modelFeedback.provider==='codex'?'Codex CLI':'第三方 API'}}</p>
+       <strong>最小修改</strong><p class="production-text">{{modelFeedback.feedback.corrected}}</p>
+       <strong>自然表达参考</strong><p class="production-text">{{modelFeedback.feedback.natural}}</p>
+       <article v-for="(issue,i) in modelFeedback.feedback.issues" :key="i" class="model-issue"><strong>{{categories[issue.category]??issue.category}}</strong><p class="production-text">{{issue.excerpt}} → {{issue.replacement||'（删除）'}}</p><p>{{issue.reason}}</p></article>
+       <p v-if="!modelFeedback.feedback.issues.length" class="sub">模型未列出具体修改项。</p><p>{{modelFeedback.feedback.note}}</p>
+      </template>
+     </section>
+     <button type="button" :disabled="busy" @click="next">{{index+1===items.length?'查看结果':'下一题'}}</button>
     </div>
    </template>
    <template v-else><h3>{{mode==='novel'?'新语境测试完成':'本轮完成'}}</h3><p v-if="mode==='collocation-production'">词块命中 {{correctCount}} / {{results.length}} 条表达 · 命中率 {{results.length?Math.round(correctCount/results.length*100):0}}%</p><p v-else>答对 {{correctCount}} / {{results.length}} 题 · 正确率 {{results.length?Math.round(correctCount/results.length*100):0}}%</p><p v-if="mode==='novel'" class="sub">专项作答已保存；本轮语境此后只进入普通练习。正确率反映本轮已答题目，不能直接推断总体迁移能力。</p><p v-else-if="mode==='collocation-production'" class="sub">已保存原文及词面命中证据；未命中的搭配优先回练。</p><p v-else class="sub">错题记录已保存，可在下轮练习中再次出现。</p><button type="button" @click="finish">返回练习</button></template>
@@ -82,5 +106,5 @@ function finish(){
  </section>
 </template>
 <style scoped>
-.personal-quiz{margin-top:18px;min-width:0}.production-form{display:grid;gap:8px}.production-form textarea{box-sizing:border-box;width:100%;resize:vertical;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px;padding:10px}.production-text{white-space:pre-wrap;overflow-wrap:anywhere}.quiz-fields,.options{display:grid;gap:10px;margin:12px 0}.quiz-fields{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.quiz-fields label{display:grid;gap:5px}.quiz-fields select{width:100%;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.options button{text-align:left;white-space:normal}.prompt{font-size:1.15rem;line-height:1.7}.row{flex-wrap:wrap}progress{width:100%;margin:10px 0}
+.personal-quiz{margin-top:18px;min-width:0}.production-form{display:grid;gap:8px}.production-form textarea{box-sizing:border-box;width:100%;resize:vertical;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px;padding:10px}.production-text{white-space:pre-wrap;overflow-wrap:anywhere}.model-feedback{border-top:1px solid #8884;margin:14px 0;padding-top:12px}.model-issue{border-left:2px solid #8885;padding-left:10px;margin:12px 0}.model-feedback select{max-width:100%}.quiz-fields,.options{display:grid;gap:10px;margin:12px 0}.quiz-fields{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.quiz-fields label{display:grid;gap:5px}.quiz-fields select{width:100%;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.options button{text-align:left;white-space:normal}.prompt{font-size:1.15rem;line-height:1.7}.row{flex-wrap:wrap}progress{width:100%;margin:10px 0}
 </style>

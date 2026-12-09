@@ -786,6 +786,7 @@ model WordSenseCollocation {
 
 model WordSenseCollocationQuiz {
   id String @id
+  productionFeedback WordSenseCollocationFeedback?
   mode String @default("cloze")
   options Json @default("[]")
   explanation String?
@@ -829,4 +830,12 @@ model WordSenseCollocationReview {
   kind String
   example String
   @@index([collocationId, reviewedAt])
+}
+
+model WordSenseCollocationFeedback {
+  quizId String @id
+  quiz WordSenseCollocationQuiz @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  provider String
+  feedback Json
+  createdAt DateTime @default(now())
 }

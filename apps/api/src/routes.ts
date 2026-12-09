@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -14,6 +14,7 @@ import { readCollocations, saveCollocation, archiveCollocation, type Collocation
 import { readContextReport } from './sense-context-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode } from './collocation-quiz';
+import { readProductionFeedback, reviewProduction, type FeedbackProvider } from './collocation-production-feedback';
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
@@ -32,6 +33,7 @@ class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string;
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
 class CollocationRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(0) reviewVersion!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
 class CollocationQuizDto { @IsOptional() @IsIn(['cloze','recall','contrast','production']) mode?:CollocationQuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
+class ProductionFeedbackDto { @IsIn(['api','codex']) provider!:FeedbackProvider; @IsBoolean() consent!:boolean; }
 class CollocationAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsBoolean() novelContext?:boolean; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
@@ -76,7 +78,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationFeedback:await tx.wordSenseCollocationFeedback.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),intensiveDictationAttempts:await tx.intensiveDictationAttempt.findMany(),mediaVocabularyCaptures:await tx.mediaVocabularyCapture.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -156,6 +158,14 @@ export class AppController {
   }
   @Post('practice/collocation-quiz') async collocationQuiz(@Body() dto:CollocationQuizDto){
     return issueCollocationQuiz(this.db,dto.bankId,dto.limit,dto.senseId,dto.mode??'cloze');
+  }
+  @Get('practice/collocation-quiz/:id/feedback') async collocationFeedback(@Param('id') id:string){
+    return readProductionFeedback(this.db,id);
+  }
+  @Post('practice/collocation-quiz/:id/feedback') async reviewCollocationProduction(@Param('id') id:string,@Body() dto:ProductionFeedbackDto,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
+    if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new HttpException('不允许此来源访问模型服务',HttpStatus.FORBIDDEN);
+    if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+    return reviewProduction(this.db,id,dto.provider,dto.consent);
   }
   @Post('practice/collocation-quiz/:id/answer') async collocationAnswer(@Param('id') id:string,@Body() dto:CollocationAnswerDto){
     return answerCollocationQuiz(this.db,id,dto.answer);
