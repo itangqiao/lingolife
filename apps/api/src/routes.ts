@@ -9,6 +9,7 @@ import { ratePersonalSense, personalSenseQueue } from './personal-sense-srs';
 import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { missingExampleQueue, fillSenseExample } from './personal-sense-examples';
+import { listSenseExamples, saveSenseExample, recordSenseExample } from './sense-example-library';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
@@ -28,7 +29,7 @@ class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxL
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
-class FillSenseExampleDto { @IsString() @MaxLength(4000) example!:string; @IsInt() @Min(0) version!:number; @IsString() @MaxLength(200) text!:string; }
+class FillSenseExampleDto { @IsString() @MaxLength(4000) example!:string; @IsInt() @Min(0) version!:number; @IsString() @MaxLength(200) text!:string; @IsOptional() @IsString() @MaxLength(200) sourceId?:string; @IsOptional() @IsString() @MaxLength(500) sourceLocation?:string; }
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
@@ -64,7 +65,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -162,6 +163,12 @@ export class AppController {
     if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
     return missingExampleQueue(this.db,bankId,senseId);
   }
+  @Get('words/:id/senses/:senseId/examples') async senseExamples(@Param('id') id:string,@Param('senseId') senseId:string){
+    return listSenseExamples(this.db,id,senseId);
+  }
+  @Post('words/:id/senses/:senseId/examples') async addSenseExample(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:FillSenseExampleDto){
+    return saveSenseExample(this.db,id,senseId,dto,false);
+  }
   @Patch('words/:id/senses/:senseId/example') async fillPersonalExample(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:FillSenseExampleDto){
     return fillSenseExample(this.db,id,senseId,dto);
   }
@@ -189,7 +196,7 @@ export class AppController {
   }
   @Post('words/:id/senses') async addWordSense(@Param('id') id:string,@Body() dto:WordSenseDto){
     const data=this.senseData(dto);
-    try{return await this.db.wordSense.create({data:{wordId:id,...data}})}
+    try{return await this.db.$transaction(async tx=>{const sense=await tx.wordSense.create({data:{wordId:id,...data}});await recordSenseExample(tx,sense.id,data.fingerprint,data.example,{sourceKind:'manual'});return sense})}
     catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError){if(e.code==='P2002')throw new BadRequestException('该词性及释义已存在（包括归档义项）');if(e.code==='P2003')throw new NotFoundException('词汇不存在')}throw e}
   }
   @Patch('words/:id/senses/:senseId') async editWordSense(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:WordSenseDto){
@@ -202,6 +209,7 @@ export class AppController {
         if(sense)throw new ConflictException('该义项已有学习记录，修改词性或释义请归档后另建义项');
         throw new NotFoundException('当前词条的有效义项不存在');
       }
+      await recordSenseExample(tx,senseId,data.fingerprint,data.example,{sourceKind:'manual'});
       return {ok:true};
     })}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('该词性及释义已存在（包括归档义项）');throw e}
   }
