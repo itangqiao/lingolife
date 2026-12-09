@@ -31,8 +31,14 @@ export async function runBatchTask(db:Database,id:string,raw:unknown){
  const expected=(raw as {expectedAttempts?:unknown}).expectedAttempts;
  if(expected!==row.attempts||!canRunTask(row.status,row.attempts))throw new ConflictException('任务状态已变化或达到重试上限，请刷新');
  const input=parseStudioRequest({provider:row.plan.provider,mode:row.plan.mode,level:row.level,messages:[{role:'user',content:row.prompt}],consent:true});
- const claimed=await db.studioBatchTask.updateMany({where:{id,status:row.status,attempts:row.attempts},data:{status:'running',attempts:{increment:1},startedAt:new Date(),completedAt:null,error:null}});
- if(claimed.count!==1)throw new ConflictException('任务已由其他请求领取，请刷新');
+ try{
+  await db.$transaction(async tx=>{
+   const active=await tx.studioBatchTask.findFirst({where:{planId:row.planId,status:'running'},select:{id:true}});
+   if(active)throw new ConflictException('同一计划已有运行任务，请刷新');
+   const claimed=await tx.studioBatchTask.updateMany({where:{id,status:row.status,attempts:row.attempts},data:{status:'running',attempts:{increment:1},startedAt:new Date(),completedAt:null,error:null}});
+   if(claimed.count!==1)throw new ConflictException('任务已由其他请求领取，请刷新');
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+ }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2034')throw new ConflictException('计划发生并发领取，请刷新');throw e}
  const attempt=row.attempts+1;
  let result:string|null=null,error:string|null=null;
  try{

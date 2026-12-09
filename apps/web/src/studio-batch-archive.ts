@@ -1,4 +1,4 @@
-import {upsertStudioSession,upsertStudioAsset,encodeStudioLibrary,type StudioLibrary,type CreationMode,type CreationLevel,type CreationProvider} from './studio-library';
+import {upsertStudioSession,upsertStudioAsset,encodeStudioLibrary,type StudioLibrary,type CreationMode,type CreationLevel,type CreationProvider} from './studio-library.ts';
 export type BatchResult={id:string;title:string;prompt:string;result:string;mode:CreationMode;level:CreationLevel;provider:CreationProvider;completedAt:string};
 export function batchAssetId(id:string){return 'batch-asset:'+id}
 export function archiveBatchResult(library:StudioLibrary,task:BatchResult):StudioLibrary{

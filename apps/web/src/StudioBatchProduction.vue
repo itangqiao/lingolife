@@ -13,9 +13,11 @@ const plan=ref<Plan|null>(null),plans=ref<Summary[]>([]),busy=ref(false),paused=
 const names:Record<Mode,string>={cards:'词卡',reading:'阅读',exercise:'练习',story:'故事策划'};
 const statusNames:Record<TaskState,string>={pending:'待生成',running:'生成中',failed:'失败 / 中断',succeeded:'已生成'};
 const input=computed(()=>({title:title.value,provider:provider.value,mode:mode.value,levels:selectedLevels.value,topics:topics.value.split(/\r?\n/u).map(t=>t.trim()).filter(Boolean),requirements:requirements.value}));
+const activeTask=ref<string|null>(null),executing=ref(false);
 const count=computed(()=>input.value.levels.length*input.value.topics.length);
 const done=computed(()=>plan.value?.tasks.filter(t=>t.status==='succeeded').length??0);
 const pending=computed(()=>plan.value?.tasks.filter(t=>t.status==='pending').length??0);
+const hasRunning=computed(()=>!!plan.value?.tasks.some(t=>t.status==='running'));
 const locked=computed(()=>props.disabled||busy.value);
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -43,6 +45,7 @@ function archive(task:Task){
 }
 function archiveOnly(task:Task){if(locked.value)return;error.value='';notice.value='';if(archive(task))notice.value='候选已归档（已有修订保留）。';else error.value='归档失败，原生成结果仍在数据库，可整理资料库后重试。'}
 async function execute(task:Task){
+ activeTask.value=task.id;
  const result=await api<Task>('/batch-tasks/'+encodeURIComponent(task.id)+'/run',{consent:true,expectedAttempts:task.attempts});
  update(result);
  if(result.status!=='succeeded'){error.value=result.error||'生成失败，队列暂停';return false}
@@ -50,14 +53,15 @@ async function execute(task:Task){
  return true;
 }
 function start(task?:Task){
- if(locked.value||!plan.value)return;
+ if(locked.value||!plan.value||hasRunning.value)return;
  const tasks=task?[task]:plan.value.tasks.filter(t=>t.status==='pending');
  if(!tasks.length||tasks.some(t=>!canRunTask(t.status,t.attempts)))return;
  if(!window.confirm('确认调用 '+plan.value.provider+' 模型，最多 '+tasks.length+' 次？失败时暂停；已开始的一次调用可能消耗额度。'))return;
  paused.value=false;
  void run(async()=>{
+  executing.value=true;
   try{for(const item of tasks){if(paused.value)break;if(!await execute(item))break}}
-  finally{const id=plan.value?.id;if(id)try{plan.value=await api<Plan>('/batch-plans/'+encodeURIComponent(id));await loadPlans()}catch{if(!error.value)error.value='任务状态刷新失败，请重新读取，避免重复调用'}}
+  finally{activeTask.value=null;executing.value=false;const id=plan.value?.id;if(id)try{plan.value=await api<Plan>('/batch-plans/'+encodeURIComponent(id));await loadPlans()}catch{if(!error.value)error.value='任务状态刷新失败，请重新读取，避免重复调用'}}
   if(!error.value)notice.value=paused.value?'已暂停，完成结果保留。':'本次运行已结束。';
  });
 }
@@ -75,8 +79,8 @@ function recover(task:Task){
 <fieldset :disabled="locked"><legend>目标等级</legend><label v-for="l in levels" :key="l" class="batch-level"><input v-model="selectedLevels" type="checkbox" :value="l">{{l}}</label></fieldset>
 <label>主题（每行一个）<textarea v-model="topics" :disabled="locked" rows="4" maxlength="2000" placeholder="求职面试&#10;租房沟通&#10;旅行计划"></textarea></label><label>共同创作要求<textarea v-model="requirements" :disabled="locked" rows="3" maxlength="1800"></textarea></label><p class="sub">{{count}} / 12 个任务；创建计划不调用模型。</p><button type="button" :disabled="locked||!title.trim()||count<1||count>12" @click="create">保存生产计划</button></details>
 <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="sub" role="status">{{notice}}</p>
-<template v-if="plan"><h3>{{plan.title}} · {{names[plan.mode]}}</h3><p class="sub">{{done}} / {{plan.tasks.length}} 已生成 · {{pending}} 待生成</p><progress :value="done" :max="plan.tasks.length"></progress><div class="row"><button type="button" :disabled="locked||!pending" @click="start()">串行运行待生成任务</button><button v-if="busy" type="button" class="quiet" :disabled="paused" @click="paused=true">{{paused?'等待当前任务结束':'暂停后续任务'}}</button></div>
-<article v-for="task in plan.tasks" :key="task.id" class="batch-task"><div><strong>{{task.title}}</strong><p class="sub">{{statusNames[task.status]}} · 尝试 {{task.attempts}}/5<span v-if="assetIds.includes(batchAssetId(task.id))"> · 已归档</span></p><p v-if="task.error" class="sub">{{task.error}}</p></div><div class="row"><button v-if="canRunTask(task.status,task.attempts)" type="button" class="quiet" :disabled="locked" @click="start(task)">{{task.status==='failed'?'重试生成':'生成此项'}}</button><button v-if="task.status==='running'" type="button" class="quiet" :disabled="locked||!canRecoverTask(task.status,task.startedAt,Date.now())" @click="recover(task)">恢复中断任务</button><button v-if="task.status==='succeeded'&&!assetIds.includes(batchAssetId(task.id))" type="button" class="quiet" :disabled="locked" @click="archiveOnly(task)">归档候选</button><button v-if="assetIds.includes(batchAssetId(task.id))" type="button" class="quiet" :disabled="locked" @click="emit('openAsset',batchAssetId(task.id))">编辑候选</button></div><details v-if="task.result"><summary>原始生成结果</summary><pre>{{task.result}}</pre></details></article>
+<template v-if="plan"><h3>{{plan.title}} · {{names[plan.mode]}}</h3><p class="sub">{{done}} / {{plan.tasks.length}} 已生成 · {{pending}} 待生成</p><progress :value="done" :max="plan.tasks.length" aria-label="生产进度"></progress><p v-if="hasRunning&&!executing" class="sub">计划中已有运行任务，请刷新查看结果；中断超过10分钟可恢复。</p><div class="row"><button type="button" :disabled="locked||!pending||hasRunning" @click="start()">串行运行待生成任务</button><button v-if="executing" type="button" class="quiet" :disabled="paused" @click="paused=true">{{paused?'等待当前任务结束':'暂停后续任务'}}</button></div>
+<article v-for="task in plan.tasks" :key="task.id" class="batch-task"><div><strong>{{task.title}}</strong><p class="sub">{{activeTask===task.id?'生成请求进行中':statusNames[task.status]}} · 尝试 {{task.attempts}}/5<span v-if="assetIds.includes(batchAssetId(task.id))"> · 已归档</span></p><p v-if="task.error" class="sub">{{task.error}}</p></div><div class="row"><button v-if="canRunTask(task.status,task.attempts)" type="button" class="quiet" :disabled="locked||hasRunning" @click="start(task)">{{task.status==='failed'?'重试生成':'生成此项'}}</button><button v-if="task.status==='running'" type="button" class="quiet" :disabled="locked||!canRecoverTask(task.status,task.startedAt,Date.now())" @click="recover(task)">恢复中断任务</button><button v-if="task.status==='succeeded'&&!assetIds.includes(batchAssetId(task.id))" type="button" class="quiet" :disabled="locked" @click="archiveOnly(task)">归档候选</button><button v-if="assetIds.includes(batchAssetId(task.id))" type="button" class="quiet" :disabled="locked" @click="emit('openAsset',batchAssetId(task.id))">编辑候选</button></div><details v-if="task.result"><summary>原始生成结果</summary><pre>{{task.result}}</pre></details></article>
 </template><p class="sub">最近30个计划；任务仅在本页面显式运行时提交。暂停在当前请求结束后生效。失败不自动重试，运行中超过10分钟可人工恢复；生成成果未自动发布。</p>
 </template>
 </section>
