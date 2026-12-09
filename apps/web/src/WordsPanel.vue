@@ -184,7 +184,7 @@ function persistCheckpoint(){
 watch([mode,revealMode],persistCheckpoint);
 function abandonPending(word:Word){
  if(batchBusy.value||!pendingRequests.value[word.id]||!window.confirm('跳过本次未确认提交？数据库中已经成功的记录仍会保留，本批不计为确认或暂缓。'))return;
- delete pendingRequests.value[word.id];
+ delete pendingRequests.value[word.id];timing.reset();
  skipped.value=[...new Set([...skipped.value,word.id])];batch.value=batch.value.filter(w=>w.id!==word.id);batchError.value='';persistCheckpoint();
  if(!remaining.value.length)syncBatch();
  focusPanel();
