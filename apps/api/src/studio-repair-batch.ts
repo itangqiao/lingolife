@@ -55,7 +55,11 @@ export async function executeRepairBatch(db:PrismaClient,raw:unknown){
  const token=x.token;
  try{return await db.$transaction(async tx=>{
   const previous=await tx.studioRepairBatch.findUnique({where:{token}});
-  if(previous)return {id:previous.id,results:previous.results,unchanged:true};
+  if(previous){
+   const recorded=parseBatchInput({items:previous.plan});
+   if(JSON.stringify(recorded)!==JSON.stringify(items))throw new ConflictException('批次令牌与选择不匹配');
+   return {id:previous.id,results:previous.results,unchanged:true};
+  }
   const inspections=[] as Awaited<ReturnType<typeof inspectRepair>>[];
   for(const item of items)inspections.push(await inspectRepair(tx,item));
   const rows=inspections.map(i=>i.row);

@@ -43,7 +43,7 @@ function curationSaved(){curationRevision.value++;emit('vocabulary-saved')}
 <section class="panel batch-studio">
  <div class="section-title"><div><h2>批量操作中心</h2><p class="sub">统一操作入口、预检、版本保护和历史记录。</p></div><button class="quiet" type="button" :disabled="locked" @click="run(load)">刷新</button></div>
  <div class="batch-links"><button class="quiet" type="button" :disabled="locked" @click="emit('navigate','cards')"><strong>批量建卡与资料补全</strong><span>候选多选、词典匹配、质量预检及保存</span></button><button class="quiet" type="button" :disabled="locked" @click="emit('navigate','banks')"><strong>词库字段缺口</strong><span>按词库查看词性、释义、音标和例句缺口</span></button></div>
- <CurationHistory :bank-id="''" :revision="curationRevision" standalone @busy="undoBusy=$event" @archived="curationSaved"/>
+ <CurationHistory :bank-id="''" :revision="curationRevision" :disabled="disabled||busy" standalone @busy="undoBusy=$event" @archived="curationSaved"/>
  <h3>批量修复故事复现标签</h3><p class="sub">选择审核发现的问题章节。服务端会核对历史已发布版本中的相同义项，保护未发布草稿；仅改变确实缺少复现依据的标签。</p>
  <p v-if="error" role="alert">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
  <div class="row"><input v-model="query" placeholder="章节、问题词汇" aria-label="筛选问题章节" :disabled="locked"><select v-model="level" aria-label="章节等级" :disabled="locked"><option value="">全部等级</option><option v-for="l in ['A2','B1','B2']" :key="l">{{l}}</option></select></div>
