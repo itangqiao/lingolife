@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation } from '../src/route-state.ts';
+import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
@@ -47,7 +47,8 @@ test('story children resolve and reject unknown destinations',async()=>{
     await router.push(location);
     assert.equal(router.currentRoute.value.path,'/story/'+destination);
     assert.equal(router.currentRoute.value.name,'story');
-    assert.deepEqual(readStoryContext(router.currentRoute.value.query,router.currentRoute.value.params.destination),{destination,level:'B2',chapterId:'ch-2',senseId:'s-1'});
+    const hasContext=destination==='reading'||destination==='role';
+    assert.deepEqual(readStoryContext(router.currentRoute.value.query,router.currentRoute.value.params.destination),{destination,level:'B2',chapterId:hasContext?'ch-2':null,senseId:hasContext?'s-1':null});
   }
   await router.push(storyLocation());
   assert.equal(router.currentRoute.value.path,'/story');
@@ -64,4 +65,23 @@ test('bank filter query round trips and rejects malformed values',()=>{
   assert.deepEqual(Object.values(bankFilterQuery(readBankFilters({}))),Array(8).fill(undefined));
   assert.equal(readBankFilters({scope:'bank:abc',page:'2'}).scope,'bank:abc');
   assert.equal(readBankFilters({page:'999999999999999999'}).page,1);
+});
+
+test('new vocabulary and information acquisition modules have direct links',async()=>{
+  const component={render:()=>null};
+  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,component]));
+  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+  for(const [name,path] of [['sprint','/vocabulary/sprint'],['reading-lab','/stories/lab'],['growth','/progress/growth']]){
+    await router.push(path);
+    assert.equal(router.currentRoute.value.name,name);
+    assert.equal(pageFromName(name),name);
+  }
+  assert.equal(routeViewKey('words','/vocabulary'),routeViewKey('sprint','/vocabulary/sprint'));
+  for(const name of ['words','sprint','reading-lab','story','cms'])assert.equal(requiresLeaveCheck(name),true);
+  assert.equal(requiresLeaveCheck('growth'),false);
+});
+test('unrelated chapter parameters and malformed task limits are ignored',()=>{
+  assert.deepEqual(readStoryContext({chapter:'c',sense:'s'},'review'),{destination:'review',chapterId:null,senseId:null,level:null});
+  assert.equal(readPracticeTask({kind:'review',limit:'1e1'}),null);
+  assert.equal(readPracticeTask({kind:'review',limit:' 10'}),null);
 });

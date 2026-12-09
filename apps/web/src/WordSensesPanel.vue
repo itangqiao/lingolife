@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import SenseExampleLibrary from './SenseExampleLibrary.vue';
 import SenseCollocationLibrary from './SenseCollocationLibrary.vue';
+import CorpusCollocationReference from './CorpusCollocationReference.vue';
 const props=defineProps<{wordId:string;wordText:string}>();
 type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';
 type Sense={id:string;part:string;meaning:string;example:string;archivedAt:string|null;mastery:Mastery;reviewDueAt:string|null;reviewVersion:number};
@@ -90,6 +91,7 @@ onMounted(()=>void run(load));
 
 <template>
   <section class="sense-panel" aria-label="个人义项">
+    <CorpusCollocationReference :key="wordId" :word-id="wordId" :word-text="wordText" />
     <h3>个人义项 · 多词性</h3>
     <p class="sub">每条记录保存一个词性及具体释义。个人义项的自评星级与 FSRS 回忆计划独立保存，不改变整个词条的星级或审核词典。</p>
     <p v-if="error" role="alert">{{error}} <button type="button" class="quiet" :disabled="busy" @click="run(load)">重新读取</button></p>

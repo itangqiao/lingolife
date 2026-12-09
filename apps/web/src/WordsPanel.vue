@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import type { Page } from './route-state';
 import { useWordSpeech } from './use-word-speech';
 import MediaCaptureHistory from './MediaCaptureHistory.vue';
 import VocabularyTags from './VocabularyTags.vue';
+import CorpusCollocationReference from './CorpusCollocationReference.vue';
+import DictionaryReference from './DictionaryReference.vue';
+import KnownWordImport from './KnownWordImport.vue';
 import { buildVocabularyTags, bankLabel, collectionPriority, hasMeaning, type VocabularyBank } from './vocabulary-tags';
 const props=defineProps<{banks:VocabularyBank[]}>();
 const {supported:audioSupported,locale,voiceLabel,playing,error:audioError,spokenText,play,stop}=useWordSpeech();
@@ -26,7 +31,106 @@ async function api<T>(url:string,init?:RequestInit):Promise<T>{const r=await fet
 async function refresh(){words.value=await api('/words')}
 async function change(w:Word,mastery:Mastery){busy.value=true;error.value='';try{await api('/words/'+w.id+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});w.mastery=mastery;emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 async function save(){busy.value=true;error.value='';try{if(editing.value){const {id,meaning,part,phonetic,example}=editing.value;await api('/words/'+id,{method:'PATCH',body:JSON.stringify({meaning,part,phonetic,example})});editing.value=null}else{await api('/words',{method:'POST',body:JSON.stringify(form.value)});form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};adding.value=false}await refresh();emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
+const route=useRoute(),router=useRouter();
+const breadth=computed(()=>route.name==='sprint'), size=ref(50), scope=ref('all'), mode=ref('continuous');
+type FrequencySnapshot={id:string;sourceKey:string;unit:string;_count:{entries:number}};
+type FrequencyRow={rank:number;count:number;perMillion:number;word:Word|null};
+const snapshots=ref<FrequencySnapshot[]>([]),snapshotId=ref(''),band=ref(1),frequencyStats=ref<{bandTotal:number;pending:number;ready:number;cooling:number;missingMeaning:number;due:number}|null>(null),rankMap=ref<Record<string,{rank:number;perMillion:number}>>({});
+const currentSnapshot=computed(()=>snapshots.value.find(s=>s.id===snapshotId.value));
+const bandsCount=computed(()=>Math.max(1,Math.ceil((currentSnapshot.value?._count.entries??10000)/1000)));
+watch(snapshotId,()=>{band.value=1;frequencyStats.value=null});watch(band,()=>frequencyStats.value=null);
+type BreadthStatus={date:string;asOf:string;today:{actions:number;words:number;known:number;later:number;promoted:number};deferred:number;due:number;states:{wordId:string;dueAt:string|null;deferCount:number}[]};
+const status=ref<BreadthStatus|null>(null),statusError=ref('');
+const schedule=computed(()=>new Map((status.value?.states??[]).map(s=>[s.wordId,s.dueAt])));
+function priorityOf(id:string){const due=schedule.value.get(id);return !due?1:Date.parse(due)<=Date.now()?0:2}
+async function loadStatus(){try{status.value=await api<BreadthStatus>('/vocabulary/breadth/status');statusError.value=''}catch(e){statusError.value=e instanceof Error?e.message:'学习统计读取失败'}}
+const pendingRequests=ref<Record<string,{id:string;action:'known'|'later'}>>({});
+const batch=ref<Word[]>([]), decisions=ref<Record<string,'known'|'later'>>({}), batchBusy=ref(false), batchError=ref(''), dirty=ref(false);
+const candidates=computed(()=>words.value.filter(w=>w.mastery==='NEW'&&(scope.value==='all'||tagIndex.value.get(w.id)?.some(t=>t.key===scope.value))));
+const ready=computed(()=>candidates.value.filter(w=>hasMeaning(w)&&priorityOf(w.id)!==2).sort((a,b)=>priorityOf(a.id)-priorityOf(b.id)||collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)||a.id.localeCompare(b.id)));
+const remaining=computed(()=>batch.value.filter(w=>!decisions.value[w.id]));
+const knownCount=computed(()=>Object.values(decisions.value).filter(x=>x==='known').length);
+const laterCount=computed(()=>Object.values(decisions.value).filter(x=>x==='later').length);
+const batchVisible=computed(()=>mode.value==='continuous'?remaining.value.slice(0,1):remaining.value);
+function syncBatch(){if(dirty.value){dirty.value=false;emit('refresh')}}
+async function startBatch(){
+ if(batchBusy.value)return;
+ if(remaining.value.length&&!window.confirm('结束当前批次？已保存的掌握度保留。'))return;
+ syncBatch();batchError.value='';batchBusy.value=true;
+ try{
+  await loadStatus();if(statusError.value)throw Error(statusError.value);
+  const limit=[30,50,75,100].includes(size.value)?size.value:50;
+  let next:Word[],ranks:typeof rankMap.value={};
+  if(snapshotId.value){
+   const result=await api<{bandTotal:number;pending:number;ready:number;cooling:number;missingMeaning:number;due:number;rows:FrequencyRow[]}>('/vocabulary/frequency/queue?'+new URLSearchParams({snapshotId:snapshotId.value,band:String(band.value),mode:'ready',page:'1'}));
+   frequencyStats.value={bandTotal:result.bandTotal,pending:result.pending,ready:result.ready,cooling:result.cooling,missingMeaning:result.missingMeaning,due:result.due};
+   next=result.rows.flatMap(r=>{if(!r.word)return [];ranks[r.word.id]={rank:r.rank,perMillion:r.perMillion};return [r.word]}).slice(0,limit);
+  }else next=[...new Map(ready.value.map(w=>[w.id,w])).values()].slice(0,limit);
+  batch.value=next;decisions.value={};rankMap.value=ranks;
+ }catch(e){batchError.value=e instanceof Error?e.message:'无法创建批次'}finally{batchBusy.value=false}
+
+}
+let loadedSnapshots=false;
+function toggleBreadth(){if(batchBusy.value||busy.value)return;void router.push({name:breadth.value?'words':'sprint'}).catch(()=>{})}
+watch(breadth,active=>{
+  if(!active){syncBatch();stop();return}
+  void loadStatus();
+  if(!loadedSnapshots)void api<FrequencySnapshot[]>('/vocabulary/frequency/snapshots').then(rows=>{
+    snapshots.value=rows;loadedSnapshots=true;
+    if(!snapshotId.value&&rows.length)snapshotId.value=rows.find(r=>r.unit==='lemma')?.id??rows[0].id;
+  }).catch(e=>{batchError.value=e instanceof Error?e.message:'词频读取失败，仍可使用个人词库'});
+},{immediate:true});
+function allowLeave(next:Page|'not-found'){
+  if(busy.value||batchBusy.value)return false;
+  if(next==='words'||next==='sprint')return true;
+  if(remaining.value.length)return window.confirm('离开当前万词速览批次？已提交的学习记录保留，未处理的词可下次继续学习。');
+  return true;
+}
+defineExpose({allowLeave});
+async function assess(w:Word,known:boolean){
+ if(batchBusy.value||decisions.value[w.id]||!batch.value.some(x=>x.id===w.id))return;
+ batchError.value='';
+ if(w.mastery!=='NEW'||!hasMeaning(w)){batchError.value='词条状态已变化，请重新开始。';return}
+ const action=known?'known':'later';
+ const existing=pendingRequests.value[w.id];
+ if(existing&&existing.action!==action){batchError.value='上一次提交尚未确认，请重试原操作或刷新页面。';return}
+ const request=existing??{id:crypto.randomUUID(),action};pendingRequests.value[w.id]=request;
+ batchBusy.value=true;
+ try{
+  const result=await api<{mastery:Mastery;decision:{dueAt:string|null}}>('/words/'+encodeURIComponent(w.id)+'/breadth-decision',{method:'POST',body:JSON.stringify(request)});
+  delete pendingRequests.value[w.id];
+  w.mastery=result.mastery;const local=words.value.find(x=>x.id===w.id);if(local)local.mastery=result.mastery;
+  if(known)dirty.value=true;
+  decisions.value={...decisions.value,[w.id]:action};
+  await loadStatus();
+  if(!remaining.value.length)syncBatch();
+ }catch(e){batchError.value=e instanceof Error?e.message:'保存失败，请重试'}finally{batchBusy.value=false;if(!breadth.value)syncBatch()}
+}
+onBeforeUnmount(syncBatch);
 onMounted(()=>refresh().catch(()=>error.value='无法读取词汇，请检查本地服务。'));
 </script>
-<template><main class="words-page"><header><div><h1>我的词汇库</h1><p>把遇到的词汇变成可以主动使用的表达。</p></div><button @click="adding=true;editing=null">＋ 添加词汇</button></header><p class="sub">½ 星生词 · 1 星能理解 · 2 星正在运用 · 3 星能主动使用。点击第一颗星左半边标为半星，右半边标为一星。</p><div v-if="error" class="notice error" role="alert">{{error}}</div><div class="row search"><input v-model="query" aria-label="搜索词汇" placeholder="搜索单词或中文释义…"><select v-model="filter" aria-label="筛选词汇"><option value="all">全部词汇</option><option value="NEW">½ 星 · 生词</option><option value="PASSIVE">1 星 · 能理解</option><option value="LEARNING">2 星 · 正在运用</option><option value="ACTIVE">3 星 · 能主动使用</option></select><select v-model="tagFilter" aria-label="筛选词库来源"><option value="all">全部来源</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option value="exam:both">雅思 + 考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select><select v-model="readiness" aria-label="筛选释义状态"><option value="all">全部释义状态</option><option value="ready">已有释义</option><option value="missing">待补释义</option></select><label class="priority-toggle"><input v-model="priority" type="checkbox"> 多源核心优先</label></div><div v-if="audioSupported" class="row word-audio-settings"><label>单词朗读 <select v-model="locale" :disabled="playing" aria-label="单词朗读口音"><option value="en-US">美式英语</option><option value="en-GB">英式英语</option></select></label><span class="sub">{{voiceLabel}} · 合成语音</span></div><p v-if="audioError" class="notice error" role="alert">{{audioError}}</p><p class="sub">当前筛选范围 {{matching.length}} 词 · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}。释义状态与掌握度独立。</p><p class="sub">{{visible.length}} 词 · 第 {{page}} / {{pageCount}} 页</p><section class="panel"><p v-if="!visible.length" class="empty">没有找到匹配的词汇</p><div v-for="word in paged" :key="word.id" class="word"><div class="word-main"><strong>{{word.text}}</strong> <button v-if="audioSupported" type="button" class="quiet word-audio-button" :aria-label="(playing&&spokenText===word.text?'停止朗读 ':'朗读 ')+word.text" @click="speakWord(word.text)">{{playing&&spokenText===word.text?'停止':'朗读'}}</button> <span class="sub">{{word.phonetic}}</span><VocabularyTags :tags="tagIndex.get(word.id)"/><p class="sub"><b>{{word.part}}</b> {{word.meaning||'待补释义'}}</p><div class="rating" role="group" :aria-label="word.text+' 掌握程度'"><span class="star" :class="{half:word.mastery==='NEW'}"><span aria-hidden="true">★</span><button class="half-hit" :disabled="busy" :aria-label="word.text+' 设为半星'" :aria-pressed="word.mastery==='NEW'" @click="change(word,'NEW')"></button><button class="full-hit" :disabled="busy" :aria-label="word.text+' 设为一星'" :aria-pressed="word.mastery==='PASSIVE'" @click="change(word,'PASSIVE')"></button></span><span v-for="(level,i) in (['LEARNING','ACTIVE'] as const)" :key="level" class="star"><span aria-hidden="true">{{(i===0&&['LEARNING','ACTIVE'].includes(word.mastery))||(i===1&&word.mastery==='ACTIVE')?'★':'☆'}}</span><button :disabled="busy" :aria-label="word.text+' 设为'+(i+2)+'星'" :aria-pressed="word.mastery===level" @click="change(word,level)"></button></span></div></div><button class="quiet" @click="editing={...word};adding=false">编辑</button><button class="quiet" :disabled="!hasMeaning(word)" :title="hasMeaning(word)?'':'先补充释义再复习'" @click="emit('review',word.id)">复习</button></div><div class="row" v-if="pageCount>1"><button class="quiet" :disabled="page===1" @click="page--">上一页</button><button class="quiet" :disabled="page===pageCount" @click="page++">下一页</button></div></section><section v-if="editing||adding" class="panel"><h2>{{editing?'编辑 '+editing.text:'添加一个词汇'}}</h2><form @submit.prevent="save"><label v-if="adding">单词或短语 <input v-model="form.text" maxlength="200" required></label><label>释义 <input v-model="(editing||form).meaning" maxlength="2000"></label><label>词性 <input v-model="(editing||form).part" maxlength="100" placeholder="n.、v. 等"></label><label>音标 <input v-model="(editing||form).phonetic" maxlength="200"></label><label>例句 <textarea v-model="(editing||form).example" maxlength="4000" rows="3"></textarea></label><div class="row"><button :disabled="busy">保存</button><button type="button" class="quiet" @click="editing=null;adding=false">取消</button></div></form><MediaCaptureHistory v-if="editing" :key="editing.id" :word-id="editing.id"/></section></main></template>
-<style scoped>.words-page{align-self:flex-start}.word-audio-settings{flex-wrap:wrap}.word-audio-settings label{display:flex!important;align-items:center;gap:8px}.word-audio-button{padding:3px 8px;font-size:.8rem;vertical-align:middle}.search{margin:20px 0;flex-wrap:wrap}.search .priority-toggle{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}.search .priority-toggle input{width:auto;margin:0}.word-main{flex:1}.star{position:relative;display:inline-flex;width:32px;height:32px;align-items:center;justify-content:center;color:#b77a28;font-size:16px}.star.half{color:#737b87}.star.half::before{content:'★';position:absolute;left:8px;top:4px;width:8px;overflow:hidden;color:#b77a28}.star button{position:absolute;inset:0;padding:0;background:transparent}.star button.half-hit{width:50%;right:auto}.star button.full-hit{width:50%;left:auto}.star button:focus-visible{outline:2px solid #5b6ee1}.words-page label{display:block;margin:12px 0}.words-page label input{display:block;width:100%;margin-top:5px}</style>
+<template><main class="words-page"><header><div><h1>{{breadth?'万词速览':'我的词汇库'}}</h1><p>把遇到的词汇变成可以主动使用的表达。</p></div><div class="row"><button class="quiet" @click="toggleBreadth" :disabled="batchBusy">{{breadth?'返回词汇库':'万词速览'}}</button><button v-if="!breadth" @click="adding=true;editing=null">＋ 添加词汇</button></div></header><KnownWordImport v-if="!breadth" @imported="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/><section v-if="breadth" class="panel breadth-panel">
+<h2>万词速览 · 接受性词汇积累</h2><p>连续浏览单词、释义和例句。确认能理解后保存为一星；暂缓保持原星级，并在 1、3、7 天后自动复现。</p>
+<p v-if="error" class="notice error" role="alert">{{error}}</p>
+<div v-if="status" class="breadth-daily" aria-live="polite"><span class="sub">{{status.date}} · 今日学习（UTC+8）</span><div class="row"><strong>已处理 {{status.today.words}} 词</strong><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">全部学习范围：{{status.due}} 个到期复现 · {{status.deferred}} 个暂缓中 · 今日 {{status.today.actions}} 次操作（含复现）</p></div>
+<p v-if="statusError" class="notice error" role="alert">{{statusError}} <button class="quiet" :disabled="batchBusy" @click="loadStatus">重试</button></p>
+<div class="row breadth-controls">
+<label>每批 <select v-model.number="size" :disabled="batchBusy"><option v-for="n in [30,50,75,100]" :key="n" :value="n">{{n}} 词</option></select></label>
+<label>推荐来源 <select v-model="snapshotId" :disabled="batchBusy"><option value="">个人词库 / 考试收录</option><option v-for="s in snapshots" :key="s.id" :value="s.id">{{s.unit==='lemma'?'OANC 书面词头':'OANC 口语词形'}} · {{s._count.entries}} · {{s.id.slice(-8)}}</option></select></label>
+<label v-if="snapshotId">频率梯度 <select v-model.number="band" :disabled="batchBusy"><option v-for="n in bandsCount" :key="n" :value="n">{{(n-1)*1000+1}}–{{Math.min(n*1000,currentSnapshot?._count.entries||10000)}}</option></select></label>
+<label v-else>范围 <select v-model="scope" :disabled="batchBusy"><option value="all">全部个人词汇</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select></label>
+<label>模式 <select v-model="mode"><option value="continuous">连续卡片</option><option value="list">密集列表</option></select></label>
+<button :disabled="batchBusy||(!snapshotId&&!ready.length)" @click="startBatch">{{batch.length?'开始新批次':'开始学习'}}</button></div>
+<p v-if="snapshotId" class="sub">按所选语料真实排名推荐具备释义的待学词。{{frequencyStats?'当前梯度 '+frequencyStats.bandTotal+' 词 · 待学 '+frequencyStats.pending+' · 可学 '+frequencyStats.ready+' · 暂缓中 '+frequencyStats.cooling+' · 到期 '+frequencyStats.due+' · 待补 '+frequencyStats.missingMeaning:'开始批次后读取统计。'}} 书面词头和口语词形分开计算。</p>
+<p v-else class="sub">当前范围 {{candidates.length}} 个半星词 · {{ready.length}} 个可学 · {{candidates.filter(w=>hasMeaning(w)&&priorityOf(w.id)===2).length}} 个暂缓中 · {{candidates.filter(w=>!hasMeaning(w)).length}} 个待补释义。按考研/雅思多源收录排序。</p>
+<p v-if="batchError" class="notice error" role="alert">{{batchError}}</p>
+<div v-if="batch.length" class="breadth-progress"><progress :value="knownCount+laterCount" :max="batch.length" aria-label="本批进度"></progress><span aria-live="polite">已处理 {{knownCount+laterCount}} / {{batch.length}} · 确认理解 {{knownCount}} · 暂缓 {{laterCount}}</span></div>
+<p v-if="batch.length&&!remaining.length">本批完成。确认理解、暂缓及每日学习记录均已保存；到期词优先回到当前范围。</p>
+<p v-if="!batch.length&&(snapshotId?frequencyStats?.ready===0:!ready.length)" class="sub">当前范围暂无可学词。可切换频率梯度、补全释义或等待暂缓词到期。</p>
+<article v-for="word in batchVisible" :key="word.id" class="breadth-word">
+<div><strong class="breadth-text">{{word.text}}</strong> <span class="sub">{{word.phonetic}}</span> <button v-if="audioSupported" type="button" class="quiet word-audio-button" @click="speakWord(word.text)" :aria-label="'朗读 '+word.text">{{playing&&spokenText===word.text?'停止':'朗读'}}</button><VocabularyTags :tags="tagIndex.get(word.id)"/><p><b>{{word.part||'词性待补充'}}</b> {{word.meaning}}</p><p v-if="word.example" class="sub">{{word.example}}</p><p v-if="priorityOf(word.id)===0" class="sub">到期复现</p><p v-if="rankMap[word.id]" class="sub">词频排名 #{{rankMap[word.id].rank}} · 每百万词 {{rankMap[word.id].perMillion.toFixed(2)}}</p>
+<DictionaryReference :key="'dictionary:'+word.id" :word-id="word.id"/><CorpusCollocationReference :key="'corpus:'+word.id" :word-id="word.id" :word-text="word.text"/></div>
+<div class="row"><button class="quiet" :disabled="batchBusy" @click="assess(word,false)">暂缓</button><button :disabled="batchBusy" @click="assess(word,true)">确认理解 · 1 星</button></div></article>
+<p v-if="audioError" class="notice error" role="alert">{{audioError}}</p>
+</section><template v-else><p class="sub">½ 星生词 · 1 星能理解 · 2 星正在运用 · 3 星能主动使用。点击第一颗星左半边标为半星，右半边标为一星。</p><div v-if="error" class="notice error" role="alert">{{error}}</div><div class="row search"><input v-model="query" aria-label="搜索词汇" placeholder="搜索单词或中文释义…"><select v-model="filter" aria-label="筛选词汇"><option value="all">全部词汇</option><option value="NEW">½ 星 · 生词</option><option value="PASSIVE">1 星 · 能理解</option><option value="LEARNING">2 星 · 正在运用</option><option value="ACTIVE">3 星 · 能主动使用</option></select><select v-model="tagFilter" aria-label="筛选词库来源"><option value="all">全部来源</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option value="exam:both">雅思 + 考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select><select v-model="readiness" aria-label="筛选释义状态"><option value="all">全部释义状态</option><option value="ready">已有释义</option><option value="missing">待补释义</option></select><label class="priority-toggle"><input v-model="priority" type="checkbox"> 多源核心优先</label></div><div v-if="audioSupported" class="row word-audio-settings"><label>单词朗读 <select v-model="locale" :disabled="playing" aria-label="单词朗读口音"><option value="en-US">美式英语</option><option value="en-GB">英式英语</option></select></label><span class="sub">{{voiceLabel}} · 合成语音</span></div><p v-if="audioError" class="notice error" role="alert">{{audioError}}</p><p class="sub">当前筛选范围 {{matching.length}} 词 · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}。释义状态与掌握度独立。</p><p class="sub">{{visible.length}} 词 · 第 {{page}} / {{pageCount}} 页</p><section class="panel"><p v-if="!visible.length" class="empty">没有找到匹配的词汇</p><div v-for="word in paged" :key="word.id" class="word"><div class="word-main"><strong>{{word.text}}</strong> <button v-if="audioSupported" type="button" class="quiet word-audio-button" :aria-label="(playing&&spokenText===word.text?'停止朗读 ':'朗读 ')+word.text" @click="speakWord(word.text)">{{playing&&spokenText===word.text?'停止':'朗读'}}</button> <span class="sub">{{word.phonetic}}</span><VocabularyTags :tags="tagIndex.get(word.id)"/><p class="sub"><b>{{word.part}}</b> {{word.meaning||'待补释义'}}</p><div class="rating" role="group" :aria-label="word.text+' 掌握程度'"><span class="star" :class="{half:word.mastery==='NEW'}"><span aria-hidden="true">★</span><button class="half-hit" :disabled="busy" :aria-label="word.text+' 设为半星'" :aria-pressed="word.mastery==='NEW'" @click="change(word,'NEW')"></button><button class="full-hit" :disabled="busy" :aria-label="word.text+' 设为一星'" :aria-pressed="word.mastery==='PASSIVE'" @click="change(word,'PASSIVE')"></button></span><span v-for="(level,i) in (['LEARNING','ACTIVE'] as const)" :key="level" class="star"><span aria-hidden="true">{{(i===0&&['LEARNING','ACTIVE'].includes(word.mastery))||(i===1&&word.mastery==='ACTIVE')?'★':'☆'}}</span><button :disabled="busy" :aria-label="word.text+' 设为'+(i+2)+'星'" :aria-pressed="word.mastery===level" @click="change(word,level)"></button></span></div></div><button class="quiet" @click="editing={...word};adding=false">编辑</button><button class="quiet" :disabled="!hasMeaning(word)" :title="hasMeaning(word)?'':'先补充释义再复习'" @click="emit('review',word.id)">复习</button></div><div class="row" v-if="pageCount>1"><button class="quiet" :disabled="page===1" @click="page--">上一页</button><button class="quiet" :disabled="page===pageCount" @click="page++">下一页</button></div></section><section v-if="editing||adding" class="panel"><h2>{{editing?'编辑 '+editing.text:'添加一个词汇'}}</h2><form @submit.prevent="save"><label v-if="adding">单词或短语 <input v-model="form.text" maxlength="200" required></label><label>释义 <input v-model="(editing||form).meaning" maxlength="2000"></label><label>词性 <input v-model="(editing||form).part" maxlength="100" placeholder="n.、v. 等"></label><label>音标 <input v-model="(editing||form).phonetic" maxlength="200"></label><label>例句 <textarea v-model="(editing||form).example" maxlength="4000" rows="3"></textarea></label><div class="row"><button :disabled="busy">保存</button><button type="button" class="quiet" @click="editing=null;adding=false">取消</button></div></form><MediaCaptureHistory v-if="editing" :key="editing.id" :word-id="editing.id"/></section></template></main></template>
+<style scoped>.breadth-panel{display:grid;gap:14px}.breadth-controls{flex-wrap:wrap;align-items:center}.breadth-progress{display:grid;gap:6px}.breadth-progress progress{width:100%;accent-color:#5268d8}.breadth-word{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-top:1px solid #e5e8ef;padding:14px 0}.breadth-word>div:first-child{flex:1;min-width:200px}.breadth-text{font-size:1.35rem}.words-page{align-self:flex-start}.word-audio-settings{flex-wrap:wrap}.word-audio-settings label{display:flex!important;align-items:center;gap:8px}.word-audio-button{padding:3px 8px;font-size:.8rem;vertical-align:middle}.search{margin:20px 0;flex-wrap:wrap}.search .priority-toggle{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}.search .priority-toggle input{width:auto;margin:0}.word-main{flex:1}.star{position:relative;display:inline-flex;width:32px;height:32px;align-items:center;justify-content:center;color:#b77a28;font-size:16px}.star.half{color:#737b87}.star.half::before{content:'★';position:absolute;left:8px;top:4px;width:8px;overflow:hidden;color:#b77a28}.star button{position:absolute;inset:0;padding:0;background:transparent}.star button.half-hit{width:50%;right:auto}.star button.full-hit{width:50%;left:auto}.star button:focus-visible{outline:2px solid #5b6ee1}.words-page label{display:block;margin:12px 0}.words-page label input{display:block;width:100%;margin-top:5px}</style>

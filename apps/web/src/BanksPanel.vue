@@ -82,6 +82,7 @@ function restoreHistory(id:string){if(!window.confirm('恢复这份备份的学�
 async function prepareLegacy(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];legacy.value=null;legacyPreview.value=null;if(!file)return;await run(async()=>{if(file.size>12*1024*1024)throw new Error('备份文件超过 12 MB，请先保留原始备份并联系开发者');const payload:unknown=JSON.parse(await file.text());const result=await api<NonNullable<typeof legacyPreview.value>>('/legacy/preview',{method:'POST',body:JSON.stringify(payload)});legacy.value=payload;legacyPreview.value=result});input.value=''}
 function importLegacy(){void run(async()=>{if(!legacy.value||!legacyPreview.value||legacyPreview.value.alreadyImported)throw new Error('请先预览未导入的备份');const result=await api<{createdWords:number;createdBanks:number;addedLinks:number}>('/legacy/import',{method:'POST',body:JSON.stringify(legacy.value)});legacy.value=null;legacyPreview.value=null;await Promise.all([refresh(),refreshArchives()]);message.value=`迁移完成：新增 ${result.createdWords} 词、${result.createdBanks} 个词库，建立 ${result.addedLinks} 条关联；原始备份已保存。`})}
 function managePersonalGaps(){browseScope.value=current.value?'bank:'+current.value:'all';masteryFilter.value='all';search.value='';partFilter.value='';missingPart.value=false;qualityFilter.value='all';posFilter.value='all';bankPage.value=1;editing.value=null}
+const pendingFilterPaths=new Set<string>();
 function syncFilters(){
   if(route.name!=='banks'||!loaded.value)return;
   const query:LocationQueryRaw={...route.query};
@@ -93,7 +94,10 @@ function syncFilters(){
     quality:qualityFilter.value,page:bankPage.value,
   }));
   const target={name:'banks',query,hash:route.hash};
-  if(router.resolve(target).fullPath!==route.fullPath)void router.replace(target).catch(()=>{});
+  const path=router.resolve(target).fullPath;
+  if(path===route.fullPath||pendingFilterPaths.has(path))return;
+  pendingFilterPaths.add(path);
+  void router.replace(target).catch(()=>{}).finally(()=>pendingFilterPaths.delete(path));
 }
 function hydrateFilters(){
   if(route.name!=='banks')return;
@@ -113,7 +117,11 @@ function hydrateFilters(){
   }finally{hydratingFilters=false}
   void nextTick(syncFilters);
 }
-watch(()=>[route.name,route.query],hydrateFilters,{immediate:true,flush:'sync'});
+watch(()=>[route.name,route.query],()=>{
+  // A replace initiated by the local filters must not overwrite newer input.
+  if(route.name==='banks'&&pendingFilterPaths.has(route.fullPath)){void nextTick(syncFilters);return}
+  hydrateFilters();
+},{immediate:true,flush:'sync'});
 watch(loaded,()=>{if(!loaded.value||route.name!=='banks')return;if(route.query.gaps==='1')hydrateFilters();else{
   if(browseScope.value.startsWith('bank:')&&!banks.value.some(b=>'bank:'+b.id===browseScope.value))browseScope.value='all';
   bankPage.value=Math.min(bankPage.value,bankPageCount.value);void nextTick(syncFilters);

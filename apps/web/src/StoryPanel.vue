@@ -155,7 +155,7 @@ onBeforeUnmount(()=>{captureReaderPosition();window.removeEventListener('scroll'
 <header v-else class="workbench-header"><div><h1>英语人生</h1><p>{{board?.title||'在故事与生活场景中学习英语'}}</p></div><label class="level-control"><span>学习等级</span><select :value="level" :disabled="busy||!board" @change="changeLevel"><template v-if="board"><option v-for="s in board.seasons" :key="s.level" :value="s.level" :disabled="!s.published">{{s.level}} · {{s.title}}{{s.published?'':'（尚未发布）'}}</option></template><option v-else :value="level">{{level}}</option></select></label></header>
 <p v-if="error" role="alert" class="notice error">{{error}}</p>
 <template v-if="!chapter">
-<button v-if="!board&&!busy" class="quiet retry-board" @click="run(loadBoard)">重新载入故事</button>
+<button v-if="!busy&&(!board||error&&props.initialChapterId&&!focusedChapterId)" class="quiet retry-board" @click="openInitialChapter">重新载入故事</button>
 <nav class="story-workbench-nav" aria-label="英语人生功能">
  <div class="primary-nav" role="group" aria-label="功能分类"><button v-for="g in storyNavigationGroups" :key="g.id" :class="{active:activeGroup.id===g.id}" :aria-pressed="activeGroup.id===g.id" :disabled="busy" @click="selectGroup(g)">{{g.title}}</button></div>
  <div v-if="secondaryDestinations.length>1" class="secondary-nav" role="group" :aria-label="activeGroup?.title"><button v-for="d in secondaryDestinations" :key="d.id" :class="{active:destination===d.id}" :aria-pressed="destination===d.id" :disabled="busy" @click="goDestination(d.id)">{{d.title}}</button></div>

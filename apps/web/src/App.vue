@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
 import { navigationError } from './navigation-error';
-import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, storyLocation, type Page } from './route-state';
+import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, storyLocation, requiresLeaveCheck, type Page } from './route-state';
 import { provideVocabulary } from './vocabulary-state';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
@@ -11,7 +11,7 @@ import type { StoryDestination, StoryLevel } from './story-dashboard';
 const route=useRoute(),router=useRouter();
 const view=computed(()=>pageFromName(route.name));
 const {banks,current,refresh,run}=provideVocabulary();
-const activePanel=ref<{allowLeave?:()=>boolean}|null>(null);
+const activePanel=ref<{allowLeave?:(next:Page|'not-found')=>boolean}|null>(null);
 const storyContext=computed(()=>readStoryContext(route.query,route.params.destination));
 const reviewWordId=computed(()=>typeof route.query.word==='string'?route.query.word:null);
 const personalTask=computed(()=>readPracticeTask(route.query));
@@ -19,7 +19,7 @@ const contextKey=computed(()=>routeViewKey(route.name,route.fullPath));
 
 const removeGuard=router.beforeEach((to,from)=>{
   if(to.path===from.path&&JSON.stringify(to.query)===JSON.stringify(from.query))return true;
-  if(from.name==='story'||from.name==='cms')return activePanel.value?.allowLeave?.()??true;
+  if(requiresLeaveCheck(from.name))return activePanel.value?.allowLeave?.(pageFromName(to.name))??true;
   return true;
 });
 onUnmounted(removeGuard);
@@ -39,7 +39,7 @@ const panelProps=computed<Record<string,unknown>>(()=>{
   const bankProps={banks:banks.value,current:current.value};
   switch(view.value){
     case 'home':case 'mission':case 'reading':case 'progress':case 'explore':return bankProps;
-    case 'words':return {banks:banks.value};
+    case 'words':case 'sprint':return {banks:banks.value};
     case 'practice':return {...bankProps,reviewWordId:reviewWordId.value,initialSenseTask:personalTask.value};
     case 'story':return {banks:banks.value,initialDestination:storyContext.value.destination,initialChapterId:storyContext.value.chapterId,initialLevel:storyContext.value.level,initialSenseId:storyContext.value.senseId};
     case 'life':return {page:'life'};
@@ -49,7 +49,8 @@ const panelProps=computed<Record<string,unknown>>(()=>{
 const panelEvents=computed<Record<string,Function>>(()=>{
   switch(view.value){
     case 'home':return {go:navigate,storyGo:openStory,personalTask:openPersonalTask,personalManage:managePersonalGaps};
-    case 'words':return {refresh:refreshSafely,review:openWordReview};
+    case 'words':case 'sprint':return {refresh:refreshSafely,review:openWordReview};
+    case 'reading-lab':return {refresh:refreshSafely};
     case 'mission':return {back:()=>navigate('home'),refresh};
     case 'practice':return {refresh:refreshSafely};
     case 'reading':return {refresh};
@@ -64,7 +65,7 @@ const panelEvents=computed<Record<string,Function>>(()=>{
 <template>
   <div class="shell">
     <AppSidebar :active="view" />
-    <main v-if="navigationError" class="route-error"><section class="panel" role="alert"><h2>页面加载失败</h2><p>{{navigationError}}</p><button type="button" @click="reloadPage">重新加载</button></section></main>
+    <aside v-if="navigationError" class="route-error panel" role="alert"><h2>页面加载失败</h2><p>{{navigationError}}</p><div class="row"><button type="button" @click="reloadPage">重新加载</button><button type="button" class="quiet" @click="navigationError=''">关闭提示</button></div></aside>
     <RouterView v-slot="{ Component }">
       <KeepAlive include="BanksPanel">
         <component v-if="Component" :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
@@ -72,3 +73,7 @@ const panelEvents=computed<Record<string,Function>>(()=>{
     </RouterView>
   </div>
 </template>
+
+<style scoped>
+.route-error{position:fixed;right:16px;bottom:16px;z-index:1000;max-width:min(420px,calc(100vw - 32px));box-shadow:0 8px 36px #15223c33;overflow-wrap:anywhere}
+</style>
