@@ -2,13 +2,17 @@ import { activityDate, type ActivityEvent } from './breadth-analytics';
 type Candidate={id:string;mastery:string;meaning:string;root:string|null;dueAt:Date|null};
 const DAY=86400000;
 const startOfDay=(now:Date)=>Date.parse(activityDate(now)+'T00:00:00Z')-8*3600000;
-export function planBreadth(events:ActivityEvent[],words:Candidate[],knownRoots:Set<string>,now:Date){
+export function dailyBudget(events:ActivityEvent[],now:Date){
  const start=startOfDay(now),today=events.filter(e=>e.createdAt.getTime()>=start&&e.createdAt<=now);
  const recent=events.filter(e=>e.createdAt.getTime()>=start-7*DAY&&e.createdAt.getTime()<start);
  const priorDays=new Set(recent.map(e=>activityDate(e.createdAt))).size;
  const priorWordDays=new Set(recent.map(e=>activityDate(e.createdAt)+':'+e.wordId)).size;
  const budget=priorDays>=3?Math.max(30,Math.min(300,Math.round(priorWordDays/priorDays/10)*10)):50;
  const handled=new Set(today.map(e=>e.wordId)),left=Math.max(0,budget-handled.size);
+ return {start,budget,priorDays,handled,left};
+}
+export function planBreadth(events:ActivityEvent[],words:Candidate[],knownRoots:Set<string>,now:Date){
+ const {start,budget,priorDays,handled,left}=dailyBudget(events,now);
  let due=0,fresh=0,cooling=0,missing=0;
  const availableRoots=new Set<string>();
  for(const w of words){

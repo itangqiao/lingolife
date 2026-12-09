@@ -1,5 +1,6 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
+import { dailyBudget } from './breadth-plan';
 const DAY=86400000,OFFSET=8*3600000;
 export type BreadthAction='known'|'later';
 export function dayWindow(now:Date){
@@ -54,8 +55,10 @@ export async function recordBreadthDecision(db:PrismaClient,wordId:string,input:
 export async function readBreadthStatus(db:PrismaClient,now=new Date()){
  const {date,start,end}=dayWindow(now);
  return db.$transaction(async tx=>{
-  const events=await tx.wordBreadthDecision.findMany({where:{createdAt:{gte:start,lt:end}},select:{wordId:true,action:true,before:true,after:true}});
+  const history=await tx.wordBreadthDecision.findMany({where:{createdAt:{gte:new Date(start.getTime()-7*DAY),lte:now,lt:end}},select:{wordId:true,action:true,before:true,after:true,createdAt:true}});
+  const events=history.filter(e=>e.createdAt>=start);
+  const {budget,left,handled}=dailyBudget(history,now);
   const states=await tx.wordBreadthState.findMany({where:{dueAt:{not:null},word:{mastery:'NEW'}},select:{wordId:true,dueAt:true,deferCount:true}});
-  return {date,timeZone:'Asia/Shanghai',asOf:now,today:summarizeBreadth(events),deferred:states.filter(s=>s.dueAt&&s.dueAt>now).length,due:states.filter(s=>s.dueAt&&s.dueAt<=now).length,states};
+  return {date,timeZone:'Asia/Shanghai',asOf:now,today:summarizeBreadth(events),recommended:{budget,left,handledIds:[...handled]},deferred:states.filter(s=>s.dueAt&&s.dueAt>now).length,due:states.filter(s=>s.dueAt&&s.dueAt<=now).length,states};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }

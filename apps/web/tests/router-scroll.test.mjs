@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrollIntent, resolveScroll, setExplicitScroll, hasExplicitScroll } from '../src/router-scroll.ts';
+import { scrollIntent, resolveScroll, setExplicitScroll, hasExplicitScroll, createNavigationScrollRequest } from '../src/router-scroll.ts';
 
 const route=(path,name='story',hash='',query='')=>({path,name,hash,fullPath:path+query+hash});
 const from=route('/dashboard','home');
@@ -54,4 +54,20 @@ test('explicit navigation scroll ownership is scoped to the route',()=>{
   assert.equal(hasExplicitScroll('/story/reading?chapter=b'),false);
   setExplicitScroll(null);
   assert.equal(hasExplicitScroll('/story/reading?chapter=a'),false);
+});
+
+
+test('story navigation scroll request is one-shot, target scoped and safely cancelled',()=>{
+ const request=createNavigationScrollRequest();
+ const old=request.request('/story/reading',{top:50,left:0});
+ const latest=request.request('/story/review',{top:90,left:0});
+ request.clear(old);
+ assert.deepEqual(request.take('/story/review'),{top:90,left:0});
+ assert.equal(request.take('/story/review'),null);
+ request.request('/story/reading',{top:50,left:0});
+ assert.equal(request.take('/story/world'),null);
+ assert.equal(request.take('/story/reading'),null);
+ const token=request.request('/story/reading',{top:80,left:0});
+ request.clear(token);
+ assert.equal(request.take('/story/reading'),null);
 });

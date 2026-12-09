@@ -40,3 +40,13 @@ export async function resolveScroll<T>(intent:ScrollIntent,env:ScrollEnvironment
 let explicitPath:string|null=null;
 export function setExplicitScroll(path:string|null){explicitPath=path}
 export function hasExplicitScroll(path:string){return explicitPath===path}
+
+export function createNavigationScrollRequest(){
+  let pending:{path:string;point:ScrollPoint;token:object}|null=null;
+  return {
+    request(path:string,point:ScrollPoint){const token={};pending={path,point,token};return token},
+    clear(token:object){if(pending?.token===token)pending=null},
+    take(path:string){const value=pending;pending=null;return value?.path===path?value.point:null},
+  };
+}
+export const navigationScrollRequest=createNavigationScrollRequest();

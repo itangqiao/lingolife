@@ -53,7 +53,7 @@ const snapshots=ref<FrequencySnapshot[]>([]),snapshotId=ref(''),band=ref(1),freq
 const currentSnapshot=computed(()=>snapshots.value.find(s=>s.id===snapshotId.value));
 const bandsCount=computed(()=>Math.max(1,Math.ceil((currentSnapshot.value?._count.entries??10000)/1000)));
 watch(snapshotId,()=>{band.value=1;frequencyStats.value=null});watch(band,()=>frequencyStats.value=null);
-type BreadthStatus={date:string;asOf:string;today:{actions:number;words:number;known:number;later:number;promoted:number};deferred:number;due:number;states:{wordId:string;dueAt:string|null;deferCount:number}[]};
+type BreadthStatus={date:string;asOf:string;today:{actions:number;words:number;known:number;later:number;promoted:number};recommended:{budget:number;left:number;handledIds:string[]};deferred:number;due:number;states:{wordId:string;dueAt:string|null;deferCount:number}[]};
 const status=ref<BreadthStatus|null>(null),statusError=ref('');
 const schedule=computed(()=>new Map((status.value?.states??[]).map(s=>[s.wordId,s.dueAt])));
 function priorityOf(id:string){const due=schedule.value.get(id);return !due?1:Date.parse(due)<=Date.now()?0:2}
@@ -105,14 +105,22 @@ function onBreadthKey(event:KeyboardEvent){
  else void assess(word,action==='known');
 }
 function syncBatch(){if(dirty.value){dirty.value=false;emit('refresh')}}
-async function startBatch(){
+async function startBatch(recommended=false){
  if(batchBusy.value||initializingBreadth.value||initFailed.value||hasPending.value||remaining.value.length||expansionActive.value)return;
  syncBatch();batchError.value='';batchBusy.value=true;
  try{
   await loadStatus();if(statusError.value)throw Error(statusError.value);
   const limit=[30,50,75,100].includes(size.value)?size.value:50;
   let next:Word[],ranks:typeof rankMap.value={};
-  if(snapshotId.value){
+  if(recommended){
+   const target=Math.min(100,status.value?.recommended.left??0);
+   if(target<1){batchError.value='今日建议预算已完成，可继续手动组批。';return}
+   await refresh();
+   const handled=new Set(status.value?.recommended.handledIds??[]);
+   next=words.value.filter(w=>w.mastery==='NEW'&&hasMeaning(w)&&priorityOf(w.id)!==2&&!handled.has(w.id)).sort((a,b)=>priorityOf(a.id)-priorityOf(b.id)||collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)||a.id.localeCompare(b.id)).slice(0,target);
+   snapshotId.value='';scope.value='all';await nextTick();
+   if(!next.length){batchError.value='全词库暂无剩余可学词条，请补充释义或等待复现。';return}
+  }else if(snapshotId.value){
    next=[];
    const last=crossBand.value?Math.min(10,bandsCount.value):band.value;
    for(let b=band.value;b<=last&&next.length<limit;b++){
@@ -186,7 +194,7 @@ async function assess(w:Word,known:boolean){
   if(known)dirty.value=true;
   decisions.value={...decisions.value,[w.id]:action};persistCheckpoint();
   await loadStatus();
-  if(!remaining.value.length)syncBatch();
+  if(!remaining.value.length){syncBatch();try{await api('/vocabulary/milestones/snapshot',{method:'POST'})}catch{checkpointError.value='本批学习记录已保存，词汇量快照未能保存；成长看板可重试。'}}
   if(mode.value==='continuous'&&(document.activeElement===document.body||breadthPanel.value?.contains(document.activeElement)))focusPanel();
  }catch(e){batchError.value=e instanceof Error?e.message:'保存失败，请重试'}finally{batchBusy.value=false;if(!breadth.value)syncBatch()}
 }
@@ -200,7 +208,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else void refresh().cat
 <template><main class="words-page"><header><div><RouteBreadcrumbs v-if="breadth"/><h1>{{breadth?'万词速览':'我的词汇库'}}</h1><p>{{breadth?'扩大接受性词汇量，快速浏览新词、释义和搭配。':'把遇到的词汇变成可以主动使用的表达。'}}</p></div><div class="row"><RouterLink :to="{name:breadth?'words':'sprint'}" class="quiet">{{breadth?'返回词汇库':'万词速览'}}</RouterLink><button v-if="!breadth" @click="adding=true;editing=null">＋ 添加词汇</button></div></header><KnownWordImport v-if="!breadth" @imported="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/><template v-if="breadth"><section ref="breadthPanel" tabindex="-1" class="panel breadth-panel" aria-label="万词速览" @keydown="onBreadthKey">
 <h2>接受性词汇积累</h2><p v-if="initializingBreadth" class="sub" role="status">正在读取学习状态与语料来源…</p><p>连续浏览单词、释义和例句。确认能理解后保存为一星；暂缓保持原星级，并在 1、3、7 天后自动复现。</p>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
-<div v-if="status" class="breadth-daily" aria-live="polite"><span class="sub">{{status.date}} · 今日学习（UTC+8）</span><div class="row"><strong>已处理 {{status.today.words}} 词</strong><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">全部学习范围：{{status.due}} 个到期复现 · {{status.deferred}} 个暂缓中 · 今日 {{status.today.actions}} 次操作（含复现）</p></div>
+<div v-if="status" class="breadth-daily" aria-live="polite"><span class="sub">{{status.date}} · 今日学习（UTC+8）</span><div class="row"><strong>已处理 {{status.today.words}} 词</strong><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">全部学习范围：{{status.due}} 个到期复现 · {{status.deferred}} 个暂缓中 · 今日 {{status.today.actions}} 次操作（含复现）</p><div class="row"><span class="sub">今日建议 {{status.recommended.budget}} 词条 · 剩余 {{status.recommended.left}} 条</span><button type="button" :disabled="!status.recommended.left||batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" @click="startBatch(true)">按今日预算组批（最多 100）</button></div><p class="sub">自动组批使用全个人词库，优先到期、排除今日已处理与冷却词条；手动组批可继续按语料选择。</p></div>
 <p v-if="statusError" class="notice error" role="alert">{{statusError}} <button class="quiet" :disabled="batchBusy" @click="loadStatus">重试</button></p>
 <p v-if="checkpointError" class="notice error" role="alert">{{checkpointError}}</p><p v-if="resumed" class="sub" role="status">已从本浏览器恢复批次；已重新核对数据库词条，状态变化跳过 {{skipped.length}} 词。<span v-if="hasPending"> 上次未确认的提交需按原操作重试。</span></p><div class="row breadth-controls">
 <label>每批 <select v-model.number="size" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option v-for="n in [30,50,75,100]" :key="n" :value="n">{{n}} 词</option></select></label>
@@ -208,12 +216,12 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else void refresh().cat
 <label v-if="snapshotId">频率梯度 <select v-model.number="band" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option v-for="n in bandsCount" :key="n" :value="n">{{(n-1)*1000+1}}–{{Math.min(n*1000,currentSnapshot?._count.entries||10000)}}</option></select></label>
 <label v-if="snapshotId"><input type="checkbox" v-model="crossBand" :disabled="batchBusy||initializingBreadth||!!remaining.length"> 跨梯度补满批次</label><label v-else>范围 <select v-model="scope" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option value="all">全部个人词汇</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select></label>
 <label>模式 <select v-model="mode" :disabled="batchBusy"><option value="continuous">连续卡片</option><option value="list">密集列表</option></select></label><label v-if="mode==='continuous'">释义 <select v-model="revealMode" :disabled="batchBusy"><option value="visible">直接浏览</option><option value="recall">先看词，再揭晓</option></select></label>
-<button :disabled="initializingBreadth||initFailed||batchBusy||expansionActive||!!remaining.length||hasPending||(!snapshotId&&!ready.length)" @click="startBatch">{{batchIds.length?'开始新批次':'开始学习'}}</button><button v-if="remaining.length" class="quiet" :disabled="batchBusy||hasPending" @click="discardBatch">结束本批</button></div>
+<button :disabled="initializingBreadth||initFailed||batchBusy||expansionActive||!!remaining.length||hasPending||(!snapshotId&&!ready.length)" @click="startBatch()">{{batchIds.length?'开始新批次':'开始学习'}}</button><button v-if="remaining.length" class="quiet" :disabled="batchBusy||hasPending" @click="discardBatch">结束本批</button></div>
 <p v-if="snapshotId" class="sub">按所选语料真实排名推荐具备释义的待学词。{{frequencyStats?'批次开始时的梯度 '+frequencyStats.bandTotal+' 词 · 待学 '+frequencyStats.pending+' · 可学 '+frequencyStats.ready+' · 暂缓中 '+frequencyStats.cooling+' · 到期 '+frequencyStats.due+' · 待补 '+frequencyStats.missingMeaning:'开始批次后读取统计。'}} 书面词头和口语词形分开计算。{{crossBand?' 从所选梯度向更低频梯度补足；每个梯度到期词优先。':''}}</p>
 <p v-else class="sub">当前范围 {{candidates.length}} 个半星词 · {{ready.length}} 个可学 · {{candidates.filter(w=>hasMeaning(w)&&priorityOf(w.id)===2).length}} 个暂缓中 · {{candidates.filter(w=>!hasMeaning(w)).length}} 个待补释义。按考研/雅思多源收录排序。</p>
 <p v-if="batchError" class="notice error" role="alert">{{batchError}} <button v-if="initFailed" :disabled="initializingBreadth" class="quiet" @click="initializeBreadth">重新读取学习状态</button></p>
 <div v-if="batchIds.length" class="breadth-progress"><progress :value="processed" :max="batchIds.length" aria-label="本批进度"></progress><span aria-live="polite">已处理 {{knownCount+laterCount}} / {{batchIds.length}} · 确认理解 {{knownCount}} · 暂缓 {{laterCount}}<template v-if="skipped.length"> · 状态变化跳过 {{skipped.length}}</template><template v-if="batchRange"> · 批次词频范围 {{batchRange}}</template></span></div>
-<p v-if="mode==='continuous'&&remaining.length" class="sub">键盘快捷键（焦点在速览区）：1 确认理解 · 2 暂缓 · 3 揭晓释义 · 4 朗读。输入框和扩展资料内暂停快捷键。</p><div v-if="batchIds.length&&!remaining.length" class="breadth-finish"><strong>本批结束</strong><p>确认理解 {{knownCount}} · 暂缓 {{laterCount}}<template v-if="skipped.length"> · 跳过 {{skipped.length}}</template>。已确认的学习记录已保存。</p><button :disabled="initializingBreadth||initFailed||batchBusy||expansionActive||(!snapshotId&&!ready.length)" @click="startBatch">继续下一批</button></div>
+<p v-if="mode==='continuous'&&remaining.length" class="sub">键盘快捷键（焦点在速览区）：1 确认理解 · 2 暂缓 · 3 揭晓释义 · 4 朗读。输入框和扩展资料内暂停快捷键。</p><div v-if="batchIds.length&&!remaining.length" class="breadth-finish"><strong>本批结束</strong><p>确认理解 {{knownCount}} · 暂缓 {{laterCount}}<template v-if="skipped.length"> · 跳过 {{skipped.length}}</template>。已确认的学习记录已保存。</p><button :disabled="initializingBreadth||initFailed||batchBusy||expansionActive||(!snapshotId&&!ready.length)" @click="startBatch()">继续下一批</button></div>
 <p v-if="!batchIds.length&&(snapshotId?frequencyStats?.ready===0:!ready.length)" class="sub">当前范围暂无可学词。可切换频率梯度、补全释义或等待暂缓词到期。</p>
 <article v-for="word in batchVisible" :key="word.id" class="breadth-word" :class="{'breadth-compact':mode==='list'}">
 <div><strong class="breadth-text">{{word.text}}</strong> <span class="sub">{{word.phonetic}}</span> <button v-if="audioSupported" type="button" class="quiet word-audio-button" @click="speakWord(word.text)" :aria-label="'朗读 '+word.text">{{playing&&spokenText===word.text?'停止':'朗读'}}</button><VocabularyTags :tags="tagIndex.get(word.id)"/><template v-if="meaningVisible(word.id)"><p><b>{{word.part||'词性待补充'}}</b> {{word.meaning}}</p><p v-if="word.example" class="sub">{{word.example}}</p></template><button v-else type="button" class="quiet" @click="revealWord(word.id)">揭晓释义 · 3</button><p v-if="priorityOf(word.id)===0" class="sub">到期复现</p><p v-if="rankMap[word.id]" class="sub">词频排名 #{{rankMap[word.id].rank}} · 每百万词 {{rankMap[word.id].perMillion.toFixed(2)}}</p>

@@ -3,7 +3,7 @@ import VocabularyTags from './VocabularyTags.vue';
 import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
 import { useRouter } from 'vue-router';
 import { storyLocation } from './route-state';
-import { hasExplicitScroll } from './router-scroll';
+import { hasExplicitScroll, navigationScrollRequest } from './router-scroll';
 import { buildVocabularyTags, type VocabularyBank } from './vocabulary-tags';
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue';
 import { readReaderPreferences,writeReaderPreferences,readReaderPosition,writeReaderPosition,clearReaderPosition,type ReaderPosition } from './story-reader-state';
@@ -48,12 +48,17 @@ const destination=ref<StoryDestination>(props.initialDestination??'overview');
 const activeGroup=computed(()=>storyNavigationGroup(destination.value));
 const secondaryDestinations=computed(()=>storyGroupDestinations(activeGroup.value));
 const lastDestinations=lastStoryDestinations;
-function selectGroup(group:StoryNavigationGroup){if(activeGroup.value.id!==group.id)goDestination(lastDestinations[group.id]??group.items[0])}
+function selectGroup(group:StoryNavigationGroup){if(activeGroup.value.id!==group.id)goDestination(lastDestinations[group.id]??group.items[0],'navigation')}
 function changeLevel(event:Event){const select=event.target as HTMLSelectElement;switchLevel(select.value);select.value=level.value}
 function resumeChapter(chapterId:string){const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
 const modulePanel=ref<{allowLeave:()=>boolean;hasUnsavedWork?:()=>boolean}|null>(null);
 function allowLeave(){if(busy.value||recallSaving.value||wordSaving.value)return false;if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))return window.confirm('离开本章？未提交的答案不会保存。');return modulePanel.value?.allowLeave()??true}
-function goDestination(d:StoryDestination){if(d===destination.value)return;void router.push(storyLocation(d,{level:level.value})).catch(()=>{})}
+function goDestination(d:StoryDestination,source:'content'|'navigation'='content'){
+ if(d===destination.value)return;
+ const target=storyLocation(d,{level:level.value});
+ const token=source==='navigation'?navigationScrollRequest.request(router.resolve(target).fullPath,{top:window.scrollY,left:window.scrollX}):null;
+ void router.push(target).then(failure=>{if(failure&&token)navigationScrollRequest.clear(token)}).catch(()=>{if(token)navigationScrollRequest.clear(token)});
+}
 function hasUnsavedWork(){return busy.value||recallSaving.value||wordSaving.value||!!(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))||!!modulePanel.value?.hasUnsavedWork?.()}
 defineExpose({allowLeave,hasUnsavedWork});
 let audioToken=0;
@@ -163,7 +168,7 @@ onBeforeUnmount(()=>{disposed=true;captureReaderPosition();window.removeEventLis
 <template v-if="!chapter">
 <nav class="story-workbench-nav" aria-label="英语人生功能">
  <div class="primary-nav" role="group" aria-label="功能分类"><button v-for="g in storyNavigationGroups" :key="g.id" :class="{active:activeGroup.id===g.id}" :aria-pressed="activeGroup.id===g.id" :disabled="busy" @click="selectGroup(g)">{{g.title}}</button></div>
- <div v-if="secondaryDestinations.length>1" class="secondary-nav" role="group" :aria-label="activeGroup?.title"><button v-for="d in secondaryDestinations" :key="d.id" :class="{active:destination===d.id}" :aria-pressed="destination===d.id" :disabled="busy" @click="goDestination(d.id)">{{d.title}}</button></div>
+ <div v-if="secondaryDestinations.length>1" class="secondary-nav" role="group" :aria-label="activeGroup?.title"><button v-for="d in secondaryDestinations" :key="d.id" :class="{active:destination===d.id}" :aria-pressed="destination===d.id" :disabled="busy" @click="goDestination(d.id,'navigation')">{{d.title}}</button></div>
 </nav>
 <p v-if="error" role="alert" class="notice error">{{error}}</p>
 <button v-if="!busy&&(!board||error&&props.initialChapterId&&!focusedChapterId)" class="quiet retry-board" @click="openInitialChapter">重新载入故事</button>

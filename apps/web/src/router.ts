@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw, type Router } from 'vue-router';
 import { buildRouteRecords, routeViewKey, routeDocumentTitle, type Page } from './route-state';
 import { navigationError, reportNavigationError } from './navigation-error';
-import { resolveScroll, scrollIntent, setExplicitScroll } from './router-scroll';
+import { resolveScroll, scrollIntent, setExplicitScroll, navigationScrollRequest } from './router-scroll';
 
 const loaders={
   home:()=>import('./HomePanel.vue'),
@@ -34,7 +34,8 @@ export const router:Router=createRouter({
     cancelPendingScroll?.();
     const generation=++scrollGeneration;
     const contextChanged=routeViewKey(to.name,to.path,to.query)!==routeViewKey(from.name,from.path,from.query);
-    const intent=scrollIntent(to,from,savedPosition,contextChanged);
+    const requested=navigationScrollRequest.take(to.fullPath);
+    const intent=scrollIntent(to,from,savedPosition??requested,contextChanged);
     setExplicitScroll(intent.kind==='anchor'||intent.kind==='history'?to.fullPath:null);
     let cancelled=false;
     const cancel=()=>{cancelled=true};
