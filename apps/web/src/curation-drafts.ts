@@ -1,0 +1,26 @@
+import type { CurationDraft } from './curation-batch';
+export const draftCacheKey='lingolife:curation-drafts:v1';
+export type DraftEntry={bankId:string;wordId:string;text:string;drafts:CurationDraft[]};
+function isDraft(value:unknown):value is CurationDraft{
+  if(!value||typeof value!=='object')return false;
+  const d=value as Record<string,unknown>;
+  return typeof d.part==='string'&&typeof d.meaning==='string'&&typeof d.example==='string'&&typeof d.selected==='boolean';
+}
+export function decodeDraftCache(raw:string|null):DraftEntry[]{
+  if(raw===null)return [];
+  const data:unknown=JSON.parse(raw);
+  if(!Array.isArray(data)||!data.every(entry=>entry&&typeof entry.bankId==='string'&&typeof entry.wordId==='string'&&typeof entry.text==='string'&&Array.isArray(entry.drafts)&&entry.drafts.length>0&&entry.drafts.every(isDraft)))throw new Error('Invalid curation draft cache');
+  const entries:DraftEntry[]=data;
+  return entries.reduce<DraftEntry[]>((all,entry)=>upsertDraft(all,entry),[]);
+}
+export function upsertDraft(entries:readonly DraftEntry[],entry:DraftEntry):DraftEntry[]{
+  const next=entries.filter(e=>e.bankId!==entry.bankId||e.wordId!==entry.wordId);
+  if(entry.drafts.length)next.push({...entry,drafts:entry.drafts.map(d=>({...d}))});
+  return next;
+}
+export function restoreDraft(entry:DraftEntry,text:string):CurationDraft[]{
+  return entry.drafts.map(d=>({...d,selected:entry.text===text&&d.selected}));
+}
+export function remainingAfterSave(drafts:readonly CurationDraft[]):CurationDraft[]{
+  return drafts.filter(d=>!d.selected).map(d=>({...d}));
+}

@@ -28,6 +28,7 @@ model Word {
   missionAnswer MissionAnswer?
   encounters VocabularyEncounter[]
   readingCaptures CoreReadingCapture[]
+  mediaCaptures MediaVocabularyCapture[]
   personalSenses WordSense[]
   lexemeKey String?
   lexeme Lexeme? @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
@@ -246,6 +247,7 @@ model Lexeme {
   senses LexemeSense[]
   words Word[]
   profiles LexemeProfile[]
+  pronunciations LexemePronunciation[]
 }
 
 model LexemeSense {
@@ -477,6 +479,7 @@ model StoryListeningLesson {
   content Json
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   attempts StoryListeningAttempt[]
+  dictations IntensiveDictationAttempt[]
   @@index([revisionId])
 }
 model StoryListeningAttempt {
@@ -623,6 +626,116 @@ model WordSenseQuiz {
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   @@index([senseId, kind, answeredAt])
   @@index([exampleId, answeredAt])
+}
+
+model PhoneticsAttempt {
+  id String @id
+  questionId String
+  kind String
+  word String
+  options String[]
+  selected Int
+  answer Int
+  correct Boolean
+  explanation String
+  locale String
+  createdAt DateTime @default(now())
+  @@index([kind,createdAt])
+}
+
+model ShadowingAttempt {
+  id String @id
+  lessonId String
+  level String
+  text String
+  locale String
+  durationMs Int
+  rating String
+  createdAt DateTime @default(now())
+  @@index([level,createdAt])
+  @@index([lessonId])
+}
+
+model ConnectedSpeechAttempt {
+ id String @id
+ questionId String
+ kind String
+ level String
+ speech String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ locale String
+ cue String
+ note String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([kind,createdAt])
+ @@index([questionId,createdAt])
+}
+
+model IntensiveDictationAttempt {
+ id String @id
+ lessonId String
+ revisionId String
+ level String
+ turnIndex Int
+ speaker String
+ reference String
+ response String
+ locale String
+ matches Int
+ missing Int
+ extra Int
+ substitutions Int
+ expectedCount Int
+ errors Int
+ createdAt DateTime @default(now())
+ lesson StoryListeningLesson @relation(fields:[lessonId],references:[id],onDelete:Restrict)
+ @@index([lessonId,turnIndex,createdAt])
+ @@index([level,createdAt])
+}
+
+model MediaVocabularyCapture {
+ id String @id
+ wordId String
+ surface String
+ matchKind String @default("exact")
+ context String
+ title String
+ subtitleName String
+ startMs Int
+ endMs Int
+ createdAt DateTime @default(now())
+ word Word @relation(fields:[wordId],references:[id],onDelete:Restrict)
+ @@index([wordId,createdAt])
+}
+
+model PronunciationSource {
+  id String @id
+  title String
+  version String
+  locale String
+  sourceUrl String
+  license String
+  attribution String
+  blobSha String
+  importedAt DateTime @default(now())
+  entries LexemePronunciation[]
+}
+
+model LexemePronunciation {
+  sourceId String
+  rowNumber Int
+  lexemeKey String
+  headword String
+  ipa String[]
+  source PronunciationSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([sourceId,rowNumber])
+  @@index([lexemeKey])
 }
 
 model WordSenseExample {
