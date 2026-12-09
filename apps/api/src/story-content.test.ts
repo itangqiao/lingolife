@@ -128,3 +128,29 @@ test('initial import fixture retains every original chapter and recurrence link'
  const invalid=structuredClone(bundle);invalid.chapters[0].targets[0].text='not-in-body';
  assert.throws(()=>validateBundle(invalid));
 });
+
+
+test('scene media accepts local typed assets and requires a static poster for motion',()=>{
+ const valid=structuredClone(bundle);
+ const chapter=valid.chapters.find(c=>c.id==='a2-01')!;
+ chapter.scenes[0].media={type:'gif',src:'/media/story/a2/a2-01/bus-stop-rain.gif',poster:'/media/story/a2/a2-01/bus-stop-rain-poster.webp',alt:'A rainy morning at the bus stop.'};
+ assert.doesNotThrow(()=>validateBundle(valid));
+ const remote=structuredClone(valid);
+ remote.chapters.find(c=>c.id==='a2-01')!.scenes[0].media!.src='https://example.com/scene.gif';
+ assert.throws(()=>validateBundle(remote));
+ const noPoster=structuredClone(valid);
+ noPoster.chapters.find(c=>c.id==='a2-01')!.scenes[0].media!.poster=undefined;
+ assert.throws(()=>validateBundle(noPoster));
+ const wrongExtension=structuredClone(valid);
+ wrongExtension.chapters.find(c=>c.id==='a2-01')!.scenes[0].media!.src='/media/story/a2/a2-01/scene.mp4';
+ assert.throws(()=>validateBundle(wrongExtension));
+ const traversal=structuredClone(valid);
+ traversal.chapters.find(c=>c.id==='a2-01')!.scenes[0].media!.src='/media/story/a2/../private/scene.gif';
+ assert.throws(()=>validateBundle(traversal));
+ const backslash=structuredClone(valid);
+ backslash.chapters.find(c=>c.id==='a2-01')!.scenes[0].media!.src='/media/story/a2\\\\private/scene.gif';
+ assert.throws(()=>validateBundle(backslash));
+ const video=structuredClone(bundle);
+ video.chapters.find(c=>c.id==='a2-01')!.scenes[0].media={type:'video',src:'/media/story/a2/a2-01/arrival.webm',poster:'/media/story/a2/a2-01/arrival-poster.webp',alt:'The bus arrives at the rainy stop.'};
+ assert.doesNotThrow(()=>validateBundle(video));
+});
