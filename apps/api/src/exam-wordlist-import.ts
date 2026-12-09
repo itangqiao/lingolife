@@ -64,7 +64,7 @@ export function planExamBanks(inputs:Input[]){
  const banks=[...derived.map(x=>({name:x.name+' ['+snapshot+']',words:x.words})),...inputs.map(x=>({name:x.source.title+' ['+x.source.sha+']',words:[...new Set(x.words.map(normalizeWord))].sort()}))];
  return {snapshot,banks,summary:{unique:membership.size,graduate:group(g=>g>0).length,ielts:group((g,i)=>i>0).length,derived:derived.map(x=>({name:x.name,words:x.words.length})),sources:inputs.map(x=>({id:x.source.id,exam:x.source.exam,title:x.source.title,url:sourceUrl(x.source),sha:x.source.sha,rows:x.source.rows,unique:x.words.length}))}};
 }
-export async function applyExamBanks(db:PrismaClient,plan:ReturnType<typeof planExamBanks>){
+export async function applyExamBanks(db:PrismaClient,plan:Pick<ReturnType<typeof planExamBanks>,'banks'>){
  const all=[...new Set(plan.banks.flatMap(b=>b.words))];
  return db.$transaction(async tx=>{
   const ids=new Map<string,string>();let createdWords=0,addedLinks=0;
