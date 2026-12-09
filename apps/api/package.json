@@ -16,7 +16,8 @@
     "collocations:oanc": "node -r ts-node/register src/oanc-collocation-import.ts",
     "frequency:spoken": "node -r ts-node/register src/oanc-spoken-import.ts",
     "dictionary:ecdict": "node -r ts-node/register src/ecdict-import.ts",
-    "breadth:verify-data": "node -r ts-node/register src/verify-breadth-data.ts"
+    "breadth:verify-data": "node -r ts-node/register src/verify-breadth-data.ts",
+    "breadth:verify-db": "node -r ts-node/register src/breadth-db.integration.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",
