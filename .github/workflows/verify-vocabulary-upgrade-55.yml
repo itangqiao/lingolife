@@ -1,0 +1,61 @@
+name: Isolated vocabulary upgrade check
+on:
+  push:
+    branches: ['dot/verify-vocabulary-upgrade-55']
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      DATABASE_URL: postgresql://dotverify:dotverify@127.0.0.1:5432/lingo_upgrade
+      OLD_COMMIT: 43a8cfe17e6657c875d719e0baf21e45dbdafafe
+      EXPECTED_PARENT: 56a9d9802b168c0fa225e069e9be542276b1f8eb
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dotverify
+          POSTGRES_PASSWORD: dotverify
+          POSTGRES_DB: lingo_upgrade
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dotverify"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Verify upgrade retains existing words and matches Prisma
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD^)" == "$EXPECTED_PARENT" ]]
+          [[ "$(git diff --name-only "$EXPECTED_PARENT" HEAD)" == '.github/workflows/verify-vocabulary-upgrade-55.yml' ]]
+          tmp="$(mktemp -d)"
+          git archive "$OLD_COMMIT" packages/db/prisma | tar -xf - -C "$tmp"
+          current=packages/db/prisma/schema.prisma
+          npx --no-install prisma migrate deploy --schema "$tmp/packages/db/prisma/schema.prisma"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "Word" (id,text,normalized,meaning,part,mastery,"updatedAt")
+          VALUES ('dot-pr55-fixture','fixture','fixture','synthetic fixture','noun','NEW',CURRENT_TIMESTAMP);
+          SQL
+          npx --no-install prisma migrate deploy --schema "$current"
+          actual="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At <<'SQL'
+          SELECT meaning || '|' || part || '|' || mastery::text FROM "Word" WHERE id='dot-pr55-fixture';
+          SQL
+          )"
+          test "$actual" = 'synthetic fixture|noun|NEW'
+          npx --no-install prisma migrate diff --from-schema-datasource "$current" --to-schema-datamodel "$current" --exit-code
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM "WordSense"; SELECT COUNT(*) FROM "WordSenseReview"; SELECT COUNT(*) FROM "WordSenseQuiz";'
+          echo 'Upgrade retained the existing word and matches Prisma schema.'
