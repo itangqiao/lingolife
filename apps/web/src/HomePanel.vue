@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { bankLabel, hasMeaning } from './vocabulary-tags';
 import { masteryDistribution } from './vocabulary-focus';
 import DailyRoutePanel from './DailyRoutePanel.vue';
+import ExamCoveragePanel from './ExamCoveragePanel.vue';
 import PersonalDailyPanel from './PersonalDailyPanel.vue';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
@@ -156,6 +157,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
     </div>
    </div>
    <div class="home-secondary">
+    <ExamCoveragePanel :banks="banks" :words="words" :ready="wordsReady" @open="openVocabulary" @banks="emit('go','banks')"/>
     <section class="panel home-quick">
      <h2>学习工具</h2>
      <div class="quick-grid"><button v-for="item in tools" :key="item.page" class="quick-link" @click="emit('go',item.page)"><strong>{{item.label}}</strong><span>{{item.detail}}</span><small v-if="item.page==='life'&&chapter!==null">原进度 {{chapter}} / 5</small></button></div>
