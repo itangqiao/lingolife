@@ -14,7 +14,7 @@ type Stats={completed:number;correct:number;schedules:{reviews:number}[]};
 type Day={date:string;practice:number;review:number};
 type Activity={days:Day[];chats:number;legacyChats:number;historyRestored:boolean};
 const words=ref<Word[]>([]),stats=ref<Stats>({completed:0,correct:0,schedules:[]}),activity=ref<Activity|null>(null),choices=ref(0),error=ref(''),busy=ref(false);
-const groups=computed(()=>[{key:'NEW',label:'生词',stars:'½ 星',color:'#aeb9c9'},{key:'PASSIVE',label:'能理解',stars:'1 星',color:'#8397dc'},{key:'LEARNING',label:'正在运用',stars:'2 星',color:'#5268d8'},{key:'ACTIVE',label:'主动使用',stars:'3 星',color:'#28856e'}].map(g=>({...g,count:words.value.filter(w=>w.mastery===g.key).length})));
+const groups=computed(()=>[{key:'NEW',label:'生词',stars:'0 星',color:'#aeb9c9'},{key:'PASSIVE',label:'认识',stars:'1 星',color:'#8397dc'},{key:'LEARNING',label:'正在运用',stars:'2 星',color:'#5268d8'},{key:'ACTIVE',label:'主动使用',stars:'3 星',color:'#28856e'}].map(g=>({...g,count:words.value.filter(w=>w.mastery===g.key).length})));
 const known=computed(()=>words.value.filter(w=>w.mastery!=='NEW').length);
 const knownPercent=computed(()=>words.value.length?Math.round(100*known.value/words.value.length):0);
 const days=computed(()=>activity.value?.days??[]);
@@ -27,7 +27,7 @@ onMounted(refresh);
 </script>
 <template>
 <main class="progress-page">
-<header><div><h1>学习进度</h1><p>用持续积累的记录观察进步。</p></div><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></header>
+<header><div><h1>学习进度</h1></div><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></header>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
 <section class="panel"><div class="section-title"><div><h2>万词突破 · 成长看板</h2><p class="sub">词头、义项、搭配、频率梯度与真实阅读能力趋势。</p></div><RouterLink :to="{name:'growth'}">查看成长看板</RouterLink></div></section>
 <section v-if="activity" class="panel"><h2>学习记录</h2><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></section>

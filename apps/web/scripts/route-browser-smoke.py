@@ -138,6 +138,11 @@ def run(browser):
         heading(page, "我的词汇库")
         print("PASS bank filters, reload, back and forward")
 
+        page.goto(BASE + "/wordbooks#bank-management")
+        expect(page.locator("#bank-management")).to_have_attribute("open", "")
+        expect(page.locator("#bank-management").get_by_role("heading", name="我的词库", exact=True)).to_be_visible()
+        print("PASS direct management anchor opens collapsed section")
+
         assert not writes, f"Unexpected writes blocked: {writes}"
         assert not errors, f"Browser runtime errors: {errors}"
     finally:
