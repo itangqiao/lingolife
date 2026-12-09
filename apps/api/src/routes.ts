@@ -17,7 +17,7 @@ import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode }
 import { readProductionFeedback, reviewProduction, recheckProductionRevision, type FeedbackProvider } from './collocation-production-feedback';
 import { saveProductionRevision, readProductionRevision, readProductionHistory, productionCategories, type ProductionCategory } from './collocation-production-history';
 import { issueErrorTransfer, answerErrorTransfer, readErrorTransferReport } from './collocation-error-transfer';
-import { issueComposition, answerComposition, readCompositions } from './collocation-composition';
+import { issueComposition, answerComposition, readCompositions, compositionSupports, type CompositionSupport } from './collocation-composition';
 import { reviewComposition, readCompositionFeedback } from './collocation-composition-feedback';
 import { compositionModes, type CompositionMode } from './collocation-exam-composition-content';
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
@@ -38,7 +38,7 @@ class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string;
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
 class CollocationRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(0) reviewVersion!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
 class CollocationQuizDto { @IsOptional() @IsIn(['cloze','recall','contrast','production']) mode?:CollocationQuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
-class CompositionDto { @IsOptional() @IsIn([...compositionModes]) mode?:CompositionMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsIn(['A1','A2','B1','B2','C1','C2']) level?:string; }
+class CompositionDto { @IsOptional() @IsIn([...compositionSupports]) support?:CompositionSupport; @IsOptional() @IsIn([...compositionModes]) mode?:CompositionMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsIn(['A1','A2','B1','B2','C1','C2']) level?:string; }
 class CompositionAnswerDto { @IsString() @MaxLength(4000) response!:string; }
 class ErrorTransferDto { @IsOptional() @IsString() @MaxLength(100) ruleId?:string; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsString() @MaxLength(100) senseId?:string; @IsOptional() @IsIn(['grammar','collocation']) category?:string; }
 class ErrorTransferAnswerDto { @IsInt() @Min(0) @Max(3) selected!:number; }
@@ -192,7 +192,7 @@ export class AppController {
     return readProductionHistory(this.db,id,senseId,query.page,query.filter);
   }
   @Post('practice/collocation-composition') async composition(@Body() dto:CompositionDto){
-    return issueComposition(this.db,dto.bankId,dto.level,dto.mode);
+    return issueComposition(this.db,dto.bankId,dto.level,dto.mode,dto.support);
   }
   @Get('practice/collocation-composition/:id/feedback') async compositionFeedback(@Param('id') id:string){
     return readCompositionFeedback(this.db,id);
@@ -205,10 +205,11 @@ export class AppController {
   @Post('practice/collocation-composition/:id/answer') async compositionAnswer(@Param('id') id:string,@Body() dto:CompositionAnswerDto){
     return answerComposition(this.db,id,dto.response);
   }
-  @Get('practice/collocation-composition/history') async compositionHistory(@Query('bankId') bankId?:string,@Query('mode') mode?:CompositionMode){
+  @Get('practice/collocation-composition/history') async compositionHistory(@Query('bankId') bankId?:string,@Query('mode') mode?:CompositionMode,@Query('support') support?:CompositionSupport){
+    if(support!==undefined&&!compositionSupports.includes(support))throw new BadRequestException('无效表达提示等级');
     if(mode!==undefined&&!compositionModes.includes(mode))throw new BadRequestException('无效表达任务类型');
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
-    return {items:await readCompositions(this.db,bankId,mode)};
+    return {items:await readCompositions(this.db,bankId,mode,support)};
   }
   @Get('practice/collocation-error-transfer/report') async errorTransferReport(@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
