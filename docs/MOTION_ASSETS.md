@@ -33,3 +33,16 @@ The current first pass animates existing SVG scenes only. Video and generated GI
 Place future story media under `apps/web/public/media/story/<level>/<chapter>/`. Use descriptive kebab-case filenames and keep a small manifest alongside each batch with: asset type, chapter, scene, duration, poster, caption/alt text, source, rights, file size, and editorial review status.
 
 AI-generated media remains a draft until checked for character continuity, scene accuracy, visual artifacts, and consistency with the published chapter.
+
+
+## Versioned scene media
+
+Scene revisions may include an optional `media` object with `type`, `src`, `poster`, and `alt`. Paths must be root-relative and stay under `/media/story/`; remote URLs, traversal segments, query strings, and mismatched extensions are rejected by the content importer.
+
+- `image`: WebP, AVIF, PNG, or JPEG.
+- `gif`: GIF plus a static image poster.
+- `video`: WebM or MP4 plus a static image poster. Playback is muted, inline, and looped.
+- Reduced-motion preferences use the poster for GIF and video content.
+- Files are committed under `apps/web/public/media/story/<level>/<chapter>/`; the Content Studio stores the path in the immutable chapter revision. Uploading binary media through the Content Studio remains future work.
+
+The first A2 arrival scene continues to use the animated built-in SVG from the previous iteration. This establishes the scene loop before adding a reviewed GIF/video clip.
