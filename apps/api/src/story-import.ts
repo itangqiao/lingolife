@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { Prisma, PrismaClient } from '@prisma/client';
@@ -63,6 +63,10 @@ export function validateBundle(raw:unknown):Bundle{
 
 export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=false,expectedLatest?:Record<string,string|null>){
  const bundle=validateBundle(raw);
+ for(const chapter of bundle.chapters)for(const scene of chapter.scenes)if(scene.media){
+  const paths=[scene.media.src,...(scene.media.poster?[scene.media.poster]:[])];
+  for(const path of paths)requireValue(existsSync(resolve(__dirname,'../../web/public',path.slice(1))),chapter.id+' 媒体文件不存在：'+path);
+ }
  return db.$transaction(async tx=>{
   for(const a of bundle.assets){
    const prior=await tx.storyAsset.findUnique({where:{key:a.key}});
