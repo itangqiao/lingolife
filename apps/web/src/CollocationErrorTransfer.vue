@@ -5,7 +5,8 @@ type Item={id:string;prompt:string;options:string[];level:string;sourceCount:num
 type Answer={correct:boolean;answerIndex:number;explanation:string;ruleLabel:string};
 type Batch={items:Item[];scanned:number;limited:boolean;matchedRules:number};
 type RuleScore={ruleId:string;ruleLabel:string;category:string;level:string;attempts:number;correct:number;accuracy:number;distinctQuestions:number;repeatedQuestionAttempts:number;crossContextRetests:number;crossContextMisses:number;recurrenceRate:number|null;lastCorrect:boolean;lastAnsweredAt:string};
-type Report={rules:RuleScore[];summary:{rules:number;attempts:number;latestMissed:number;crossContextRetests:number;crossContextMisses:number};asOf:string};
+type ProductionRule={ruleId:string;ruleLabel:string;category:string;level:string;initialMatches:number;distinctOriginals:number;revisionCount:number;rechecked:number;matchedAgain:number;notMatchedAgain:number;laterMatches:number;lastOriginalAt:string};
+type Report={production:{rules:ProductionRule[];scanned:number;limited:boolean;summary:{matchedRules:number;repeatedRules:number;laterMatchedRules:number}};rules:RuleScore[];summary:{rules:number;attempts:number;latestMissed:number;crossContextRetests:number;crossContextMisses:number};asOf:string};
 const report=ref<Report|null>(null),reportOpen=ref(false),reportBusy=ref(false),reportError=ref('');
 const category=ref(''),batch=ref<Batch|null>(null),index=ref(0),answers=ref<Answer[]>([]),pending=ref<number|null>(null),busy=ref(false),error=ref('');
 const item=computed(()=>batch.value?.items[index.value]),feedback=computed(()=>answers.value[index.value]),active=computed(()=>!!item.value);
@@ -56,6 +57,19 @@ function stop(){if(!busy.value&&(!item.value||window.confirm('结束本轮？已
      <p>已练 {{report.summary.rules}} 个知识点 · {{report.summary.attempts}} 次作答 · {{report.summary.latestMissed}} 个最近答错</p>
      <p>跨题复发 {{report.summary.crossContextMisses}} / {{report.summary.crossContextRetests}} 次可比较复测</p>
      <p v-if="!report.rules.length" class="sub">暂无已答迁移题。</p>
+     <section class="production-rule-report">
+      <h4>自由表达中的同类建议</h4>
+      <p class="sub">扫描最近 {{report.production.scanned}} 条已检查表达{{report.production.limited?'（最多 500 条，历史可能截断）':''}}。{{report.production.summary.matchedRules}} 个匹配知识点 · {{report.production.summary.repeatedRules}} 个出现在多个不同原句 · {{report.production.summary.laterMatchedRules}} 个在复检未匹配后再次匹配。</p>
+      <p class="sub">按具体纠错结构匹配；复检未匹配只表示当前规则没有检出该建议，不能推断错误已消除。后续匹配仅统计复检之后提交的不同原句，无机会分母，不计算自由表达复发率。</p>
+      <p v-if="!report.production.rules.length" class="sub">暂无匹配到已支持知识点的自由表达反馈。</p>
+      <article v-for="row in report.production.rules" :key="row.ruleId" class="transfer-score">
+       <strong>{{row.ruleLabel}}</strong><span class="sub">{{row.level}} · {{row.initialMatches}} 条原句匹配（{{row.distinctOriginals}} 个不同原句）</span>
+       <p>已改写 {{row.revisionCount}} 条 · 已复检 {{row.rechecked}} 条</p>
+       <p v-if="row.rechecked">复检再次匹配 {{row.matchedAgain}} / {{row.rechecked}} · 未匹配 {{row.notMatchedAgain}} 条</p><p v-else class="sub">暂无复检证据。</p>
+       <p>复检未匹配后的新原句再次匹配：{{row.laterMatches}} 条</p>
+       <button type="button" class="quiet" :disabled="busy" @click="start(row.ruleId)">专项客观题回练</button>
+      </article>
+     </section>
      <article v-for="row in report.rules" :key="row.ruleId" class="transfer-score">
       <strong>{{row.ruleLabel}}</strong><span class="sub">{{row.level}} · {{row.lastCorrect?'最近答对':'最近答错'}}</span>
       <p>正确 {{row.correct}} / {{row.attempts}} · {{Math.round(row.accuracy*100)}}%</p>
@@ -72,5 +86,5 @@ function stop(){if(!busy.value&&(!item.value||window.confirm('结束本轮？已
  </section>
 </template>
 <style scoped>
-.transfer{border-top:1px solid #8884;margin:14px 0;padding-top:12px}.transfer-report,.transfer-score{border-top:1px solid #8884;padding-top:10px;margin-top:10px}.transfer-score{display:grid;gap:4px}.transfer-score p{margin:0}.transfer-score progress{width:100%;height:6px}.transfer-options{display:grid;gap:8px}.transfer-options button{text-align:left;white-space:normal}.transfer-prompt{font-size:1.1rem;line-height:1.6}.transfer .row{flex-wrap:wrap}
+.transfer{border-top:1px solid #8884;margin:14px 0;padding-top:12px} .production-rule-report,.transfer-report,.transfer-score{border-top:1px solid #8884;padding-top:10px;margin-top:10px}.transfer-score{display:grid;gap:4px}.transfer-score p{margin:0}.transfer-score progress{width:100%;height:6px}.transfer-options{display:grid;gap:8px}.transfer-options button{text-align:left;white-space:normal}.transfer-prompt{font-size:1.1rem;line-height:1.6}.transfer .row{flex-wrap:wrap}
 </style>

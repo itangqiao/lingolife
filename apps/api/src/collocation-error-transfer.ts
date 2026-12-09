@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { matchTransferRules,distinctTransferQuestions,transferRules } from './collocation-error-transfer-content';
 import { summarizeErrorTransfer } from './collocation-error-transfer-diagnostics';
+import { summarizeProductionRuleEvidence } from './collocation-production-rule-evidence';
 
 const cap=500;
 export async function issueErrorTransfer(db:PrismaClient,bankId?:string,senseId?:string,category?:string,ruleId?:string){
@@ -59,7 +60,11 @@ export async function readErrorTransferReport(db:PrismaClient,bankId?:string,sen
   if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
   if(senseId&&!await tx.wordSense.findUnique({where:{id:senseId},select:{id:true}}))throw new NotFoundException('义项不存在');
   const where:Prisma.WordSenseErrorTransferWhereInput={answeredAt:{not:null},correct:{not:null},source:{quiz:{collocation:{...(senseId?{senseId}:{}),...(bankId?{sense:{word:{banks:{some:{bankId}}}}}:{})}}}};
-  const rows=await tx.wordSenseErrorTransfer.findMany({where,select:{id:true,ruleId:true,ruleLabel:true,category:true,level:true,questionId:true,correct:true,answeredAt:true}});
-  return {...summarizeErrorTransfer(rows),asOf:new Date()};
+  const feedbackScope:Prisma.WordSenseCollocationFeedbackWhereInput={quiz:{mode:'production',answeredAt:{not:null},response:{not:null},collocation:{...(senseId?{senseId}:{}),...(bankId?{sense:{word:{banks:{some:{bankId}}}}}:{})}}};
+  const [rows,feedback]=await Promise.all([
+   tx.wordSenseErrorTransfer.findMany({where,select:{id:true,ruleId:true,ruleLabel:true,category:true,level:true,questionId:true,correct:true,answeredAt:true}}),
+   tx.wordSenseCollocationFeedback.findMany({where:feedbackScope,orderBy:[{createdAt:'desc'},{quizId:'desc'}],take:cap+1,select:{quizId:true,feedback:true,quiz:{select:{response:true,answeredAt:true}},revision:{select:{response:true,recheck:true,recheckedAt:true}}}})
+  ]);
+  return {...summarizeErrorTransfer(rows),production:{...summarizeProductionRuleEvidence(feedback.slice(0,cap)),limited:feedback.length>cap},asOf:new Date()};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }
