@@ -27,13 +27,14 @@ function stop(){if(canSpeak)window.speechSynthesis.cancel()}
 function speak(text:string){if(!canSpeak)return;stop();speechError.value='';const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.92;u.onerror=e=>{if(e.error!=='canceled'&&e.error!=='interrupted')speechError.value='当前语音播放失败，可继续阅读原文。'};window.speechSynthesis.speak(u)}
 watch(state,s=>{try{localStorage.setItem(key,JSON.stringify(s));storageError.value=false}catch{storageError.value=true}},{flush:'sync'});
 watch(step,async()=>{stop();translation.value=false;speechError.value='';await nextTick();playScene()});
+watch(reaction,async(value)=>{await nextTick();if(!portraitRef.value||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;gsap.to(portraitRef.value,{rotation:value?.expression==='angry'?-1.1:value?.expression==='soft'?.6:0,duration:.45,ease:'power2.out',transformOrigin:'50% 45%'});});
 function playScene(){
  motionTimeline?.kill();motionContext?.revert();
  const root=chapterRef.value;if(!root)return;
  const reduce=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
  motionContext=gsap.context(()=>{
   const sceneArt=root.querySelector('.stage svg'),location=root.querySelector('.location'),dialogue=root.querySelector('.dialogue');
-  if(reduce){gsap.set([sceneArt,location,dialogue],{clearProps:'all'});return}
+  if(reduce){gsap.set([sceneArt,location,dialogue].filter((el):el is Element=>Boolean(el)),{clearProps:'all'});return}
   motionTimeline=gsap.timeline({defaults:{ease:'power2.out'}});
   motionTimeline.fromTo(sceneArt,{autoAlpha:0,y:12,scale:1.012},{autoAlpha:1,y:0,scale:1,duration:.72});
   motionTimeline.fromTo(location,{autoAlpha:0,x:-10},{autoAlpha:1,x:0,duration:.4},'-.34');
