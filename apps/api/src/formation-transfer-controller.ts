@@ -33,6 +33,7 @@ export class FormationTransferController{
  @Post('next') async next(@Body() dto:NextDto){
   const firstExposure=dto.mode==='first',items=transferItems.filter(x=>dto.kind==='all'||x.kind===dto.kind);
   return this.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'lingo:formation-transfer:'+(firstExposure?'first':'review')},0::bigint))`;
    const pending=await tx.wordFormationTransferAttempt.findFirst({where:{firstExposure,answeredAt:null,questionId:{in:items.map(x=>x.questionId)}},orderBy:[{issuedAt:'asc'},{id:'asc'}]});
    if(pending)return {question:question(pending),resumed:true};
    const passed=await tx.wordFormationAttempt.findMany({where:{correct:true,questionId:{in:items.map(x=>x.lessonId)}},distinct:['questionId'],select:{questionId:true}});

@@ -13,7 +13,7 @@ const seeds:Seed[]=[
     "你收到损坏的商品，正与商店客服聊天。改写为简洁自然的口语请求，保留退款及商品损坏两个信息。",
     [
       "请求退款",
-      "Could I have my money back? The item is damaged.",
+      "说明商品损坏的原因",
       "礼貌而自然"
     ],
     [

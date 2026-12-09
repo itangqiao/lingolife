@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Query, UnsupportedMediaTypeException } from '@nestjs/common';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { Database } from './routes';
 import { registerLexemes } from './shared-lexicon';
@@ -53,7 +53,9 @@ export class WordFamilyController{
    return {ok:true};
   });
  }
- @Post('members/:id/collect') async collect(@Param('id') id:string){
+ @Post('members/:id/collect') async collect(@Param('id') id:string,@Headers('content-type') contentType?:string,@Headers('sec-fetch-site') fetchSite?:string){
+  if(fetchSite==='cross-site')throw new ForbiddenException('不允许由其他网站修改个人词库');
+  if(contentType?.split(';',1)[0].trim().toLowerCase()!=='application/json')throw new UnsupportedMediaTypeException('请使用 JSON 请求');
   return this.db.$transaction(async tx=>{
    const member=await tx.wordFamilyMember.findUnique({where:{id}});if(!member)throw new NotFoundException('词族成员不存在');
    await registerLexemes(tx,[{text:member.text}]);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeRouteLeave } from 'vue-router';
 import {computed,onMounted,onUnmounted,ref} from 'vue';
 import RewriteDiagnosticPanel from './RewriteDiagnosticPanel.vue';
 type Kind='casual'|'workplace'|'academic';
@@ -32,6 +33,7 @@ function canLeave(){
  if(task.value&&!result.value&&(response.value.trim()||pending.value!==null))return window.confirm('离开当前草稿？未确认提交的记录请在历史中核对。');
  return true;
 }
+onBeforeRouteLeave(canLeave);
 function start(t:Task){if(!canLeave())return;closeDiagnostic();task.value=t;result.value=null;response.value='';attemptId.value=crypto.randomUUID();pending.value=null;checks.value=[false,false,false];error.value='';notice.value=''}
 function show(row:Result){if(!canLeave())return;closeDiagnostic();task.value=null;result.value=row;response.value='';pending.value=null;checks.value=[false,false,false];error.value='';notice.value=''}
 async function submit(){

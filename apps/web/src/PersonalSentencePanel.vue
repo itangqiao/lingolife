@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeRouteLeave } from 'vue-router';
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import LayeredSentenceReading from './LayeredSentenceReading.vue';
 type Node={id:string;parent:string|null;start:number;end:number;label:string;note:string};
@@ -55,6 +56,7 @@ async function collect(id:string){
  catch(e){fail(e)}finally{if(active)busy.value=false}
 }
 function canLeave(){return !busy.value&&!readingBusy.value&&(!draft.value||window.confirm('放弃尚未保存的解析草稿？'))}
+onBeforeRouteLeave(canLeave);
 function toList(){if(!canLeave())return;entry.value=null;draft.value=null;viewAnalysis.value=null;viewVersion.value=null;createOpen.value=false;notice.value='';void load()}
 function back(){if(readingOpen.value)return;if(canLeave())emit('back')}
 function clone(a:Analysis):Analysis{return {core:a.core,translation:a.translation,chunks:[...a.chunks],nodes:a.nodes.map(n=>({...n}))}}
@@ -80,7 +82,9 @@ function remove(node:Node){if(!draft.value||!window.confirm('移除此节点及�
 function toggle(id:string){expanded.value=expanded.value.includes(id)?expanded.value.filter(x=>x!==id):[...expanded.value,id]}
 function choose(node:Node){selected.value=node.id}
 async function save(){
- if(!draft.value||!entry.value||busy.value)return;busy.value=true;error.value='';notice.value='';
+ if(!draft.value||!entry.value||busy.value)return;
+ if(editingNode.value||label.value.trim()||note.value.trim()){error.value='请先加入或更新当前节点，再保存解析。';return}
+ busy.value=true;error.value='';notice.value='';
  try{const row=await api<Entry>('/'+encodeURIComponent(entry.value.id)+'/analysis',{version:version.value,analysis:draft.value});if(active){adopt(row);notice.value='已保存解析版本 '+row.version+'，旧版本保留。'}}
  catch(e){fail(e)}finally{if(active)busy.value=false}
 }

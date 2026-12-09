@@ -43,6 +43,8 @@ export class ErrorDrillController{
    const q=dto.mode==='recall'?recallQuestion(issue):rule?transferQuestion(rule):null;
    if(!q)throw new BadRequestException('当前建议暂无适用题目');
    if(dto.mode==='transfer-review'&&!await tx.errorDrillAttempt.findFirst({where:{questionId:q.questionId,mode:'transfer-first',answeredAt:{not:null}},select:{id:true}}))throw new BadRequestException('请先完成首次迁移测试');
+   const issueScope=dto.mode==='recall'?':'+issue.id:'';
+   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${'lingo:error-drill:'+dto.mode+':'+q.questionId+issueScope},0::bigint))`;
    const pending=await tx.errorDrillAttempt.findFirst({where:{mode:dto.mode,questionId:q.questionId,answeredAt:null,...(dto.mode==='recall'?{issueId:issue.id}:{})},orderBy:[{createdAt:'asc'},{id:'asc'}]});
    if(pending)return publicDrill(pending);
    const id=dto.mode==='transfer-first'?'first:'+q.questionId:randomUUID();
