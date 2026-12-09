@@ -1392,3 +1392,11 @@ model SenseCurationBatch {
   @@index([bankId, createdAt, id])
   @@index([createdAt, id])
 }
+
+// Immutable, explicit CMS library backups; independent of learning records.
+model StudioLibraryRevision {
+  version Int @id
+  payload String
+  checksum String
+  createdAt DateTime @default(now())
+}

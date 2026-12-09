@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import StudioCardHandoff from './StudioCardHandoff.vue';
+import StudioLibraryBackup from './StudioLibraryBackup.vue';
 import { shouldSendOnEnter, chatRequestId } from './chat-compose';
 import { studioLibraryKey, emptyStudioLibrary, decodeStudioLibrary, encodeStudioLibrary, upsertStudioSession, upsertStudioAsset, filterStudioLibrary, studioSessionTitle, sessionContentKey, type CreationSession, type CreationAsset, type CreationMode, type CreationLevel } from './studio-library';
 type Mode='cards'|'reading'|'exercise'|'story';
@@ -16,7 +17,7 @@ const modes:{value:Mode;label:string;prompt:string}[]=[
 ];
 const provider=ref<'codex'|'api'>('codex'),mode=ref<Mode>('cards'),level=ref<Level>('B1');
 const turns=ref<Turn[]>([]),draft=ref(''),pending=ref(''),busy=ref(false),error=ref(''),copied=ref(''),list=ref<HTMLElement|null>(null),input=ref<HTMLTextAreaElement|null>(null);
-const handoff=ref<string|null>(null),handoffBusy=ref(false);
+const handoff=ref<string|null>(null),handoffBusy=ref(false),backupBusy=ref(false);
 const library=ref(emptyStudioLibrary()),libraryError=ref(''),libraryNotice=ref(''),historyOpen=ref(false),libraryQuery=ref(''),libraryMode=ref<CreationMode|'all'>('all'),libraryLevel=ref<CreationLevel|'all'>('all'),libraryView=ref<'sessions'|'assets'>('sessions');
 const currentSessionId=ref<string|null>(null),editingAsset=ref<CreationAsset|null>(null),assetSnapshot=ref('');
 let libraryRaw:string|null=null,libraryReadable=true;
@@ -86,7 +87,13 @@ function exportLibrary(){
  const raw=JSON.stringify(library.value,null,2),url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='lingolife-studio-library.json';document.body.appendChild(a);try{a.click()}finally{a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}
 }
 
-const locked=computed(()=>props.disabled||busy.value||handoffBusy.value);
+const locked=computed(()=>props.disabled||busy.value||handoffBusy.value||backupBusy.value);
+function backupStatus(value:boolean){backupBusy.value=value;emit('busy',value)}
+function applyBackup(next:ReturnType<typeof emptyStudioLibrary>,source:string){
+ if(locked.value)return;
+ if((hasContent()&&!sessionSaved.value||assetDirty.value||handoff.value)&&!window.confirm('当前有未保存编辑，恢复后仍会保留当前编辑；请核对并另存后再覆盖资料库。继续？'))return;
+ if(persistLibrary(next)){currentSessionId.value=null;editingAsset.value=null;assetSnapshot.value='';libraryNotice.value=source+' 已写入本机资料库；当前聊天内容保留，可另存为新创作。';changed()}
+}
 function handoffStatus(value:boolean){handoffBusy.value=value;emit('busy',value)}
 function startHandoff(text:string){if(locked.value)return;if(handoff.value!==null&&!window.confirm('替换正在审核的词卡候选？'))return;handoff.value=text}
 function finishHandoff(bankId:string,count:number){handoff.value=null;emit('cards',bankId,count)}
@@ -137,6 +144,7 @@ async function copyCandidate(text:string){
    </div>
    <div v-if="editingAsset" class="library-editor"><div class="section-title"><strong>候选资产编辑 · {{modeLabel(editingAsset.mode)}} · {{editingAsset.level}}</strong><button type="button" class="quiet" :disabled="locked" @click="closeAsset">关闭</button></div><label>标题<input v-model="editingAsset.title" maxlength="120" :disabled="locked"></label><label>候选正文<textarea v-model="editingAsset.content" rows="8" maxlength="12000" :disabled="locked"></textarea></label><div class="row"><button type="button" :disabled="locked||!editingAsset.title.trim()||!editingAsset.content.trim()" @click="saveAsset">保存修订</button><button type="button" class="quiet" @click="copyCandidate(editingAsset.content)">复制正文</button><button v-if="editingAsset.mode==='cards'" type="button" class="quiet" :disabled="locked||!editingAsset.content.trim()" @click="startHandoff(editingAsset.content)">匹配并加入建卡</button></div><p class="sub">修订只改变候选资产，原始创作回复保留。</p></div>
   </template>
+  <StudioLibraryBackup :library="library" :disabled="disabled||busy||handoffBusy" @busy="backupStatus" @apply="applyBackup"/>
  </section>
  <div class="assistant-controls">
   <label>创作类型<select v-model="mode" :disabled="locked||!!turns.length"><option v-for="m in modes" :key="m.value" :value="m.value">{{m.label}}</option></select></label>
@@ -155,7 +163,7 @@ async function copyCandidate(text:string){
  <form class="assistant-compose" @submit.prevent="send"><textarea ref="input" v-model="draft" aria-label="创作指令" placeholder="输入生成要求或修改意见…" maxlength="3000" rows="4" :disabled="locked" @input="changed" @keydown="onKey"></textarea><div class="row"><span class="sub">Enter 发送 · Shift+Enter 换行 · {{draft.length}} / 3000</span><button type="submit" :disabled="!canSend">{{busy?'生成中…':'发送'}}</button></div></form>
  <p v-if="turns.length>=10||contextSize>30000" class="sub">达到本次对话上限，请复制候选后新建创作。</p>
  <div class="row"><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','banks')">进入词库管理</button><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','edit')">进入正式章节编辑</button></div>
- <p class="sub">模型回复后自动保存创作历史；未发送指令可点击保存创作。收藏候选支持独立修订与复用。本机资料库最多 50 个会话、100 份候选，支持 JSON 导出；清除浏览器数据会丢失本机记录。</p>
+ <p class="sub">模型回复后自动保存创作历史；未发送指令可点击保存创作。收藏候选支持独立修订与复用。本机资料库最多 50 个会话、100 份候选，支持 JSON 导出与恢复，以及显式数据库版本备份；清除浏览器数据后可从已有数据库版本或备份文件恢复。</p>
 </section>
 </template>
 <style scoped>

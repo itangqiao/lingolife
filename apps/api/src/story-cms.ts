@@ -1,5 +1,6 @@
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, createHash } from 'node:crypto';
+import { parseSnapshotRequest, decodeStudioLibrary, assertSnapshotVersion } from './studio-library-snapshot';
 import { Prisma } from '@prisma/client';
 import { Database } from './routes';
 import { decodeRevision, revisionInclude } from './story-store';
@@ -63,6 +64,37 @@ export class StoryCmsController{
   const selected=await this.db.storyRevision.findFirst({where:{chapterId:id,id:revision||latest.id},include:revisionInclude});
   if(!selected)throw new NotFoundException('版本不存在');
   return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
+ }
+ @Get('library/revisions') async libraryRevisions(@Query('before') rawBefore?:string){
+  const before=rawBefore===undefined?undefined:Number(rawBefore);
+  if(before!==undefined&&(!Number.isSafeInteger(before)||before<1||before>2147483647))throw new BadRequestException('版本游标无效');
+  const select={version:true,checksum:true,createdAt:true} as const;
+  const [latest,rows]=await this.db.$transaction([
+   this.db.studioLibraryRevision.findFirst({orderBy:{version:'desc'},select}),
+   this.db.studioLibraryRevision.findMany({where:before===undefined?{}:{version:{lt:before}},orderBy:{version:'desc'},take:31,select})
+  ]);
+  return {latestVersion:latest?.version??0,items:rows.slice(0,30),nextBefore:rows.length>30?rows[29].version:null};
+ }
+ @Get('library/revisions/:version') async libraryRevision(@Param('version') raw:string){
+  const version=Number(raw);
+  if(!Number.isSafeInteger(version)||version<1||version>2147483647)throw new BadRequestException('版本号无效');
+  const row=await this.db.studioLibraryRevision.findUnique({where:{version}});
+  if(!row)throw new NotFoundException('资料库版本不存在');
+  if(createHash('sha256').update(row.payload).digest('hex')!==row.checksum)throw new ConflictException('资料库快照校验失败');
+  return {version:row.version,createdAt:row.createdAt,checksum:row.checksum,library:decodeStudioLibrary(row.payload)};
+ }
+ @Post('library/revisions') async saveLibraryRevision(@Body() raw:unknown){
+  let input;try{input=parseSnapshotRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'快照格式无效')}
+  const checksum=createHash('sha256').update(input.payload).digest('hex');
+  try{
+   return await this.db.$transaction(async tx=>{
+    const latest=await tx.studioLibraryRevision.findFirst({orderBy:{version:'desc'},select:{version:true,checksum:true,createdAt:true}});
+    try{assertSnapshotVersion(input.expectedVersion,latest?.version??0)}catch(e){throw new ConflictException(e instanceof Error?e.message:'版本冲突')}
+    if(latest?.checksum===checksum)return {...latest,unchanged:true};
+    const created=await tx.studioLibraryRevision.create({data:{version:input.expectedVersion+1,payload:input.payload,checksum},select:{version:true,checksum:true,createdAt:true}});
+    return {...created,unchanged:false};
+   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('数据库资料库版本已变化，请重新读取并合并');throw e}
  }
  @Post('assistant') async assistant(@Body() raw:unknown){
   let input;try{input=parseStudioRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'创作请求无效')}

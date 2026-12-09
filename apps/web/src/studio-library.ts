@@ -57,3 +57,23 @@ export function filterStudioLibrary(lib:StudioLibrary,query:string,mode:Creation
 }
 export function studioSessionTitle(session:CreationSession){return (session.turns[0]?.content||session.draft).trim().replace(/\s+/gu,' ').slice(0,70)||'未命名创作'}
 export function sessionContentKey(session:Pick<CreationSession,'mode'|'level'|'provider'|'turns'|'draft'>){return JSON.stringify([session.mode,session.level,session.provider,session.turns,session.draft])}
+
+/** Merge by stable identity; divergent copies must be resolved deliberately. */
+export function mergeStudioLibraries(current:StudioLibrary,incoming:StudioLibrary):StudioLibrary{
+ const sessions=new Map(current.sessions.map(s=>[s.id,s]));
+ const assets=new Map(current.assets.map(a=>[a.id,a]));
+ const origins=new Map(current.assets.map(a=>[JSON.stringify([a.sessionId,a.turnIndex]),a.id]));
+ const assetKey=(a:CreationAsset)=>JSON.stringify([a.sessionId,a.turnIndex,a.mode,a.level,a.title,a.content]);
+ for(const session of incoming.sessions){
+  const previous=sessions.get(session.id);
+  if(previous&&sessionContentKey(previous)!==sessionContentKey(session))throw Error('会话内容冲突：'+studioSessionTitle(session));
+  if(!previous)sessions.set(session.id,session);
+ }
+ for(const asset of incoming.assets){
+  const previous=assets.get(asset.id),origin=JSON.stringify([asset.sessionId,asset.turnIndex]);
+  if(previous&&assetKey(previous)!==assetKey(asset)||origins.has(origin)&&origins.get(origin)!==asset.id)throw Error('候选资产冲突：'+asset.title);
+  if(!previous){assets.set(asset.id,asset);origins.set(origin,asset.id)}
+ }
+ const merged:StudioLibrary={version:1,sessions:[...sessions.values()],assets:[...assets.values()]};
+ encodeStudioLibrary(merged);return merged;
+}

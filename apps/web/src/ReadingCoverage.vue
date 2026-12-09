@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue';
+import {computed,onMounted,ref} from 'vue';
 import {useWordSpeech} from './use-word-speech';
-const props=defineProps<{documentId:string}>();
+const props=defineProps<{documentId:string;autoAnalyze?:boolean}>();
 const emit=defineEmits<{refresh:[];locate:[offset:number]}>();
 type Row={token:string;count:number;context:string;offset:number;rank:number|null;lemma:string|null;known:boolean;ready:boolean;cooling:boolean;word:null|{id:string;meaning:string;part:string;phonetic:string;mastery:string;breadthState:null|{dueAt:string|null}};reference:null|{translation:string;part:string;phonetic:string;snapshotId:string}};
 type Plan={id:string;bank:{id:string;name:string};targets:string[];rows:Row[];known:number;ready:number;missingMeaning:number;baselinePercent:number;projectedPercent:number;currentPercent:number;deltaPercent:number;createdAt:string};
@@ -28,6 +28,7 @@ async function reload(reset=false){
 }
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
 function load(){void run(()=>reload(!result.value))}
+onMounted(()=>{if(props.autoAnalyze)load()});
 function save(){void run(async()=>{
  if(!result.value||!selected.value.length)return;
  const response=await request<{id:string;createdWords:number;addedLinks:number;replayed:boolean}>(endpoint(),{digest:result.value.digest,tokens:selected.value});

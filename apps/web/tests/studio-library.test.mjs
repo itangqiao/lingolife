@@ -36,3 +36,14 @@ test('reject corrupt or oversized library and preserve source identity',()=>{
  assert.throws(()=>upsertStudioSession(lib,{...session,id:'new'}));
  assert.throws(()=>decodeStudioLibrary(JSON.stringify({...lib,sessions:[session,session]})));
 });
+
+import {mergeStudioLibraries} from '../src/studio-library.ts';
+test('backup merge preserves distinct identities and rejects divergent snapshots',()=>{
+ const a=upsertStudioAsset(upsertStudioSession(emptyStudioLibrary(),session),asset);
+ const b=upsertStudioSession(emptyStudioLibrary(),{...session,id:'s2'});
+ assert.equal(mergeStudioLibraries(a,b).sessions.length,2);
+ assert.deepEqual(mergeStudioLibraries(a,a),a);
+ assert.throws(()=>mergeStudioLibraries(a,{...a,sessions:[{...session,draft:'changed'}]}));
+ assert.throws(()=>mergeStudioLibraries(a,{...a,assets:[{...asset,content:'changed'}]}));
+ assert.throws(()=>mergeStudioLibraries(a,{...a,assets:[{...asset,id:'duplicate-origin'}]}));
+});

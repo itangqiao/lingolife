@@ -108,7 +108,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
     <p class="hero-kicker">词汇积累 · 接受性理解</p>
     <h2>向 10,000 词迈进</h2>
     <p>快速浏览高频词、释义与搭配，遇到已认识的词直接确认，逐步减少阅读中的查词次数。</p>
-    <div class="row hero-actions"><button @click="emit('go','breadth')">开始万词速览 →</button><button class="quiet" @click="emit('go','practice')">进入复习</button></div>
+    <div class="row hero-actions"><button @click="emit('go','breadth')">开始万词速览 →</button><button class="quiet" @click="emit('go','practice')">进入复习</button><button class="quiet" @click="router.push({name:'reading',hash:'#reading-preview'})">分析英文文章</button></div>
     <div v-if="breadthStatus" class="hero-today" aria-live="polite"><div class="hero-today-header"><strong>今日速览</strong><span class="sub">{{breadthStatus.date}} · 北京时间</span></div><div class="hero-today-metrics"><span>已处理 <b>{{breadthStatus.today.words}}</b></span><span>实际升星 <b>{{breadthStatus.today.promoted}}</b></span><span>到期复现 <b>{{breadthStatus.due}}</b></span></div><progress :value="Math.min(goalReached,breadthStatus.recommended.budget)" :max="Math.max(1,breadthStatus.recommended.budget)" aria-label="今日速览建议预算进度"></progress><p class="sub">建议预算剩余 {{breadthStatus.recommended.left}} / {{breadthStatus.recommended.budget}} 词</p></div>
     <p v-else-if="breadthUnavailable" class="sub">今日速览记录暂不可用，仍可进入万词速览。</p>
    </div>
