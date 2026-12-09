@@ -1,0 +1,5 @@
+# Learning diagnostics
+
+The per-level diagnostics endpoint aggregates the latest valid vocabulary submission per unit, reading comprehension evidence from the existing reading-route planner and per-question grammar evidence from the existing grammar service. Invalid or incomplete records are excluded; unanswered items remain unassessed. Counts describe available and assessed items separately. A vocabulary-only submission preserves earlier valid reading evidence. No combined CEFR/IELTS score, mastery promotion or FSRS update is inferred.
+
+The panel offers at most one actionable task for each of vocabulary, reading and grammar. Recent mistakes take priority over first checks. Reading tasks use the existing same-level transfer/retry recommendation. A first-time learner sees initial checks; a learner with all assessed items correct can review the catalogue. Tasks link to existing versioned lessons. This is an immediate recommendation, not a daily quota, independent assessment or completion schedule. Switching levels discards stale network responses. No schema change is required.

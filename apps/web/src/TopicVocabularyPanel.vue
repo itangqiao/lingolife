@@ -4,6 +4,7 @@ import TrainingModuleHeader from './TrainingModuleHeader.vue';
 import CoreVocabularyGrowth from './CoreVocabularyGrowth.vue';
 import TopicSpiralPaths from './TopicSpiralPaths.vue';
 import SpiralGrammarPanel from './SpiralGrammarPanel.vue';
+import LearningDiagnostics from './LearningDiagnostics.vue';
 import CoreCoverageDashboard from './CoreCoverageDashboard.vue';
 import CoreTransferLab from './CoreTransferLab.vue';
 import CoreRelationMap from './CoreRelationMap.vue';
@@ -92,6 +93,7 @@ watch(()=>props.level,next=>{topicLevel.value=next;reset();catalog.value=null;sh
 <template v-if="!unit&&catalog">
 <div class="topic-grid training-metrics"><article class="training-metric"><small>已练单元</small><h3>{{catalog.completed}} / {{catalog.total}}</h3></article><article class="training-metric"><small>真实练习次数</small><h3>{{catalog.attempts}}</h3></article><article class="training-metric"><small>累计搭配正确 / 总题</small><h3>{{catalog.correct}} / {{catalog.questions}}</h3></article><article v-if="catalog.argumentQuestions" class="training-metric"><small>阅读理解正确 / 总题</small><h3>{{catalog.argumentCorrect}} / {{catalog.argumentQuestions}}</h3></article></div>
 <p class="sub">{{catalog.notice}}</p>
+<LearningDiagnostics :level="topicLevel" :disabled="busy||readingBusy" @open="open"/>
 <section v-if="catalog.argumentRoute" class="argument-route training-content-card">
  <div class="topic-head"><div><small>ADAPTIVE CLOSE READING · {{topicLevel}}</small><h3>自适应精读路线</h3><p class="sub">已检验 {{catalog.argumentRoute.assessedUnits}} / {{catalog.argumentRoute.totalUnits}} 篇精读课程</p></div></div>
  <div class="argument-next training-practice-card"><small>{{routeReasons[catalog.argumentRoute.recommended.reason]}}</small><h3 lang="en">{{catalog.argumentRoute.recommended.title}}</h3><p>{{catalog.argumentRoute.recommended.zh}}</p><p class="sub">本次重点：{{catalog.argumentRoute.recommended.focuses.map(f=>focusLabels[f]).join('、')}}</p><button :disabled="busy" @click="open(catalog.argumentRoute.recommended.unitId)">开始推荐阅读</button></div>

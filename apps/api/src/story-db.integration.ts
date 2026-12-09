@@ -780,6 +780,22 @@ async function verify(){
    const a1After=(await routeReport('A1')).argumentRoute!;
    assert.equal(a1After.recommended.unitId,'a1:topic-first-day:02:v1');
    assert.equal(a1After.recommended.reason,'transfer');assert.deepEqual(a1After.recommended.focuses,['detail']);
+   const diagnosticUrl=topicBase+'/diagnostics?level=A1';
+   const diagnosticsResponse=await fetch(diagnosticUrl);assert.equal(diagnosticsResponse.status,200);
+   type DiagnosticsReport={level:string;evidence:{vocabulary:{assessed:number;correct:number;questions:number};reading:{assessed:number;correct:number;missed:number};grammar:{assessed:number;correct:number;missed:number}};recommendations:{type:string;unitId:string;kind:string}[]};
+   const diagnostics=await diagnosticsResponse.json() as DiagnosticsReport;
+   assert.equal(diagnostics.level,'A1');
+   assert.equal(diagnostics.evidence.vocabulary.assessed,2);
+   assert.equal(diagnostics.evidence.vocabulary.correct,8);
+   assert.equal(diagnostics.evidence.vocabulary.questions,8);
+   assert.equal(diagnostics.evidence.reading.assessed,4);assert.equal(diagnostics.evidence.reading.missed,1);
+   assert.deepEqual([diagnostics.evidence.grammar.assessed,diagnostics.evidence.grammar.correct,diagnostics.evidence.grammar.missed],[1,1,0]);
+   assert.equal(diagnostics.recommendations.find(x=>x.type==='reading')?.unitId,'a1:topic-first-day:02:v1');
+   assert.equal(diagnostics.recommendations.find(x=>x.type==='reading')?.kind,'transfer');
+   const diagnosticC2=await (await fetch(topicBase+'/diagnostics?level=C2')).json() as DiagnosticsReport;
+   assert.equal(diagnosticC2.evidence.grammar.assessed,0);assert.equal(diagnosticC2.evidence.reading.assessed,0);
+   assert.equal((await fetch(topicBase+'/diagnostics?level=C3')).status,400);
+
    const a2Reading=await routeReport('A2');assert.equal(a2Reading.argumentRoute!.assessedUnits,0);
    const a2ReadingId='a2:core-community:01:v1';
    const a2ReadingUrl=topicBase+'/'+encodeURIComponent(a2ReadingId)+'?level=A2';
