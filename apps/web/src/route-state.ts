@@ -81,5 +81,14 @@ export function routeViewKey(name:unknown,fullPath:string){
 
 export function requiresLeaveCheck(name:unknown){
   const page=pageFromName(name);
-  return page==='story'||page==='cms'||page==='words'||page==='sprint'||page==='reading-lab';
+  return page==='story'||page==='cms'||page==='words'||page==='sprint'||page==='reading-lab'||page==='practice'||page==='banks'||page==='reading';
+}
+
+export function needsSharedVocabulary(name:unknown){
+  return ['home','words','sprint','banks','practice','story','reading','mission','progress','explore'].includes(pageFromName(name));
+}
+export function shouldCheckLeave(from:{name?:unknown;path:string;query:Query},to:{name?:unknown;path:string;query:Query}){
+  if(!requiresLeaveCheck(from.name))return false;
+  if(from.name==='banks'&&to.name==='banks')return false;
+  return from.path!==to.path||JSON.stringify(from.query)!==JSON.stringify(to.query);
 }

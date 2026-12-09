@@ -50,7 +50,8 @@ function resumeChapter(chapterId:string){const item=board.value?.chapters.find(c
 const modulePanel=ref<{allowLeave:()=>boolean}|null>(null);
 function allowLeave(){if(busy.value||recallSaving.value||wordSaving.value)return false;if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))return window.confirm('离开本章？未提交的答案不会保存。');return modulePanel.value?.allowLeave()??true}
 function goDestination(d:StoryDestination){if(d===destination.value)return;void router.push(storyLocation(d,{level:level.value})).catch(()=>{})}
-defineExpose({allowLeave});
+function hasUnsavedWork(){return busy.value||recallSaving.value||wordSaving.value||!!(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))}
+defineExpose({allowLeave,hasUnsavedWork});
 let audioToken=0;
 function readerStorage(){try{return window.localStorage}catch{return null}}
 const readerPreferences=ref(readReaderPreferences(readerStorage()));

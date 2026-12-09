@@ -129,6 +129,9 @@ watch(loaded,()=>{if(!loaded.value||route.name!=='banks')return;if(route.query.g
 watch([...filterRefs,bankPage],syncFilters,{flush:'post'});
 onMounted(()=>void run(refreshArchives));
 function fillPronunciation(value:string){if(editing.value)editing.value.phonetic=value}
+function allowLeave(){return !busy.value}
+function hasUnsavedWork(){return busy.value||!!editing.value||!!preview.value.length||!!legacyPreview.value}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
 <main id="banks"><header><div><p class="eyebrow">YOUR VOCABULARY</p><h1>让词汇，成为你的语言。</h1><p>建立自己的目标词库，记录每一个词的成长。</p></div><span class="badge">数据库版 · 早期开发</span></header>

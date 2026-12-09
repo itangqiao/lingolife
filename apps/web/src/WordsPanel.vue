@@ -83,10 +83,12 @@ watch(breadth,active=>{
 function allowLeave(next:Page|'not-found'){
   if(busy.value||batchBusy.value)return false;
   if(next==='words'||next==='sprint')return true;
+  if((editing.value||adding.value)&&!window.confirm('离开词汇模块？尚未保存的词汇表单将丢失。'))return false;
   if(remaining.value.length)return window.confirm('离开当前万词速览批次？已提交的学习记录保留，未处理的词可下次继续学习。');
   return true;
 }
-defineExpose({allowLeave});
+function hasUnsavedWork(){return busy.value||batchBusy.value||!!editing.value||adding.value||remaining.value.length>0}
+defineExpose({allowLeave,hasUnsavedWork});
 async function assess(w:Word,known:boolean){
  if(batchBusy.value||decisions.value[w.id]||!batch.value.some(x=>x.id===w.id))return;
  batchError.value='';

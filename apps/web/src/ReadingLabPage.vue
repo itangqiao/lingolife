@@ -4,7 +4,8 @@ import ReadingLab from './ReadingLab.vue';
 const emit=defineEmits<{refresh:[]}>();
 const lab=ref<InstanceType<typeof ReadingLab>|null>(null);
 function allowLeave(){return lab.value?.allowLeave()??true}
-defineExpose({allowLeave});
+function hasUnsavedWork(){return lab.value?.hasUnsavedWork()??false}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
   <main class="reading-page">

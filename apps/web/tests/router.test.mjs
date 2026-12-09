@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck } from '../src/route-state.ts';
+import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
@@ -84,4 +84,16 @@ test('unrelated chapter parameters and malformed task limits are ignored',()=>{
   assert.deepEqual(readStoryContext({chapter:'c',sense:'s'},'review'),{destination:'review',chapterId:null,senseId:null,level:null});
   assert.equal(readPracticeTask({kind:'review',limit:'1e1'}),null);
   assert.equal(readPracticeTask({kind:'review',limit:' 10'}),null);
+});
+
+test('shared data is required before mounting practice and vocabulary panels',()=>{
+  for(const page of ['home','practice','banks','words','sprint','reading','story','progress','mission','explore'])assert.equal(needsSharedVocabulary(page),true);
+  for(const page of ['cms','chat','not-found','reading-lab'])assert.equal(needsSharedVocabulary(page),false);
+});
+test('guard protects practice context changes without blocking local bank filters',()=>{
+  const path=(name,path,query={})=>({name,path,query});
+  assert.equal(shouldCheckLeave(path('banks','/wordbooks',{q:'x'}),path('banks','/wordbooks',{q:'y'})),false);
+  assert.equal(shouldCheckLeave(path('practice','/practice',{word:'a'}),path('practice','/practice',{word:'b'})),true);
+  assert.equal(shouldCheckLeave(path('story','/story/reading',{chapter:'a'}),path('story','/story/reading',{chapter:'a'})),false);
+  for(const name of ['practice','banks','reading','reading-lab'])assert.equal(shouldCheckLeave(path(name,'/a'),path('home','/dashboard')),true);
 });

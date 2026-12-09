@@ -50,6 +50,9 @@ function finish(){
   if(item.value&&!window.confirm('结束练习？已提交的答题记录会保留。'))return;
   started.value=false;items.value=[];pending.value='';error.value='';
 }
+function hasUnsavedWork(){return busy.value||!!pending.value||(started.value&&!!item.value&&!feedback.value)}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开未完成的义项练习？已提交的答案将保留。'))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 
 <template>

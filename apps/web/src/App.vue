@@ -3,27 +3,31 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
 import { navigationError } from './navigation-error';
-import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, storyLocation, requiresLeaveCheck, type Page } from './route-state';
+import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, storyLocation, shouldCheckLeave, needsSharedVocabulary, type Page } from './route-state';
 import { provideVocabulary } from './vocabulary-state';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
 
 const route=useRoute(),router=useRouter();
 const view=computed(()=>pageFromName(route.name));
-const {banks,current,refresh,run}=provideVocabulary();
-const activePanel=ref<{allowLeave?:(next:Page|'not-found')=>boolean}|null>(null);
+const {banks,current,refresh,run,loaded,error:sharedError,busy:sharedBusy}=provideVocabulary();
+const waitingForVocabulary=computed(()=>needsSharedVocabulary(route.name)&&!loaded.value);
+const activePanel=ref<{allowLeave?:(next:Page|'not-found')=>boolean;hasUnsavedWork?:()=>boolean}|null>(null);
 const storyContext=computed(()=>readStoryContext(route.query,route.params.destination));
 const reviewWordId=computed(()=>typeof route.query.word==='string'?route.query.word:null);
 const personalTask=computed(()=>readPracticeTask(route.query));
 const contextKey=computed(()=>routeViewKey(route.name,route.fullPath));
 
 const removeGuard=router.beforeEach((to,from)=>{
-  if(to.path===from.path&&JSON.stringify(to.query)===JSON.stringify(from.query))return true;
-  if(requiresLeaveCheck(from.name))return activePanel.value?.allowLeave?.(pageFromName(to.name))??true;
+  if(shouldCheckLeave(from,to))return activePanel.value?.allowLeave?.(pageFromName(to.name))??true;
   return true;
 });
-onUnmounted(removeGuard);
-onMounted(()=>void run(refresh));
+function beforeUnload(event:BeforeUnloadEvent){
+  if(activePanel.value?.hasUnsavedWork?.()){event.preventDefault();event.returnValue=''}
+}
+function retryVocabulary(){void run(refresh)}
+onMounted(()=>{window.addEventListener('beforeunload',beforeUnload);retryVocabulary()});
+onUnmounted(()=>{removeGuard();window.removeEventListener('beforeunload',beforeUnload)});
 
 function navigate(page:Page,query:LocationQueryRaw={}){void router.push(page==='story'?storyLocation():{name:page,query}).catch(()=>{})}
 function openPersonalTask(task:PersonalTask){navigate('practice',practiceTaskQuery(task))}
@@ -66,9 +70,10 @@ const panelEvents=computed<Record<string,Function>>(()=>{
   <div class="shell">
     <AppSidebar :active="view" />
     <aside v-if="navigationError" class="route-error panel" role="alert"><h2>页面加载失败</h2><p>{{navigationError}}</p><div class="row"><button type="button" @click="reloadPage">重新加载</button><button type="button" class="quiet" @click="navigationError=''">关闭提示</button></div></aside>
+    <main v-if="waitingForVocabulary"><section class="panel" :role="sharedError?'alert':'status'"><h2>{{sharedError?'学习数据加载失败':'正在加载学习数据…'}}</h2><p v-if="sharedError">{{sharedError}}</p><button v-if="sharedError" type="button" :disabled="sharedBusy" @click="retryVocabulary">重新读取</button></section></main>
     <RouterView v-slot="{ Component }">
       <KeepAlive include="BanksPanel">
-        <component v-if="Component" :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
+        <component v-if="Component&&!waitingForVocabulary" :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
       </KeepAlive>
     </RouterView>
   </div>

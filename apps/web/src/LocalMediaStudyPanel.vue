@@ -111,6 +111,8 @@ function exportSession(){
 }
 function back(){if(!confirmReset())return;emit('back')}
 onUnmounted(()=>{disposed=true;loadEpoch++;clearMedia()});
+function hasUnsavedWork(){return captureBusy.value||!!attempts.value.length||!!input.value.trim()}
+defineExpose({allowLeave:confirmReset,hasUnsavedWork});
 </script>
 <template>
 <section class="panel media-study" aria-label="真实音视频精听">

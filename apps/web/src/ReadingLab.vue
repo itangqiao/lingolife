@@ -24,7 +24,8 @@ async function request<T>(path:string,data?:unknown):Promise<T>{const r=await fe
 async function load(){if(busy.value)return;busy.value=true;error.value='';try{const r=await request<{items:Item[];notice:string}>('catalog?level='+level.value);items.value=r.items;notice.value=r.notice}catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}}
 onMounted(()=>{if(open.value)void load()});
 function allowLeave(){if(busy.value||lookupBusy.value)return false;return !['reading','questions'].includes(phase.value)||window.confirm('离开未完成的阅读训练？已查词及收藏记录保留。')}
-defineExpose({allowLeave});
+function hasUnsavedWork(){return busy.value||lookupBusy.value||['reading','questions'].includes(phase.value)}
+defineExpose({allowLeave,hasUnsavedWork});
 function toggle(){if(open.value&&['reading','questions'].includes(phase.value))return;open.value=!open.value;if(open.value&&phase.value==='catalog')void load()}
 async function begin(item:Item){if(busy.value)return;busy.value=true;error.value='';try{session.value=await request<Session>('start',{id:crypto.randomUUID(),passageId:item.id,strategy:strategy.value});answers.value={};grade.value=null;lookup.value=null;phase.value='reading';startClock()}catch(e){error.value=e instanceof Error?e.message:'开启失败'}finally{busy.value=false}}
 const tokens=(p:string)=>p.split(/([A-Za-z]+(?:['’\-][A-Za-z]+)*)/g);

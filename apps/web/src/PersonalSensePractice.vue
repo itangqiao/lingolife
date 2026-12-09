@@ -57,6 +57,9 @@ function finish(){
  started.value=false;session.value=[];pending.value=null;refresh();
 }
 onMounted(refresh);
+function hasUnsavedWork(){return busy.value||!!pending.value||(started.value&&!!currentItem.value)}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开未完成的义项复习？已提交的评分将保留。'))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
  <section class="personal-practice panel" aria-label="个人义项复习">
