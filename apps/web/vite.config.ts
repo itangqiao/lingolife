@@ -6,6 +6,12 @@ export default defineConfig(({ mode }) => {
   const token = loadEnv(mode, resolve(__dirname, '../..'), '').LINGO_CMS_TOKEN;
   return {
     plugins: [vue()],
+    // Local build preview: keep API/prototype requests outside SPA fallback.
+    // The development-only CMS token injection is intentionally absent here.
+    preview: {host:'127.0.0.1',port:4173,strictPort:true,proxy:{
+      '/api':'http://127.0.0.1:3000',
+      '/prototype':'http://127.0.0.1:3000',
+    }},
     server: {
       host: '127.0.0.1', strictPort: true,
       proxy: {

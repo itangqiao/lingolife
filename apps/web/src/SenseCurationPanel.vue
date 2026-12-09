@@ -24,6 +24,10 @@ const batchLimit=100;
 const reviewOpen=ref(false),reviewPanel=ref<HTMLElement|null>(null),skipped=ref<string[]>([]),exampleQueueOpen=ref(false);
 const reviewKey=(row:{wordId:string;index:number;draft:Draft})=>JSON.stringify([row.wordId,row.index,row.draft.part,row.draft.meaning,row.draft.example]);
 const previewOpen=ref(false),previewHeading=ref<HTMLElement|null>(null),savedBank=ref('');
+type QualityReport={rows:{index:number;wordId:string;issues:{code:string;message:string}[]}[];summary:{checked:number;flagged:number;existing:number;nearDuplicate:number;glossGroup:number;missingExample:number;exampleFormat:number}};
+const quality=ref<QualityReport|null>(null),qualityBusy=ref(false),qualityError=ref(''),qualityAccepted=ref(false);
+let qualityVersion=0;
+function resetQuality(){qualityVersion++;quality.value=null;qualityBusy.value=false;qualityError.value='';qualityAccepted.value=false}
 const cachedDrafts=ref<DraftEntry[]>([]),storageWarning=ref(''),renameWarning=ref('');
 const bankDrafts=computed(()=>cachedDrafts.value.filter(entry=>entry.bankId===bankId.value));
 const baseline=new Map<string,string>();
@@ -43,7 +47,7 @@ function persistDraft(entry:DraftEntry){
 function guardUnload(event:BeforeUnloadEvent){if(unsynced){event.preventDefault();event.returnValue=''}}
 onMounted(()=>window.addEventListener('beforeunload',guardUnload));
 onBeforeUnmount(()=>window.removeEventListener('beforeunload',guardUnload));
-function clearPage(){hydrating=true;reviewOpen.value=false;skipped.value=[];previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
+function clearPage(){resetQuality();hydrating=true;reviewOpen.value=false;skipped.value=[];previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
 const exampleQueue=ref<{allowLeave:()=>boolean;hasUnsavedWork:()=>boolean}|null>(null);
 function canLeavePage(){return !loading.value&&!saving.value&&!exampleQueueOpen.value}
 function allowLeave(){return !saving.value&&(exampleQueue.value?.allowLeave()??true)}
@@ -88,11 +92,24 @@ function reviewKeydown(event:KeyboardEvent){
  if(action&&activeReview.value){event.preventDefault();reviewAction(action)}
 }
 const canSave=computed(()=>!!selectedItems.value.length&&selectedItems.value.length<=batchLimit&&!invalidCount.value&&!loading.value&&!saving.value&&!exampleQueueOpen.value&&result.value?.bankId===bankId.value);
-watch(()=>JSON.stringify(selectedItems.value),()=>{previewOpen.value=false});
+watch(()=>JSON.stringify(selectedItems.value),()=>{resetQuality();previewOpen.value=false},{flush:'sync'});
 function selectComplete(){if(!canLeavePage())return;for(const pick of selectable.value){drafts.value[pick.wordId][pick.index].selected=true}}
 function clearSelection(){if(!canLeavePage())return;for(const rows of Object.values(drafts.value))for(const draft of rows)draft.selected=false;previewOpen.value=false}
 function clearBankSelection(){if(!canLeavePage()||!window.confirm('取消当前词库所有跨页选择？草稿内容保留。'))return;clearSelection();for(const entry of [...bankDrafts.value])if(entry.drafts.some(d=>d.selected))persistDraft({...entry,drafts:entry.drafts.map(d=>({...d,selected:false}))});}
-async function openPreview(){if(!canSave.value)return;previewOpen.value=true;await nextTick();previewHeading.value?.focus()}
+async function runQuality(){
+ if(!previewOpen.value||!canSave.value||qualityBusy.value)return;
+ const version=++qualityVersion,submittedBank=bankId.value,submitted=selectedItems.value;
+ quality.value=null;qualityError.value='';qualityAccepted.value=false;qualityBusy.value=true;
+ try{
+  const report=await request<QualityReport>('/banks/'+encodeURIComponent(submittedBank)+'/sense-curation/preview',{method:'POST',body:JSON.stringify({items:submitted})});
+  if(version!==qualityVersion||!previewOpen.value||submittedBank!==bankId.value)return;
+  if(report.rows.length!==submitted.length||report.rows.some((r,i)=>r.index!==i||r.wordId!==submitted[i].wordId))throw Error('预检结果与本批草稿不匹配，请重试');
+  quality.value=report;
+ }catch(e){if(version===qualityVersion)qualityError.value=e instanceof Error?e.message:'质量预检失败'}finally{if(version===qualityVersion)qualityBusy.value=false}
+}
+const canConfirm=computed(()=>canSave.value&&!!quality.value&&!qualityBusy.value&&(!quality.value.summary.flagged||qualityAccepted.value));
+async function openPreview(){if(!canSave.value)return;resetQuality();previewOpen.value=true;await nextTick();previewHeading.value?.focus();void runQuality()}
+function closePreview(){resetQuality();previewOpen.value=false}
 watch(()=>[props.currentBankId,props.banks[0]?.id] as const,([current,first])=>{
   const value=current||first;
   if(userPickedBank.value||!value||value===bankId.value)return;
@@ -174,7 +191,7 @@ function stagePageDictionary(){if(!canLeavePage())return;const added=(result.val
 function addDraft(item:Candidate){drafts.value[item.word.id].push({part:'',meaning:'',example:'',selected:false})}
 function removeDraft(item:Candidate,index:number){if(drafts.value[item.word.id].length>1)drafts.value[item.word.id].splice(index,1)}
 async function save(){
-  if(!previewOpen.value||!canSave.value)return;
+  if(!previewOpen.value||!canConfirm.value)return;
   saving.value=true;error.value='';notice.value='';
   try{
     const submittedBank=bankId.value,submitted=selectedItems.value,entries=bankDrafts.value.filter(e=>e.drafts.some(d=>d.selected));
@@ -289,8 +306,16 @@ async function save(){
       <section v-if="previewOpen" class="curation-preview" aria-labelledby="curation-preview-title">
         <div class="section-title"><div><h3 id="curation-preview-title" ref="previewHeading" tabindex="-1">核对本次保存内容</h3><p class="sub">{{previewCounts.words}} 个单词 · {{previewCounts.senses}} 条个人义项 · {{previewCounts.missingExample}} 条待补例句</p></div></div>
         <p class="sub">本批包含当前词库各页已勾选的草稿，请核对每组词性与具体释义。后台会再次校验词库成员与词条名称，已存在的重复义项跳过。缺例句的义项可保存，补齐后才可进入回忆练习。保存成功后仅移除本次选中的草稿，其余草稿继续保留，可在本机未保存草稿列表找到。</p>
-        <div class="curation-preview-list"><article v-for="(item,index) in selectedItems" :key="index" class="curation-preview-row"><strong>{{item.expectedText}} · {{item.part}}</strong><span>{{item.meaning}}</span><span class="sub">{{item.example||'待补例句'}}</span></article></div>
-        <div class="row"><button type="button" class="quiet" :disabled="saving" @click="previewOpen=false">返回修改</button><button type="button" :disabled="!canSave" @click="save">{{saving?'正在保存…':'确认写入数据库'}}</button></div>
+        <p v-if="qualityBusy" class="sub" role="status">正在检查跨页草稿和数据库现有义项…</p>
+        <div v-if="qualityError" role="alert" class="error">{{qualityError}} <button type="button" class="quiet" @click="runQuality">重新预检</button></div>
+        <section v-if="quality" class="quality-report" aria-label="建卡质量预检">
+          <strong>质量预检 · 已检查 {{quality.summary.checked}} 条，{{quality.summary.flagged}} 条有提示</strong>
+          <p class="sub">已有/归档重复 {{quality.summary.existing}} · 疑似重复 {{quality.summary.nearDuplicate}} · 多组释义 {{quality.summary.glossGroup}} · 待补例句 {{quality.summary.missingExample}} · 例句格式 {{quality.summary.exampleFormat}}</p>
+          <p class="sub">规则仅提供核对线索；词义是否独立、例句是否符合具体释义与难度仍由你判断。</p>
+        </section>
+        <div class="curation-preview-list"><article v-for="(item,index) in selectedItems" :key="index" class="curation-preview-row"><strong>{{item.expectedText}} · {{item.part}}</strong><span>{{item.meaning}}</span><span class="sub">{{item.example||'待补例句'}}</span><span v-for="issue in quality?.rows[index]?.issues||[]" :key="issue.code" class="sub">{{issue.message}}</span></article></div>
+        <label v-if="quality?.summary.flagged" class="curation-check"><input v-model="qualityAccepted" type="checkbox" :disabled="saving">已核对提示，确认按当前草稿提交</label>
+        <div class="row"><button type="button" class="quiet" :disabled="saving" @click="closePreview">返回修改</button><button type="button" :disabled="!canConfirm" @click="save">{{saving?'正在保存…':'确认写入数据库'}}</button></div>
       </section>
     </template>
   </section>
@@ -305,7 +330,7 @@ async function save(){
 .curation-cache-row{flex-wrap:wrap;align-items:center;margin:8px 0}
 .curation-cache-row span{flex:1;min-width:100px;overflow-wrap:anywhere}
 .curation-preview{border:1px solid #8884;border-radius:10px;padding:14px;margin-top:14px;min-width:0}
-.quick-review:focus-visible{outline:2px solid #5268d8;outline-offset:3px}.quick-review .row{justify-content:flex-start;align-items:center}.quick-review h3{margin:12px 0 6px}.curation-preview-list{max-height:340px;overflow:auto;margin:12px 0}
+.quick-review:focus-visible{outline:2px solid #5268d8;outline-offset:3px}.quick-review .row{justify-content:flex-start;align-items:center}.quick-review h3{margin:12px 0 6px}.quality-report{padding:12px;border:1px solid #8884;border-radius:8px;margin-top:12px;overflow-wrap:anywhere}.curation-preview-list{max-height:340px;overflow:auto;margin:12px 0}
 .curation-preview-row{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid #8883;overflow-wrap:anywhere}
 .curation-preview .row{justify-content:flex-end;flex-wrap:wrap}
 .curation-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}

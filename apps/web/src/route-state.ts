@@ -1,4 +1,4 @@
-import type { LocationQuery } from 'vue-router';
+import type { LocationQuery, RouteLocationRaw } from 'vue-router';
 import type { PersonalTask } from './personal-daily';
 import { storyDestinations, type StoryDestination, type StoryLevel } from './story-dashboard.ts';
 
@@ -25,25 +25,25 @@ export type Page = keyof typeof pagePaths;
 const navGroupTitles=['学习概览','词汇与训练','沉浸学习','内容管理'] as const;
 type NavGroup=typeof navGroupTitles[number];
 type NavIcon='home'|'chart'|'words'|'bank'|'practice'|'book'|'chat'|'compass'|'life';
-type PageMetadata={title:string;group?:NavGroup;icon?:NavIcon;navParent?:Page;guard?:boolean;shared?:boolean};
+type PageMetadata={title:string;group?:NavGroup;icon?:NavIcon;navParent?:Page;breadcrumbParent?:Page;guard?:boolean;shared?:boolean};
 export const pageMetadata:Record<Page,PageMetadata>={
   home:{title:'学习首页',group:'学习概览',icon:'home',shared:true},
   story:{title:'英语人生工作台',group:'学习概览',icon:'book',guard:true,shared:true},
   progress:{title:'学习进度',group:'学习概览',icon:'chart',shared:true},
-  growth:{title:'万词成长',group:'学习概览',icon:'chart'},
+  growth:{title:'万词成长',group:'学习概览',icon:'chart',breadcrumbParent:'progress'},
   words:{title:'我的词汇',group:'词汇与训练',icon:'words',guard:true,shared:true},
-  sprint:{title:'万词速览',group:'词汇与训练',icon:'words',guard:true,shared:true},
+  sprint:{title:'万词速览',group:'词汇与训练',icon:'words',breadcrumbParent:'words',guard:true,shared:true},
   banks:{title:'目标词库',group:'词汇与训练',icon:'bank',guard:true,shared:true},
   practice:{title:'练习中心',group:'词汇与训练',icon:'practice',guard:true,shared:true},
   reading:{title:'故事阅读',group:'沉浸学习',icon:'book',guard:true,shared:true},
-  'reading-lab':{title:'信息获取训练',group:'沉浸学习',icon:'practice',guard:true},
+  'reading-lab':{title:'信息获取训练',group:'沉浸学习',icon:'practice',breadcrumbParent:'reading',guard:true},
   chat:{title:'英语对话',group:'沉浸学习',icon:'chat'},
   spatial:{title:'闯关挑战',group:'沉浸学习',icon:'compass'},
   life:{title:'人生模拟',group:'沉浸学习',icon:'life'},
   events:{title:'人生事件',group:'沉浸学习',icon:'compass'},
   explore:{title:'灰港夜话 · 实验',group:'沉浸学习',icon:'compass',shared:true},
   cms:{title:'内容工作台',group:'内容管理',icon:'practice',guard:true},
-  mission:{title:'学习任务',navParent:'home',shared:true},
+  mission:{title:'学习任务',navParent:'home',guard:true,shared:true},
 };
 const notFoundMetadata:PageMetadata={title:'页面未找到'};
 export function getPageMetadata(name:unknown):PageMetadata{
@@ -78,6 +78,24 @@ export function readStoryContext(query: Query, pathDestination?:unknown) {
     chapterId: hasChapterContext?text(query.chapter):null,
     senseId: hasChapterContext?text(query.sense):null,
   };
+}
+type Breadcrumb={label:string;to?:RouteLocationRaw};
+export function routeBreadcrumbs(name:unknown,query:Query={},destination?:unknown):Breadcrumb[]{
+  const page=pageFromName(name);
+  const meta=getPageMetadata(page);
+  const parent=meta.breadcrumbParent??meta.navParent;
+  if(page==='story'){
+    const context=readStoryContext(query,destination);
+    if(context.destination!=='overview'){
+      const section=storyDestinations.find(item=>item.id===context.destination)!.title;
+      const overview=storyLocation('overview',{level:context.level});
+      if(context.destination==='reading'&&context.chapterId){
+        return [{label:meta.title,to:overview},{label:section,to:storyLocation('reading',{level:context.level})},{label:'当前章节'}];
+      }
+      return [{label:meta.title,to:overview},{label:section}];
+    }
+  }
+  return parent?[{label:getPageMetadata(parent).title,to:{name:parent}},{label:meta.title}]:[];
 }
 export function routeDocumentTitle(name:unknown,query:Query={},destination?:unknown){
   const meta=getPageMetadata(name);

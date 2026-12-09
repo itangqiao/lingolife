@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vue-tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "preview": "vite preview",
+    "test:routes:http": "node --experimental-strip-types scripts/route-smoke.mjs"
   },
   "dependencies": {
     "reka-ui": "2.12.0",

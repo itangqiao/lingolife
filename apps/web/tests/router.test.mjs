@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, pageMetadata, navigationGroups, activeNavPage, routeDocumentTitle, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
+import { pagePaths, pageFromName, pageMetadata, navigationGroups, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
@@ -155,4 +155,23 @@ test('document titles resolve story destinations and exclude arbitrary query tex
  assert.equal(routeDocumentTitle('story',{level:'B1',chapter:'chapter-1'},'reading'),'英语人生工作台 · 主线故事 · B1 · LingoLife');
  assert.equal(routeDocumentTitle('story',{destination:'missions',level:'C2'}),'英语人生工作台 · 任务成就 · LingoLife');
  assert.equal(routeDocumentTitle('unknown'),'页面未找到 · LingoLife');
+});
+
+
+test('breadcrumbs keep independent navigation highlights and safe parent context',async()=>{
+ const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ for(const [page,parent] of [['growth','progress'],['reading-lab','reading'],['sprint','words'],['mission','home']]){
+  const items=routeBreadcrumbs(page);
+  assert.equal(router.resolve(items[0].to).name,parent);
+  assert.equal(items.at(-1).to,undefined);
+ }
+ const chapter=routeBreadcrumbs('story',{chapter:'private-id',sense:'private-sense',level:'B1'},'reading');
+ assert.deepEqual(chapter.map(item=>item.label),['英语人生工作台','主线故事','当前章节']);
+ assert.equal(router.resolve(chapter[0].to).fullPath,'/story?level=B1');
+ assert.equal(router.resolve(chapter[1].to).fullPath,'/story/reading?level=B1');
+ assert.deepEqual(routeBreadcrumbs('home'),[]);
+ assert.deepEqual(routeBreadcrumbs('not-found'),[]);
+ assert.equal(activeNavPage('growth'),'growth');
+ assert.equal(requiresLeaveCheck('mission'),true);
 });

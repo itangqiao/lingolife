@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import type { Page } from './route-state';
+import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
 import { breadthShortcut } from './breadth-shortcuts';
 import { BREADTH_CHECKPOINT_KEY, parseCheckpoint, restoreRows, appendUnique, type Checkpoint } from './breadth-checkpoint';
 import { useWordSpeech } from './use-word-speech';
@@ -196,7 +197,7 @@ watch(breadth,active=>{
 onBeforeUnmount(()=>{syncBatch();stop()});
 onMounted(()=>{if(breadth.value)void initializeBreadth();else void refresh().catch(()=>error.value='无法读取词汇，请检查本地服务。')});
 </script>
-<template><main class="words-page"><header><div><h1>{{breadth?'万词速览':'我的词汇库'}}</h1><p>{{breadth?'扩大接受性词汇量，快速浏览新词、释义和搭配。':'把遇到的词汇变成可以主动使用的表达。'}}</p></div><div class="row"><RouterLink :to="{name:breadth?'words':'sprint'}" class="quiet">{{breadth?'返回词汇库':'万词速览'}}</RouterLink><button v-if="!breadth" @click="adding=true;editing=null">＋ 添加词汇</button></div></header><KnownWordImport v-if="!breadth" @imported="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/><template v-if="breadth"><section ref="breadthPanel" tabindex="-1" class="panel breadth-panel" aria-label="万词速览" @keydown="onBreadthKey">
+<template><main class="words-page"><header><div><RouteBreadcrumbs v-if="breadth"/><h1>{{breadth?'万词速览':'我的词汇库'}}</h1><p>{{breadth?'扩大接受性词汇量，快速浏览新词、释义和搭配。':'把遇到的词汇变成可以主动使用的表达。'}}</p></div><div class="row"><RouterLink :to="{name:breadth?'words':'sprint'}" class="quiet">{{breadth?'返回词汇库':'万词速览'}}</RouterLink><button v-if="!breadth" @click="adding=true;editing=null">＋ 添加词汇</button></div></header><KnownWordImport v-if="!breadth" @imported="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/><template v-if="breadth"><section ref="breadthPanel" tabindex="-1" class="panel breadth-panel" aria-label="万词速览" @keydown="onBreadthKey">
 <h2>接受性词汇积累</h2><p v-if="initializingBreadth" class="sub" role="status">正在读取学习状态与语料来源…</p><p>连续浏览单词、释义和例句。确认能理解后保存为一星；暂缓保持原星级，并在 1、3、7 天后自动复现。</p>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
 <div v-if="status" class="breadth-daily" aria-live="polite"><span class="sub">{{status.date}} · 今日学习（UTC+8）</span><div class="row"><strong>已处理 {{status.today.words}} 词</strong><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">全部学习范围：{{status.due}} 个到期复现 · {{status.deferred}} 个暂缓中 · 今日 {{status.today.actions}} 次操作（含复现）</p></div>
