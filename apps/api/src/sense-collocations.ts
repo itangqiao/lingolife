@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
+import { suggestChunks } from './collocation-candidates';
 
 export type CollocationKind='collocation'|'fixed'|'phrasal'|'pattern';
 export type CollocationInput={phrase:string;meaning:string;kind:CollocationKind;sourceExampleId?:string};
@@ -31,13 +32,14 @@ async function sourceData(tx:Prisma.TransactionClient,senseId:string,senseFinger
 }
 export async function readCollocations(db:PrismaClient,wordId:string,senseId:string){
   return db.$transaction(async tx=>{
-    const sense=await tx.wordSense.findFirst({where:{id:senseId,wordId},select:{fingerprint:true,archivedAt:true}});
+    const sense=await tx.wordSense.findFirst({where:{id:senseId,wordId},select:{fingerprint:true,archivedAt:true,part:true,word:{select:{text:true}}}});
     if(!sense)throw new NotFoundException('义项不存在');
     const [items,sources]=await Promise.all([
       tx.wordSenseCollocation.findMany({where:{senseId,senseFingerprint:sense.fingerprint},orderBy:[{createdAt:'asc'},{id:'asc'}],include:{sourceExample:{select:{sourceKind:true,sourceLabel:true,sourceLocation:true,sourceLevel:true,archivedAt:true}}}}),
       tx.wordSenseExample.findMany({where:{senseId,senseFingerprint:sense.fingerprint,archivedAt:null},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,text:true}})
     ]);
-    return {fingerprint:sense.fingerprint,archived:!!sense.archivedAt,items,sources};
+    const candidates=sense.archivedAt?[]:suggestChunks({word:sense.word.text,part:sense.part,sources,existing:items.map(row=>row.phrase)},containsPhrase);
+    return {fingerprint:sense.fingerprint,archived:!!sense.archivedAt,items,sources,candidates,candidateScanLimited:sources.length>100};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 export async function saveCollocation(db:PrismaClient,wordId:string,senseId:string,input:CollocationInput&{senseFingerprint:string},edit?:{id:string;version:number}){
