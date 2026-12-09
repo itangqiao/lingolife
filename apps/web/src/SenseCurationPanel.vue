@@ -32,7 +32,7 @@ function profileChoices(item:Candidate){
 function sourceUrl(value:string|null){if(!value)return '';try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:''}catch{return ''}}
 function isDuplicate(item:Candidate,draft:Draft,index:number){const part=draft.part.trim(),meaning=draft.meaning.trim();if(!part||!meaning)return false;return item.existingSenses.some(s=>s.part.trim()===part&&s.meaning.trim()===meaning)||(drafts.value[item.word.id]||[]).some((other,i)=>i!==index&&other.selected&&other.part.trim()===part&&other.meaning.trim()===meaning)}
 function initDrafts(items:Candidate[]){
-  const next:Record<string,Draft>={};
+  const next:Record<string,Draft[]>={};
   for(const item of items){
     const parts=[...new Set(profileChoices(item).map(p=>p.pos))];
     const summaryParts=item.word.part.split(/[;；,，、\n]+/u).map(x=>x.trim()).filter(Boolean);
