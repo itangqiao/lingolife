@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canSendChat,shouldSendOnEnter,needsChatLeaveConfirmation} from '../src/chat-compose.ts';
+import {canSendChat,shouldSendOnEnter,needsChatLeaveConfirmation,chatRequestId} from '../src/chat-compose.ts';
 import {studioGroups,studioSection,studioManagementLinks,recentStudioDrafts} from '../src/content-studio.ts';
 const event={key:'Enter',shiftKey:false,altKey:false,ctrlKey:false,metaKey:false,isComposing:false,keyCode:13,repeat:false};
 test('enter submits only when ordinary unmodified key outside composition',()=>{
@@ -19,7 +19,7 @@ test('reject blank, oversized, loading and duplicate submissions',()=>{
  assert.equal(needsChatLeaveConfirmation(' ',false),false);
 });
 test('content navigation has stable sections and preview belongs to editor',()=>{
- assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','dictionary','edit','assets','import','quality']);
+ assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','banks','dictionary','edit','assets','import','quality']);
  assert.equal(studioSection('preview'),'edit');
  assert.equal(studioSection('quality'),'quality');
 });
@@ -34,4 +34,10 @@ test('draft queue excludes published and missing revisions and sorts recent draf
  assert.deepEqual(recentStudioDrafts(rows,1).map(row=>row.id),['new']);
  assert.deepEqual(recentStudioDrafts(rows,0),[]);
  assert.deepEqual(recentStudioDrafts([]),[]);
+});
+
+test('chat request id works without randomUUID in ordinary HTTP contexts',()=>{
+ const id=chatRequestId({getRandomValues(bytes){bytes.fill(255);return bytes}});
+ assert.equal(id,'ffffffff-ffff-4fff-bfff-ffffffffffff');
+ assert.match(chatRequestId(),/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 });

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
+import ContentStudioBanks from './ContentStudioBanks.vue';
 import { recentStudioDrafts, studioSection as sectionForTab, type StudioLevel as Level, type StudioTab, type ChapterStatus } from './content-studio';
 import StoryIllustration from './StoryIllustration.vue';
 import StoryMedia from './StoryMedia.vue';
@@ -160,6 +161,10 @@ function editQualityChapter(id:string){
   if(target){level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''}
  });
 }
+function openBankDictionary(id:string){
+ dictBank.value=id;dictSearch.value='';dictLevel.value='';dictProfileLevel.value='';dictStatus.value='';
+ changeTab('dictionary');
+}
 function changeTab(value:typeof tab.value){tab.value=value;if(value==='dictionary')loadDictionary();if(value==='quality')loadQuality()}
 async function fetchDictionary(){
  const query=new URLSearchParams({q:dictSearch.value,bankId:dictBank.value,level:dictLevel.value,profileLevel:dictProfileLevel.value,status:dictStatus.value,page:String(dictionaryPage.value)});
@@ -206,6 +211,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
+ <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary"/>
  <section v-else-if="tab==='dictionary'" class="panel"><h2>统一词汇义项工作台</h2><p class="sub">雅思、考研和其他个人词库按共享词条关联。个人释义、掌握星级与词典义项分开管理；按具体语境审核等级，未核对来源的词不会自动标记 CEFR。</p>
 <form class="row dictionary-filters" @submit.prevent="loadDictionary()"><input v-model="dictSearch" placeholder="英文词汇或中文释义" aria-label="搜索词汇"><select v-model="dictBank" :disabled="busy" aria-label="目标词库" @change="loadDictionary()"><option value="">全部词库及故事词</option><option v-for="b in dictionaryBanks" :key="b.id" :value="b.id">{{b.name}}</option></select><select v-model="dictStatus" :disabled="busy" aria-label="审核状态" @change="loadDictionary()"><option value="">所有审核状态</option><option value="ungraded">待分级</option><option value="source-provided">已有来源待确认</option><option value="reviewed">人工确认来源</option></select><select v-model="dictProfileLevel" :disabled="busy" aria-label="词表等级" @change="loadDictionary()"><option value="">全部词表等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select><select v-model="dictLevel" :disabled="busy" aria-label="义项等级" @change="loadDictionary()"><option value="">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select><button :disabled="busy">搜索</button></form>
 <p class="sub">共 {{dictionaryTotal}} 个匹配词条 · 第 {{dictionaryPage}} 页；词表等级和已审核义项等级分别筛选。</p><details class="edit-block"><summary>外部分级数据及许可</summary><p v-if="!profileSources.length" class="sub">尚未导入外部词表，运行 npm run profile:import。</p><div v-for="source in profileSources" :key="source.id"><p><a :href="source.sourceUrl" target="_blank" rel="noopener noreferrer">{{source.title}} v{{source.version}}</a> · {{source._count?.entries}} 条</p><p class="sub">{{source.license}}</p><p class="sub">{{source.attribution}}</p></div></details>
