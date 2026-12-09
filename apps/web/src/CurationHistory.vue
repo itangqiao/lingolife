@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-const props=defineProps<{bankId:string;revision:number}>();
-const emit=defineEmits<{archived:[]}>();
+const props=defineProps<{bankId:string;revision:number;standalone?:boolean}>();
+const emit=defineEmits<{archived:[];busy:[value:boolean]}>();
 type Batch={id:string;bankId:string;bankName:string;submitted:number;created:number;duplicates:number;updatedWords:number;createdAt:string;undoneAt:string|null};
 type Detail=Batch&{items:{wordId:string;wordText:string;part:string;meaning:string;example:string;senseId:string|null;outcome:string}[];partChanges:{wordId:string;before:string;after:string}[]};
-const open=ref(false),all=ref(false),page=ref(1),total=ref(0),rows=ref<Batch[]>([]),busy=ref(false),error=ref('');
+const open=ref(!!props.standalone),all=ref(!!props.standalone),page=ref(1),total=ref(0),rows=ref<Batch[]>([]),busy=ref(false),error=ref('');
 const detail=ref<Detail|null>(null),detailBusy=ref(false),detailError=ref('');
 type UndoPlan={rows:{senseId:string;wordText:string;part:string;meaning:string;reason:string}[];eligible:string[];token:string};
 const undo=ref<UndoPlan|null>(null),undoBusy=ref(false),undoError=ref(''),undoNotice=ref('');
@@ -27,7 +27,8 @@ async function load(){
   rows.value=data.items;total.value=data.total;
  }catch(e){if(v===version)error.value=e instanceof Error?e.message:'读取失败'}finally{if(v===version)busy.value=false}
 }
-watch(()=>[open.value,all.value,props.bankId,props.revision],()=>{page.value=1;void load()});
+watch(()=>[open.value,all.value,props.bankId,props.revision],()=>{page.value=1;void load()},{immediate:true});
+watch(undoBusy,v=>emit('busy',v),{flush:'sync'});
 function move(delta:number){if(busy.value||page.value+delta<1||(delta>0&&page.value*20>=total.value))return;page.value+=delta;void load()}
 async function show(id:string){
  const v=++detailVersion;undo.value=null;undoError.value='';detail.value=null;detailError.value='';detailBusy.value=true;
@@ -56,7 +57,7 @@ async function confirmUndo(){
   <div class="row"><strong>建卡历史</strong><button type="button" class="quiet" :aria-expanded="open" @click="open=!open">{{open?'收起':'查看历史'}}</button></div>
   <template v-if="open">
    <p class="sub">记录功能上线后的成功提交，包含重复跳过和词性摘要更新；历史内容保留提交时快照。</p>
-   <label><input v-model="all" type="checkbox"> 所有词库（含已移除的词库）</label>
+   <label><input v-model="all" type="checkbox" :disabled="standalone||undoBusy"> 所有词库（含已移除的词库）</label>
    <p v-if="undoNotice" role="status">{{undoNotice}}</p><p v-if="undoError" role="alert">{{undoError}}</p><p v-if="busy" role="status">正在读取…</p><p v-if="error" role="alert">{{error}} <button type="button" class="quiet" @click="load">重试</button></p>
    <p v-if="!busy&&!error&&!rows.length" class="sub">暂无已记录的批次。</p>
    <article v-for="row in rows" :key="row.id" class="batch row"><div><strong>{{row.bankName}}</strong><small>{{new Date(row.createdAt).toLocaleString()}}{{row.undoneAt?' · 已执行撤销':''}}</small><p>提交 {{row.submitted}} · 新增 {{row.created}} · 跳过 {{row.duplicates}} · 更新词条 {{row.updatedWords}}</p></div><button type="button" class="quiet" @click="show(row.id)">详情</button></article>

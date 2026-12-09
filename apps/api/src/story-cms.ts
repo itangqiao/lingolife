@@ -16,6 +16,7 @@ import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
 import { trainingCatalog } from './studio-training';
 import { studioSearch } from './studio-search';
+import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './studio-repair-batch';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
@@ -52,6 +53,9 @@ export class StoryCmsController{
  }
  @Get('quality/senses') async qualitySenses(){return this.db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000})}
  @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
+ @Post('batch/repair/preview') previewBatch(@Body() raw:unknown){return previewRepairBatch(this.db,raw)}
+ @Post('batch/repair/execute') executeBatch(@Body() raw:unknown){return executeRepairBatch(this.db,raw)}
+ @Get('batch/repair/history') batchHistory(@Query('page') page?:string){return repairBatchHistory(this.db,page)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('training') training(){return trainingCatalog()}
  @Get('search') search(@Query() query:{q?:unknown;kind?:unknown}){return studioSearch(this.db,query)}

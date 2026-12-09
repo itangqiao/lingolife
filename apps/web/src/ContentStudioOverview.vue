@@ -29,6 +29,7 @@ const emit=defineEmits<{navigate:[tab:StudioTab];browse:[level:StudioLevel,statu
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','training')"><strong>训练内容</strong><span>固定题库、答案解析和结构审核</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','assets')"><strong>媒体素材</strong><span>{{assets}} 个已注册素材</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','cards')"><strong>批量建卡</strong><span>待建卡队列、词典候选、人工审核与批量保存</span></button>
+   <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','batch')"><strong>批量操作</strong><span>批次历史、复现修复预览与执行记录</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','assistant')"><strong>AI 创作助手</strong><span>生成词卡、阅读、练习和故事策划候选</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','import')"><strong>内容导入</strong><span>JSON 故事内容包、校验与批量草稿</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','quality')"><strong>质量审核</strong><span>章节结构、复现问题和义项证据</span></button>

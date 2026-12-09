@@ -1392,3 +1392,12 @@ model SenseCurationBatch {
   @@index([bankId, createdAt, id])
   @@index([createdAt, id])
 }
+
+model StudioRepairBatch {
+ id String @id @default(cuid())
+ token String @unique
+ plan Json
+ results Json
+ createdAt DateTime @default(now())
+ @@index([createdAt])
+}
