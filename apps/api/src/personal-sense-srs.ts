@@ -36,10 +36,10 @@ export async function ratePersonalSense(db:PrismaClient,wordId:string,senseId:st
   }
 }
 
-export async function personalSenseQueue(db:PrismaClient,bankId?:string,now=new Date(),limit=10){
+export async function personalSenseQueue(db:PrismaClient,bankId?:string,now=new Date(),limit=10,senseId?:string){
   return db.$transaction(async tx=>{
     if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
-    const scope:Prisma.WordSenseWhereInput={archivedAt:null,...(bankId?{word:{banks:{some:{bankId}}}}:{})};
+    const scope:Prisma.WordSenseWhereInput={archivedAt:null,...(senseId?{id:senseId}:{}),...(bankId?{word:{banks:{some:{bankId}}}}:{})};
     const eligible:Prisma.WordSenseWhereInput={...scope,example:{not:''}};
     const scheduled:Prisma.WordSenseWhereInput={...eligible,reviewDueAt:{lte:now}};
     const fresh:Prisma.WordSenseWhereInput={...eligible,reviewDueAt:null};
