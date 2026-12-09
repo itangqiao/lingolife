@@ -580,6 +580,8 @@ model WordSense {
   reviewCard Json?
   reviewDueAt DateTime?
   reviewVersion Int @default(0)
+  collocations WordSenseCollocation[]
+  examples WordSenseExample[]
   reviewLogs WordSenseReview[]
   quizItems WordSenseQuiz[]
   @@index([archivedAt, reviewDueAt])
@@ -605,7 +607,10 @@ model WordSenseReview {
 
 model WordSenseQuiz {
   id String @id
+  novelContext Boolean @default(false)
   senseId String
+  exampleId String?
+  contextExample WordSenseExample? @relation(fields: [exampleId], references: [id], onDelete: Restrict)
   kind String
   wordText String
   part String
@@ -620,6 +625,7 @@ model WordSenseQuiz {
   answeredAt DateTime?
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   @@index([senseId, kind, answeredAt])
+  @@index([exampleId, answeredAt])
 }
 
 model PhoneticsAttempt {
@@ -730,4 +736,45 @@ model LexemePronunciation {
   lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
   @@id([sourceId,rowNumber])
   @@index([lexemeKey])
+}
+
+model WordSenseExample {
+  id String @id @default(cuid())
+  collocations WordSenseCollocation[]
+  quizItems WordSenseQuiz[]
+  senseId String
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  senseFingerprint String
+  text String
+  textHash String
+  sourceKind String
+  sourceId String?
+  sourceLabel String?
+  sourceLocation String?
+  sourceLevel String?
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  @@unique([senseId, senseFingerprint, textHash])
+  @@index([senseId, createdAt])
+}
+
+model WordSenseCollocation {
+  id String @id @default(cuid())
+  senseId String
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  senseFingerprint String
+  phrase String
+  meaning String
+  kind String
+  fingerprint String
+  sourceExampleId String?
+  sourceExample WordSenseExample? @relation(fields: [sourceExampleId], references: [id], onDelete: Restrict)
+  sourceText String?
+  archivedAt DateTime?
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([senseId, senseFingerprint, fingerprint])
+  @@index([senseId, archivedAt])
+  @@index([sourceExampleId])
 }

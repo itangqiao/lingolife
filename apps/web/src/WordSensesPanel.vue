@@ -1,20 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import SenseExampleLibrary from './SenseExampleLibrary.vue';
+import SenseCollocationLibrary from './SenseCollocationLibrary.vue';
 const props=defineProps<{wordId:string;wordText:string}>();
 type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';
 type Sense={id:string;part:string;meaning:string;example:string;archivedAt:string|null;mastery:Mastery;reviewDueAt:string|null;reviewVersion:number};
 const levels:{value:Mastery;label:string}[]=[{value:'NEW',label:'½ 星 · 生词'},{value:'PASSIVE',label:'1 星 · 能理解'},{value:'LEARNING',label:'2 星 · 正在运用'},{value:'ACTIVE',label:'3 星 · 主动使用'}];
 const ratings=[{value:1,label:'忘记'},{value:2,label:'困难'},{value:3,label:'记得'},{value:4,label:'容易'}];
-const dialog=ref<HTMLDialogElement|null>(null),review=ref<Sense|null>(null),revealed=ref(false),reviewError=ref('');
-const pending=ref<{id:string;version:number;rating:number}|null>(null);
+const dialog=ref<HTMLDialogElement|null>(null),review=ref<(Sense&{exampleId?:string|null})|null>(null),revealed=ref(false),reviewError=ref('');
+const pending=ref<{id:string;version:number;rating:number;example:string;exampleId?:string}|null>(null);
 function due(s:Sense){return !s.archivedAt&&!!s.example.trim()&&(!s.reviewDueAt||Date.parse(s.reviewDueAt)<=Date.now())}
 function scheduleLabel(s:Sense){return !s.example.trim()?'待补语境例句':!s.reviewDueAt?'新卡 · 待学习':due(s)?'已到期':('下次 '+new Date(s.reviewDueAt).toLocaleString())}
-function startReview(s:Sense){if(!due(s)||busy.value)return;review.value={...s};revealed.value=false;reviewError.value='';pending.value=null;dialog.value?.showModal()}
+function startReview(s:Sense){if(!due(s)||busy.value)return;void run(async()=>{
+  const response=await fetch('/api/practice/personal-senses?limit=1&senseId='+encodeURIComponent(s.id));
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw Error(data?.message||'无法读取复习语境');
+  const item=data?.items?.[0] as (Sense&{exampleId?:string|null})|undefined;
+  if(!item||item.id!==s.id)throw Error('义项状态已变化，请重新读取');
+  review.value={...s,example:item.example,exampleId:item.exampleId,reviewVersion:item.reviewVersion,part:item.part,meaning:item.meaning};revealed.value=false;reviewError.value='';pending.value=null;dialog.value?.showModal();
+})}
 function endReview(){dialog.value?.close();review.value=null;pending.value=null;reviewError.value=''}
 async function submitRating(rating:number){
   if(!review.value||!revealed.value||busy.value)return;
   const s=review.value;
-  pending.value??={id:crypto.randomUUID(),version:s.reviewVersion,rating};
+  pending.value??={id:crypto.randomUUID(),version:s.reviewVersion,rating,example:s.example,...(s.exampleId?{exampleId:s.exampleId}:{})};
   busy.value=true;reviewError.value='';
   try{
     await request('/'+encodeURIComponent(s.id)+'/review',{method:'POST',body:JSON.stringify(pending.value)});
@@ -90,6 +99,8 @@ onMounted(()=>void run(load));
       <article v-for="s in visible" :key="s.id" class="sense-entry">
         <div><strong>{{s.part}}</strong> {{s.meaning}} <span v-if="s.archivedAt" class="sub">（已归档）</span></div>
         <p v-if="s.example" class="sub">{{s.example}}</p>
+        <SenseExampleLibrary :key="s.id+':'+s.reviewVersion" :word-id="wordId" :word-text="wordText" :sense-id="s.id" :version="s.reviewVersion" :primary="s.example" :archived="!!s.archivedAt" @primary-changed="run(load)" />
+        <SenseCollocationLibrary :key="s.id+':'+s.reviewVersion" :word-id="wordId" :sense-id="s.id" :word-text="wordText" :archived="!!s.archivedAt" />
         <template v-if="!s.archivedAt">
           <div class="row"><label>义项掌握度 <select :value="s.mastery" :disabled="busy" @change="setMastery(s,$event)"><option v-for="level in levels" :key="level.value" :value="level.value">{{level.label}}</option></select></label><span class="sub">{{scheduleLabel(s)}}</span><button v-if="due(s)" type="button" :disabled="busy" @click="startReview(s)">回忆复习</button></div>
         </template>

@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { maskHeadword } from './personal-sense-quiz';
 import { readExampleCandidates } from './sense-example-candidates';
+import { saveSenseExample } from './sense-example-library';
 
 export function validateQueueExample(example:string,text:string){
   const value=example.trim();
@@ -25,9 +26,6 @@ export async function missingExampleQueue(db:PrismaClient,bankId?:string,senseId
     return {total,candidateScanLimited:limited,items:items.map(({word,...item})=>({...item,text:word.text,referenceExample:word.example,candidates:bySense.get(item.id)||[]}))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
-export async function fillSenseExample(db:PrismaClient,wordId:string,senseId:string,input:{example:string;version:number;text:string}){
-  const example=validateQueueExample(input.example,input.text);
-  const changed=await db.wordSense.updateMany({where:{id:senseId,wordId,archivedAt:null,example:'',reviewVersion:input.version,word:{text:input.text}},data:{example,reviewVersion:{increment:1}}});
-  if(changed.count!==1)throw new ConflictException('义项或词条已变化，请刷新队列；已有例句不会被覆盖');
-  return {ok:true};
+export async function fillSenseExample(db:PrismaClient,wordId:string,senseId:string,input:{example:string;version:number;text:string;sourceId?:string;sourceLocation?:string}){
+  return saveSenseExample(db,wordId,senseId,input,true);
 }
