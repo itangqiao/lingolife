@@ -6,10 +6,11 @@ const book:PersonalSenseForRecurrence={id:'sense-book',wordId:'word-book',part:'
 const bankN:PersonalSenseForRecurrence={id:'sense-bank-n',wordId:'word-bank',part:'n.',meaning:'银行',word:{text:'bank',normalized:'bank',lexemeKey:'bank'}};
 const bankV:PersonalSenseForRecurrence={id:'sense-bank-v',wordId:'word-bank',part:'v.',meaning:'银行',word:{text:'bank',normalized:'bank',lexemeKey:'bank'}};
 const target={senseId:'lex-book',surface:'book',sense:{id:'lex-book',lexemeKey:'book',meaning:'书籍'},revision:{id:'rev-book',title:'A New Beginning',chapterId:'chapter-1',version:1,chapter:{level:'A2',chapterIndex:1},feedback:[{target:'book',lookedUp:true,understood:true,recall:'known',updatedAt:new Date('2026-12-08T08:00:00Z')}]}};
+const bankTarget={...target,senseId:'lex-bank',surface:'bank',sense:{id:'lex-bank',lexemeKey:'bank',meaning:'银行'},revision:{...target.revision,id:'rev-bank',title:'At the Bank',chapterId:'chapter-bank',feedback:[{target:'bank',lookedUp:true,understood:true,recall:'known',updatedAt:now}]}};
 test('links only exact unique senses and aggregates story, reading, dialogue and quiz evidence',()=>{
  const report=summarizePersonalSenseRecurrence({
   senses:[book,bankN,bankV],
-  targets:[target],
+  targets:[target,bankTarget],
   usage:[{senseId:'lex-book',kind:'expression',correct:null,selfAssessment:'independent',createdAt:new Date('2026-12-08T09:00:00Z'),sense:{lexemeKey:'book',meaning:'书籍'},revision:{title:'A New Beginning',chapterId:'chapter-1',chapter:{level:'A2',chapterIndex:1}}}],
   sessions:[{id:'role-1',level:'A2',snapshot:{title:'At the Bookshop',targets:[{senseId:'lex-book',text:'book',meaning:'书籍'}]},turns:[{role:'assistant',content:'Can I help you find a book?'},{role:'user',content:'I need a book for my English class.'},{role:'assistant',content:'Here is one.'}],updatedAt:new Date('2026-12-08T10:00:00Z')}],
   captures:[{id:'capture-1',wordId:'word-book',unitId:'reading-a2-1',level:'A2',paragraph:2,surface:'book',meaning:' 书籍 ',context:'I borrowed a book from the library.',createdAt:new Date('2026-12-07T10:00:00Z')}],
@@ -42,7 +43,7 @@ test('links only exact unique senses and aggregates story, reading, dialogue and
 test('ambiguous same-meaning parts and assistant-only dialogue do not create false links',()=>{
  const report=summarizePersonalSenseRecurrence({
   senses:[bankN,bankV],
-  targets:[{...target,senseId:'lex-bank',surface:'bank',sense:{id:'lex-bank',lexemeKey:'bank',meaning:'银行'},revision:{...target.revision,id:'rev-bank',title:'At the Bank',chapterId:'chapter-bank',feedback:[{target:'bank',lookedUp:true,understood:true,recall:'known',updatedAt:now}]}}],
+  targets:[bankTarget],
   usage:[],
   sessions:[{id:'role-assistant-only',level:'A2',snapshot:{title:'At the Bank',targets:[{senseId:'lex-bank',text:'bank',meaning:'银行'}]},turns:[{role:'assistant',content:'The bank is across the road.'},{role:'user',content:'I need some help.'}],updatedAt:now}],
   captures:[{id:'capture-bank',wordId:'word-bank',unitId:'reading-a2-2',level:'A2',paragraph:1,surface:'bank',meaning:'银行',context:'The bank is open.',createdAt:now}],
