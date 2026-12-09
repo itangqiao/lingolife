@@ -1139,6 +1139,7 @@ model SentenceStructureAttempt {
  createdAt DateTime @default(now())
  @@index([questionId,createdAt])
  @@index([lessonId,createdAt])
+ durationMs Int?
 }
 
 model PersonalSentence {

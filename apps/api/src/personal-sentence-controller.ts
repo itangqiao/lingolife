@@ -78,11 +78,13 @@ export class PersonalSentenceController{
   const revision=await this.db.personalSentenceAnalysis.findUnique({where:{sentenceId_version:{sentenceId:id,version}},select:{id:true}});
   if(!revision)throw new NotFoundException('解析版本不存在');
   const where={analysisId:revision.id};
-  const [groups,recent]=await this.db.$transaction([
-   this.db.personalSentenceReadingAttempt.groupBy({by:['rating'],where,_count:{_all:true}}),
+  const [retry,partial,comfortable,recent]=await this.db.$transaction([
+   this.db.personalSentenceReadingAttempt.count({where:{...where,rating:'retry'}}),
+   this.db.personalSentenceReadingAttempt.count({where:{...where,rating:'partial'}}),
+   this.db.personalSentenceReadingAttempt.count({where:{...where,rating:'comfortable'}}),
    this.db.personalSentenceReadingAttempt.findMany({where,orderBy:[{createdAt:'desc'},{id:'desc'}],take:20,select:{id:true,rating:true,focus:true,createdAt:true}})
   ]);
-  const counts=Object.fromEntries(sentenceReadingRatings.map(r=>[r,groups.find(g=>g.rating===r)?._count._all??0]));
+  const counts={retry,partial,comfortable};
   return {version,counts,recent};
  }
  @Post(':id/reading-attempts') async recordReading(@Param('id') id:string,@Body() dto:ReadingAttemptDto){
