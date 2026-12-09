@@ -1,16 +1,12 @@
-import { mediaIndex, mediaTokens, validMediaTerm } from './media-vocabulary.ts';
-export type AdaptiveWord={id:string;text:string;meaning:string;mastery:string;bankIds:string[]};
+import { mediaIndex, mediaTokens } from './media-vocabulary.ts';
+import { formLookup, resolveForm } from './media-forms.ts';
+export type AdaptiveWord={id:string;text:string;meaning:string;mastery:string;bankIds:string[];forms?:string[]};
 export type AdaptiveCue={id:string;start:number;end:number;text:string};
 export type FitBand='fit'|'review'|'stretch'|'insufficient';
-export type FitOptions={minimumCoverage:number;maxChallenge:number;targetBankId:string|null;mediaDuration:number|null};
+export type FitOptions={minimumCoverage:number;maxChallenge:number;targetBankId:string|null;mediaDuration:number|null;includeRecorded?:boolean};
 const recognized=new Set(['PASSIVE','LEARNING','ACTIVE']);
 export function assessMediaCues(cues:readonly AdaptiveCue[],words:readonly AdaptiveWord[],options:FitOptions,latest:ReadonlyMap<string,number>){
- const single=new Map<string,AdaptiveWord[]>();
- for(const w of words){
-  if(!validMediaTerm(w.text))continue;
-  const tokens=mediaTokens(w.text);
-  if(tokens.length===1){const list=single.get(tokens[0])||[];list.push(w);single.set(tokens[0],list)}
- }
+ const lookup=formLookup(words);
  // Count each token position once. Multiword entries are separate learning targets,
  // and never convert their constituent unmatched tokens into presumed known words.
  const targets=words.filter(w=>!options.targetBankId||w.bankIds.includes(options.targetBankId));
@@ -18,14 +14,18 @@ export function assessMediaCues(cues:readonly AdaptiveCue[],words:readonly Adapt
  const scan=mediaIndex(targets);
  const rows=cues.map((cue,index)=>{
   const tokens=mediaTokens(cue.text),distinctChallenge=new Set<string>();
-  let familiar=0,trackedChallenge=0,untracked=0;
+  let familiar=0,trackedChallenge=0,untracked=0,recordedFamiliar=0,recordedPositions=0;
+  const recordedTargets=new Set<string>();
   for(const token of tokens){
-   const entries=single.get(token);
-   if(!entries?.length){untracked++;distinctChallenge.add(token)}
-   else if(entries.every(w=>recognized.has(w.mastery)&&!!w.meaning.trim()))familiar++;
+   const resolution=resolveForm(lookup,token);
+   const recorded=options.includeRecorded&&resolution.kind==='recorded';
+   const entries=resolution.kind==='exact'||recorded?resolution.words:[];
+   if(recorded){recordedPositions++;for(const word of entries)if(targetById.has(word.id))recordedTargets.add(word.id)}
+   if(!entries.length){untracked++;distinctChallenge.add(token)}
+   else if(entries.every(w=>recognized.has(w.mastery)&&!!w.meaning.trim())){familiar++;if(recorded)recordedFamiliar++}
    else{trackedChallenge++;distinctChallenge.add(token)}
   }
-  const hits=[...scan(cue.text).keys()].map(id=>targetById.get(id)).filter((w):w is AdaptiveWord=>!!w);
+  const hits=[...new Set([...scan(cue.text).keys(),...recordedTargets])].map(id=>targetById.get(id)).filter((w):w is AdaptiveWord=>!!w);
   const learningTargets=hits.filter(w=>w.mastery!=='ACTIVE'||!w.meaning.trim());
   const coverage=tokens.length?familiar/tokens.length:0;
   const challengeCount=distinctChallenge.size;
@@ -35,7 +35,7 @@ export function assessMediaCues(cues:readonly AdaptiveCue[],words:readonly Adapt
   else if(challengeCount===0)band='review';
   else if(coverage>=options.minimumCoverage&&challengeCount<=options.maxChallenge)band='fit';
   const lastWer=latest.get(cue.id)??null;
-  return {id:cue.id,index,start:cue.start,end:cue.end,total:tokens.length,familiar,trackedChallenge,untracked,coverage,challengeCount,band,playable,targetHits:hits.length,learningTargets:learningTargets.length,lastWer};
+  return {id:cue.id,index,start:cue.start,end:cue.end,total:tokens.length,familiar,recordedFamiliar,recordedPositions,trackedChallenge,untracked,coverage,challengeCount,band,playable,targetHits:hits.length,learningTargets:learningTargets.length,lastWer};
  });
  const priority:Record<FitBand,number>={fit:0,review:1,stretch:2,insufficient:3};
  return rows.sort((a,b)=>priority[a.band]-priority[b.band]
