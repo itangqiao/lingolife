@@ -9,6 +9,7 @@ import { applyDictionary, selectDictionaryEntries } from './ecdict-import';
 import { applyKnownWords, previewKnownWords } from './known-word-import';
 import { recordBreadthDecision, readBreadthStatus } from './breadth-learning';
 import { readFrequencyQueue } from './frequency-queue';
+import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
 const [alpha,beta,gamma,delta]=keys;
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
@@ -81,7 +82,36 @@ async function verify(){
   assert.equal((await db.word.findUniqueOrThrow({where:{id:b.id}})).mastery,'PASSIVE');
   assert.equal((await db.word.findUniqueOrThrow({where:{normalized:alpha}})).mastery,'ACTIVE');
   assert.equal((await readFrequencyQueue(db,{snapshotId:first.snapshotId,mode:'ready'})).total,0);
-  console.log('Verified synthetic written/spoken frequency, dictionary protection, corpus re-import, breadth decisions and known-word import on isolated PostgreSQL.');
+  // An article-derived learning plan keeps its baseline and reuses personal words.
+  const radarNew='zzradarfixturenew',radarOther='zzradarfixtureother';
+  const document=await db.readingDocument.create({data:{name:'CI reading radar',text:[alpha,alpha,radarNew,radarNew,radarOther].join(' ')}});
+  const before=await readReadingRadar(db,document.id);
+  assert.equal(before.coverage.exactPercent,40);
+  assert.equal(before.candidates[0].token,radarNew);
+  assert.equal(before.candidates[0].count,2);
+  await assert.rejects(()=>saveReadingRadar(db,document.id,{digest:before.digest,tokens:[alpha]}));
+  const saved=await saveReadingRadar(db,document.id,{digest:before.digest,tokens:[radarNew]});
+  assert.equal(saved.createdWords,1);
+  assert.equal(saved.addedLinks,1);
+  const after=await readReadingRadar(db,document.id);
+  assert.equal(after.plans[0].baselinePercent,40);
+  assert.equal(after.plans[0].projectedPercent,80);
+  assert.equal(after.plans[0].currentPercent,40);
+  assert.equal(after.plans[0].missingMeaning,1);
+  await fillRadarMeaning(db,document.id,saved.id,{token:radarNew,meaning:'测试释义'});
+  await assert.rejects(()=>fillRadarMeaning(db,document.id,saved.id,{token:radarNew,meaning:'覆盖已有释义'}));
+  const w=await db.word.findUniqueOrThrow({where:{normalized:radarNew}});
+  assert.equal(w.meaning,'测试释义');
+  assert.equal(w.mastery,'NEW');
+  assert.equal(await db.vocabularyEncounter.count({where:{wordId:w.id}}),0);
+  await recordBreadthDecision(db,w.id,{id:randomUUID(),action:'known'},now);
+  const learned=await readReadingRadar(db,document.id);
+  assert.equal(learned.plans[0].currentPercent,80);
+  assert.equal(learned.plans[0].known,1);
+  assert.equal(learned.plans[0].deltaPercent,40);
+  assert.equal((await saveReadingRadar(db,document.id,{digest:before.digest,tokens:[radarNew]})).replayed,true);
+  assert.equal(await db.readingRadarPlan.count({where:{documentId:document.id}}),1);
+  console.log('Verified synthetic written/spoken frequency, dictionary protection, corpus re-import, breadth decisions, known-word import and reading radar on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }
 void verify().catch(e=>{console.error(e);process.exitCode=1});

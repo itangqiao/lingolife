@@ -39,7 +39,7 @@ export function wordEvidence(words:WordEvidence[]){
  }
  return map;
 }
-export function analyzeCoverage(text:string,words:Map<string,{known:boolean;meaning:boolean}>,aliases:Map<string,string>){
+export function analyzeCoverage(text:string,words:Map<string,{known:boolean;meaning:boolean}>,aliases:Map<string,string>,unknownLimit=50){
  const tokens=tokenize(text),freq=new Map<string,number>();
  for(const t of tokens)freq.set(t,(freq.get(t)??0)+1);
  let exactKnown=0,mappedKnown=0,recordedNew=0,unassessed=0;
@@ -52,7 +52,7 @@ export function analyzeCoverage(text:string,words:Map<string,{known:boolean;mean
   if(!record&&lemma&&words.get(lemma)?.known){mappedKnown+=count;continue}
   unassessed+=count;unknown.push({token,count,state:'unassessed',lemma});
  }
- return {tokens:tokens.length,unique:freq.size,exactKnown,mappedKnown,recordedNew,unassessed,exactPercent:tokens.length?Math.round(exactKnown/tokens.length*1000)/10:0,withFormsPercent:tokens.length?Math.round((exactKnown+mappedKnown)/tokens.length*1000)/10:0,unknown:unknown.sort((a,b)=>b.count-a.count||a.token.localeCompare(b.token)).slice(0,50)};
+ return {tokens:tokens.length,unique:freq.size,exactKnown,mappedKnown,recordedNew,unassessed,exactPercent:tokens.length?Math.round(exactKnown/tokens.length*1000)/10:0,withFormsPercent:tokens.length?Math.round((exactKnown+mappedKnown)/tokens.length*1000)/10:0,unknown:unknown.sort((a,b)=>b.count-a.count||a.token.localeCompare(b.token)).slice(0,unknownLimit)};
 }
 export async function loadLexicalEvidence(db:Prisma.TransactionClient|PrismaClient){
  const [words,lexemes,refs]=await Promise.all([

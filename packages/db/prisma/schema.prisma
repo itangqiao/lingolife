@@ -43,6 +43,7 @@ model Bank {
   nameKey   String    @unique
   createdAt DateTime  @default(now())
   words     BankWord[]
+  readingRadarPlans ReadingRadarPlan[]
 }
 model BankWord {
   bankId String
@@ -71,6 +72,7 @@ model ReadingDocument {
   position  Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  radarPlans ReadingRadarPlan[]
 }
 
 enum ChatProvider {
@@ -1053,4 +1055,21 @@ model ReadingLabSession {
   captures String[] @default([])
   @@index([startedAt])
   @@index([passageId, finishedAt])
+}
+
+model ReadingRadarPlan {
+  id String @id
+  documentId String
+  bankId String
+  contentSha256 String
+  targets String[]
+  tokenCount Int
+  baselineExactKnown Int
+  baselineMappedKnown Int
+  projectedGain Int
+  createdAt DateTime @default(now())
+  document ReadingDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  bank Bank @relation(fields: [bankId], references: [id], onDelete: Restrict)
+  @@index([documentId, createdAt])
+  @@index([bankId])
 }
