@@ -33,6 +33,7 @@ test('invalid choices and corrupted saves are handled safely',()=>{
  assert.deepEqual(loadNight('{"choices":[1,99,0]}'),{choices:[1]});
  assert.deepEqual(loadNight('bad'),{choices:[]});
  assert.ok(scenes.every(s=>s.age>=18));
+ assert.ok(scenes.every(s=>s.dialogue.toLowerCase().includes(s.word.toLowerCase())), 'each target word appears in its dialogue');
  assert.ok(cast.every(c=>c.age>=18));
  assert.equal(cast.length,3);
 });
