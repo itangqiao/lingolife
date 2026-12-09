@@ -1063,12 +1063,12 @@ async function verify(){
     const diagnosticUrl=base+'/api/practice/personal-sense-diagnostics?bankId='+encodeURIComponent(quizBank.id);
     const diagnosticResponse=await fetch(diagnosticUrl);
     assert.equal(diagnosticResponse.status,200);
-    const diagnostic=await diagnosticResponse.json() as {words:number;wordsWithoutSenses:number;senses:number;skills:{kind:string;attempts:number;correct:number;recentWrong:number}[];review:{fresh:number;events:number};priorities:{id:string;reasons:string[]}[]};
+    const diagnostic=await diagnosticResponse.json() as {words:number;wordsWithoutSenses:number;senses:number;skills:{kind:string;attempts:number;correct:number;recentWrong:number}[];review:{fresh:number;events:number};recurrence:{summary:{senses:number;multiChannel:number;quizAttempts:number};items:{senseId:string;quizAttempts:number;channels:string[]}[]};priorities:{id:string;reasons:string[]}[]};
     assert.equal(diagnostic.words,1);assert.equal(diagnostic.wordsWithoutSenses,0);assert.equal(diagnostic.senses,2);
     assert.equal(diagnostic.skills.find(s=>s.kind==='meaning')?.attempts,1);
     assert.equal(diagnostic.skills.find(s=>s.kind==='meaning')?.recentWrong,1);
     assert.equal(diagnostic.skills.find(s=>s.kind==='blank')?.correct,1);
-    assert.equal(diagnostic.review.fresh,2);assert.equal(diagnostic.review.events,0);
+    assert.equal(diagnostic.review.fresh,2);assert.equal(diagnostic.review.events,0);assert.equal(diagnostic.recurrence.summary.senses,2);assert.ok(diagnostic.recurrence.summary.quizAttempts>=2);assert.ok(diagnostic.recurrence.items.some(item=>item.senseId===nounSense.id&&item.quizAttempts>=1&&item.channels.includes('义项练习')));
     assert.ok(diagnostic.priorities.some(s=>s.id===nounSense.id&&s.reasons.includes('meaning-wrong')));
     assert.equal((await fetch(base+'/api/practice/personal-sense-diagnostics?bankId=nonexistent-integration-bank')).status,404);
     const dailyUrl=base+'/api/practice/personal-sense-daily?bankId='+encodeURIComponent(quizBank.id)+'&timeZone=UTC';
