@@ -41,12 +41,21 @@ const destination=ref<StoryDestination>(props.initialDestination??'overview');
 const activeGroup=computed(()=>storyNavigationGroup(destination.value));
 const secondaryDestinations=computed(()=>storyGroupDestinations(activeGroup.value));
 const lastDestinations:Partial<Record<StoryNavigationGroup['id'],StoryDestination>>={};
-function selectGroup(group:StoryNavigationGroup){if(activeGroup.value.id!==group.id)goDestination(lastDestinations[group.id]??group.items[0])}
+function selectGroup(group:StoryNavigationGroup){if(activeGroup.value.id!==group.id)goDestination(lastDestinations[group.id]??group.items[0],'navigation')}
 function changeLevel(event:Event){const select=event.target as HTMLSelectElement;switchLevel(select.value);select.value=level.value}
 function resumeChapter(chapterId:string){if(!allowLeave())return;const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
 const modulePanel=ref<{allowLeave:()=>boolean}|null>(null);
 function allowLeave(){if(busy.value||recallSaving.value||wordSaving.value)return false;if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))return window.confirm('离开本章？未提交的答案不会保存。');return modulePanel.value?.allowLeave()??true}
-function goDestination(d:StoryDestination){if(d===destination.value||!allowLeave())return;lastDestinations[storyNavigationGroup(destination.value).id]=destination.value;destination.value=d;lastDestinations[storyNavigationGroup(d).id]=d;window.scrollTo({top:0,behavior:'auto'});if(d==='reading'||d==='review')void run(loadBoard)}
+function goDestination(d:StoryDestination,source:'content'|'navigation'='content'){
+ if(d===destination.value||!allowLeave())return;
+ lastDestinations[storyNavigationGroup(destination.value).id]=destination.value;
+ destination.value=d;
+ lastDestinations[storyNavigationGroup(d).id]=d;
+ // Navigation buttons already sit above the content; preserve their scroll position.
+ // Content shortcuts return to the workbench heading after the destination mounts.
+ if(source==='content')void nextTick(()=>{if(destination.value===d&&!chapter.value)window.scrollTo({top:0,behavior:'auto'})});
+ if(d==='reading'||d==='review')void run(loadBoard);
+}
 defineExpose({allowLeave});
 let audioToken=0;
 function readerStorage(){try{return window.localStorage}catch{return null}}
@@ -152,7 +161,7 @@ onBeforeUnmount(()=>{captureReaderPosition();window.removeEventListener('scroll'
 <template v-if="!chapter">
 <nav class="story-workbench-nav" aria-label="英语人生功能">
  <div class="primary-nav" role="group" aria-label="功能分类"><button v-for="g in storyNavigationGroups" :key="g.id" :class="{active:activeGroup.id===g.id}" :aria-pressed="activeGroup.id===g.id" :disabled="busy" @click="selectGroup(g)">{{g.title}}</button></div>
- <div v-if="secondaryDestinations.length>1" class="secondary-nav" role="group" :aria-label="activeGroup?.title"><button v-for="d in secondaryDestinations" :key="d.id" :class="{active:destination===d.id}" :aria-pressed="destination===d.id" :disabled="busy" @click="goDestination(d.id)">{{d.title}}</button></div>
+ <div v-if="secondaryDestinations.length>1" class="secondary-nav" role="group" :aria-label="activeGroup?.title"><button v-for="d in secondaryDestinations" :key="d.id" :class="{active:destination===d.id}" :aria-pressed="destination===d.id" :disabled="busy" @click="goDestination(d.id,'navigation')">{{d.title}}</button></div>
 </nav>
 <p v-if="error" role="alert" class="notice error">{{error}}</p>
 <button v-if="!board&&!busy" class="quiet retry-board" @click="run(loadBoard)">重新载入故事</button>
