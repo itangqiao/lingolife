@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import ContentStudioNav from './ContentStudioNav.vue';
+import ContentStudioOverview from './ContentStudioOverview.vue';
+import { studioSection as sectionForTab, type StudioLevel as Level, type StudioTab, type ChapterStatus } from './content-studio';
 import StoryIllustration from './StoryIllustration.vue';
 import StoryMedia from './StoryMedia.vue';
 import type { StoryMediaContent } from './story-media';
@@ -7,14 +10,6 @@ import LearnerEvidencePanel from './LearnerEvidencePanel.vue';
 import type { LearnerEvidence } from './learner-evidence';
 import { adaptiveLabels, type AdaptivePlan } from './story-adaptive';
 import { senseLabels, type SenseProgress } from './sense-progress';
-type Level='A2'|'B1'|'B2';
-type StudioTab='overview'|'edit'|'preview'|'dictionary'|'quality'|'assets'|'import';
-type ChapterStatus='all'|'published'|'draft';
-const studioGroups=[
- {title:'总览',items:[{id:'overview',label:'工作台'}]},
- {title:'内容资源',items:[{id:'dictionary',label:'词汇义项'},{id:'edit',label:'阅读与故事'},{id:'assets',label:'媒体素材'}]},
- {title:'生产与审核',items:[{id:'import',label:'内容导入'},{id:'quality',label:'质量审核'}]},
-] as const satisfies readonly {title:string;items:readonly {id:StudioTab;label:string}[]}[];
 type Revision={id:string;version:number;title:string;zh:string;words:number;createdAt:string;publishedAt:string|null};
 type Identity={id:string;level:Level;index:number;volume:number;latest:Revision|null;published:Revision|null;revisionCount:number};
 type Asset={key:string;kind:string;locator:string};
@@ -83,7 +78,7 @@ const visible=computed(()=>(catalog.value?.chapters||[]).filter(c=>c.level===lev
  &&(statusFilter.value==='all'||(statusFilter.value==='draft'?!!c.latest&&!c.latest.publishedAt:!!c.published))
  &&[c.id,c.latest?.title,c.latest?.zh].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))
  .sort((a,b)=>a.index-b.index));
-const studioSection=computed(()=>tab.value==='preview'?'edit':tab.value);
+const studioSection=computed(()=>sectionForTab(tab.value));
 const levelMetrics=computed(()=>(['A2','B1','B2'] as const).map(l=>{
  const items=catalog.value?.chapters.filter(c=>c.level===l)||[];
  return {level:l,total:items.length,published:items.filter(c=>c.published).length,drafts:items.filter(c=>c.latest&&!c.latest.publishedAt).length};
@@ -185,37 +180,9 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  <p v-if="error" class="notice error" role="alert">{{error}}</p><p v-if="message" class="notice" role="status">{{message}}</p>
  <section v-if="!connected" class="panel login"><p class="sub">{{busy?'正在打开内容工作台…':'工作台暂时无法连接，请检查本地服务。'}}</p><button v-if="!busy" class="quiet" @click="connect">重试</button></section>
  <template v-else>
- <nav class="studio-nav" aria-label="内容管理导航">
-  <div v-for="group in studioGroups" :key="group.title" class="studio-nav-group">
-   <span>{{group.title}}</span>
-   <div class="studio-nav-items"><button v-for="item in group.items" :key="item.id" type="button" class="quiet" :class="{active:studioSection===item.id}" :aria-current="studioSection===item.id?'page':undefined" :disabled="busy" @click="changeTab(item.id)">{{item.label}}</button></div>
-  </div>
- </nav>
+ <ContentStudioNav :active="studioSection" :busy="busy" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
- <section v-if="tab==='overview'" class="studio-overview">
-  <div class="cms-metrics">
-   <div class="panel"><small>故事章节</small><h2>{{metrics.chapters}}</h2></div>
-   <div class="panel"><small>已有发布版本</small><h2>{{metrics.published}}</h2></div>
-   <div class="panel"><small>最新版本待发布</small><h2>{{metrics.drafts}}</h2></div>
-  </div>
-  <div class="panel studio-overview-panel">
-   <div class="section-title"><div><h2>故事内容进度</h2><p class="sub">按当前已支持的故事等级查看；已发布章节也可以拥有待发布的新草稿。</p></div><button class="quiet" :disabled="busy" @click="changeTab('edit')">章节目录</button></div>
-   <div class="studio-level-grid"><article v-for="item in levelMetrics" :key="item.level" class="studio-level"><div class="section-title"><strong>{{item.level}}</strong><span class="sub">{{item.total}} 章</span></div><div class="studio-progress" role="progressbar" :aria-label="item.level+' 已发布章节'" :aria-valuenow="item.published" :aria-valuemax="Math.max(1,item.total)"><span :style="{width:(item.total?item.published/item.total*100:0)+'%'}"></span></div><p class="sub">{{item.published}} 已发布 · {{item.drafts}} 待发布</p><div class="row"><button class="quiet" :disabled="busy" @click="browseChapters(item.level)">查看章节</button><button v-if="item.drafts" class="quiet" :disabled="busy" @click="browseChapters(item.level,'draft')">处理草稿</button></div></article></div>
-  </div>
-  <div class="panel studio-overview-panel"><h2>内容管理</h2><div class="studio-resource-grid">
-   <button class="studio-resource quiet" :disabled="busy" @click="changeTab('dictionary')"><strong>词汇义项</strong><span>共享词条、词性、CEFR 来源及义项审核</span></button>
-   <button class="studio-resource quiet" :disabled="busy" @click="changeTab('edit')"><strong>阅读与故事</strong><span>章节编辑、AI 生成、预览与版本发布</span></button>
-   <button class="studio-resource quiet" :disabled="busy" @click="changeTab('assets')"><strong>媒体素材</strong><span>{{catalog?.assets.length??0}} 个已注册素材</span></button>
-   <button class="studio-resource quiet" :disabled="busy" @click="changeTab('import')"><strong>内容导入</strong><span>JSON 故事内容包、校验与批量草稿</span></button>
-   <button class="studio-resource quiet" :disabled="busy" @click="changeTab('quality')"><strong>质量审核</strong><span>章节结构、复现问题和义项证据</span></button>
-  </div></div>
-  <div class="panel studio-overview-panel"><h2>关联学习模块</h2><p class="sub">以下入口使用现有学习端功能，独立管理界面将在后续扩展。</p><div class="studio-resource-grid">
-   <RouterLink class="studio-resource" :to="{name:'banks'}"><strong>目标词库</strong><span>查看和维护现有目标词库</span></RouterLink>
-   <RouterLink class="studio-resource" :to="{name:'words'}"><strong>个人词汇与建卡</strong><span>进入当前词汇学习和建卡工具</span></RouterLink>
-   <RouterLink class="studio-resource" :to="{name:'breadth'}"><strong>万词速览</strong><span>进入词汇广度训练</span></RouterLink>
-   <RouterLink class="studio-resource" :to="{name:'practice'}"><strong>练习中心</strong><span>查看现有训练模块</span></RouterLink>
-  </div></div>
- </section>
+ <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy" @navigate="changeTab" @browse="browseChapters"/>
  <details v-if="tab==='edit'||tab==='preview'" class="panel ai-author" :open="aiGenerating||!!aiReport"><summary>AI 内容生成 <span class="sub">· {{level}} 下一章草稿</span></summary><p class="sub">按 {{level}} 难度延续已发布故事。生成下一章到编辑器，人工审核后才保存。</p><div class="fields"><label>生成模型<select v-model="aiProvider" :disabled="busy"><option value="codex">本地 Codex CLI</option><option value="api">已配置的第三方 API</option></select></label><label>章节主题 / 情节方向<input v-model="aiTheme" :disabled="busy" maxlength="500" placeholder="例如：职业面试、朋友关系、日常生活"></label></div><label class="personalize"><input v-model="aiPersonalize" type="checkbox" :disabled="busy"> 使用个人词库与同等级学习反馈调整候选词及生成难度（可选）</label><p class="sub">只生成一章，使用两个近期已发布章节的剧情和历史词汇。不发送个人英文作答、身份或 API 密钥。模型输出未经完整 CEFR 审核。</p><button :disabled="busy" @click="generateChapter">{{aiGenerating?'模型生成中…':'生成下一章草稿候选'}}</button><p v-if="aiReport" class="sub">生成时校验：{{aiReport.words}} 词 · {{aiReport.targets}} 项目标词 · {{aiReport.reviews}} 项跨章复现（{{aiReport.distantReviews}} 项距上次至少4章） · {{aiReport.sourceChecked}} 项已有词典依据。{{aiReport.notice}}</p><div v-if="aiReport?.adaptive" class="edit-block"><strong>{{adaptiveLabels[aiReport.adaptive.mode]}}</strong><p class="sub">建议篇幅 {{aiReport.adaptive.wordRange.join('–')}} 词 · 目标词 {{aiReport.adaptive.targetRange.join('–')}} 项</p><p v-for="reason in aiReport.adaptive.reasons" :key="reason" class="sub">{{reason}}</p><p class="sub">本次建议为生成目标，实际结果仍按原等级规则校验。</p></div><p v-if="aiReport?.coverage" class="sub">本次词汇记录覆盖 {{aiReport.coverage.recordedPercent}}%，有认识记录 {{aiReport.coverage.recognizedPercent}}%，标记生词 {{aiReport.coverage.newPercent}}%，未评估 {{aiReport.coverage.unassessedPercent}}%。该数据不代表实际掌握率。</p></details>
  <div v-if="tab==='edit'||tab==='preview'" class="cms-layout">
  <aside class="panel chapter-list"><div class="section-title"><h2>章节目录</h2><button class="quiet" :disabled="busy" @click="newChapter">新建</button></div><div class="row"><button v-for="l in (['A2','B1','B2'] as const)" :key="l" class="quiet" :class="{active:level===l}" :disabled="busy" @click="changeLevel(l)">{{l}}</button></div><input v-model="search" placeholder="搜索章节" aria-label="搜索章节"><div class="studio-chapter-filters"><select v-model="volumeFilter" aria-label="按卷筛选"><option :value="null">全部卷</option><option v-for="v in volumes" :key="v.id" :value="v.id">{{v.title}}</option></select><select v-model="statusFilter" aria-label="发布状态"><option value="all">全部状态</option><option value="published">已有发布版本</option><option value="draft">最新版本待发布</option></select></div><p class="sub">匹配 {{visible.length}} 章</p><div v-for="c in visible" :key="c.id"><button class="chapter-item" :class="{selected:chapter?.id===c.id}" :disabled="busy" @click="open(c.id)"><small>{{c.id}} · 第 {{c.volume}} 卷</small><strong>{{c.latest?.title||c.id}}</strong><small>{{c.latest?.zh}} · {{c.latest?'V'+c.latest.version:'无版本'}} · {{c.latest?.publishedAt?'已发布':c.latest?'待发布':'未保存'}}</small></button></div><p v-if="!visible.length" class="sub">没有匹配章节。</p></aside>
@@ -248,16 +215,10 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 </main>
 </template>
 <style scoped>
-.cms{align-self:flex-start;min-width:0}.cms-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.cms-metrics h2{font-size:25px;margin:6px 0 0}.cms-tabs{margin:12px 0;flex-wrap:wrap}.cms .active{background:#5268d8;color:#fff}.cms-layout{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:15px;align-items:start}.chapter-list{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}.chapter-item{width:100%;display:grid;gap:4px;text-align:left;color:#26354a;background:transparent;border-bottom:1px solid #e5e8ef;border-radius:4px;white-space:normal;padding:12px 5px}.chapter-item.selected{background:#eef0ff;color:#4056bd}.chapter-item small{font-weight:400;font-size:11px}.cms .personalize{display:flex!important;align-items:center;gap:8px}.cms input[type=checkbox]{width:auto;flex:none}.dictionary-filters select{max-width:190px;flex:1}.sense-editor{background:#f5f6fa;padding:14px;border-radius:8px}.profile-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.profile-summary>div,.profile-rows{background:#f5f6f9;border-radius:6px;padding:8px}.profile-rows p{margin:4px 0}.rewrite-table{width:100%;border-collapse:collapse;font-size:13px}.rewrite-table td,.rewrite-table th{padding:7px;text-align:left;border-bottom:1px solid #e5e8ef}.rewrite-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:14px;line-height:1.7}.rewrite-columns>div{min-width:0;overflow-wrap:anywhere}.cms-editor{min-width:0}@media(max-width:650px){.rewrite-columns{grid-template-columns:1fr}}.editor-fields{min-width:0;border:0;padding:0;margin:0}.editor-fields:disabled{opacity:.75}.cms .panel{margin-bottom:12px}.cms label:not(.file){display:grid;gap:5px;margin:8px 0;font-size:13px}.cms input:not([type=radio]),.cms textarea,.cms select{min-width:0;width:100%;box-sizing:border-box}.cms textarea{resize:vertical}.cms .row{flex-wrap:wrap}.cms .row>input{flex:1;min-width:120px}.cms .row>label{min-width:110px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.edit-block{border-top:1px solid #e5e8ef;padding:12px 0}.option-field{display:flex;align-items:center;gap:10px;margin:8px 0}.option-field input[type=radio]{width:18px;flex:none}.asset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.sense{margin:8px 0;padding:8px;border-radius:6px;background:#f5f6f9}.preview p[lang=en]{font-family:Georgia,serif;font-size:19px;line-height:1.85}.cms .section-title{flex-wrap:wrap;gap:8px}@media(max-width:950px){.cms-layout{grid-template-columns:1fr}.chapter-list{position:static;max-height:320px}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:500px){.fields,.asset-grid{grid-template-columns:1fr}.cms-metrics{gap:5px}.cms-metrics .panel{padding:10px}.cms-metrics small{font-size:10px}}
+.cms{align-self:flex-start;min-width:0}.cms-tabs{margin:12px 0;flex-wrap:wrap}.cms .active{background:#5268d8;color:#fff}.cms-layout{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:15px;align-items:start}.chapter-list{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}.chapter-item{width:100%;display:grid;gap:4px;text-align:left;color:#26354a;background:transparent;border-bottom:1px solid #e5e8ef;border-radius:4px;white-space:normal;padding:12px 5px}.chapter-item.selected{background:#eef0ff;color:#4056bd}.chapter-item small{font-weight:400;font-size:11px}.cms .personalize{display:flex!important;align-items:center;gap:8px}.cms input[type=checkbox]{width:auto;flex:none}.dictionary-filters select{max-width:190px;flex:1}.sense-editor{background:#f5f6fa;padding:14px;border-radius:8px}.profile-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.profile-summary>div,.profile-rows{background:#f5f6f9;border-radius:6px;padding:8px}.profile-rows p{margin:4px 0}.rewrite-table{width:100%;border-collapse:collapse;font-size:13px}.rewrite-table td,.rewrite-table th{padding:7px;text-align:left;border-bottom:1px solid #e5e8ef}.rewrite-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:14px;line-height:1.7}.rewrite-columns>div{min-width:0;overflow-wrap:anywhere}.cms-editor{min-width:0}@media(max-width:650px){.rewrite-columns{grid-template-columns:1fr}}.editor-fields{min-width:0;border:0;padding:0;margin:0}.editor-fields:disabled{opacity:.75}.cms .panel{margin-bottom:12px}.cms label:not(.file){display:grid;gap:5px;margin:8px 0;font-size:13px}.cms input:not([type=radio]),.cms textarea,.cms select{min-width:0;width:100%;box-sizing:border-box}.cms textarea{resize:vertical}.cms .row{flex-wrap:wrap}.cms .row>input{flex:1;min-width:120px}.cms .row>label{min-width:110px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.edit-block{border-top:1px solid #e5e8ef;padding:12px 0}.option-field{display:flex;align-items:center;gap:10px;margin:8px 0}.option-field input[type=radio]{width:18px;flex:none}.asset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.sense{margin:8px 0;padding:8px;border-radius:6px;background:#f5f6f9}.preview p[lang=en]{font-family:Georgia,serif;font-size:19px;line-height:1.85}.cms .section-title{flex-wrap:wrap;gap:8px}@media(max-width:950px){.cms-layout{grid-template-columns:1fr}.chapter-list{position:static;max-height:320px}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:500px){.fields,.asset-grid{grid-template-columns:1fr}.cms-metrics{gap:5px}.cms-metrics .panel{padding:10px}.cms-metrics small{font-size:10px}}
 .quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.quality-card{border:1px solid #99999940;border-radius:10px;padding:12px;margin:10px 0}.quality-card p{font-size:13px;line-height:1.6;margin:6px 0}.quality-card h3{margin:4px 0}
 
 .studio-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.studio-nav{display:flex;align-items:stretch;gap:16px;flex-wrap:wrap;padding:12px 0;margin:8px 0 14px;border-block:1px solid #e5e8ef}
-.studio-nav-group{display:grid;gap:5px;align-content:start}.studio-nav-group>span{font-size:11px;font-weight:600;color:#747e90}.studio-nav-items{display:flex;gap:4px;flex-wrap:wrap}
-.studio-nav-items button{padding:7px 12px;white-space:nowrap}.studio-overview .cms-metrics .panel{min-width:0}
-.studio-overview-panel h2{margin-top:0}.studio-resource-grid,.studio-level-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:12px}
-.studio-resource,.studio-resource.quiet{display:grid;gap:6px;align-content:start;text-align:left;white-space:normal;text-decoration:none;padding:13px;border:1px solid #e5e8ef;border-radius:9px;background:transparent;color:inherit;min-width:0;line-height:1.5}.studio-resource:hover,.studio-resource:focus-visible{border-color:#5268d8;background:#eef0ff}.studio-resource span{font-size:12px;font-weight:400;color:#64748b}
-.studio-level{border:1px solid #e5e8ef;border-radius:9px;padding:12px;min-width:0}.studio-progress{height:6px;background:#e5e8ef;border-radius:6px;overflow:hidden;margin:10px 0}.studio-progress span{display:block;height:100%;background:#5268d8}.studio-level .row{gap:5px}.studio-level button{font-size:12px}
 .studio-draft-note{font-size:13px;padding:8px 12px;border:1px solid #e5e8ef;border-radius:8px}.studio-draft-note button{margin-left:6px}.studio-chapter-filters{display:grid;gap:6px;margin-top:6px}.ai-author>summary{cursor:pointer;font-weight:600}.ai-author[open]>summary{margin-bottom:10px}
-@media(max-width:500px){.studio-nav{gap:10px}.studio-nav-group{width:100%}.studio-resource-grid,.studio-level-grid{grid-template-columns:1fr}}
+
 </style>
