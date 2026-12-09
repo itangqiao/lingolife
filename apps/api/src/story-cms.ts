@@ -51,6 +51,23 @@ export class StoryCmsController{
   ]);
   return {seasons:seasons.map(s=>({level:s.level,title:s.title,summary:s.summary,art:s.coverAssetKey,volumes:s.volumes.map(v=>({id:v.number,title:v.title}))})),assets,chapters:chapters.map(c=>({id:c.id,level:c.level,index:c.chapterIndex,volume:c.volumeNumber,latest:c.revisions[0]??null,published:c.revisions.find(r=>r.publishedAt!==null)??null,revisionCount:c.revisions.length}))};
  }
+ @Get('content-catalog') async contentCatalog(){
+  // Read only summaries; candidate text and answer keys stay out of the directory.
+  const limit=100;
+  const [reading,exercises,publishedExercises,batches]=await this.db.$transaction([
+   this.db.studioReadingPublication.findMany({orderBy:[{createdAt:'desc'},{documentId:'desc'}],take:limit+1,select:{documentId:true,assetId:true,level:true,createdAt:true,document:{select:{name:true}}}}),
+   this.db.studioExerciseRevision.findMany({distinct:['assetId'],orderBy:[{version:'desc'},{createdAt:'desc'},{id:'desc'}],take:limit+1,select:{id:true,assetId:true,version:true,title:true,level:true,createdAt:true,publishedAt:true}}),
+   this.db.studioExerciseRevision.findMany({where:{publishedAt:{not:null}},distinct:['assetId'],orderBy:[{version:'desc'},{createdAt:'desc'},{id:'desc'}],take:limit+1,select:{id:true,assetId:true,version:true,title:true,level:true,createdAt:true,publishedAt:true}}),
+   this.db.senseCurationBatch.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:limit+1,select:{id:true,bankId:true,bankName:true,created:true,submitted:true,createdAt:true,undoneAt:true}})
+  ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+  return {reading:reading.slice(0,limit),exercises:exercises.slice(0,limit),publishedExercises:publishedExercises.slice(0,limit),batches:batches.slice(0,limit),limited:[reading,exercises,publishedExercises,batches].some(rows=>rows.length>limit),limit};
+ }
+ @Get('content-catalog/exercise/:id') async catalogExercise(@Param('id') id:string){
+  const row=await this.db.studioExerciseRevision.findUnique({where:{id}});
+  if(!row)throw new NotFoundException('练习版本不存在');
+  const latest=await this.db.studioExerciseRevision.findFirst({where:{assetId:row.assetId},orderBy:{version:'desc'},select:{id:true}});
+  return {id:row.id,assetId:row.assetId,version:row.version,level:row.level,publishedAt:row.publishedAt,isLatest:latest?.id===row.id,candidate:row.candidate};
+ }
  @Get('quality/senses') async qualitySenses(){return this.db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000})}
  @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}

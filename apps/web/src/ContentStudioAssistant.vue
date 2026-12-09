@@ -67,6 +67,14 @@ function openAsset(asset:CreationAsset,confirmed=false){
  if(locked.value||editingAsset.value?.id===asset.id&&structuredFormDirty.value||!confirmed&&assetDirty.value&&!window.confirm('放弃当前尚未保存的候选编辑？'))return;
  editingAsset.value={...asset};assetSnapshot.value=JSON.stringify(editingAsset.value);libraryView.value='assets';historyOpen.value=true;changed()
 }
+function openCatalogAsset(id:string){
+ const asset=library.value.assets.find(a=>a.id===id);
+ if(!asset||locked.value)return false;
+ if(editingAsset.value?.id===id){historyOpen.value=true;libraryView.value='assets';return true}
+ if(assetDirty.value&&!window.confirm('放弃当前未保存的候选编辑？'))return false;
+ openAsset(asset,true);return true;
+}
+defineExpose({openCatalogAsset,catalogAssets:computed(()=>library.value.assets),catalogIssue:computed(()=>libraryReadable?'':libraryError.value||'本机资料库不可读')});
 function collectAsset(index:number){
  if(locked.value||turns.value[index]?.role!=='assistant')return;
  if(assetDirty.value&&!window.confirm('放弃当前尚未保存的候选编辑？'))return;
