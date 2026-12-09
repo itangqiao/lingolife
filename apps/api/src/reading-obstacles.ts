@@ -2,7 +2,7 @@ import {analyzeMorphology,morphologyKeys,type MorphToken} from './english-morpho
 import {learnerDifficulty} from './learner-difficulty';
 import type {PrismaClient} from '@prisma/client';
 export type SentenceInput={id:string;text:string};
-type Word={id:string;text:string;mastery:string;lexemeKey?:string|null;meaning:string;part:string};
+type Word={id?:string;text:string;mastery:string;lexemeKey?:string|null;meaning?:string;part?:string};
 export const MAX_SENTENCES=150,MAX_CHARS=24000;
 function validRange(id:string){const m=/^(\\d+):(\\d+)$/.exec(id);if(!m)return false;const start=Number(m[1]),end=Number(m[2]);return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end>start;}
 export function validSentenceBatch(items:readonly SentenceInput[]){
@@ -10,7 +10,7 @@ export function validSentenceBatch(items:readonly SentenceInput[]){
 }
 export function sentenceEvidence(item:SentenceInput,words:Word[],tokens:MorphToken[]){
  const d=learnerDifficulty(item.text,words,tokens);
- return {id:item.id,total:d.total,recognized:d.recognized,newTokens:d.newTokens,inferredNew:d.inferredNew,inferredRecognized:d.inferredRecognized,unassessed:d.unassessed,conflicting:d.conflicting,review:d.review.slice(0,8),long:d.total>=25};
+ return {id:item.id,total:d.total,recognized:d.recognized,newTokens:d.newTokens,inferredNew:d.inferredNew,inferredRecognized:d.inferredRecognized,unassessed:d.unassessed,unrecorded:d.unrecorded,conflicting:d.conflicting,review:d.review.slice(0,8),long:d.total>=25};
 }
 export type Evidence=ReturnType<typeof sentenceEvidence>;
 export function prioritizeSentences(rows:readonly Evidence[]){

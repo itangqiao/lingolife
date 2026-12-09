@@ -5,12 +5,12 @@ import type {PrismaClient} from '@prisma/client';
 const token=(text:string,lemma:string|null=null,pos:string|null=null)=>({text,lemma,pos,tags:[]});
 test('explicit new, inferred, unassessed and conflicting records are separate',()=>{
  const row=sentenceEvidence({id:'0:20',text:'known difficult forms unknown conflict'},[{text:'known',mastery:'ACTIVE',meaning:'known'},{text:'difficult',mastery:'NEW',meaning:'difficult'},{text:'form',mastery:'NEW',meaning:'form',part:'n.'},{text:'conflict',mastery:'NEW',meaning:'conflict'},{text:'conflict',mastery:'ACTIVE',meaning:'conflict'}],[token('known'),token('difficult'),token('forms','form','noun'),token('unknown'),token('conflict')]);
- assert.equal(row.total,5);assert.equal(row.recognized,1);assert.equal(row.newTokens,1);assert.equal(row.inferredNew,1);assert.equal(row.unassessed,1);assert.equal(row.conflicting,1);
+ assert.equal(row.total,5);assert.equal(row.recognized,1);assert.equal(row.newTokens,1);assert.equal(row.inferredNew,1);assert.equal(row.unassessed,0);assert.equal(row.unrecorded,1);assert.equal(row.conflicting,1);
  assert.deepEqual(row.review.map(x=>x.kind),['new','inferred-new','conflicting','unrecorded']);
 });
 test('explicit evidence outranks inferred and length; unknown does not inflate difficulty',()=>{
  const a=sentenceEvidence({id:'0:1',text:'a'},[{text:'a',mastery:'NEW'}],[token('a')]),b=sentenceEvidence({id:'2:3',text:'b'},[{text:'a',mastery:'NEW',part:'n.'}],[token('b','a','noun')]),c=sentenceEvidence({id:'4:5',text:'c'},[],Array.from({length:30},()=>token('c')));
- assert.equal(c.unassessed,30);assert.equal(c.long,true);assert.deepEqual(prioritizeSentences([c,b,a]).map(x=>x.id),['0:1','2:3','4:5']);
+ assert.equal(c.unrecorded,30);assert.equal(c.long,true);assert.deepEqual(prioritizeSentences([c,b,a]).map(x=>x.id),['0:1','2:3','4:5']);
 });
 test('rejects oversized, duplicate, empty or invalid batches',()=>{
  const x={id:'0:2',text:'A.'};assert.ok(validSentenceBatch([x]));assert.ok(!validSentenceBatch([]));assert.ok(!validSentenceBatch([x,x]));assert.ok(!validSentenceBatch([{...x,id:'5:2'}]));assert.ok(!validSentenceBatch([{...x,id:'bad'}]));assert.ok(!validSentenceBatch([{...x,text:'a'.repeat(2001)}]));assert.ok(!validSentenceBatch(Array.from({length:13},(_,i)=>({id:i+':'+(i+1),text:'a'.repeat(2000)}))));
