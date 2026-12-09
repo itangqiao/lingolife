@@ -2,6 +2,7 @@
 import VocabularyTags from './VocabularyTags.vue';
 import { useRouter } from 'vue-router';
 import { storyLocation } from './route-state';
+import { hasExplicitScroll } from './router-scroll';
 import { buildVocabularyTags, type VocabularyBank } from './vocabulary-tags';
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue';
 import { readReaderPreferences,writeReaderPreferences,readReaderPosition,writeReaderPosition,clearReaderPosition,type ReaderPosition } from './story-reader-state';
@@ -36,6 +37,8 @@ const senseQueue=ref<SenseQueue|null>(null),senseQueueError=ref('');
 const levels:Level[]=['A2','B1','B2'];
 const props=defineProps<{initialDestination?:StoryDestination;initialChapterId?:string|null;initialLevel?:StoryLevel|null;initialSenseId?:string|null;banks:VocabularyBank[]}>();
 const router=useRouter();
+const mountedRoute=router.currentRoute.value;
+let disposed=false;
 const level=ref<Level>(props.initialLevel??'A2');
 const focusedChapterId=ref<string|null>(null);
 const emit=defineEmits<{saved:[]}>();
@@ -84,7 +87,8 @@ function scheduleReaderPosition(){if(!positionFrame)positionFrame=requestAnimati
 async function restoreReaderPosition(c:Chapter){
  restoringPosition=true;restoredPosition.value=false;lastPosition=null;
  await nextTick();
- if(chapter.value!==c&&chapter.value?.id!==c.id){restoringPosition=false;return}
+ if(disposed||(chapter.value!==c&&chapter.value?.id!==c.id)){restoringPosition=false;return}
+ if(mountedRoute.hash||hasExplicitScroll(mountedRoute.fullPath)){restoringPosition=false;return}
  const stored=readReaderPosition(readerStorage(),c.level,c.id,c.revisionId);
  const target=stored&&stored.anchor!=='story-text'?document.getElementById(stored.anchor):null;
  if(target){target.scrollIntoView({block:'start',behavior:'auto'});lastPosition=stored;restoredPosition.value=true}
@@ -132,7 +136,7 @@ function escapeRegex(s:string){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function pieces(text:string){const targets=chapter.value?.targets||[];if(!targets.length)return [{text,target:null as Target|null}];const pattern=new RegExp('(^|[^A-Za-z0-9_])('+[...new Set(targets.flatMap(t=>t.forms))].map(t=>escapeRegex(t)).sort((a,b)=>b.length-a.length).join('|')+')(?=$|[^A-Za-z0-9_])','gi');const out:{text:string;target:Target|null}[]=[];let last=0;for(const m of text.matchAll(pattern)){const start=(m.index??0)+m[1].length;const target=targets.find(t=>t.text.toLowerCase()===m[2].toLowerCase())||targets.find(t=>t.forms.includes(m[2].toLowerCase()))||null;if(start>last)out.push({text:text.slice(last,start),target:null});out.push({text:m[2],target});last=start+m[2].length}if(last<text.length)out.push({text:text.slice(last),target:null});return out}
 async function openInitialChapter(){
   await run(loadBoard);
-  if(props.initialDestination==='role'||!props.initialChapterId||!board.value)return;
+  if(disposed||props.initialDestination==='role'||!props.initialChapterId||!board.value)return;
   const id=props.initialChapterId;
   const target=board.value.chapters.find(c=>c.id===id);
   if(!target){error.value='该故事章节当前不可用';return}
@@ -141,17 +145,17 @@ async function openInitialChapter(){
     focusedChapterId.value=id;
     error.value='已定位到对应章节；请先完成前置章节以解锁。';
     await nextTick();
-    document.getElementById('story-chapter-'+id)?.scrollIntoView({block:'center'});
+    if(!disposed&&!mountedRoute.hash&&!hasExplicitScroll(mountedRoute.fullPath))document.getElementById('story-chapter-'+id)?.scrollIntoView({block:'center'});
     return;
   }
   destination.value='reading';
   loadChapter(target);
 }
 onMounted(()=>{try{if(!props.initialLevel){const stored=localStorage.getItem('lingolife-story-level');if(levels.includes(stored as Level))level.value=stored as Level}else localStorage.setItem('lingolife-story-level',level.value)}catch{}lastDestinations[storyNavigationGroup(destination.value).id]=destination.value;void openInitialChapter();window.addEventListener('scroll',scheduleReaderPosition,{passive:true});window.addEventListener('pagehide',captureReaderPosition)});
-onBeforeUnmount(()=>{captureReaderPosition();window.removeEventListener('scroll',scheduleReaderPosition);window.removeEventListener('pagehide',captureReaderPosition);if(positionFrame)cancelAnimationFrame(positionFrame)});onUnmounted(stop);
+onBeforeUnmount(()=>{disposed=true;captureReaderPosition();window.removeEventListener('scroll',scheduleReaderPosition);window.removeEventListener('pagehide',captureReaderPosition);if(positionFrame)cancelAnimationFrame(positionFrame)});onUnmounted(stop);
 </script>
 <template>
-<main class="story-page">
+<main class="story-page" :data-route-loading="busy?'':undefined">
 <header v-if="chapter" class="reader-header"><div><p class="eyebrow">英语人生 / 主线故事</p><h1>{{recallMode?'合书回忆':chapter.zh}}</h1></div><button class="quiet" :disabled="busy||recallSaving||wordSaving" @click="back">{{recallMode?'返回章节':'返回章节目录'}}</button></header>
 <header v-else class="workbench-header"><div><h1>英语人生</h1><p>{{board?.title||'在故事与生活场景中学习英语'}}</p></div><label class="level-control"><span>学习等级</span><select :value="level" :disabled="busy||!board" @change="changeLevel"><template v-if="board"><option v-for="s in board.seasons" :key="s.level" :value="s.level" :disabled="!s.published">{{s.level}} · {{s.title}}{{s.published?'':'（尚未发布）'}}</option></template><option v-else :value="level">{{level}}</option></select></label></header>
 <p v-if="error" role="alert" class="notice error">{{error}}</p>

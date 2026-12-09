@@ -70,7 +70,7 @@ const panelEvents=computed<Record<string,Function>>(()=>{
   <div class="shell">
     <AppSidebar :active="view" />
     <aside v-if="navigationError" class="route-error panel" role="alert"><h2>页面加载失败</h2><p>{{navigationError}}</p><div class="row"><button type="button" @click="reloadPage">重新加载</button><button type="button" class="quiet" @click="navigationError=''">关闭提示</button></div></aside>
-    <main v-if="waitingForVocabulary"><section class="panel" :role="sharedError?'alert':'status'"><h2>{{sharedError?'学习数据加载失败':'正在加载学习数据…'}}</h2><p v-if="sharedError">{{sharedError}}</p><button v-if="sharedError" type="button" :disabled="sharedBusy" @click="retryVocabulary">重新读取</button></section></main>
+    <main v-if="waitingForVocabulary" data-route-loading><section class="panel" :role="sharedError?'alert':'status'"><h2>{{sharedError?'学习数据加载失败':'正在加载学习数据…'}}</h2><p v-if="sharedError">{{sharedError}}</p><button v-if="sharedError" type="button" :disabled="sharedBusy" @click="retryVocabulary">重新读取</button></section></main>
     <RouterView v-slot="{ Component }">
       <KeepAlive include="BanksPanel">
         <component v-if="Component&&!waitingForVocabulary" :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
