@@ -54,8 +54,8 @@ test('ambiguous same-meaning parts and assistant-only dialogue do not create fal
  assert.equal(report.summary.dialogueTurns,0);
 });
 test('story opportunities are deduplicated by chapter and latest published revision',()=>{
- const old={...target,revision:{...target.revision,id:'rev-old',version:1,title:'Old title',feedback:[{target:'book',lookedUp:true,understood:false,recall:null,updatedAt:new Date('2026-12-07T10:00:00Z')}]}} as const;
- const latest={...target,revision:{...target.revision,id:'rev-new',version:2,title:'Latest title',feedback:[]}} as const;
+ const old={...target,revision:{...target.revision,id:'rev-old',version:1,title:'Old title',feedback:[{target:'book',lookedUp:true,understood:false,recall:null,updatedAt:new Date('2026-12-07T10:00:00Z')}]}};
+ const latest={...target,revision:{...target.revision,id:'rev-new',version:2,title:'Latest title',feedback:[]}};
  const report=summarizePersonalSenseRecurrence({senses:[book],targets:[old,latest],usage:[],sessions:[],captures:[],quizzes:[],now});
  const item=report.items[0];
  assert.equal(item.storyOpportunities,1);
