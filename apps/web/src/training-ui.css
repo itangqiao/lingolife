@@ -1,5 +1,5 @@
 .training-module{display:grid;gap:16px;min-width:0;padding:24px;background:#fff;border:1px solid #e3e7ee;border-radius:14px;box-shadow:0 1px 2px #26354a08}
-.training-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:0}
+.training-module .training-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:0}
 .training-metric{display:flex;flex-direction:column;justify-content:center;gap:5px;min-width:0;padding:14px 16px;border:1px solid #e5e8ef;border-radius:11px;background:#f8f9fc}
 .training-metric small{font-size:12px;color:#59677a;line-height:1.45}
 .training-metric strong{font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums;color:#26354a}
@@ -21,10 +21,10 @@
 .training-module .listen-question{border:0;border-top:1px solid #e8ebf1;border-radius:0;padding:16px 0;margin:0}
 .training-module .listen-question h3{line-height:1.5}
 .training-module .usage-card h3,.training-module .topic-card h3{line-height:1.45}
-.training-module .topic-grid{gap:10px}
+.training-module .topic-grid{gap:10px}.training-module .training-metrics>article{margin:0}
 .training-module .argument-route{margin:0}
 .training-module .argument-next{background:#f8f9fc}
 .training-module .core-reading{background:#fafbfc}
 .training-module .core-gloss{background:#fff}
 .training-module :is(.topic-card,.argument-lab,.argument-result,.core-reading,.argument-route,.player,.srs-card,.usage-card,.listen-question,.transcript){scroll-margin-top:16px}
-@media(max-width:650px){.training-module{padding:16px;gap:14px}.training-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.training-metric{padding:12px}.training-metric strong{font-size:21px}.training-practice-card,.training-content-card,.training-question-card{padding:14px}.training-module .srs-ratings{grid-template-columns:1fr}}
+@media(max-width:650px){.training-module{padding:16px;gap:14px}.training-module .training-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.training-metric{padding:12px}.training-metric strong{font-size:21px}.training-practice-card,.training-content-card,.training-question-card{padding:14px}.training-module .srs-ratings{grid-template-columns:1fr}}
