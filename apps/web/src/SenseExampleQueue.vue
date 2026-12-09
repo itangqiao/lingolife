@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 const props=defineProps<{bankId:string;senseId?:string}>();
-const emit=defineEmits<{saved:[]}>();
+const emit=defineEmits<{saved:[];'open-change':[boolean]}>();
 type Item={id:string;wordId:string;part:string;meaning:string;reviewVersion:number;text:string;referenceExample:string};
 type Queue={total:number;items:Item[]};
-const opened=ref(false),busy=ref(false),error=ref(''),queue=ref<Queue|null>(null),active=ref<Item|null>(null),example=ref('');
+const opened=ref(false),busy=ref(false),error=ref(''),notice=ref(''),queue=ref<Queue|null>(null),active=ref<Item|null>(null),example=ref('');
 const dirty=computed(()=>!!example.value.trim());
 async function api<T>(path:string,init?:RequestInit):Promise<T>{
  const r=await fetch('/api'+path,{...init,headers:{'Content-Type':'application/json'}});
@@ -24,7 +24,12 @@ async function load(){
   active.value=queue.value.items[0]??null;example.value='';
  }catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}
 }
-function toggle(){opened.value=!opened.value;if(opened.value&&!queue.value)void load()}
+function toggle(){
+ if(opened.value&&dirty.value&&!window.confirm('收起维护队列将清除未保存例句，继续？'))return;
+ if(opened.value){example.value='';queue.value=null;active.value=null;notice.value='';error.value=''}
+ opened.value=!opened.value;emit('open-change',opened.value);
+ if(opened.value&&!queue.value)void load();
+}
 function choose(item:Item){
  if(busy.value||item.id===active.value?.id)return;
  if(dirty.value&&!window.confirm('切换义项将清除当前例句草稿，继续？'))return;
@@ -36,8 +41,9 @@ async function save(){
  busy.value=true;error.value='';
  try{
   await api('/words/'+encodeURIComponent(item.wordId)+'/senses/'+encodeURIComponent(item.id)+'/example',{method:'PATCH',body:JSON.stringify({example:example.value,version:item.reviewVersion,text:item.text})});
-  example.value='';active.value=null;emit('saved');
+  example.value='';active.value=null;queue.value=null;notice.value='例句已保存，复习资格已更新。';emit('saved');
  }catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{busy.value=false}
+ if(notice.value&&!active.value)await load();
 }
 </script>
 <template>
@@ -46,7 +52,7 @@ async function save(){
   <template v-if="opened">
    <p class="sub">每次读取最早建立的 10 个有效缺例句义项。填写自然、体现具体释义的语境，目标词原形恰好出现一次。系统校验词形，语义和难度由你核对。</p>
    <div class="row"><span v-if="queue" aria-live="polite">当前共 {{queue.total}} 条待补例句</span><button type="button" class="quiet" :disabled="busy" @click="load">刷新</button></div>
-   <p v-if="busy" class="sub" aria-live="polite">正在处理…</p><p v-if="error" role="alert">{{error}}</p>
+   <p v-if="busy" class="sub" aria-live="polite">正在处理…</p><p v-if="error" role="alert">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
    <div v-if="queue?.items.length" class="example-choices"><button v-for="item in queue.items" :key="item.id" type="button" class="quiet" :aria-pressed="active?.id===item.id" :disabled="busy" @click="choose(item)">{{item.text}} · {{item.part}} {{item.meaning}}</button></div>
    <form v-if="active" @submit.prevent="save">
     <h3>{{active.text}} <small>{{active.part}}</small></h3><p>{{active.meaning}}</p>
