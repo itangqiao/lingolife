@@ -1,3 +1,4 @@
+import type { LocationQuery } from 'vue-router';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
 
@@ -46,4 +47,17 @@ export function readPracticeTask(query: Query): PersonalTask | null {
   if(bank||query.bank===null)task.bankId=bank;
   if(mode==='meaning'||mode==='blank'||mode==='mixed')task.mode=mode;
   return task;
+}
+
+export function buildRouteRecords<T>(components:Record<Page|'not-found',T>){
+  return [
+    {path:'/',redirect:(to:{query:LocationQuery;hash:string})=>({name:'home',query:to.query,hash:to.hash})},
+    ...Object.entries(pagePaths).map(([name,path])=>({name,path,component:components[name as Page]})),
+    {path:'/:pathMatch(.*)*',name:'not-found',component:components['not-found']},
+  ];
+}
+// Only practice/story depend on mount-time query parameters. A hash jump never resets a panel.
+export function routeViewKey(name:unknown,fullPath:string){
+  const page=pageFromName(name);
+  return page==='practice'||page==='story'?fullPath.split('#')[0]:page;
 }

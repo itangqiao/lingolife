@@ -104,4 +104,4 @@ CEFR 词表参考数据：迁移并生成 Prisma 客户端后运行 `npm run pro
 
 ### 前端路由
 
-数据库版使用 Vue Router 4 的 HTML5 History 模式。各学习模块具有独立 URL，可刷新、直接访问及使用浏览器前进/后退；练习与故事入口的初始上下文通过查询参数传递。Vite 开发服务器提供 SPA fallback。后续静态部署须将非文件前端路径回退至 `index.html`，保持 `/api`、`/prototype` 与真实静态资源的转发和 404 行为独立。本轮保留 App 的共享状态及现有面板结构。
+数据库版使用 Vue Router 4 的 HTML5 History 模式。各学习模块具有独立 URL，可刷新、直接访问及使用浏览器前进/后退；练习与故事入口的初始上下文通过查询参数传递。Vite 开发服务器提供 SPA fallback。后续静态部署须将非文件前端路径回退至 `index.html`，保持 `/api`、`/prototype` 与真实静态资源的转发和 404 行为独立。App 仅维护侧栏、路由守卫和共享词汇状态，路由按需加载各学习面板；目标词库的编辑与筛选状态在模块切换时通过 KeepAlive 保留，Excel 解析库仅在选择 Excel 文件时加载。

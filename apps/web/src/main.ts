@@ -1,8 +1,8 @@
-import { createApp, h } from 'vue';
-import { RouterView } from 'vue-router';
+import { createApp } from 'vue';
+import App from './App.vue';
 import { router } from './router';
 import './style.css';
 import './training-ui.css';
-const app=createApp({render:()=>h(RouterView)});
+const app=createApp(App);
 app.use(router);
 void router.isReady().then(()=>app.mount('#app'));

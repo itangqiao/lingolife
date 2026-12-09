@@ -1,18 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext } from '../src/route-state.ts';
+import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
-  const router=createRouter({history:createMemoryHistory(),routes:[
-    {path:'/',redirect:{name:'home'}},
-    ...Object.entries(pagePaths).map(([name,path])=>({name,path,component})),
-    {path:'/:pathMatch(.*)*',name:'not-found',component},
-  ]});
+  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,component]));
+  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
   assert.equal(new Set(Object.values(pagePaths)).size,Object.keys(pagePaths).length);
-  await router.push('/');
+  await router.push('/?source=test#entry');
   assert.equal(router.currentRoute.value.name,'home');
+  assert.equal(router.currentRoute.value.query.source,'test');
+  assert.equal(router.currentRoute.value.hash,'#entry');
   for(const [name,path] of Object.entries(pagePaths)){
     assert.equal(router.resolve(path).name,name);
     assert.equal(pageFromName(name),name);
@@ -29,4 +28,11 @@ test('personal practice context survives URL serialization',()=>{
 test('story links validate level and destination',()=>{
   assert.deepEqual(readStoryContext({destination:'role',chapter:'c1',level:'B2',sense:'s1'}),{destination:'role',chapterId:'c1',level:'B2',senseId:'s1'});
   assert.deepEqual(readStoryContext({destination:'invalid',level:'C2'}),{destination:'overview',chapterId:null,level:null,senseId:null});
+});
+
+test('route keys preserve bank filters and distinguish practice/story contexts',()=>{
+  assert.equal(routeViewKey('banks','/wordbooks?gaps=1'),'banks');
+  assert.equal(routeViewKey('banks','/wordbooks#bank-management'),'banks');
+  assert.equal(routeViewKey('story','/story?chapter=1#reader'),'/story?chapter=1');
+  assert.notEqual(routeViewKey('practice','/practice?word=a'),routeViewKey('practice','/practice?word=b'));
 });

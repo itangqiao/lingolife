@@ -1,20 +1,34 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
-import App from './App.vue';
-import { pagePaths } from './route-state';
+import { buildRouteRecords, type Page } from './route-state';
 
-const routes: RouteRecordRaw[] = [
-  { path: '/', redirect: to=>({ name: 'home', query:to.query, hash:to.hash }) },
-  ...Object.entries(pagePaths).map(([name,path])=>({name,path,component:App})),
-  { path: '/:pathMatch(.*)*', name: 'not-found', component: App },
-];
+const loaders={
+  home:()=>import('./HomePanel.vue'),
+  words:()=>import('./WordsPanel.vue'),
+  banks:()=>import('./BanksPanel.vue'),
+  practice:()=>import('./PracticePanel.vue'),
+  story:()=>import('./StoryPanel.vue'),
+  reading:()=>import('./ReadingPanel.vue'),
+  chat:()=>import('./ChatPanel.vue'),
+  spatial:()=>import('./ChallengePanel.vue'),
+  life:()=>import('./JourneyPanel.vue'),
+  events:()=>import('./LifeEventPanel.vue'),
+  explore:()=>import('./GreyhavenNightPanel.vue'),
+  progress:()=>import('./ProgressPanel.vue'),
+  mission:()=>import('./MissionPanel.vue'),
+  cms:()=>import('./StoryCmsPanel.vue'),
+  'not-found':()=>import('./NotFoundPanel.vue'),
+} satisfies Record<Page|'not-found',()=>Promise<unknown>>;
+const routes:RouteRecordRaw[]=buildRouteRecords<(typeof loaders)[keyof typeof loaders]>(loaders);
 
-// The existing shell owns shared vocabulary state; route names select its panels.
 export const router=createRouter({
   history:createWebHistory(import.meta.env.BASE_URL),
   routes,
   scrollBehavior(to,from,savedPosition){
     if(savedPosition)return savedPosition;
-    if(to.hash)return {el:to.hash};
+    if(to.hash){
+      const el=document.getElementById(to.hash.slice(1));
+      if(el)return {el};
+    }
     if(to.fullPath!==from.fullPath)return {top:0};
   },
 });
