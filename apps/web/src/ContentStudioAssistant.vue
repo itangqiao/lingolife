@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
+import StudioCardHandoff from './StudioCardHandoff.vue';
 import { shouldSendOnEnter } from './chat-compose';
 type Mode='cards'|'reading'|'exercise'|'story';
 type Level='A1'|'A2'|'B1'|'B2'|'C1'|'C2';
 type Turn={role:'user'|'assistant';content:string};
-const props=defineProps<{disabled:boolean}>();
-const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];navigate:[tab:'edit'|'banks']}>();
+const props=defineProps<{disabled:boolean;banks:{id:string;name:string}[];currentBankId:string|null}>();
+const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];navigate:[tab:'edit'|'banks'];cards:[bankId:string,count:number]}>();
 const modes:{value:Mode;label:string;prompt:string}[]=[
  {value:'cards',label:'词卡',prompt:'生成 20 条职场高频词汇和搭配，每条包含词性、中文释义及自然例句。'},
  {value:'reading',label:'阅读',prompt:'创作一篇完整的日常职场故事，附主旨题、信息定位题和参考答案。'},
@@ -14,12 +15,16 @@ const modes:{value:Mode;label:string;prompt:string}[]=[
 ];
 const provider=ref<'codex'|'api'>('codex'),mode=ref<Mode>('cards'),level=ref<Level>('B1');
 const turns=ref<Turn[]>([]),draft=ref(''),pending=ref(''),busy=ref(false),error=ref(''),copied=ref(''),list=ref<HTMLElement|null>(null),input=ref<HTMLTextAreaElement|null>(null);
-const locked=computed(()=>props.disabled||busy.value);
+const handoff=ref<string|null>(null),handoffBusy=ref(false);
+const locked=computed(()=>props.disabled||busy.value||handoffBusy.value);
+function handoffStatus(value:boolean){handoffBusy.value=value;emit('busy',value)}
+function startHandoff(text:string){if(locked.value)return;if(handoff.value!==null&&!window.confirm('替换正在审核的词卡候选？'))return;handoff.value=text}
+function finishHandoff(bankId:string,count:number){handoff.value=null;emit('cards',bankId,count)}
 const contextSize=computed(()=>turns.value.reduce((n,t)=>n+t.content.length,0)+draft.value.trim().length);
 const canSend=computed(()=>!locked.value&&!!draft.value.trim()&&draft.value.length<=3000&&turns.value.length<10&&contextSize.value<=30000);
 const hasContent=()=>!!(draft.value.trim()||turns.value.length||pending.value);
 function changed(){emit('dirty',hasContent())}
-function reset(){if(locked.value||(hasContent()&&!window.confirm('清空本次创作对话及候选？请先复制需要保留的内容。')))return;turns.value=[];draft.value='';error.value='';copied.value='';changed()}
+function reset(){if(locked.value||(hasContent()&&!window.confirm('清空本次创作对话及候选？请先复制需要保留的内容。')))return;turns.value=[];draft.value='';handoff.value=null;error.value='';copied.value='';changed()}
 function fillPrompt(){if(locked.value)return;if(draft.value.trim()&&!window.confirm('替换当前未发送指令？'))return;draft.value=modes.find(m=>m.value===mode.value)?.prompt||'';changed();void nextTick(()=>input.value?.focus())}
 async function bottom(){await nextTick();if(list.value)list.value.scrollTop=list.value.scrollHeight}
 async function send(){
@@ -53,9 +58,10 @@ async function copyCandidate(text:string){
  <p class="sub">仅发送本次创作对话；不自动附加个人词库、历史学习记录或当前章节。生成内容未经来源及难度验证。每次最多 5 轮，切换类型或等级请开始新创作。</p>
  <div ref="list" class="assistant-messages" role="log" aria-live="polite" :aria-busy="busy">
   <div v-if="!turns.length&&!pending" class="assistant-empty"><strong>从一条创作指令开始</strong><p class="sub">可进一步要求调整难度、内容长度、词汇覆盖或题型。</p><button type="button" class="quiet" :disabled="locked" @click="fillPrompt">使用 {{modes.find(m=>m.value===mode)?.label}} 示例指令</button></div>
-  <article v-for="(turn,i) in turns" :key="i" class="assistant-turn" :class="turn.role"><small>{{turn.role==='user'?'你':'AI · 待审核候选'}}</small><div>{{turn.content}}</div><button v-if="turn.role==='assistant'" type="button" class="quiet" @click="copyCandidate(turn.content)">复制候选</button></article>
+  <article v-for="(turn,i) in turns" :key="i" class="assistant-turn" :class="turn.role"><small>{{turn.role==='user'?'你':'AI · 待审核候选'}}</small><div>{{turn.content}}</div><button v-if="turn.role==='assistant'" type="button" class="quiet" @click="copyCandidate(turn.content)">复制候选</button><button v-if="turn.role==='assistant'&&mode==='cards'" type="button" class="quiet" :disabled="locked" @click="startHandoff(turn.content)">匹配并加入建卡</button></article>
   <article v-if="pending" class="assistant-turn user"><small>你 · 发送中</small><div>{{pending}}</div></article><p v-if="busy" class="sub">正在生成候选内容…</p>
  </div>
+ <StudioCardHandoff v-if="handoff!==null" :key="handoff" :raw="handoff" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy" @busy="handoffStatus" @cancel="handoff=null" @staged="finishHandoff"/>
  <p v-if="error" class="error" role="alert">{{error}} · 可重试当前指令（可能再次消耗额度）。</p>
  <p v-if="copied" class="sub" role="status">{{copied}}</p>
  <form class="assistant-compose" @submit.prevent="send"><textarea ref="input" v-model="draft" aria-label="创作指令" placeholder="输入生成要求或修改意见…" maxlength="3000" rows="4" :disabled="locked" @input="changed" @keydown="onKey"></textarea><div class="row"><span class="sub">Enter 发送 · Shift+Enter 换行 · {{draft.length}} / 3000</span><button type="submit" :disabled="!canSend">{{busy?'生成中…':'发送'}}</button></div></form>
