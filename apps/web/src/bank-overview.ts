@@ -29,10 +29,22 @@ export function filterOverview<W extends OverviewWord>(words:W[],mastery:Mastery
 
 export const qualityFields = ['part','meaning','phonetic','example'] as const;
 export type QualityField = typeof qualityFields[number];
+export type QualityFilter = QualityField|'all'|'incomplete'|'complete';
 export type QualityWord = OverviewWord & Record<QualityField,string>;
 
 export function missingQuality(word:QualityWord,field:QualityField){
   return !word[field].trim();
+}
+
+export function missingQualityFields(word:QualityWord):QualityField[]{
+  return qualityFields.filter(field=>missingQuality(word,field));
+}
+
+export function qualityByBank<W extends QualityWord>(banks:readonly OverviewBank<W>[]){
+  return banks.map(bank=>{
+    const words=[...new Map(bank.words.map(word=>[word.id,word])).values()];
+    return {id:bank.id,total:words.length,...qualityCounts(words)};
+  });
 }
 
 export function qualityCounts(words:readonly QualityWord[]){
@@ -46,8 +58,8 @@ export function qualityCounts(words:readonly QualityWord[]){
   return {missing,incomplete,complete:words.length-incomplete};
 }
 
-export function filterQuality<W extends QualityWord>(words:W[],field:QualityField|'all'|'incomplete'){
-  return field==='all'?words:words.filter(w=>field==='incomplete'?qualityFields.some(f=>missingQuality(w,f)):missingQuality(w,field));
+export function filterQuality<W extends QualityWord>(words:W[],field:QualityFilter){
+  return field==='all'?words:words.filter(w=>field==='complete'?missingQualityFields(w).length===0:field==='incomplete'?missingQualityFields(w).length>0:missingQuality(w,field));
 }
 
 // A read-only review export, distinct from a full database backup or import format.
@@ -55,7 +67,7 @@ export function vocabularyReviewExport(words:readonly QualityWord[],scope:string
   return {format:'lingolife-vocabulary-review-v1',scope,count:words.length,words:words.map(w=>({
     id:w.id,text:w.text,part:w.part,meaning:w.meaning,phonetic:w.phonetic,example:w.example,mastery:w.mastery,
     collections:(tags.get(w.id)??[]).filter(t=>t.kind!=='exam').map(t=>({key:t.key,name:t.detail})),
-    missing:qualityFields.filter(f=>missingQuality(w,f))
+    missing:missingQualityFields(w)
   }))};
 }
 
