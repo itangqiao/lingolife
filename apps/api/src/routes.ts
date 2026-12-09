@@ -10,6 +10,7 @@ import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { missingExampleQueue, fillSenseExample } from './personal-sense-examples';
 import { listSenseExamples, saveSenseExample, recordSenseExample, manageSenseExample, type ExampleAction } from './sense-example-library';
+import { readCollocations, saveCollocation, archiveCollocation, type CollocationKind } from './sense-collocations';
 import { readContextReport } from './sense-context-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
@@ -30,6 +31,9 @@ class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxL
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsBoolean() novelContext?:boolean; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; @IsOptional() @IsString() @MaxLength(200) exampleId?:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
+class CollocationDto { @IsString() @MaxLength(200) phrase!:string; @IsString() @MaxLength(1000) meaning!:string; @IsIn(['collocation','fixed','phrasal','pattern']) kind!:CollocationKind; @IsOptional() @IsString() @MaxLength(200) sourceExampleId?:string; @IsString() @MaxLength(200) senseFingerprint!:string; }
+class EditCollocationDto extends CollocationDto { @IsInt() @Min(0) version!:number; }
+class CollocationArchiveDto { @IsString() @MaxLength(200) senseFingerprint!:string; @IsInt() @Min(0) version!:number; @IsBoolean() archived!:boolean; }
 class ManageSenseExampleDto { @IsIn(['primary','archive','restore','replace']) action!:ExampleAction; @IsInt() @Min(0) version!:number; @IsOptional() @IsString() @MaxLength(4000) replacement?:string; }
 class FillSenseExampleDto { @IsString() @MaxLength(4000) example!:string; @IsInt() @Min(0) version!:number; @IsString() @MaxLength(200) text!:string; @IsOptional() @IsString() @MaxLength(200) sourceId?:string; @IsOptional() @IsString() @MaxLength(500) sourceLocation?:string; }
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
@@ -67,7 +71,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -164,6 +168,18 @@ export class AppController {
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
     if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
     return missingExampleQueue(this.db,bankId,senseId);
+  }
+  @Get('words/:id/senses/:senseId/collocations') async senseCollocations(@Param('id') id:string,@Param('senseId') senseId:string){
+    return readCollocations(this.db,id,senseId);
+  }
+  @Post('words/:id/senses/:senseId/collocations') async createCollocation(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:CollocationDto){
+    return saveCollocation(this.db,id,senseId,dto);
+  }
+  @Patch('words/:id/senses/:senseId/collocations/:collocationId') async editCollocation(@Param('id') id:string,@Param('senseId') senseId:string,@Param('collocationId') collocationId:string,@Body() dto:EditCollocationDto){
+    return saveCollocation(this.db,id,senseId,dto,{id:collocationId,version:dto.version});
+  }
+  @Patch('words/:id/senses/:senseId/collocations/:collocationId/archive') async archiveSenseCollocation(@Param('id') id:string,@Param('senseId') senseId:string,@Param('collocationId') collocationId:string,@Body() dto:CollocationArchiveDto){
+    return archiveCollocation(this.db,id,senseId,collocationId,dto);
   }
   @Get('words/:id/senses/:senseId/examples') async senseExamples(@Param('id') id:string,@Param('senseId') senseId:string){
     return listSenseExamples(this.db,id,senseId);

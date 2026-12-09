@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import SenseExampleLibrary from './SenseExampleLibrary.vue';
+import SenseCollocationLibrary from './SenseCollocationLibrary.vue';
 const props=defineProps<{wordId:string;wordText:string}>();
 type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';
 type Sense={id:string;part:string;meaning:string;example:string;archivedAt:string|null;mastery:Mastery;reviewDueAt:string|null;reviewVersion:number};
@@ -99,6 +100,7 @@ onMounted(()=>void run(load));
         <div><strong>{{s.part}}</strong> {{s.meaning}} <span v-if="s.archivedAt" class="sub">（已归档）</span></div>
         <p v-if="s.example" class="sub">{{s.example}}</p>
         <SenseExampleLibrary :key="s.id+':'+s.reviewVersion" :word-id="wordId" :word-text="wordText" :sense-id="s.id" :version="s.reviewVersion" :primary="s.example" :archived="!!s.archivedAt" @primary-changed="run(load)" />
+        <SenseCollocationLibrary :key="s.id+':'+s.reviewVersion" :word-id="wordId" :sense-id="s.id" :word-text="wordText" :archived="!!s.archivedAt" />
         <template v-if="!s.archivedAt">
           <div class="row"><label>义项掌握度 <select :value="s.mastery" :disabled="busy" @change="setMastery(s,$event)"><option v-for="level in levels" :key="level.value" :value="level.value">{{level.label}}</option></select></label><span class="sub">{{scheduleLabel(s)}}</span><button v-if="due(s)" type="button" :disabled="busy" @click="startReview(s)">回忆复习</button></div>
         </template>
