@@ -3,7 +3,17 @@ export type SeasonLevel='A2'|'B1'|'B2'|'C1';
 export type PublishedLevel=Exclude<SeasonLevel,'C1'>;
 export type SenseEvidence={level:'A1'|'A2'|'B1'|'B2';sense:string;source:string};
 export type Target={text:string;meaning:string;kind:'new'|'review';evidence?:SenseEvidence|null;forms?:string[]};
-export type Scene={art:string;caption:string;paragraphs:string[]};
+export type StoryMediaType='image'|'gif'|'video';
+export type StorySceneMedia={type:StoryMediaType;src:string;poster?:string;alt:string};
+export type Scene={art:string;caption:string;paragraphs:string[];media?:StorySceneMedia};
+
+const mediaExtensions:Record<StoryMediaType,string[]>={image:['webp','avif','png','jpg','jpeg'],gif:['gif'],video:['webm','mp4']};
+export function isValidStoryMediaPath(path:unknown,type:unknown):path is string {
+ if(typeof path!=='string'||!['image','gif','video'].includes(String(type)))return false;
+ if(path.length>300||!path.startsWith('/media/story/')||path.includes('..')||path.includes('\\\\')||path.includes('//')||/[?#%]/.test(path))return false;
+ const extension=path.slice(path.lastIndexOf('.')+1).toLowerCase();
+ return mediaExtensions[type as StoryMediaType].includes(extension);
+}
 export type RecallRule={from:number;choices:string[]};
 export type ChapterPayload={scenes:Scene[];question:string;options:string[];correct:number;prompt:string;reference:string;choices:{label:string;effect:string;nextOpening:string}[];recalls:RecallRule[]};
 export type Chapter=ChapterPayload&{id:string;title:string;zh:string;topic:string;targets:Target[]};
