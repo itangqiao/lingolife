@@ -267,7 +267,7 @@ export class AppController {
     const query=(rawQuery||'').trim();if(query.length>100)throw new BadRequestException('搜索内容过长');
     if(!await this.db.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
     const base={bankId:id,...(query?{word:{OR:[{text:{contains:query,mode:'insensitive' as const}},{meaning:{contains:query,mode:'insensitive' as const}}]}}:{})};
-    const [total,wordsWithSenses,activeSenses,missingSenses,missingPart,missingMeaning,missingPhonetic,missingExample,items]=await Promise.all([
+    const [total,wordsWithSenses,activeSenses,missingSenses,missingPart,missingMeaning,missingPhonetic,missingExample,matchedTotal,items]=await Promise.all([
       this.db.bankWord.count({where:{bankId:id}}),
       this.db.bankWord.count({where:{bankId:id,word:{personalSenses:{some:{archivedAt:null}}}}}),
       this.db.wordSense.count({where:{archivedAt:null,word:{banks:{some:{bankId:id}}}}}),
