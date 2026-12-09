@@ -13,3 +13,8 @@ test('return-to-new and repeated defer evidence prioritize only within eligible 
  const rows=poolCandidates([word('fresh',{rank:1}),word('returned',{retention:flags}),word('due',{dueAt:now}),word('cooling',{retention:flags,dueAt:new Date(now.getTime()+1)}),word('known',{mastery:'PASSIVE',retention:{...flags,returnedNew:false,repeatDefer:true}})],new Set(),now);
  assert.deepEqual(rows.map(r=>[r.id,r.state]),[['due','due'],['returned','ready'],['fresh','ready'],['cooling','cooling'],['known','known']]);
 });
+
+test('document breadth and frequency break ties after lookup evidence without bypassing due or cooling',()=>{
+ const rows=poolCandidates([word('rank',{rank:1}),word('one',{reading:{documents:1,positions:20}}),word('two',{reading:{documents:2,positions:3}}),word('due',{dueAt:now}),word('lookup',{lookups:1}),word('cool',{reading:{documents:8,positions:90},dueAt:new Date(now.getTime()+1)}),word('missing',{meaning:'',reading:{documents:3,positions:10}})],new Set(),now);
+ assert.deepEqual(rows.map(r=>[r.id,r.state]),[['due','due'],['lookup','ready'],['two','ready'],['one','ready'],['rank','ready'],['missing','missing'],['cool','cooling']]);
+});
