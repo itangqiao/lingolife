@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { nextDefer } from './breadth-learning';
+import { dayWindow, nextDefer } from './breadth-learning';
+import { specialtyProgress, specialtyTarget } from './breadth-schedule-rules';
 export type ExpansionKind='sense'|'collocation'|'phrase';
 type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:ExpansionKind;category:string;rank:number|null;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:Date|null};
 export function expansionKind(raw:unknown):ExpansionKind{
@@ -10,7 +11,7 @@ export function expansionKind(raw:unknown):ExpansionKind{
 export function sortExpansion<T extends {rank:number|null;headword:string;id:string;dueAt?:Date|null}>(items:T[]){
  return [...items].sort((a,b)=>Number(!a.dueAt)-Number(!b.dueAt)||(a.rank??Infinity)-(b.rank??Infinity)||a.headword.localeCompare(b.headword)||a.id.localeCompare(b.id));
 }
-export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotId?:unknown;band?:unknown;category?:unknown;multiOnly?:unknown;ids?:unknown},now=new Date()){
+export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotId?:unknown;band?:unknown;category?:unknown;multiOnly?:unknown;ids?:unknown;scheduled?:unknown},now=new Date()){
  const kind=expansionKind(raw.kind),category=raw.category??'all';
  if(typeof category!=='string'||!['all','collocation','fixed','phrasal','pattern'].includes(category))throw new BadRequestException('无效搭配类型');
  const multiOnly=raw.multiOnly??'true';
@@ -19,6 +20,8 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
  if(typeof snapshotId!=='string'||(snapshotId&&!/^[a-z0-9-]{1,128}$/.test(snapshotId)))throw new BadRequestException('无效词频来源');
  const ids=raw.ids===undefined?null:typeof raw.ids==='string'?raw.ids.split(','):[];
  if(ids&&(!ids.length||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>!id||id.length>200)))throw new BadRequestException('无效专项续学标识');
+ const scheduled=raw.scheduled??'false';
+ if(scheduled!=='true'&&scheduled!=='false'||scheduled==='true'&&(kind==='phrase'||!!snapshotId))throw new BadRequestException('无效专项计划范围');
  const band=raw.band===undefined?1:Number(raw.band);
  if(!Number.isInteger(band)||band<1||band>10)throw new BadRequestException('无效梯度');
  return db.$transaction(async tx=>{
@@ -31,6 +34,10 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
   }
   const scope:Prisma.WordWhereInput=snapshotId&&kind!=='phrase'?{normalized:{in:[...rank.keys()]}}:{};
   const items:Item[]=[];
+  if(scheduled==='true'){
+   const snapshot=await tx.vocabularyFrequencySnapshot.findFirst({where:{unit:'lemma',sourceKey:'lingevo-oanc-written'},orderBy:[{importedAt:'desc'},{id:'asc'}],select:{entries:{where:{rank:{lte:10000}},select:{lexemeKey:true,rank:true}}}});
+   for(const e of snapshot?.entries??[])rank.set(e.lexemeKey,e.rank);
+  }
   if(kind==='sense'){
    const rows=await tx.wordSense.findMany({where:{archivedAt:null,mastery:'NEW',word:scope,...(ids?{id:{in:ids}}:{})},select:{id:true,breadthDueAt:true,breadthDeferKey:true,wordId:true,part:true,meaning:true,example:true,fingerprint:true,word:{select:{text:true,normalized:true,_count:{select:{personalSenses:{where:{archivedAt:null}}}}}}}});
    for(const s of rows){const dueAt=s.breadthDeferKey===s.fingerprint?s.breadthDueAt:null;if((multiOnly==='false'||s.word._count.personalSenses>=2)&&s.meaning.trim()&&(!dueAt||dueAt<=now))items.push({dueAt,id:s.id,wordId:s.wordId,headword:s.word.text,text:s.word.text,meaning:s.meaning,part:s.part,example:s.example,kind,category:'义项',rank:rank.get(s.word.normalized)??null,senseId:s.id,senseFingerprint:s.fingerprint});}
@@ -41,12 +48,17 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
    const rows=await tx.word.findMany({where:{mastery:'NEW',text:{contains:' '},...(ids?{id:{in:ids}}:{})},select:{id:true,text:true,meaning:true,part:true,example:true,breadthState:{select:{dueAt:true}}}});
    for(const w of rows)if(w.meaning.trim()&&(!w.breadthState?.dueAt||w.breadthState.dueAt<=now))items.push({dueAt:w.breadthState?.dueAt??null,id:w.id,wordId:w.id,headword:w.text,text:w.text,meaning:w.meaning,part:w.part,example:w.example,kind,category:'独立短语',rank:null});
   }
-  return {kind,total:items.length,items:sortExpansion(items).slice(0,100)};
+  let available=items,limit=100;
+  if(scheduled==='true'&&kind!=='phrase'){
+   const events=await tx.expansionBreadthDecision.findMany({where:{kind,createdAt:{gte:dayWindow(now).start,lte:now}},select:{kind:true,entityId:true,action:true}});
+   const done=new Set(events.map(e=>e.entityId));available=items.filter(i=>!done.has(i.id));limit=specialtyTarget(specialtyProgress(kind,events).left,available.length);
+  }
+  return {kind,total:available.length,due:available.filter(i=>!!i.dueAt).length,items:sortExpansion(available).slice(0,limit)};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 const collocationKey=(sense:string,content:string,version:number)=>JSON.stringify([sense,content,version]);
 const clearDefer={breadthDueAt:null,breadthDeferCount:0,breadthDeferKey:null,breadthDeferRequestId:null};
-export async function confirmExpansion(db:PrismaClient,kind:ExpansionKind,id:string,input:{senseId:string;senseFingerprint:string;fingerprint?:string;version?:number}){
+export async function confirmExpansion(db:PrismaClient,kind:ExpansionKind,id:string,input:{senseId:string;senseFingerprint:string;fingerprint?:string;version?:number},now=new Date()){
  if(kind==='phrase')throw new BadRequestException('独立短语使用词汇学习接口');
  return db.$transaction(async tx=>{
   await tx.$queryRaw`SELECT id FROM "WordSense" WHERE id = ${input.senseId} FOR UPDATE`;
@@ -55,6 +67,7 @@ export async function confirmExpansion(db:PrismaClient,kind:ExpansionKind,id:str
   if(kind==='sense'){
    if(id!==sense.id||!sense.meaning.trim())throw new ConflictException('义项不匹配或缺少释义');
    const changed=await tx.wordSense.updateMany({where:{id,mastery:'NEW',archivedAt:null,fingerprint:input.senseFingerprint},data:{mastery:'PASSIVE',...clearDefer}});
+   if(changed.count===1)await tx.expansionBreadthDecision.create({data:{kind,entityId:id,action:'known',createdAt:now}});
    return {ok:true,promoted:changed.count===1};
   }else{
    if(!Number.isInteger(input.version)||!input.fingerprint)throw new BadRequestException('缺少搭配版本或内容指纹');
@@ -62,6 +75,7 @@ export async function confirmExpansion(db:PrismaClient,kind:ExpansionKind,id:str
    const item=await tx.wordSenseCollocation.findFirst({where:match,select:{mastery:true,meaning:true}});
    if(!item||!item.meaning.trim())throw new ConflictException('搭配已变化，请重新读取');
    const changed=await tx.wordSenseCollocation.updateMany({where:{...match,mastery:'NEW'},data:{mastery:'PASSIVE',...clearDefer}});
+   if(changed.count===1)await tx.expansionBreadthDecision.create({data:{kind,entityId:id,action:'known',createdAt:now}});
    return {ok:true,promoted:changed.count===1};
   }
  });
@@ -84,6 +98,7 @@ export async function deferExpansion(db:PrismaClient,kind:ExpansionKind,id:strin
   const data={breadthDueAt:next.dueAt,breadthDeferCount:next.deferCount,breadthDeferKey:key,breadthDeferRequestId:input.requestId};
   const changed=kind==='sense'?await tx.wordSense.updateMany({where:{id,archivedAt:null,fingerprint:sense.fingerprint,mastery:'NEW'},data}):await tx.wordSenseCollocation.updateMany({where:{...match,mastery:'NEW'},data});
   if(!changed.count)throw new ConflictException('学习项目已变化，请重新读取');
+  await tx.expansionBreadthDecision.create({data:{kind,entityId:id,action:'later',createdAt:now}});
   return {ok:true,dueAt:next.dueAt,replayed:false};
  });
 }

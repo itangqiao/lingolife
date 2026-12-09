@@ -14,8 +14,11 @@ import { captureVocabularySnapshot, readVocabularyMilestones } from './vocabular
 import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
 import { readBreadthPool } from './breadth-pool';
+import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
+import { captureReadingLookup } from './reading-auto-capture';
+import { readBreadthFill, applyBreadthFill } from './breadth-fill';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
 const [alpha,beta,gamma,delta]=keys;
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
@@ -116,6 +119,29 @@ async function verify(){
   assert.equal(before.coverage.exactPercent,40);
   assert.equal(before.candidates[0].token,radarNew);
   assert.equal(before.candidates[0].count,2);
+  const autoDoc=await db.readingDocument.create({data:{name:'CI automatic lookup',text:alpha+' '+radarOther}});
+  const autoOffset=alpha.length+1;
+  await assert.rejects(()=>captureReadingLookup(db,autoDoc.id,{token:radarOther,offset:autoOffset+1,pageStart:0},now));
+  const captured=await captureReadingLookup(db,autoDoc.id,{token:radarOther,offset:autoOffset,pageStart:0},now);
+  assert.equal(captured.created,true);assert.equal(captured.recorded,true);assert.equal(captured.word.mastery,'NEW');assert.equal(captured.word.meaning,'');
+  const repeatCapture=await captureReadingLookup(db,autoDoc.id,{token:radarOther,offset:autoOffset,pageStart:0},now);
+  assert.equal(repeatCapture.created,false);assert.equal(repeatCapture.recorded,false);
+  const preservedCapture=await captureReadingLookup(db,autoDoc.id,{token:alpha,offset:0,pageStart:0},now);
+  assert.equal(preservedCapture.word.mastery,'ACTIVE');assert.equal(preservedCapture.word.meaning,original.meaning);
+  assert.equal(await db.vocabularyEncounter.count({where:{wordId:captured.word.id}}),1);
+  assert.ok((await readBreadthPool(db,{filter:'missing'},now)).items.some(x=>x.id===captured.word.id));
+  const fillRow=(await readBreadthFill(db,1,now)).items.find(x=>x.id===captured.word.id);assert.ok(fillRow);assert.equal(fillRow.reference,null);
+  await db.dictionaryEntryReference.create({data:{snapshotId:dictionary.snapshotId,normalized:radarOther,headword:radarOther,translation:'n. 补全测试',definition:'fixture',phonetic:'fixture',part:'n.',exchange:'',sourcePos:'n:100'}});
+  const fillRef=(await readBreadthFill(db,1,now)).items.find(x=>x.id===captured.word.id)?.reference;assert.ok(fillRef);
+  const fillItem={wordId:captured.word.id,expectedText:captured.word.text,mode:'dictionary' as const,snapshotId:fillRef.snapshotId,token:fillRef.token};
+  await assert.rejects(()=>applyBreadthFill(db,[{...fillItem,token:'stale'}]));
+  assert.equal((await db.word.findUniqueOrThrow({where:{id:captured.word.id}})).meaning,'');
+  assert.equal((await applyBreadthFill(db,[fillItem])).words,1);
+  await assert.rejects(()=>applyBreadthFill(db,[fillItem]));
+  const filledWord=await db.word.findUniqueOrThrow({where:{id:captured.word.id}});assert.equal(filledWord.meaning,'n. 补全测试');assert.equal(filledWord.mastery,'NEW');
+  assert.ok((await readBreadthPool(db,{filter:'ready'},now)).items.some(x=>x.id===filledWord.id));
+  // Restore the fixture's blank meaning for the existing radar coverage assertions.
+  await db.word.update({where:{id:filledWord.id},data:{meaning:'',part:'',phonetic:''}});
   await assert.rejects(()=>saveReadingRadar(db,document.id,{digest:before.digest,tokens:[alpha]}));
   const saved=await saveReadingRadar(db,document.id,{digest:before.digest,tokens:[radarNew]});
   assert.equal(saved.createdWords,1);
@@ -151,6 +177,7 @@ async function verify(){
   const a={senseId:s1.id,senseFingerprint:s1.fingerprint};
   const deferAt=new Date('2026-12-09T01:00:00Z'),deferId=randomUUID();
   const firstDefer=await deferExpansion(db,'sense',s1.id,{...a,requestId:deferId},deferAt);
+  const planAfterDefer=await readDailyBreadthSchedule(db,deferAt);const plannedSense=planAfterDefer.specialties.find(s=>s.kind==='sense');assert.ok(plannedSense);assert.equal(plannedSense.processed,1);assert.equal(plannedSense.left,19);assert.ok(!plannedSense.ids.includes(s1.id));
   assert.equal(firstDefer.dueAt.getTime(),deferAt.getTime()+86400000);
   assert.equal((await deferExpansion(db,'sense',s1.id,{...a,requestId:randomUUID()},new Date(deferAt.getTime()+1000))).dueAt.getTime(),firstDefer.dueAt.getTime());
   assert.equal((await expansionQueue(db,{kind:'sense',...range,ids:s1.id},deferAt)).items.length,0);
@@ -162,6 +189,8 @@ async function verify(){
   assert.equal((await confirmExpansion(db,'sense',s1.id,a)).promoted,true);
   assert.equal((await db.wordSense.findUniqueOrThrow({where:{id:s1.id}})).breadthDueAt,null);
   assert.equal((await confirmExpansion(db,'sense',s1.id,a)).promoted,false);
+  assert.equal(await db.expansionBreadthDecision.count({where:{kind:'sense',entityId:s1.id,action:'known'}}),1);
+  assert.equal(await db.expansionBreadthDecision.count({where:{kind:'sense',entityId:s1.id,action:'later'}}),2);
   assert.equal((await confirmExpansion(db,'sense',s2.id,{senseId:s2.id,senseFingerprint:s2.fingerprint})).promoted,false);
   const c={...a,fingerprint:chunk.fingerprint,version:chunk.version};
   const chunkDeferred=await deferExpansion(db,'collocation',chunk.id,{...c,requestId:randomUUID()},deferAt);
