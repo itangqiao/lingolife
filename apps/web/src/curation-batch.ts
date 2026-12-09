@@ -36,3 +36,19 @@ export function stageDictionaryDrafts(drafts:readonly CurationDraft[],existing:r
  // Drop only completely empty, unselected placeholders. Preserve all edits.
  return {drafts:[...drafts.filter(d=>d.selected||d.part.trim()||d.meaning.trim()||d.example.trim()),...additions],added:additions.length};
 }
+
+export function reviewDrafts(rows:readonly CurationRow[]){
+ const out:{wordId:string;index:number;draft:CurationDraft}[]=[];
+ for(const row of rows){
+  const used=new Set([...row.existing,...row.drafts.filter(d=>d.selected)].map(pairKey));
+  for(const [index,draft] of row.drafts.entries()){
+   if(draft.selected||!draftFieldsValid(draft)||used.has(pairKey(draft)))continue;
+   out.push({wordId:row.wordId,index,draft});
+  }
+ }
+ return out;
+}
+export function curationReviewShortcut(event:{key:string;repeat:boolean;modified:boolean;composing:boolean;blocked:boolean}){
+ if(event.repeat||event.modified||event.composing||event.blocked)return null;
+ return event.key==='1'?'approve':event.key==='2'?'skip':null;
+}

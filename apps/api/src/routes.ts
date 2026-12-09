@@ -499,10 +499,11 @@ export class AppController {
     const query=(rawQuery||'').trim();if(query.length>100)throw new BadRequestException('搜索内容过长');
     if(!await this.db.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
     const base:Prisma.BankWordWhereInput={bankId:id,word:curationWordWhere(filter,query)};
-    const [total,wordsWithSenses,activeSenses,missingSenses,missingPart,missingMeaning,missingPhonetic,missingExample,matchedTotal,items]=await Promise.all([
+    const [total,wordsWithSenses,activeSenses,missingSenseExamples,missingSenses,missingPart,missingMeaning,missingPhonetic,missingExample,matchedTotal,items]=await Promise.all([
       this.db.bankWord.count({where:{bankId:id}}),
       this.db.bankWord.count({where:{bankId:id,word:{personalSenses:{some:{archivedAt:null}}}}}),
       this.db.wordSense.count({where:{archivedAt:null,word:{banks:{some:{bankId:id}}}}}),
+      this.db.wordSense.count({where:{archivedAt:null,example:'',word:{banks:{some:{bankId:id}}}}}),
       this.db.bankWord.count({where:{bankId:id,word:{personalSenses:{none:{archivedAt:null}}}}}),
       this.db.bankWord.count({where:{bankId:id,word:{part:''}}}),
       this.db.bankWord.count({where:{bankId:id,word:{meaning:''}}}),
@@ -520,7 +521,7 @@ export class AppController {
     ]);
     const dictionaryRows=await this.db.dictionaryEntryReference.findMany({where:{normalized:{in:items.map(({word})=>word.normalized)}},orderBy:[{snapshot:{importedAt:'desc'}},{snapshotId:'asc'}],distinct:['normalized'],select:{normalized:true,translation:true,snapshotId:true}});
     const dictionaryByWord=new Map(dictionaryRows.map(row=>[row.normalized,dictionaryCurationCandidates(row.translation,row.snapshotId)]));
-    return {bankId:id,offset,limit,filter,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses,dictionaryCandidates:dictionaryByWord.get(word.normalized)||[], ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
+    return {bankId:id,offset,limit,filter,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missingSenseExamples,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses,dictionaryCandidates:dictionaryByWord.get(word.normalized)||[], ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
   }
   @Post('banks/:id/sense-curation') async saveBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationDto){
     let items;try{items=normalizeCurationItems(dto.items)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}
