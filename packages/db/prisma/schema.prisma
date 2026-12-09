@@ -983,3 +983,19 @@ model ErrorRetentionAttempt {
  answeredAt DateTime?
  @@unique([topicId,stage])
 }
+
+model GrammarPathAttempt {
+ id String @id
+ courseId String
+ questionId String
+ level String
+ prompt String
+ options String[]
+ answer Int
+ selected Int
+ correct Boolean
+ explanation String
+ createdAt DateTime @default(now())
+ @@index([questionId,createdAt])
+ @@index([courseId,createdAt])
+}

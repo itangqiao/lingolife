@@ -19,6 +19,7 @@ import { RegisterRewriteController } from './register-rewrite-controller';
 import { RewriteDiagnosticController } from './rewrite-diagnostic-controller';
 import { ErrorDrillController } from './error-drill-controller';
 import { ErrorKnowledgeController } from './error-knowledge-controller';
+import { GrammarPathController } from './grammar-path-controller';
 import { ChatSessions, ChatSessionsController } from './chat-sessions';
-@Module({ controllers: [AppController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, WordFormationController, FormationTransferController, VocabularyGraphController, SemanticContrastController, RegisterRewriteController, RewriteDiagnosticController, ErrorDrillController, ErrorKnowledgeController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController], providers: [Database, ChatSessions, StoryCmsGuard] })
+@Module({ controllers: [AppController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, WordFormationController, FormationTransferController, VocabularyGraphController, SemanticContrastController, RegisterRewriteController, RewriteDiagnosticController, ErrorDrillController, ErrorKnowledgeController, GrammarPathController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController], providers: [Database, ChatSessions, StoryCmsGuard] })
 export class AppModule {}

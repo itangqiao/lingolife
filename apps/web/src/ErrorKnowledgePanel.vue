@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
+import GrammarPathPanel from './GrammarPathPanel.vue';
 type Stage={stage:number;correct:boolean|null;answeredAt:string|null};
 type Topic={id:string;title:string;rule:string;issueCount:number;rewriteCount:number;initialCorrect:boolean|null;initialIssued:boolean;attempts:Stage[];plan:{status:'locked'|'scheduled'|'due'|'pending'|'finished';stage:number;dueAt:string|null}};
 type Report={scanned:number;total:number;unmatched:number;topics:Topic[]};
@@ -7,6 +8,8 @@ type Question={id:string;topicId:string;stage:number;prompt:string;options:strin
 type Feedback=Question&{selected:number;answer:number;correct:boolean;explanation:string;example:string;answeredAt:string};
 const emit=defineEmits<{back:[];busy:[value:boolean]}>();
 const report=ref<Report|null>(null),loading=ref(true),busy=ref(false),error=ref(''),filter=ref<'all'|'evidence'|'due'>('all');
+const grammarOpen=ref(false),grammarBusy=ref(false);
+watch(grammarBusy,v=>emit('busy',v),{flush:'sync'});
 const question=ref<Question|null>(null),feedback=ref<Feedback|null>(null),selected=ref<number|null>(null);
 const topics=computed(()=>{
  const rows=report.value?.topics||[];
@@ -51,10 +54,12 @@ function back(){if(canLeave())emit('back')}
 onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',false)});
 </script>
 <template>
-<section class="knowledge" aria-label="个人知识点地图">
+<GrammarPathPanel v-if="grammarOpen" @back="grammarOpen=false;void load()" @busy="grammarBusy=$event"/>
+<section v-else class="knowledge" aria-label="个人知识点地图">
  <div class="row controls"><h3>个人知识点地图</h3><button class="quiet" type="button" :disabled="busy" @click="back">返回错误训练</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p>
  <template v-if="!question">
+  <button type="button" :disabled="busy||loading" @click="grammarOpen=true">进入语法知识树</button>
   <p class="sub">根据明确匹配的已确认建议归类，展示实际记录与延迟测试。没有证据的知识点保留为未评估。</p>
   <div class="row controls"><label>知识点范围 <select v-model="filter" :disabled="busy||loading"><option value="all">全部</option><option value="evidence">已有证据</option><option value="due">到期与待答</option></select></label><button class="quiet" type="button" :disabled="busy||loading" @click="load">刷新</button></div>
   <p v-if="loading" role="status" class="sub">正在读取学习证据…</p>
