@@ -897,3 +897,22 @@ model SemanticContrastAttempt {
  @@index([groupId,createdAt])
  @@index([questionId,createdAt])
 }
+
+model RegisterRewriteAttempt {
+ id String @id
+ taskId String
+ kind String
+ level String
+ title String
+ source String
+ instruction String
+ criteria String[]
+ references String[]
+ note String
+ response String
+ rating String?
+ createdAt DateTime @default(now())
+ ratedAt DateTime?
+ @@index([taskId,createdAt])
+ @@index([kind,createdAt])
+}
