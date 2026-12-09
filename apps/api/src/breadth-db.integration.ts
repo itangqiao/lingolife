@@ -12,6 +12,7 @@ import { recordBreadthDecision, readBreadthStatus } from './breadth-learning';
 import { readFrequencyQueue } from './frequency-queue';
 import { captureVocabularySnapshot } from './vocabulary-milestones';
 import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expansion';
+import { readBreadthGaps } from './breadth-gaps';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
 const [alpha,beta,gamma,delta]=keys;
@@ -56,6 +57,9 @@ async function verify(){
   const imported=await importCorpusCollocations(db,corpus);
   assert.equal(imported.pairs,1);assert.equal((await importCorpusCollocations(db,corpus)).groups,1);
   assert.equal(await db.lexemeCorpusCollocation.count({where:{snapshotId:imported.snapshotId}}),1);
+  const gaps=await readBreadthGaps(db,{snapshotId:first.snapshotId,band:1,minimum:3});
+  const gap=gaps.items.find(x=>x.id===original.id);assert.ok(gap);assert.equal(gap.missingGlosses,1);assert.equal(gap.missingAssociations,1);assert.equal(gap.associations[0].partner,beta);
+  assert.equal(await db.wordSense.count({where:{wordId:original.id}}),0,'Gap analysis is read-only');
   const b=await db.word.findUniqueOrThrow({where:{normalized:beta}}),g=await db.word.findUniqueOrThrow({where:{normalized:gamma}});
   const now=new Date('2026-12-09T02:00:00Z'),day=86400000;
   const later={id:randomUUID(),action:'later' as const};
