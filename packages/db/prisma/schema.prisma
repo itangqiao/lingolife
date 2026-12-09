@@ -29,6 +29,7 @@ model Word {
   encounters VocabularyEncounter[]
   breadthState WordBreadthState?
   breadthDecisions WordBreadthDecision[]
+  knownImportEntries KnownVocabularyImportEntry[]
   readingCaptures CoreReadingCapture[]
   mediaCaptures MediaVocabularyCapture[]
   personalSenses WordSense[]
@@ -889,4 +890,43 @@ model WordBreadthDecision {
   word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
   @@index([createdAt])
   @@index([wordId, createdAt])
+}
+
+model KnownVocabularyImport {
+  id String @id
+  sourceName String
+  itemCount Int
+  createdAt DateTime @default(now())
+  entries KnownVocabularyImportEntry[]
+}
+model KnownVocabularyImportEntry {
+  importId String
+  wordId String
+  normalized String
+  before Mastery?
+  after Mastery
+  batch KnownVocabularyImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@id([importId, wordId])
+  @@index([wordId])
+}
+model ReadingLabSession {
+  id String @id
+  passageId String
+  level String
+  strategy String @default("full")
+  passageDigest String
+  tokenCount Int
+  exactKnown Int
+  mappedKnown Int
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  readingSeconds Int?
+  answers Json?
+  correct Int?
+  total Int?
+  lookups String[] @default([])
+  captures String[] @default([])
+  @@index([startedAt])
+  @@index([passageId, finishedAt])
 }

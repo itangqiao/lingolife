@@ -5,6 +5,7 @@ import MediaCaptureHistory from './MediaCaptureHistory.vue';
 import VocabularyTags from './VocabularyTags.vue';
 import CorpusCollocationReference from './CorpusCollocationReference.vue';
 import DictionaryReference from './DictionaryReference.vue';
+import KnownWordImport from './KnownWordImport.vue';
 import { buildVocabularyTags, bankLabel, collectionPriority, hasMeaning, type VocabularyBank } from './vocabulary-tags';
 const props=defineProps<{banks:VocabularyBank[]}>();
 const {supported:audioSupported,locale,voiceLabel,playing,error:audioError,spokenText,play,stop}=useWordSpeech();
@@ -89,7 +90,7 @@ async function assess(w:Word,known:boolean){
 onBeforeUnmount(syncBatch);
 onMounted(()=>refresh().catch(()=>error.value='无法读取词汇，请检查本地服务。'));
 </script>
-<template><main class="words-page"><header><div><h1>我的词汇库</h1><p>把遇到的词汇变成可以主动使用的表达。</p></div><div class="row"><button class="quiet" @click="toggleBreadth" :disabled="batchBusy">{{breadth?'返回词汇库':'万词速览'}}</button><button v-if="!breadth" @click="adding=true;editing=null">＋ 添加词汇</button></div></header><section v-if="breadth" class="panel breadth-panel">
+<template><main class="words-page"><header><div><h1>我的词汇库</h1><p>把遇到的词汇变成可以主动使用的表达。</p></div><div class="row"><button class="quiet" @click="toggleBreadth" :disabled="batchBusy">{{breadth?'返回词汇库':'万词速览'}}</button><button v-if="!breadth" @click="adding=true;editing=null">＋ 添加词汇</button></div></header><KnownWordImport v-if="!breadth" @imported="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/><section v-if="breadth" class="panel breadth-panel">
 <h2>万词速览 · 接受性词汇积累</h2><p>连续浏览单词、释义和例句。确认能理解后保存为一星；暂缓保持原星级，并在 1、3、7 天后自动复现。</p>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
 <div v-if="status" class="breadth-daily" aria-live="polite"><span class="sub">{{status.date}} · 今日学习（UTC+8）</span><div class="row"><strong>已处理 {{status.today.words}} 词</strong><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">全部学习范围：{{status.due}} 个到期复现 · {{status.deferred}} 个暂缓中 · 今日 {{status.today.actions}} 次操作（含复现）</p></div>

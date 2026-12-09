@@ -1,0 +1,105 @@
+import { createHash } from 'node:crypto';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { readingPassages, type Passage } from './reading-lab-content';
+import { analyzeCoverage, loadLexicalEvidence, tokenize, singleWord } from './vocabulary-milestones';
+import { normalizeStoryTerm } from './story-forms';
+import { registerLexemes } from './shared-lexicon';
+import { dayWindow } from './breadth-learning';
+export type ReadingStrategy='full'|'skim'|'scan';
+const passageText=(p:Passage)=>p.paragraphs.join('\n\n');
+export function passageDigest(p:Passage){return createHash('sha256').update(JSON.stringify(p)).digest('hex')}
+function findPassage(id:string){const p=readingPassages.find(p=>p.id===id);if(!p)throw new NotFoundException('文章不存在');return p}
+export function gradeReading(p:Passage,answers:number[]){
+ if(!Array.isArray(answers)||answers.length!==p.questions.length||answers.some((a,i)=>!Number.isInteger(a)||a<0||a>=p.questions[i].options.length))throw new BadRequestException('请完成所有理解题');
+ return {correct:p.questions.filter((q,i)=>q.correct===answers[i]).length,total:p.questions.length,items:p.questions.map((q,i)=>({id:q.id,focus:q.focus,correct:q.correct,selected:answers[i],ok:q.correct===answers[i],quote:q.quote,explanation:q.explanation}))};
+}
+export async function readReadingCatalog(db:PrismaClient,level:string){
+ if(!['A1','A2','B1','B2','C1','C2'].includes(level))throw new BadRequestException('无效等级');
+ const [lex,attempts]=await Promise.all([loadLexicalEvidence(db),db.readingLabSession.findMany({where:{level,finishedAt:{not:null}},orderBy:{finishedAt:'desc'},select:{passageId:true,correct:true,total:true,passageDigest:true}})]);
+ const rows=readingPassages.filter(p=>p.level===level).map(p=>{
+  const coverage=analyzeCoverage(passageText(p),lex.evidence,lex.aliases),previous=attempts.find(a=>a.passageId===p.id&&a.passageDigest===passageDigest(p));
+  const distance=Math.abs(coverage.withFormsPercent-95);
+  const score=(previous?previous.correct!==null&&previous.total&&previous.correct/previous.total<0.8?5:-15:15)-distance/3+Math.min(5,coverage.unknown.filter(t=>t.state==='new').length)+(p.id.includes(':long-')?4:0);
+  return {id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,coverage,questions:p.questions.length,previous:previous?{correct:previous.correct,total:previous.total}:null,score};
+ }).sort((a,b)=>b.score-a.score||b.coverage.tokens-a.coverage.tokens||a.id.localeCompare(b.id));
+ return {level,items:rows,notice:'推荐优先考虑个人词形覆盖约 95%、待学词复现与最近理解题证据。未登记词保留未知；95% 为本项目选材启发式，并非保证理解的阈值。'};
+}
+export async function startReadingLab(db:PrismaClient,id:string,passageId:string,strategy:ReadingStrategy){
+ if(!['full','skim','scan'].includes(strategy))throw new BadRequestException('无效训练方式');
+ const p=findPassage(passageId),digest=passageDigest(p);
+ const old=await db.readingLabSession.findUnique({where:{id}});
+ if(old&&(old.passageId!==p.id||old.passageDigest!==digest||old.strategy!==strategy||old.finishedAt))throw new ConflictException('训练标识已使用');
+ let session=old;
+ if(!session){
+  const lex=await loadLexicalEvidence(db),coverage=analyzeCoverage(passageText(p),lex.evidence,lex.aliases);
+  session=await db.readingLabSession.create({data:{id,passageId:p.id,level:p.level,strategy,passageDigest:digest,tokenCount:coverage.tokens,exactKnown:coverage.exactKnown,mappedKnown:coverage.mappedKnown}});
+ }
+ return {id:session.id,startedAt:session.startedAt,strategy:session.strategy,tokenCount:session.tokenCount,exactKnown:session.exactKnown,mappedKnown:session.mappedKnown,passage:{id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,paragraphs:p.paragraphs,questions:p.questions.map(({id,focus,prompt,options})=>({id,focus,prompt,options}))}};
+}
+export async function lookupReadingLab(db:PrismaClient,id:string,rawToken:string,capture=false){
+ const token=normalizeStoryTerm(rawToken);
+ if(!singleWord(token)||token.length>200)throw new BadRequestException('无效词形');
+ return db.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT id FROM "ReadingLabSession" WHERE id = ${id} FOR UPDATE`;
+  const s=await tx.readingLabSession.findUnique({where:{id}});if(!s)throw new NotFoundException('训练不存在');
+  if(s.finishedAt)throw new ConflictException('本次训练已结束');
+  const p=findPassage(s.passageId);
+  if(s.passageDigest!==passageDigest(p)||!tokenize(passageText(p)).includes(token))throw new BadRequestException('词形不在当前文章中');
+  let word=await tx.word.findUnique({where:{normalized:token},select:{id:true,text:true,meaning:true,part:true,phonetic:true,mastery:true}});
+  const reference=await tx.dictionaryEntryReference.findFirst({where:{normalized:token},orderBy:{snapshot:{importedAt:'desc'}},select:{translation:true,part:true,phonetic:true}});
+  if(capture&&!word){
+   await registerLexemes(tx,[{text:token}]);
+   word=await tx.word.upsert({where:{normalized:token},create:{normalized:token,text:token,lexemeKey:token},update:{},select:{id:true,text:true,meaning:true,part:true,phonetic:true,mastery:true}});
+  }
+  if(capture&&!s.captures.includes(token))await tx.readingLabSession.update({where:{id},data:{captures:{push:token}}});
+  if(!s.lookups.includes(token))await tx.readingLabSession.update({where:{id},data:{lookups:{push:token}}});
+  if(word){
+   const encounter=createHash('sha256').update(JSON.stringify(['reading-lab',id,word.id])).digest('hex');
+   await tx.vocabularyEncounter.createMany({data:[{id:encounter,wordId:word.id,kind:'reading_lookup'}],skipDuplicates:true});
+  }
+  return {token,word,reference,captured:capture||s.captures.includes(token)};
+ });
+}
+export async function finishReadingLab(db:PrismaClient,id:string,input:{readingSeconds:number;answers:number[]},now=new Date()){
+ return db.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT id FROM "ReadingLabSession" WHERE id = ${id} FOR UPDATE`;
+  const s=await tx.readingLabSession.findUnique({where:{id}});if(!s)throw new NotFoundException('训练不存在');
+  const p=findPassage(s.passageId);
+  if(s.passageDigest!==passageDigest(p))throw new ConflictException('文章版本已变化，请开启新训练');
+  const result=gradeReading(p,input.answers);
+  if(s.finishedAt){
+   if(JSON.stringify(s.answers)!==JSON.stringify(input.answers)||s.readingSeconds!==input.readingSeconds)throw new ConflictException('训练已提交');
+   return {session:s,...result};
+  }
+  if(!Number.isInteger(input.readingSeconds)||input.readingSeconds<1||input.readingSeconds>3600||input.readingSeconds>Math.ceil((now.getTime()-s.startedAt.getTime())/1000)+2)throw new BadRequestException('阅读计时超出有效范围，请重新开始');
+  const session=await tx.readingLabSession.update({where:{id},data:{finishedAt:now,readingSeconds:input.readingSeconds,answers:input.answers,correct:result.correct,total:result.total}});
+  return {session,...result};
+ });
+}
+export async function readDocumentCoverage(db:PrismaClient,id:string){
+ const doc=await db.readingDocument.findUnique({where:{id},select:{name:true,text:true}});
+ if(!doc)throw new NotFoundException('阅读材料不存在');
+ const lex=await loadLexicalEvidence(db);
+ return {name:doc.name,...analyzeCoverage(doc.text,lex.evidence,lex.aliases)};
+}
+export async function readReadingGrowth(db:PrismaClient){
+ const sessions=await db.readingLabSession.findMany({where:{finishedAt:{not:null}},orderBy:{finishedAt:'desc'},take:200});
+ const valid=sessions.flatMap(s=>{const p=readingPassages.find(p=>p.id===s.passageId);if(!p||passageDigest(p)!==s.passageDigest||!Array.isArray(s.answers)||!s.readingSeconds)return [];
+  try{const grade=gradeReading(p,s.answers as number[]);if(s.correct!==grade.correct||s.total!==grade.total)return [];
+   return [{...s,title:p.title,grade,wpm:Math.round(s.tokenCount*60/s.readingSeconds)}]}catch{return []}
+ });
+ const levels=['A1','A2','B1','B2','C1','C2'].map(level=>{
+  const rows=valid.filter(s=>s.level===level),first=new Map<string,typeof rows[number]>();
+  for(const row of [...rows].reverse())if(!first.has(row.passageId))first.set(row.passageId,row);
+  const sampled=[...first.values()],minutes=sampled.reduce((n,r)=>n+r.readingSeconds!,0)/60,total=sampled.reduce((n,r)=>n+r.grade.total,0),correct=sampled.reduce((n,r)=>n+r.grade.correct,0);
+  return {level,attempts:rows.length,passages:sampled.length,wpm:minutes?Math.round(sampled.reduce((n,r)=>n+r.tokenCount,0)/minutes):null,accuracy:total?Math.round(correct/total*100):null,lookupPer100:sampled.length?Math.round(sampled.reduce((n,r)=>n+r.lookups.length,0)/sampled.reduce((n,r)=>n+r.tokenCount,0)*1000)/10:null};
+ });
+ const latest=new Map<string,typeof valid[number]>();for(const s of valid)if(!latest.has(s.passageId))latest.set(s.passageId,s);
+ const skills=new Map<string,{focus:string;correct:number;total:number}>();
+ for(const row of latest.values())for(const q of row.grade.items){const v=skills.get(q.focus)??{focus:q.focus,correct:0,total:0};v.total++;if(q.ok)v.correct++;skills.set(q.focus,v)}
+ const strategies=['full','skim','scan'].map(strategy=>{const rows=valid.filter(s=>s.strategy===strategy);return {strategy,attempts:rows.length,accuracy:rows.length?Math.round(100*rows.reduce((n,r)=>n+r.grade.correct,0)/rows.reduce((n,r)=>n+r.grade.total,0)):null}});
+ const trend=new Map<string,{date:string;level:string;attempts:number;tokens:number;seconds:number;correct:number;total:number;lookups:number}>();
+ for(const s of valid){const date=dayWindow(s.finishedAt!).date,key=date+':'+s.level,g=trend.get(key)??{date,level:s.level,attempts:0,tokens:0,seconds:0,correct:0,total:0,lookups:0};g.attempts++;g.tokens+=s.tokenCount;g.seconds+=s.readingSeconds!;g.correct+=s.grade.correct;g.total+=s.grade.total;g.lookups+=s.lookups.length;trend.set(key,g)}
+ return {completed:valid.length,levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:Math.round(g.tokens*60/g.seconds),accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:s.readingSeconds,correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。速度为用户主动阅读计时，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
+}
