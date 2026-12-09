@@ -23,3 +23,16 @@ export function planBatchSelection(rows:readonly CurationRow[],limit:number){
 export function batchPreviewCounts(items:readonly {wordId:string;example:string}[]){
   return {words:new Set(items.map(item=>item.wordId)).size,senses:items.length,missingExample:items.filter(item=>!item.example.trim()).length};
 }
+
+export function stageDictionaryDrafts(drafts:readonly CurationDraft[],existing:readonly {part:string;meaning:string}[],candidates:readonly {part:string;meaning:string}[]){
+ const used=new Set([...drafts,...existing].map(pairKey));
+ const additions:CurationDraft[]=[];
+ for(const candidate of candidates){
+  const draft={part:candidate.part.trim(),meaning:candidate.meaning.trim(),example:'',selected:false};
+  if(!draftFieldsValid(draft)||used.has(pairKey(draft)))continue;
+  used.add(pairKey(draft));additions.push(draft);
+ }
+ if(!additions.length)return {drafts:[...drafts],added:0};
+ // Drop only completely empty, unselected placeholders. Preserve all edits.
+ return {drafts:[...drafts.filter(d=>d.selected||d.part.trim()||d.meaning.trim()||d.example.trim()),...additions],added:additions.length};
+}
