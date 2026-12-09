@@ -7,6 +7,12 @@ export function preferredVoice<T extends VoiceInfo>(voices:readonly T[],locale:E
 export function normalizeListeningAnswer(value:string){
   return value.trim().replace(/\s+/gu,' ').replace(/[’‘]/g,"'").toLocaleLowerCase('en-US');
 }
+export function eligibleListeningTargets<T extends {text:string}>(pool:readonly T[]){
+  const unique=new Set(pool.map(item=>normalizeListeningAnswer(item.text)).filter(Boolean));
+  const initials=new Map<string,number>();
+  for(const key of unique)initials.set(key[0],(initials.get(key[0])||0)+1);
+  return pool.filter(item=>{const key=normalizeListeningAnswer(item.text);return !!key&&unique.size-(initials.get(key[0])||0)>=2});
+}
 export function listeningChoices<T extends {text:string}>(target:T,pool:readonly T[],random=Math.random){
   const key=normalizeListeningAnswer(target.text);
   if(!key)return [];
