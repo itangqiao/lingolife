@@ -5,7 +5,7 @@ const now=new Date('2026-12-09T10:00:00Z');
 const book:PersonalSenseForRecurrence={id:'sense-book',wordId:'word-book',part:'n.',meaning:'书籍',word:{text:'book',normalized:'book',lexemeKey:'book'}};
 const bankN:PersonalSenseForRecurrence={id:'sense-bank-n',wordId:'word-bank',part:'n.',meaning:'银行',word:{text:'bank',normalized:'bank',lexemeKey:'bank'}};
 const bankV:PersonalSenseForRecurrence={id:'sense-bank-v',wordId:'word-bank',part:'v.',meaning:'银行',word:{text:'bank',normalized:'bank',lexemeKey:'bank'}};
-const target={senseId:'lex-book',surface:'book',sense:{id:'lex-book',lexemeKey:'book',meaning:'书籍'},revision:{id:'rev-book',title:'A New Beginning',chapterId:'chapter-1',version:1,chapter:{level:'A2',chapterIndex:1},feedback:[{target:'book',lookedUp:true,understood:true,recall:'known',updatedAt:new Date('2026-12-08T08:00:00Z')}]}} as const;
+const target={senseId:'lex-book',surface:'book',sense:{id:'lex-book',lexemeKey:'book',meaning:'书籍'},revision:{id:'rev-book',title:'A New Beginning',chapterId:'chapter-1',version:1,chapter:{level:'A2',chapterIndex:1},feedback:[{target:'book',lookedUp:true,understood:true,recall:'known',updatedAt:new Date('2026-12-08T08:00:00Z')]}};
 test('links only exact unique senses and aggregates story, reading, dialogue and quiz evidence',()=>{
  const report=summarizePersonalSenseRecurrence({
   senses:[book,bankN,bankV],
