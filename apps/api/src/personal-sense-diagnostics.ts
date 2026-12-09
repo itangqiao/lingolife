@@ -59,7 +59,7 @@ export function summarizePersonalDiagnostics(senses:Sense[],recent:Answer[],coun
     if(!reasons.length)return [];
     return [{id:s.id,wordId:s.wordId,text:s.word.text,part:s.part,meaning:s.meaning,reasons,lastRating:latest?.rating??null,reviewDueAt:s.reviewDueAt,rank:reasons.reduce((n,r)=>n+({'due':8,'meaning-wrong':5,'blank-wrong':5,'forgotten':4,'missing-example':2}[r]??0),0)}];
   }).sort((a,b)=>b.rank-a.rank||(a.reviewDueAt?.getTime()??Infinity)-(b.reviewDueAt?.getTime()??Infinity)||a.id.localeCompare(b.id));
-  return {words,wordsWithoutSenses,senses:senses.length,mastery,skills,memory,recurrence,review:{due,fresh,upcoming,missingExample,reviewed,forgotten,events:reviewCount},priorityCount:priorities.length,priorities:priorities.slice(0,20).map(({rank,...s})=>s),recentLimit:500};
+  return {words,wordsWithoutSenses,senses:senses.length,mastery,skills,memory,review:{due,fresh,upcoming,missingExample,reviewed,forgotten,events:reviewCount},priorityCount:priorities.length,priorities:priorities.slice(0,20).map(({rank,...s})=>s),recentLimit:500};
 }
 export async function personalSenseDiagnostics(db:PrismaClient,bankId?:string,now=new Date()){
   return db.$transaction(async tx=>{
