@@ -18,6 +18,7 @@ import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { captureReadingLookup } from './reading-auto-capture';
+import { readBreadthFill, applyBreadthFill } from './breadth-fill';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
 const [alpha,beta,gamma,delta]=keys;
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
@@ -129,6 +130,18 @@ async function verify(){
   assert.equal(preservedCapture.word.mastery,'ACTIVE');assert.equal(preservedCapture.word.meaning,original.meaning);
   assert.equal(await db.vocabularyEncounter.count({where:{wordId:captured.word.id}}),1);
   assert.ok((await readBreadthPool(db,{filter:'missing'},now)).items.some(x=>x.id===captured.word.id));
+  const fillRow=(await readBreadthFill(db,1,now)).items.find(x=>x.id===captured.word.id);assert.ok(fillRow);assert.equal(fillRow.reference,null);
+  await db.dictionaryEntryReference.create({data:{snapshotId:dictionary.snapshotId,normalized:radarOther,headword:radarOther,translation:'n. 补全测试',definition:'fixture',phonetic:'fixture',part:'n.',exchange:'',sourcePos:'n:100'}});
+  const fillRef=(await readBreadthFill(db,1,now)).items.find(x=>x.id===captured.word.id)?.reference;assert.ok(fillRef);
+  const fillItem={wordId:captured.word.id,expectedText:captured.word.text,mode:'dictionary' as const,snapshotId:fillRef.snapshotId,token:fillRef.token};
+  await assert.rejects(()=>applyBreadthFill(db,[{...fillItem,token:'stale'}]));
+  assert.equal((await db.word.findUniqueOrThrow({where:{id:captured.word.id}})).meaning,'');
+  assert.equal((await applyBreadthFill(db,[fillItem])).words,1);
+  await assert.rejects(()=>applyBreadthFill(db,[fillItem]));
+  const filledWord=await db.word.findUniqueOrThrow({where:{id:captured.word.id}});assert.equal(filledWord.meaning,'n. 补全测试');assert.equal(filledWord.mastery,'NEW');
+  assert.ok((await readBreadthPool(db,{filter:'ready'},now)).items.some(x=>x.id===filledWord.id));
+  // Restore the fixture's blank meaning for the existing radar coverage assertions.
+  await db.word.update({where:{id:filledWord.id},data:{meaning:'',part:'',phonetic:''}});
   await assert.rejects(()=>saveReadingRadar(db,document.id,{digest:before.digest,tokens:[alpha]}));
   const saved=await saveReadingRadar(db,document.id,{digest:before.digest,tokens:[radarNew]});
   assert.equal(saved.createdWords,1);

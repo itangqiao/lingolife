@@ -12,6 +12,7 @@ import { listFrequencySnapshots, readFrequencyQueue } from './frequency-queue';
 import { expansionQueue, expansionKind, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
 import { readBreadthPool } from './breadth-pool';
+import { readBreadthFill, applyBreadthFill } from './breadth-fill';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readBreadthStatus, recordBreadthDecision, type BreadthAction } from './breadth-learning';
@@ -74,6 +75,17 @@ class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsOptional() @IsString() @MaxLength(200) expectedText?:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
 class SenseCurationDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>SenseCurationItemDto) items!:SenseCurationItemDto[]; }
+class BreadthFillItemDto {
+ @IsString() @MaxLength(100) wordId!:string;
+ @IsString() @MaxLength(200) expectedText!:string;
+ @IsIn(['dictionary','manual']) mode!:'dictionary'|'manual';
+ @IsOptional() @IsString() @MaxLength(128) snapshotId?:string;
+ @IsOptional() @IsString() @MaxLength(64) token?:string;
+ @IsOptional() @IsString() @MaxLength(2000) meaning?:string;
+ @IsOptional() @IsString() @MaxLength(100) part?:string;
+ @IsOptional() @IsString() @MaxLength(200) phonetic?:string;
+}
+class BreadthFillDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({each:true}) @Type(()=>BreadthFillItemDto) items!:BreadthFillItemDto[]; }
 class ReferenceBackfillItemDto { @IsString() @MaxLength(100) wordId!:string; @IsIn(['part','meaning']) field!:BackfillField; @IsString() @MaxLength(64) token!:string; }
 class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>ReferenceBackfillItemDto) items!:ReferenceBackfillItemDto[]; }
 const referenceBackfillSelect={id:true,text:true,normalized:true,part:true,meaning:true,lexemeKey:true,lexeme:{select:{text:true,profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},senses:{select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}} satisfies Prisma.WordSelect;
@@ -414,6 +426,8 @@ export class AppController {
   @Patch('words/:id/senses/:senseId/collocations/:collocationId/mastery') async collocationMastery(@Param('id') id:string,@Param('senseId') senseId:string,@Param('collocationId') collocationId:string,@Body() dto:CollocationMasteryDto){return setCollocationMastery(this.db,id,senseId,collocationId,dto);}
   @Post('vocabulary/breadth/expansion/:kind/:id/later') async expansionLater(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionDeferDto){return deferExpansion(this.db,expansionKind(kind),id,dto);}
   @Get('vocabulary/breadth/schedule') async breadthSchedule(){return readDailyBreadthSchedule(this.db);}
+  @Get('vocabulary/breadth/fill') async breadthFill(@Query('page') page?:string){return readBreadthFill(this.db,page);}
+  @Post('vocabulary/breadth/fill') async saveBreadthFill(@Body() dto:BreadthFillDto){return applyBreadthFill(this.db,dto.items);}
   @Get('vocabulary/breadth/pool') async breadthPool(@Query('filter') filter:unknown,@Query('page') page:unknown){return readBreadthPool(this.db,{filter,page});}
   @Get('vocabulary/breadth/gaps') async breadthGaps(@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('page') page:unknown,@Query('filter') filter:unknown,@Query('minimum') minimum:unknown,@Query('sort') sort:unknown){return readBreadthGaps(this.db,{snapshotId,band,page,filter,minimum,sort});}
   @Post('vocabulary/breadth/gaps/batch') async saveBreadthGapBatch(@Body() dto:GapBatchDto){return saveGapBatch(this.db,dto.items);}
