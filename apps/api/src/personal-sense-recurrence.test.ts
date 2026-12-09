@@ -10,7 +10,7 @@ test('links only exact unique senses and aggregates story, reading, dialogue and
  const report=summarizePersonalSenseRecurrence({
   senses:[book,bankN,bankV],
   targets:[target],
-  usage:[{senseId:'lex-book',kind:'expression',correct:null,selfAssessment:'independent',createdAt:new Date('2026-12-08T09:00:00Z'),sense:{lexemeKey:'book',meaning:'书籍'},revision:{title:'A New Beginning',chapter:{level:'A2',chapterIndex:1}}}],
+  usage:[{senseId:'lex-book',kind:'expression',correct:null,selfAssessment:'independent',createdAt:new Date('2026-12-08T09:00:00Z'),sense:{lexemeKey:'book',meaning:'书籍'},revision:{title:'A New Beginning',chapterId:'chapter-1',chapter:{level:'A2',chapterIndex:1}}}],
   sessions:[{id:'role-1',level:'A2',snapshot:{title:'At the Bookshop',targets:[{senseId:'lex-book',text:'book',meaning:'书籍'}]},turns:[{role:'assistant',content:'Can I help you find a book?'},{role:'user',content:'I need a book for my English class.'},{role:'assistant',content:'Here is one.'}],updatedAt:new Date('2026-12-08T10:00:00Z')}],
   captures:[{id:'capture-1',wordId:'word-book',unitId:'reading-a2-1',level:'A2',paragraph:2,surface:'book',meaning:' 书籍 ',context:'I borrowed a book from the library.',createdAt:new Date('2026-12-07T10:00:00Z')}],
   quizzes:[{senseId:'sense-book',kind:'blank',correct:true,_count:{_all:2}}],
@@ -21,6 +21,8 @@ test('links only exact unique senses and aggregates story, reading, dialogue and
  assert.deepEqual(item.channels,['故事','阅读','对话','义项练习']);
  assert.equal(item.storyOpportunities,1);
  assert.equal(item.storyTouched,1);
+ assert.equal(item.contexts.find(x=>x.source==='story')?.chapterId,'chapter-1');
+ assert.equal(item.contexts.find(x=>x.source==='story')?.level,'A2');
  assert.equal(item.storyLookups,1);
  assert.equal(item.storyUnderstood,1);
  assert.equal(item.storyRecallKnown,1);
