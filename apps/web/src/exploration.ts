@@ -10,7 +10,7 @@ export const clues:Record<Level,Clue[]> = {
  A2:[
  {text:'The last train left at six. A woman in a blue coat gave me a letter. She asked me to take it to the café near the clock tower.',question:'Where should the letter go?',options:['The station','The café','The library'],correct:1,hint:'take it to 表示把它带到某处。',word:'near',meaning:'prep. 在……附近'},
  {text:'The woman came here yesterday. She left a small key under the clock. The key opens a box at the city archive.',question:'What did she leave under the clock?',options:['A key','A letter','A ticket'],correct:0,hint:'left 是 leave 的过去式，此处表示留下。',word:'under',meaning:'prep. 在……下方'},
- {text:'There is only one thing in the box: a note. It says: “Meet me by the river at eight. Bring the letter.”',question:'When is the meeting?',options:['At six','At seven','At eight'],correct:2,hint:'at + 时间表示具体时刻。',word:'empty',meaning:'adj. 空的'}
+ {text:'The box is almost empty. There is only a note inside. It says: “Meet me by the river at eight. Bring the letter.”',question:'When is the meeting?',options:['At six','At seven','At eight'],correct:2,hint:'at + 时间表示具体时刻。',word:'empty',meaning:'adj. 空的'}
  ],
  B1:[
  {text:'I was about to close the ticket office when a woman handed me a sealed envelope. She insisted that it be delivered to the café beside the clock tower before anyone opened it.',question:'What did the woman ask the clerk to do?',options:['Open the envelope immediately','Deliver it unopened to the café','Leave it at the ticket office'],correct:1,hint:'sealed 与 before anyone opened it 表示保持信封密封。',word:'deliver',meaning:'v. 递送'},
