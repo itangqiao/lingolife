@@ -5,6 +5,7 @@ import { publishedRevision, previousOpening } from './story-store';
 import { recallText, storyText, type PublishedLevel } from './story-content';
 import { matchVocabulary } from './recurrence';
 import { worldRoleMemory } from './story-world';
+import { normalizeStoryTerm } from './story-forms';
 type Provider='codex'|'api';
 type Scenario={role:string;title:string;category:string;situation:string;opening:string;goals:string[];targets:string[]};
 type Snapshot={role:string;title:string;category:string;situation:string;opening:string;goals:string[];targets:{senseId:string;text:string;meaning:string}[];chapterTitle:string;plot:string;remember?:boolean;targetSenseId?:string;worldMemory?:{event:string;reply:string;outcome:string;relationship:string|null}[];conversationMemory?:{title:string;user:string;reply:string}[]};
