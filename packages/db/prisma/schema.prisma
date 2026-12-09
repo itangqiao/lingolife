@@ -1061,6 +1061,9 @@ model ReadingLabSession {
   level String
   strategy String @default("full")
   assessment Boolean @default(false)
+  knownFormsAtStart Int?
+  headwordsAtStart Int?
+  vocabularyMethod String?
   passageDigest String
   tokenCount Int
   exactKnown Int
