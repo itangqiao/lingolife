@@ -39,6 +39,7 @@ export function assessMediaCues(cues:readonly AdaptiveCue[],words:readonly Adapt
  });
  const priority:Record<FitBand,number>={fit:0,review:1,stretch:2,insufficient:3};
  return rows.sort((a,b)=>priority[a.band]-priority[b.band]
+  ||Number(b.playable)-Number(a.playable)
   ||Number((b.lastWer??0)>0)-Number((a.lastWer??0)>0)
   ||Number(a.lastWer===0)-Number(b.lastWer===0)
   ||b.learningTargets-a.learningTargets
