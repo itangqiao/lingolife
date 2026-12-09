@@ -14,6 +14,14 @@ export function isValidStoryMediaPath(path:unknown,type:unknown):path is string 
  const extension=path.slice(path.lastIndexOf('.')+1).toLowerCase();
  return mediaExtensions[type as StoryMediaType].includes(extension);
 }
+export function isValidStorySceneMedia(media:unknown):media is StorySceneMedia {
+ if(!media||typeof media!=='object')return false;
+ const item=media as Partial<StorySceneMedia>;
+ if(!['image','gif','video'].includes(String(item.type)))return false;
+ if(typeof item.alt!=='string'||!item.alt.trim()||item.alt.length>200||!isValidStoryMediaPath(item.src,item.type))return false;
+ if(item.poster!==undefined&&!isValidStoryMediaPath(item.poster,'image'))return false;
+ return item.type==='image'||!!item.poster;
+}
 export type RecallRule={from:number;choices:string[]};
 export type ChapterPayload={scenes:Scene[];question:string;options:string[];correct:number;prompt:string;reference:string;choices:{label:string;effect:string;nextOpening:string}[];recalls:RecallRule[]};
 export type Chapter=ChapterPayload&{id:string;title:string;zh:string;topic:string;targets:Target[]};
