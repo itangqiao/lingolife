@@ -4,7 +4,7 @@ export type DraftEntry={bankId:string;wordId:string;text:string;drafts:CurationD
 function isDraft(value:unknown):value is CurationDraft{
   if(!value||typeof value!=='object')return false;
   const d=value as Record<string,unknown>;
-  return typeof d.part==='string'&&typeof d.meaning==='string'&&typeof d.example==='string'&&typeof d.selected==='boolean';
+  return typeof d.part==='string'&&typeof d.meaning==='string'&&typeof d.example==='string'&&typeof d.selected==='boolean'&&(d.splitParent===undefined||typeof d.splitParent==='boolean');
 }
 export function decodeDraftCache(raw:string|null):DraftEntry[]{
   if(raw===null)return [];

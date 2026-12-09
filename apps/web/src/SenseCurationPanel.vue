@@ -2,6 +2,7 @@
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, selectedDraftRows, deselectDraftAt, type DraftEntry } from './curation-drafts';
 import SenseExampleQueue from './SenseExampleQueue.vue';
+import { splitGloss, stageSplitDrafts } from './curation-split';
 import { filterQualityRows, qualityFilters, type QualityFilter } from './curation-quality-filter';
 import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut } from './curation-batch';
 type Bank={id:string;name:string;words:unknown[]};
@@ -12,7 +13,7 @@ type DictionaryCandidate={part:string;meaning:string;snapshotId:string;sourceLin
 type Candidate={dictionaryCandidates?:DictionaryCandidate[];word:{id:string;text:string;part:string;meaning:string;phonetic:string;example:string;mastery:string};profiles:Profile[];senses:ReferenceSense[];existingSenses:ExistingSense[]};
 type CurationFilter='all'|'unbuilt'|'built'|'part'|'meaning'|'phonetic'|'example';
 type Result={bankId:string;offset:number;limit:number;filter:CurationFilter;total:number;matchedTotal:number;wordsWithSenses:number;wordsWithoutSenses:number;activeSenses:number;missingSenseExamples:number;missing:{part:number;meaning:number;phonetic:number;example:number};items:Candidate[]};
-type Draft={part:string;meaning:string;example:string;selected:boolean};
+type Draft={part:string;meaning:string;example:string;selected:boolean;splitParent?:boolean};
 const props=defineProps<{banks:Bank[];currentBankId:string|null}>();
 const emit=defineEmits<{saved:[]}>();
 const expanded=ref(false),bankId=ref(props.currentBankId||props.banks[0]?.id||''),userPickedBank=ref(false);
@@ -212,6 +213,18 @@ function discardCachedDraft(entry:DraftEntry){
 }
 function stageDictionary(item:Candidate,candidates=item.dictionaryCandidates||[]){if(!canLeavePage())return 0;const next=stageDictionaryDrafts(drafts.value[item.word.id]||[],item.existingSenses,candidates);if(next.added)drafts.value[item.word.id]=next.drafts;return next.added}
 function stagePageDictionary(){if(!canLeavePage())return;const added=(result.value?.items||[]).reduce((n,item)=>n+stageDictionary(item),0);notice.value='已加入 '+added+' 条待审核词典草稿（未勾选、未写入数据库）。';savedBank.value=''}
+function splitDraft(item:Candidate,index:number){
+ if(!canLeavePage())return;
+ const next=stageSplitDrafts(drafts.value[item.word.id]||[],index,item.existingSenses);
+ if(!next.added){notice.value='无新的可拆分义项，请核对词性、分隔符及已有草稿。';savedBank.value='';return}
+ drafts.value[item.word.id]=next.drafts;
+ notice.value='已生成 '+next.added+' 条未勾选的拆分草稿，原文与原例句保留。';savedBank.value='';
+}
+function restoreSplitParent(item:Candidate,index:number){
+ if(!canLeavePage())return;
+ const draft=drafts.value[item.word.id]?.[index];
+ if(draft?.splitParent){draft.splitParent=false;draft.selected=false}
+}
 function addDraft(item:Candidate){drafts.value[item.word.id].push({part:'',meaning:'',example:'',selected:false})}
 function removeDraft(item:Candidate,index:number){if(drafts.value[item.word.id].length>1)drafts.value[item.word.id].splice(index,1)}
 async function save(){
@@ -306,7 +319,7 @@ async function save(){
         </div>
         <details v-if="item.dictionaryCandidates?.length" class="curation-cache"><summary>ECDICT 词性释义候选（{{item.dictionaryCandidates.length}}）</summary><p class="sub">按词典原始行的明确词性标注提取，保留该行释义组合。请审核后再勾选保存。</p><div v-for="(candidate,i) in item.dictionaryCandidates" :key="i" class="row curation-cache-row"><span><strong>{{candidate.part}}</strong> {{candidate.meaning}}<small class="sub"> · 快照 {{candidate.snapshotId.slice(-12)}}</small></span><button type="button" class="quiet" @click="stageDictionary(item,[candidate])">加入草稿</button></div><a href="https://github.com/skywind3000/ECDICT" target="_blank" rel="noopener noreferrer">ECDICT 来源</a><button type="button" class="quiet" @click="stageDictionary(item)">加入本词全部候选</button></details>
         <div v-for="(draft,index) in drafts[item.word.id]" :key="index" class="curation-draft">
-          <div class="curation-draft-heading"><strong>个人义项 {{index+1}}</strong><div class="row"><label class="curation-check"><input v-model="draft.selected" type="checkbox" :disabled="!draft.selected&&(selectedItems.length>=batchLimit||isDuplicate(item,draft,index))">加入本次批量保存</label><button v-if="drafts[item.word.id].length>1" type="button" class="quiet" :disabled="saving" @click="removeDraft(item,index)">移除此草稿</button></div></div>
+          <div class="curation-draft-heading"><strong>个人义项 {{index+1}}</strong><div class="row"><label class="curation-check"><input v-model="draft.selected" type="checkbox" :disabled="!draft.selected&&(draft.splitParent||selectedItems.length>=batchLimit||isDuplicate(item,draft,index))">加入本次批量保存</label><button v-if="drafts[item.word.id].length>1" type="button" class="quiet" :disabled="saving" @click="removeDraft(item,index)">移除此草稿</button></div></div>
           <div class="curation-grid">
             <label>个人义项词性
               <select v-model="draft.part">
@@ -326,6 +339,13 @@ async function save(){
               <textarea v-model="draft.example" rows="2" maxlength="4000" placeholder="输入能体现该义项的真实语境例句"></textarea>
             </label>
           </div>
+          <div v-if="draft.splitParent" class="curation-cache"><p class="sub">拆分原稿已保留，暂停自动审核与勾选。恢复后可重新选择原稿；拆分草稿仍保留。</p><button type="button" class="quiet" @click="restoreSplitParent(item,index)">恢复原稿参与审核</button></div>
+          <details v-else-if="draft.part.trim()&&splitGloss(draft.meaning).length" class="curation-cache">
+            <summary>辅助拆分释义（{{splitGloss(draft.meaning).length}} 组）</summary>
+            <p class="sub">仅按括号及引号外的分号、换行拆分。词性暂沿用原稿，例句不自动复制。请确认每组是独立义项。</p>
+            <ol><li v-for="segment in splitGloss(draft.meaning)" :key="segment">{{segment}}</li></ol>
+            <button type="button" class="quiet" @click="splitDraft(item,index)">生成未勾选的独立草稿</button>
+          </details>
           <p v-if="isDuplicate(item,draft,index)" class="sub">该词性与释义已存在，重复记录会跳过。</p>
         </div>
         <div v-if="item.profiles.length" class="reference-line">

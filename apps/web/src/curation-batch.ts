@@ -1,4 +1,4 @@
-export type CurationDraft={part:string;meaning:string;example:string;selected:boolean};
+export type CurationDraft={part:string;meaning:string;example:string;selected:boolean;splitParent?:boolean};
 type CurationRow={wordId:string;drafts:readonly CurationDraft[];existing:readonly {part:string;meaning:string}[]};
 function pairKey(row:{part:string;meaning:string}){return JSON.stringify([row.part.trim(),row.meaning.trim()])}
 export function draftFieldsValid(draft:CurationDraft){
@@ -14,7 +14,7 @@ export function planBatchSelection(rows:readonly CurationRow[],limit:number){
     const used=new Set([...row.existing,...row.drafts.filter(d=>d.selected)].map(pairKey));
     for(const [index,draft] of row.drafts.entries()){
       if(!remaining)break;
-      if(draft.selected||!draftFieldsValid(draft)||used.has(pairKey(draft)))continue;
+      if(draft.selected||draft.splitParent||!draftFieldsValid(draft)||used.has(pairKey(draft)))continue;
       used.add(pairKey(draft));picks.push({wordId:row.wordId,index});remaining--;
     }
   }
@@ -42,7 +42,7 @@ export function reviewDrafts(rows:readonly CurationRow[]){
  for(const row of rows){
   const used=new Set([...row.existing,...row.drafts.filter(d=>d.selected)].map(pairKey));
   for(const [index,draft] of row.drafts.entries()){
-   if(draft.selected||!draftFieldsValid(draft)||used.has(pairKey(draft)))continue;
+   if(draft.selected||draft.splitParent||!draftFieldsValid(draft)||used.has(pairKey(draft)))continue;
    out.push({wordId:row.wordId,index,draft});
   }
  }
