@@ -13,7 +13,7 @@ import WordsPanel from './WordsPanel.vue';
 import WordSensesPanel from './WordSensesPanel.vue';
 import VocabularyTags from './VocabularyTags.vue';
 import { buildVocabularyTags, bankLabel } from './vocabulary-tags';
-import { overviewWords, masteryCounts, filterOverview, qualityCounts, filterQuality, vocabularyReviewExport, type QualityField } from './bank-overview';
+import { overviewWords, masteryCounts, filterOverview, qualityCounts, filterQuality, vocabularyReviewExport, posFacets, posCounts, filterPos, type PosFacet, type QualityField } from './bank-overview';
 import MissionPanel from './MissionPanel.vue';
 import AppSidebar from './AppSidebar.vue';
 import StoryPanel from './StoryPanel.vue';
@@ -37,6 +37,8 @@ const browseScope=ref('all'), masteryFilter=ref<Mastery|'all'>('all');
 const overview=computed(()=>browseScope.value==='all'?overviewWords([{id:'all',words:allWords.value}],'all',tagIndex.value):overviewWords(banks.value,browseScope.value,tagIndex.value));
 const partFilter=ref(''),missingPart=ref(false),partPreview=ref<{missing:number;fillable:number;remaining:number}|null>(null);
 const qualityFilter=ref<QualityField|'all'|'incomplete'>('all');
+const posFilter=ref<PosFacet|'all'>('all');
+const partCounts=computed(()=>posCounts(overview.value));
 const quality=computed(()=>qualityCounts(overview.value));
 const missingPartCount=computed(()=>quality.value.missing.part);
 function exportVocabularyReview(){
@@ -50,11 +52,11 @@ function snapshotBank(bank:Bank){return / \[(?:[a-f0-9]{40}|[a-f0-9]{64})\]$/.te
 const customBanks=computed(()=>banks.value.filter(b=>!snapshotBank(b)));
 const browseBankRecord=computed(()=>banks.value.find(b=>'bank:'+b.id===browseScope.value));
 const overviewCounts=computed(()=>masteryCounts(overview.value));
-const visible=computed(()=>filterQuality(filterOverview(overview.value,masteryFilter.value,search.value).filter(w=>(!missingPart.value||!w.part.trim())&&w.part.toLowerCase().includes(partFilter.value.trim().toLowerCase())),qualityFilter.value));
+const visible=computed(()=>filterQuality(filterPos(filterOverview(overview.value,masteryFilter.value,search.value),posFilter.value).filter(w=>(!missingPart.value||!w.part.trim())&&w.part.toLowerCase().includes(partFilter.value.trim().toLowerCase())),qualityFilter.value));
 const bankPage=ref(1);
 const bankPageCount=computed(()=>Math.max(1,Math.ceil(visible.value.length/100)));
 const bankPaged=computed(()=>visible.value.slice((bankPage.value-1)*100,bankPage.value*100));
-watch([browseScope,masteryFilter,search,partFilter,missingPart,qualityFilter],()=>bankPage.value=1);
+watch([browseScope,masteryFilter,search,partFilter,missingPart,qualityFilter,posFilter],()=>bankPage.value=1);
 watch(bankPageCount,n=>bankPage.value=Math.min(bankPage.value,n));
 const counts=computed(()=>{const words=selected.value?.words||[];return {total:words.length,unknown:words.filter(w=>w.mastery==='NEW').length,known:words.filter(w=>w.mastery!=='NEW').length,active:words.filter(w=>w.mastery==='ACTIVE').length}});
 const editing=ref<Word|null>(null), addBankId=ref(''), memberBankId=ref('');
@@ -63,7 +65,7 @@ function showEditor(word?:Word){editing.value=word?{...word}:{id:'',text:'',mean
 const reviewWordId=ref<string|null>(null);
 const personalTask=ref<PersonalTask|null>(null);
 function openPersonalTask(task:PersonalTask){navigate('practice');personalTask.value=task}
-function managePersonalGaps(){navigate('banks');browseScope.value=current.value?'bank:'+current.value:'all';masteryFilter.value='all';search.value='';partFilter.value='';missingPart.value=false;qualityFilter.value='all';bankPage.value=1;editing.value=null}
+function managePersonalGaps(){navigate('banks');browseScope.value=current.value?'bank:'+current.value:'all';masteryFilter.value='all';search.value='';partFilter.value='';missingPart.value=false;qualityFilter.value='all';posFilter.value='all';bankPage.value=1;editing.value=null}
 const legacy=shallowRef<unknown>(null), legacyPreview=ref<{words:number;banks:number;existingWords:number;existingBanks:number;hasReading:boolean;alreadyImported:boolean}|null>(null), legacyFiles=ref<{id:string;importedAt:string}[]>([]);
 const levels: {value:Mastery; label:string}[]=[{value:'NEW',label:'½ 星 · 生词'},{value:'PASSIVE',label:'1 星 · 能理解'},{value:'LEARNING',label:'2 星 · 正在运用'},{value:'ACTIVE',label:'3 星 · 主动使用'}];
 async function api<T>(url:string, init?:RequestInit):Promise<T>{const response=await fetch('/api'+url,{...init,headers:{'Content-Type':'application/json',...init?.headers}}); if(!response.ok){let d;try{d=await response.json()}catch{throw new Error('服务暂不可用')}throw new Error(Array.isArray(d.message)?d.message.join('；'):d.message||'请求失败')}return response.json()}
@@ -76,7 +78,7 @@ function parse(){let text=source.value.replace(/^\uFEFF/,'').trim();if(!text)thr
 function makePreview(){error.value='';try{preview.value=parse();if(!preview.value.length)throw new Error('没有有效词汇');if(preview.value.length>5000)throw new Error('单次最多导入 5000 词，请分批导入')}catch(e){preview.value=[];error.value=e instanceof Error?e.message:'无法解析'}}
 async function loadFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];if(!file)return;error.value='';preview.value=[];try{const ext=file.name.split('.').pop()?.toLowerCase();if(ext==='xlsx'||ext==='xls'){if(file.size>20*1024*1024)throw new Error('Excel 文件超过 20 MB，请拆分后导入');const workbook=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false});const sheet=workbook.Sheets[workbook.SheetNames[0]];if(!sheet)throw new Error('Excel 文件中没有可读取的工作表');const rows=XLSX.utils.sheet_to_json<unknown[]>(sheet,{header:1,defval:'',raw:false});preview.value=normalizeEntries(entriesFromRows(rows.map(row=>row.map(value=>String(value??'')))));if(!preview.value.length)throw new Error('首个工作表中没有识别到词汇');if(preview.value.length>5000)throw new Error('单次最多导入 5000 词，请分批导入');source.value='';format.value='xlsx';return}if(ext==='txt'||ext==='csv'||ext==='json')format.value=ext;else throw new Error('暂不支持此文件类型，请选择 TXT、CSV、JSON 或 Excel 文件');source.value=await file.text();makePreview()}catch(e){preview.value=[];error.value=e instanceof Error?e.message:'无法读取文件'}finally{input.value=''}}
 function createBank(){void run(async()=>{const b=await api<{id:string}>('/banks',{method:'POST',body:JSON.stringify({name:name.value})});name.value='';await api(`/banks/${b.id}/select`,{method:'POST'});await refresh();message.value='词库已创建'})}
-function browseBank(id:string){browseScope.value='bank:'+id;masteryFilter.value='all';search.value='';partFilter.value='';missingPart.value=false;qualityFilter.value='all';bankPage.value=1;document.getElementById('bank-overview')?.scrollIntoView({block:'start'})}
+function browseBank(id:string){browseScope.value='bank:'+id;masteryFilter.value='all';search.value='';partFilter.value='';missingPart.value=false;qualityFilter.value='all';posFilter.value='all';bankPage.value=1;document.getElementById('bank-overview')?.scrollIntoView({block:'start'})}
 function selectBank(id:string){void run(async()=>{await api(`/banks/${id}/select`,{method:'POST'});await refresh()})}
 function importWords(){void run(async()=>{if(!selected.value)throw new Error('请先选择词库');const entries=format.value==='xlsx'?preview.value:parse();if(!entries.length||entries.length>5000)throw new Error('请输入 1 至 5000 个有效词汇');const result=await api<{added:number;existing:number}>(`/banks/${selected.value.id}/words`,{method:'POST',body:JSON.stringify({words:entries})});await refresh();message.value=`导入完成：新增 ${result.added} 个，已有 ${result.existing} 个`;preview.value=[]})}
 function setMastery(w:Word,level:Mastery){void run(async()=>{await api(`/words/${w.id}/mastery`,{method:'PATCH',body:JSON.stringify({mastery:level})});await refresh();message.value='星级已同步到所有词库'})}
@@ -103,10 +105,10 @@ onMounted(()=>void run(async()=>{await Promise.all([refresh(),refreshArchives()]
 <div class="overview-controls">
 <label>浏览范围 <select v-model="browseScope" aria-label="浏览范围"><option value="all">全部词汇（去重）</option><optgroup label="考试分类"><option value="exam:考研">考研 · 全部来源</option><option value="exam:雅思">雅思 · 全部来源</option></optgroup><optgroup label="具体词表"><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}} · {{bank.words.length}} 词</option></optgroup></select></label>
 <label>掌握状态 <select v-model="masteryFilter" aria-label="筛选掌握状态"><option value="all">全部状态</option><option v-for="level in levels" :key="level.value" :value="level.value">{{level.label}}</option></select></label>
-<label>搜索 <input v-model="search" placeholder="搜索词汇或释义" aria-label="搜索词汇"></label><label>词性 <input v-model="partFilter" placeholder="例如 n.、verb" aria-label="搜索词性"></label>
+<label>搜索 <input v-model="search" placeholder="搜索词汇或释义" aria-label="搜索词汇"></label><label>词性分类 <select v-model="posFilter" aria-label="按词性分类"><option value="all">全部词性</option><option v-for="facet in posFacets" :key="facet.id" :value="facet.id">{{facet.label}}（{{partCounts[facet.id]}}）</option></select></label><label>原始词性搜索 <input v-model="partFilter" placeholder="例如 vt.、verb" aria-label="搜索原始词性"></label>
 </div>
 <div class="overview-metrics"><button type="button" class="quiet overview-stat" :aria-pressed="masteryFilter==='all'" @click="masteryFilter='all'"><span>全部词汇</span><strong>{{overview.length}}</strong></button><button v-for="level in levels" :key="level.value" type="button" class="quiet overview-stat" :aria-pressed="masteryFilter===level.value" @click="masteryFilter=masteryFilter===level.value?'all':level.value"><span>{{level.label}}</span><strong>{{overviewCounts[level.value]}} <small>{{overview.length?Math.round(overviewCounts[level.value]/overview.length*100):0}}%</small></strong></button></div>
-<p class="sub">已认识 {{overview.length-overviewCounts.NEW}} / {{overview.length}} · 主动使用 {{overviewCounts.ACTIVE}} / {{overview.length}} · 同词跨词库共享星级 · 待补词性 {{missingPartCount}} 词</p><div class="row"><button class="quiet" type="button" :aria-pressed="missingPart" @click="missingPart=!missingPart;partFilter=''">{{missingPart?'取消待补词性筛选':'仅查看待补词性'}}</button><button type="button" class="quiet" :disabled="busy" @click="previewParts">检查全库可补词性</button></div><div v-if="partPreview" class="row"><span class="sub">全库缺失 {{partPreview.missing}} 词 · 参考词表精确匹配 {{partPreview.fillable}} 词 · 待人工补充 {{partPreview.remaining}} 词</span><button type="button" :disabled="busy||!partPreview.fillable" @click="applyParts">确认补齐</button><button type="button" class="quiet" @click="partPreview=null">关闭</button></div>
+<p class="sub">已认识 {{overview.length-overviewCounts.NEW}} / {{overview.length}} · 主动使用 {{overviewCounts.ACTIVE}} / {{overview.length}} · 同词跨词库共享星级 · 待补词性 {{missingPartCount}} 词</p><p class="sub">词性分类按常见中英文标签归组，一词可属于多个类别；保留原始记录，未知标签列入待核对。</p><div class="row"><button class="quiet" type="button" :aria-pressed="missingPart" @click="missingPart=!missingPart;partFilter='';posFilter='all'">{{missingPart?'取消待补词性筛选':'仅查看待补词性'}}</button><button type="button" class="quiet" :disabled="busy" @click="previewParts">检查全库可补词性</button></div><div v-if="partPreview" class="row"><span class="sub">全库缺失 {{partPreview.missing}} 词 · 参考词表精确匹配 {{partPreview.fillable}} 词 · 待人工补充 {{partPreview.remaining}} 词</span><button type="button" :disabled="busy||!partPreview.fillable" @click="applyParts">确认补齐</button><button type="button" class="quiet" @click="partPreview=null">关闭</button></div>
 <div class="section-title"><div><h3>资料完整度</h3><p class="sub">当前浏览范围 · 按唯一词条统计；仅检查字段是否为空，不代表释义准确性。</p></div></div>
 <div class="row"><span>四项齐全 {{quality.complete}} / {{overview.length}}</span><label>资料筛选 <select v-model="qualityFilter" aria-label="筛选资料完整度"><option value="all">全部</option><option value="incomplete">任一资料待补（{{quality.incomplete}}）</option><option value="part">待补词性（{{quality.missing.part}}）</option><option value="meaning">待补释义（{{quality.missing.meaning}}）</option><option value="phonetic">待补音标（{{quality.missing.phonetic}}）</option><option value="example">待补例句（{{quality.missing.example}}）</option></select></label><button type="button" class="quiet" :disabled="busy||!visible.length" @click="exportVocabularyReview">导出筛选结果 JSON（{{visible.length}} 词）</button></div>
 <p class="sub">导出包含所有匹配页、词汇资料、星级及所属词库，供人工审查；与完整学习备份分开。</p>
