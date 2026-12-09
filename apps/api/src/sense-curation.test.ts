@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCurationReferences, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
@@ -33,6 +34,8 @@ test('batch rows trim values, calculate stable fingerprints and reject duplicate
   assert.equal(rows[0].meaning,'书籍');
   assert.equal(rows[0].example,'I read.');
   assert.match(rows[0].fingerprint,/^[a-f0-9]{64}$/);
+  const spaced=normalizeCurationItems([{wordId:'w2',part:' n.  ',meaning:'  phrase  with  spaces '}])[0];
+  assert.equal(spaced.fingerprint,createHash('sha256').update(JSON.stringify(['n.','phrase  with  spaces'])).digest('hex'));
   assert.notEqual(rows[0].fingerprint,rows[1].fingerprint);
   assert.throws(()=>normalizeCurationItems([{wordId:'w',part:'n.',meaning:'book'},{wordId:'w',part:' n. ',meaning:' book '}]),/重复/);
   assert.throws(()=>normalizeCurationItems([{wordId:'w',part:'',meaning:'book'}]),/词性/);
