@@ -877,6 +877,8 @@ model WordSenseErrorTransfer {
 
 model WordSenseCollocationComposition {
   id String @id
+  mode String @default("general")
+  guidance Json @default("[]")
   bankId String?
   unitId String
   title String
