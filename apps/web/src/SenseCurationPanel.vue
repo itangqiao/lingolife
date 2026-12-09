@@ -135,10 +135,10 @@ async function save(){
           <p v-if="isDuplicate(item,draft,index)" class="sub">该词性与释义已存在，重复记录会跳过。</p>
         </div>
         <div v-if="item.profiles.length" class="reference-line">
-          <strong>词性来源：</strong><span v-for="p in item.profiles" :key="p.sourceId+p.pos+p.cefr">{{p.pos}} · {{p.cefr}} · {{p.source.title}} {{p.source.version}}；</span>
+          <strong>词性来源：</strong><span v-for="p in item.profiles" :key="p.sourceId+p.pos+p.cefr">{{p.pos}} · {{p.cefr}} · {{p.source.title}} {{p.source.version}}；<a v-if="sourceUrl(p.source.sourceUrl)" :href="sourceUrl(p.source.sourceUrl)" target="_blank" rel="noopener noreferrer">来源</a></span>
         </div>
         <div v-if="item.senses.length" class="reference-line">
-          <strong>义项来源：</strong><span v-for="sense in item.senses" :key="sense.id">{{sense.meaning}}（{{sense.reviewed?'已审核':'待核实'}}<template v-if="sense.cefr"> · {{sense.cefr}}</template>）</span>
+          <strong>义项来源：</strong><span v-for="sense in item.senses" :key="sense.id">{{sense.meaning}}（{{sense.reviewed?'已审核':'待核实'}}<template v-if="sense.cefr"> · {{sense.cefr}}</template>）<template v-if="sense.evidence"> · {{sense.evidence}}</template></span>
           <a v-for="sense in item.senses.filter(s=>sourceUrl(s.source))" :key="sense.id+'-source'" :href="sourceUrl(sense.source)" target="_blank" rel="noopener noreferrer">查看出处</a>
         </div>
       </article>
