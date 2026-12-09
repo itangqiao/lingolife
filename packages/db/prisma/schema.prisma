@@ -761,6 +761,10 @@ model WordSenseExample {
 model WordSenseCollocation {
   id String @id @default(cuid())
   quizItems WordSenseCollocationQuiz[]
+  reviewLogs WordSenseCollocationReview[]
+  reviewCard Json?
+  reviewDueAt DateTime?
+  reviewVersion Int @default(0)
   senseId String
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   senseFingerprint String
@@ -800,4 +804,24 @@ model WordSenseCollocationQuiz {
   answeredAt DateTime?
   @@index([collocationId, answeredAt])
   @@index([collocationId, mode, answeredAt])
+}
+
+model WordSenseCollocationReview {
+  id String @id
+  collocationId String
+  collocation WordSenseCollocation @relation(fields: [collocationId], references: [id], onDelete: Restrict)
+  collocationVersion Int
+  collocationFingerprint String
+  senseFingerprint String
+  rating Int
+  reviewedAt DateTime
+  previousVersion Int
+  nextDueAt DateTime
+  previousCard Json
+  nextCard Json
+  phrase String
+  meaning String
+  kind String
+  example String
+  @@index([collocationId, reviewedAt])
 }

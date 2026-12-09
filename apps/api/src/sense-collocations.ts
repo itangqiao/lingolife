@@ -53,7 +53,7 @@ export async function saveCollocation(db:PrismaClient,wordId:string,senseId:stri
     const source=old&&old.sourceExampleId===(input.sourceExampleId||null)&&normalize(old.phrase)===normalize(data.phrase)
       ?{sourceExampleId:old.sourceExampleId,sourceText:old.sourceText}:await sourceData(tx,senseId,sense.fingerprint,data.phrase,input.sourceExampleId);
     if(edit){
-      const changed=await tx.wordSenseCollocation.updateMany({where:{...scope,id:edit.id,version:edit.version,archivedAt:null},data:{...data,...source,version:{increment:1}}});
+      const changed=await tx.wordSenseCollocation.updateMany({where:{...scope,id:edit.id,version:edit.version,archivedAt:null},data:{...data,...source,version:{increment:1},...(old&&old.fingerprint!==data.fingerprint?{reviewCard:Prisma.DbNull,reviewDueAt:null,reviewVersion:{increment:1}}:{})}});
       if(!changed.count)throw new ConflictException('搭配已变化，请重新读取');
     }else await tx.wordSenseCollocation.create({data:{...scope,...data,...source}});
     return {ok:true};
