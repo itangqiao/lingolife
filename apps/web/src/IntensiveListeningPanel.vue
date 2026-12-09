@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed,onMounted,onUnmounted,ref } from 'vue';
+import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 import { useWordSpeech } from './use-word-speech';
 type Level='A2'|'B1'|'B2';
 type Item={id:string;title:string;topic:string;unlocked:boolean;chapterTitle:string};
@@ -65,6 +65,7 @@ function next(){const i=order.value.indexOf(index.value??-1),target=order.value[
 function retry(){if(busy.value||!result.value)return;resetAnswer()}
 function returnCatalog(){if(!leaveAllowed())return;stopAll();lesson.value=null;resetAnswer();void load()}
 function back(){if(!leaveAllowed())return;stopAll();emit('back')}
+watch(audioError,value=>{if(value&&fullPlaying.value)stopAll()});
 onMounted(()=>void load());onUnmounted(()=>{epoch++;stopAll()});
 </script>
 <template>
