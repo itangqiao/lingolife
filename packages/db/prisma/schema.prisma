@@ -28,6 +28,7 @@ model Word {
   missionAnswer MissionAnswer?
   encounters VocabularyEncounter[]
   readingCaptures CoreReadingCapture[]
+  mediaCaptures MediaVocabularyCapture[]
   personalSenses WordSense[]
   lexemeKey String?
   lexeme Lexeme? @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
@@ -688,4 +689,18 @@ model IntensiveDictationAttempt {
  lesson StoryListeningLesson @relation(fields:[lessonId],references:[id],onDelete:Restrict)
  @@index([lessonId,turnIndex,createdAt])
  @@index([level,createdAt])
+}
+
+model MediaVocabularyCapture {
+ id String @id
+ wordId String
+ surface String
+ context String
+ title String
+ subtitleName String
+ startMs Int
+ endMs Int
+ createdAt DateTime @default(now())
+ word Word @relation(fields:[wordId],references:[id],onDelete:Restrict)
+ @@index([wordId,createdAt])
 }
