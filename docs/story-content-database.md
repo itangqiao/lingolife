@@ -40,7 +40,7 @@ The importer uses a serializable transaction. The administrative CLI is retained
 - `StorySeason`, `StoryVolume`, `StoryChapter`: stable curriculum structure.
 - `StoryRevision`: versioned metadata, JSONB scenes, paragraphs, comprehension exercises, narrative choices and conditional recalls.
 - `Lexeme`, `LexemeSense`, `StoryRevisionTarget`: reusable dictionary entries, curated forms, specific meaning/source, and ordered chapter associations.
-- `StoryAsset`: independent references to 19 existing SVG renderer assets. The actual SVG renderers remain in the web bundle; external media storage/upload is future work.
+- `StoryAsset`: independent references to 19 existing built-in SVG renderer assets. Optional scene media paths (image/GIF/video plus poster and alt text) are stored directly in the immutable `StoryRevision.payload` JSON. Media files are manually committed under `apps/web/public/media/story/<level>/<chapter>/`; the Content Studio validates local paths and media types. Binary upload from the editor remains future work.
 - Existing `Word` and vocabulary encounter tables remain the learner's personal records. The story engine matches shared dictionary entries to those records by normalized spelling/curated forms; it does not promote mastery or create personal vocabulary automatically.
 - `StoryChapterCompletion`: pinned content revision, original level/index, choice, score, answer and difficulty.
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { storyText, wordCount, recallText, type ImportedChapter, type PublishedLevel } from './story-content';
+import { storyText, wordCount, recallText, isValidStoryMediaPath, isValidStorySceneMedia, type ImportedChapter, type PublishedLevel } from './story-content';
 import { validateBundle } from './story-import';
 import { matchVocabulary } from './recurrence';
 import { lexicalEvidence, textAudit } from './story-difficulty';
@@ -127,4 +127,17 @@ test('initial import fixture retains every original chapter and recurrence link'
  assert.equal(bundle.chapters.flatMap(c=>c.targets).filter(t=>t.kind==='review').length,113);
  const invalid=structuredClone(bundle);invalid.chapters[0].targets[0].text='not-in-body';
  assert.throws(()=>validateBundle(invalid));
+});
+
+
+test('scene media accepts local typed assets and requires a static poster for motion',()=>{
+ const media={type:'gif' as const,src:'/media/story/a2/a2-01/bus-stop-rain.gif',poster:'/media/story/a2/a2-01/bus-stop-rain-poster.webp',alt:'A rainy morning at the bus stop.'};
+ assert.equal(isValidStorySceneMedia(media),true);
+ assert.equal(isValidStorySceneMedia({...media,poster:undefined}),false);
+ assert.equal(isValidStorySceneMedia({...media,src:'https://example.com/scene.gif'}),false);
+ assert.equal(isValidStorySceneMedia({...media,src:'/media/story/a2/../private/scene.gif'}),false);
+ assert.equal(isValidStorySceneMedia({...media,src:'/media/story/a2\\\\private/scene.gif'}),false);
+ assert.equal(isValidStorySceneMedia({...media,src:'/media/story/a2/a2-01/scene.mp4'}),false);
+ const video={type:'video' as const,src:'/media/story/a2/a2-01/arrival.webm',poster:'/media/story/a2/a2-01/arrival-poster.webp',alt:'The bus arrives at the rainy stop.'};
+ assert.equal(isValidStorySceneMedia(video),true);
 });
