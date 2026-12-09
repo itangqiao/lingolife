@@ -18,7 +18,8 @@
     "dictionary:ecdict": "node -r ts-node/register src/ecdict-import.ts",
     "breadth:verify-data": "node -r ts-node/register src/verify-breadth-data.ts",
     "breadth:verify-db": "node -r ts-node/register src/breadth-db.integration.ts",
-    "breadth:bootstrap": "node -r ts-node/register src/breadth-bootstrap.ts"
+    "breadth:bootstrap": "node -r ts-node/register src/breadth-bootstrap.ts",
+    "exam:audit": "node -r ts-node/register src/exam-vocabulary-audit.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",
