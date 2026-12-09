@@ -966,3 +966,20 @@ model ErrorDrillAttempt {
  @@index([issueId,createdAt])
  @@index([mode,questionId,answeredAt])
 }
+
+model ErrorRetentionAttempt {
+ id String @id
+ topicId String
+ questionId String @unique
+ stage Int
+ prompt String
+ options String[]
+ answer Int
+ explanation String
+ example String
+ selected Int?
+ correct Boolean?
+ createdAt DateTime @default(now())
+ answeredAt DateTime?
+ @@unique([topicId,stage])
+}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
+import ErrorKnowledgePanel from './ErrorKnowledgePanel.vue';
 type Kind='grammar'|'collocation'|'meaning'|'register'|'spelling';
 type Mode='recall'|'transfer-first'|'transfer-review';
 type Group={id:string;kind:Kind;quote:string;replacement:string;reason:string;title:string;attemptCount:number;suggestionCount:number;recall:boolean;lastRecall:boolean|null;transfer:'unavailable'|'available'|'pending'|'completed';firstCorrect:boolean|null};
@@ -12,6 +13,8 @@ const labels:Record<Kind,string>={grammar:'语法',collocation:'搭配',meaning:
 const modes:Record<Mode,string>={recall:'原句回练','transfer-first':'首次新语境测试','transfer-review':'新语境重复回练'};
 const catalog=ref<Catalog|null>(null),kind=ref<Kind|'all'>('all'),recurring=ref(false),page=ref(1),loading=ref(true),busy=ref(false),error=ref(''),notice=ref('');
 const question=ref<Question|null>(null),feedback=ref<Feedback|null>(null),choice=ref<number|null>(null);
+const knowledgeOpen=ref(false),knowledgeBusy=ref(false);
+watch(knowledgeBusy,v=>emit('busy',v),{flush:'sync'});
 const pageSize=15;
 const filtered=computed(()=>catalog.value?.groups.filter(g=>(kind.value==='all'||g.kind===kind.value)&&(!recurring.value||g.attemptCount>1))||[]);
 const pages=computed(()=>Math.max(1,Math.ceil(filtered.value.length/pageSize)));
@@ -46,10 +49,12 @@ function back(){if(canLeave())emit('back')}
 onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',false)});
 </script>
 <template>
-<section class="error-drill-panel" aria-label="个人错误专项训练">
+<ErrorKnowledgePanel v-if="knowledgeOpen" @back="knowledgeOpen=false;void load()" @busy="knowledgeBusy=$event"/>
+<section v-else class="error-drill-panel" aria-label="个人错误专项训练">
  <div class="row controls"><h3>个人错误专项训练</h3><button type="button" class="quiet" :disabled="busy" @click="back">返回错误档案</button></div>
  <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="sub" role="status">{{notice}}</p>
  <template v-if="!question">
+  <button type="button" :disabled="busy||loading" @click="knowledgeOpen=true">个人知识点地图与延迟检测</button>
   <p class="sub">从人工确认的建议中优先回练上次答错、尚未练习的修改组合；同一组合在不同原改写记录中重复出现才计为重复记录。</p>
   <div class="row controls"><label>错误类别 <select v-model="kind" :disabled="busy||loading"><option value="all">全部</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label><label class="check"><input v-model="recurring" type="checkbox" :disabled="busy||loading">仅重复出现</label><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新队列</button></div>
   <p v-if="loading" class="sub" role="status">正在读取训练记录…</p>
