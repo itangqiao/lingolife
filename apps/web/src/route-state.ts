@@ -72,11 +72,16 @@ export function buildRouteRecords<T>(components:Record<Page|'not-found',T>){
     {path:'/:pathMatch(.*)*',name:'not-found',component:components['not-found']},
   ];
 }
-// Only practice/story depend on mount-time query parameters. A hash jump never resets a panel.
-export function routeViewKey(name:unknown,fullPath:string){
+// Use the decoded query for both the component identity and navigation guard.
+// Reordering query keys or changing their URL encoding must not destroy a live session.
+// Array value order and null vs empty string remain significant.
+function queryIdentity(query:Query){
+  return JSON.stringify(Object.keys(query).sort().map(key=>[key,query[key]]));
+}
+export function routeViewKey(name:unknown,path:string,query:Query={}){
   const page=pageFromName(name);
   if(page==='words'||page==='sprint')return 'words';
-  return page==='practice'||page==='story'?fullPath.split('#')[0]:page;
+  return page==='practice'||page==='story'?JSON.stringify([path,queryIdentity(query)]):page;
 }
 
 export function requiresLeaveCheck(name:unknown){
@@ -90,5 +95,5 @@ export function needsSharedVocabulary(name:unknown){
 export function shouldCheckLeave(from:{name?:unknown;path:string;query:Query},to:{name?:unknown;path:string;query:Query}){
   if(!requiresLeaveCheck(from.name))return false;
   if(from.name==='banks'&&to.name==='banks')return false;
-  return from.path!==to.path||JSON.stringify(from.query)!==JSON.stringify(to.query);
+  return from.path!==to.path||queryIdentity(from.query)!==queryIdentity(to.query);
 }

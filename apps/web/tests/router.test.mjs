@@ -34,8 +34,8 @@ test('story links validate level and destination',()=>{
 test('route keys preserve bank filters and distinguish practice/story contexts',()=>{
   assert.equal(routeViewKey('banks','/wordbooks?gaps=1'),'banks');
   assert.equal(routeViewKey('banks','/wordbooks#bank-management'),'banks');
-  assert.equal(routeViewKey('story','/story?chapter=1#reader'),'/story?chapter=1');
-  assert.notEqual(routeViewKey('practice','/practice?word=a'),routeViewKey('practice','/practice?word=b'));
+  assert.equal(routeViewKey('story','/story',{chapter:'1'}),routeViewKey('story','/story',{chapter:'1'}));
+  assert.notEqual(routeViewKey('practice','/practice',{word:'a'}),routeViewKey('practice','/practice',{word:'b'}));
 });
 
 test('story children resolve and reject unknown destinations',async()=>{
@@ -96,4 +96,30 @@ test('guard protects practice context changes without blocking local bank filter
   assert.equal(shouldCheckLeave(path('practice','/practice',{word:'a'}),path('practice','/practice',{word:'b'})),true);
   assert.equal(shouldCheckLeave(path('story','/story/reading',{chapter:'a'}),path('story','/story/reading',{chapter:'a'})),false);
   for(const name of ['practice','banks','reading','reading-lab'])assert.equal(shouldCheckLeave(path(name,'/a'),path('home','/dashboard')),true);
+});
+
+test('equivalent query URLs retain the mounted session and skip exit confirmation',async()=>{
+  const component={render:()=>null};
+  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,component]));
+  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+  const key=route=>routeViewKey(route.name,route.path,route.query);
+  const first=router.resolve('/practice?word=take+off&kind=review&limit=10');
+  const reordered=router.resolve('/practice?limit=10&kind=review&word=take%20off#answer');
+  assert.equal(key(first),key(reordered));
+  assert.equal(shouldCheckLeave(first,reordered),false);
+  const changed=router.resolve('/practice?word=take+off&kind=review&limit=20');
+  assert.notEqual(key(first),key(changed));
+  assert.equal(shouldCheckLeave(first,changed),true);
+  const chapter=router.resolve('/story/reading?chapter=a&level=B1');
+  const other=router.resolve('/story/reading?level=B1&chapter=b');
+  assert.notEqual(key(chapter),key(other));
+  assert.equal(shouldCheckLeave(chapter,other),true);
+  const absent=router.resolve('/practice?bank');
+  const empty=router.resolve('/practice?bank=');
+  assert.notEqual(key(absent),key(empty));
+  assert.equal(shouldCheckLeave(absent,empty),true);
+  const a=router.resolve('/practice?word=a&word=b');
+  const b=router.resolve('/practice?word=b&word=a');
+  assert.notEqual(key(a),key(b));
+  assert.equal(shouldCheckLeave(a,b),true);
 });

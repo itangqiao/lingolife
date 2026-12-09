@@ -16,7 +16,7 @@ const activePanel=ref<{allowLeave?:(next:Page|'not-found')=>boolean;hasUnsavedWo
 const storyContext=computed(()=>readStoryContext(route.query,route.params.destination));
 const reviewWordId=computed(()=>typeof route.query.word==='string'?route.query.word:null);
 const personalTask=computed(()=>readPracticeTask(route.query));
-const contextKey=computed(()=>routeViewKey(route.name,route.fullPath));
+const contextKey=computed(()=>routeViewKey(route.name,route.path,route.query));
 
 const removeGuard=router.beforeEach((to,from)=>{
   if(shouldCheckLeave(from,to))return activePanel.value?.allowLeave?.(pageFromName(to.name))??true;
