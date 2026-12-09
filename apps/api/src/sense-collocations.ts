@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { suggestChunks } from './collocation-candidates';
+import { summarizeCollocationDiagnostics } from './collocation-diagnostics';
 
 export type CollocationKind='collocation'|'fixed'|'phrasal'|'pattern';
 export type CollocationInput={phrase:string;meaning:string;kind:CollocationKind;sourceExampleId?:string};
@@ -34,12 +35,13 @@ export async function readCollocations(db:PrismaClient,wordId:string,senseId:str
   return db.$transaction(async tx=>{
     const sense=await tx.wordSense.findFirst({where:{id:senseId,wordId},select:{fingerprint:true,archivedAt:true,part:true,word:{select:{text:true}}}});
     if(!sense)throw new NotFoundException('义项不存在');
-    const [items,sources]=await Promise.all([
+    const [items,sources,groups]=await Promise.all([
       tx.wordSenseCollocation.findMany({where:{senseId,senseFingerprint:sense.fingerprint},orderBy:[{createdAt:'asc'},{id:'asc'}],include:{sourceExample:{select:{sourceKind:true,sourceLabel:true,sourceLocation:true,sourceLevel:true,archivedAt:true}}}}),
-      tx.wordSenseExample.findMany({where:{senseId,senseFingerprint:sense.fingerprint,archivedAt:null},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,text:true}})
+      tx.wordSenseExample.findMany({where:{senseId,senseFingerprint:sense.fingerprint,archivedAt:null},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,text:true}}),
+      tx.wordSenseCollocationQuiz.groupBy({by:['collocationId','collocationVersion','collocationFingerprint','senseFingerprint','mode','correct'],where:{collocation:{senseId,senseFingerprint:sense.fingerprint},answeredAt:{not:null},correct:{not:null}},_count:{_all:true},_max:{answeredAt:true}})
     ]);
     const candidates=sense.archivedAt?[]:suggestChunks({word:sense.word.text,part:sense.part,sources,existing:items.map(row=>row.phrase)},containsPhrase);
-    return {fingerprint:sense.fingerprint,archived:!!sense.archivedAt,items,sources,candidates,candidateScanLimited:sources.length>100};
+    return {fingerprint:sense.fingerprint,archived:!!sense.archivedAt,...summarizeCollocationDiagnostics(items,groups,!!sense.archivedAt,new Date()),sources,candidates,candidateScanLimited:sources.length>100};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 export async function saveCollocation(db:PrismaClient,wordId:string,senseId:string,input:CollocationInput&{senseFingerprint:string},edit?:{id:string;version:number}){
