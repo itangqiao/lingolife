@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCurationReferences, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
+import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
 
 const source={title:'Reference',version:'2026',sourceUrl:'https://example.org',attribution:'Example attribution'};
 test('reference suggestions require exact normalized headwords and retain source-specific levels',()=>{
@@ -39,4 +39,16 @@ test('batch rows trim values, calculate stable fingerprints and reject duplicate
   assert.notEqual(rows[0].fingerprint,rows[1].fingerprint);
   assert.throws(()=>normalizeCurationItems([{wordId:'w',part:'n.',meaning:'book'},{wordId:'w',part:' n. ',meaning:' book '}]),/重复/);
   assert.throws(()=>normalizeCurationItems([{wordId:'w',part:'',meaning:'book'}]),/词性/);
+});
+
+test('summary updates group all parts by distinct word in a consistent order',()=>{
+  const grouped=groupCurationParts([
+    {wordId:'w2',part:'adj.'},
+    {wordId:'w1',part:'n.'},
+    {wordId:'w1',part:'v.'},
+    {wordId:'w1',part:'n.'},
+  ]);
+  assert.deepEqual(grouped,[['w1',['n.','v.','n.']],['w2',['adj.']]]);
+  assert.equal(grouped[0][1].reduce(mergeWordPartSummary,'adv.'),'adv.; n.; v.');
+  assert.deepEqual(groupCurationParts([]),[]);
 });

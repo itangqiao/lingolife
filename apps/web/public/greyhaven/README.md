@@ -1,0 +1,3 @@
+# Greyhaven visual assets
+
+Four original local SVG environment illustrations; no external downloads, official game artwork, or new packages. They are provisional stylized background assets, not final character concept art. Keep all scene IDs stable; replace the files or update the manifest in `src/greyhaven-art.ts` to introduce licensed WebP/AVIF art. Source, usage rights, and author should be documented for any replacement. The inline scene drawings remain as fallback. Static display is default; optional GSAP transitions respect reduced-motion preference. The v2 save stores scene IDs with choices; three-entry unversioned saves are ambiguous, so only two confirmed choices are restored and the original v1 key remains untouched.
