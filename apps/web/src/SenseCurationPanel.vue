@@ -10,7 +10,7 @@ type Draft={part:string;meaning:string;example:string;selected:boolean};
 const props=defineProps<{banks:Bank[];currentBankId:string|null}>();
 const emit=defineEmits<{saved:[]}>();
 const expanded=ref(false),bankId=ref(props.currentBankId||props.banks[0]?.id||''),userPickedBank=ref(false);
-const result=ref<Result|null>(null),drafts=ref<Record<string,Draft>>({});
+const result=ref<Result|null>(null),drafts=ref<Record<string,Draft[]>>({});
 const offset=ref(0),limit=50,query=ref(''),appliedQuery=ref('');
 const loading=ref(false),saving=ref(false),error=ref(''),notice=ref('');
 const pageCount=computed(()=>Math.max(1,Math.ceil((result.value?.total||0)/limit)));
