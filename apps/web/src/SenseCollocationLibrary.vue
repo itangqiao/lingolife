@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import CollocationProductionHistory from './CollocationProductionHistory.vue';
 const props=defineProps<{wordId:string;senseId:string;wordText:string;archived:boolean}>();
 type Kind='collocation'|'fixed'|'phrasal'|'pattern';
 const kinds:{value:Kind;label:string}[]=[{value:'collocation',label:'常用搭配'},{value:'fixed',label:'固定短语'},{value:'phrasal',label:'短语动词'},{value:'pattern',label:'表达结构'}];
+type Score={attempts:number;correct:number;accuracy:number|null;lastAnsweredAt:string|null};
+type Diagnostic={cloze:Score;recall:Score;contrast:Score;production:Score;historicalAttempts:number;status:'paused'|'new'|'due'|'scheduled';memory:{stability:number;difficulty:number;retrievability:number;reps:number;lapses:number;lastReviewedAt:string;dueAt:string}|null};
 type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';
-type Item={mastery:Mastery;corpusEvidence:null|{sourceUrl:string;headword:string;pos:string;partner:string;count:number;logDice:number};id:string;phrase:string;meaning:string;kind:Kind;sourceExampleId:string|null;sourceText:string|null;sourceExample:{sourceKind:string;sourceLabel:string|null;sourceLocation:string|null;sourceLevel:string|null;archivedAt:string|null}|null;archivedAt:string|null;version:number};
+type Item={mastery:Mastery;corpusEvidence:null|{sourceUrl:string;headword:string;pos:string;partner:string;count:number;logDice:number};diagnostic:Diagnostic;reviewDueAt:string|null;id:string;phrase:string;meaning:string;kind:Kind;sourceExampleId:string|null;sourceText:string|null;sourceExample:{sourceKind:string;sourceLabel:string|null;sourceLocation:string|null;sourceLevel:string|null;archivedAt:string|null}|null;archivedAt:string|null;version:number};
 type Candidate={phrase:string;sourceExampleId:string;sourceText:string;occurrences:number;referenceMeaning?:string;referenceLabel?:string;referenceLevel?:string;kind:'editorial'|'fragment'};
-type Report={fingerprint:string;archived:boolean;items:Item[];sources:{id:string;text:string}[];candidates:Candidate[];candidateScanLimited:boolean};
+type Report={asOf:string;summary:{active:number;due:number;newCount:number;scheduled:number;clozePracticed:number;recallPracticed:number;contrastPracticed:number;productionPracticed:number};fingerprint:string;archived:boolean;items:Item[];sources:{id:string;text:string}[];candidates:Candidate[];candidateScanLimited:boolean};
 const opened=ref(false),busy=ref(false),error=ref(''),showArchived=ref(false),report=ref<Report|null>(null),editing=ref<Item|null>(null);
 const blank=()=>({phrase:'',meaning:'',kind:'collocation' as Kind,sourceExampleId:''});
 const draft=ref(blank());
@@ -45,6 +48,9 @@ function archive(row:Item){void run(async()=>{
  if(editing.value?.id===row.id)reset();
  await load();
 })}
+function scoreLabel(s:Score){return s.attempts?s.correct+' / '+s.attempts+' · '+Math.round((s.accuracy??0)*100)+'%':'暂无作答'}
+function dateLabel(s:string|null){return s?new Date(s).toLocaleString():'—'}
+function statusLabel(status:Diagnostic['status']){return ({paused:'暂停复习',new:'待学习',due:'已到期',scheduled:'已安排复习'})[status]}
 function setMastery(row:Item,event:Event){void run(async()=>{
  if(!report.value||props.archived||report.value.archived||row.archivedAt)return;
  const mastery=(event.target as HTMLSelectElement).value;
@@ -61,12 +67,35 @@ function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
    <p v-if="busy" role="status" class="sub">正在处理…</p>
    <template v-if="report">
     <div class="row"><span class="sub">{{report.items.filter(r=>!r.archivedAt).length}} 条有效搭配</span><label class="sub"><input type="checkbox" v-model="showArchived"> 显示归档</label><button class="quiet" type="button" :disabled="busy" @click="run(load)">刷新</button></div>
+    <CollocationProductionHistory :word-id="wordId" :sense-id="senseId" />
+    <section class="chunk-diagnostics" aria-label="搭配学习概况">
+     <strong>学习概况</strong>
+     <div class="chunk-metrics"><div><strong>{{report.summary.due}}</strong><span>已到期</span></div><div><strong>{{report.summary.newCount}}</strong><span>待学习</span></div><div><strong>{{report.summary.scheduled}}</strong><span>已安排</span></div><div><strong>{{report.summary.recallPracticed}} / {{report.summary.active}}</strong><span>已练回忆</span></div></div>
+     <p class="sub">填空覆盖 {{report.summary.clozePracticed}} / {{report.summary.active}} · 辨析覆盖 {{report.summary.contrastPracticed}} / {{report.summary.active}} · 造句覆盖 {{report.summary.productionPracticed}} / {{report.summary.active}}；统计截至 {{dateLabel(report.asOf)}}，仅当前有效搭配计入概况。</p>
+    </section>
     <article v-for="row in visible" :key="row.id" class="chunk">
      <span class="sub">{{kindLabel(row.kind)}}{{row.archivedAt?' · 已归档':''}}</span><strong>{{row.phrase}}</strong><span>{{row.meaning}}</span>
+     <div class="chunk-evidence">
+      <p class="sub">{{statusLabel(row.diagnostic.status)}}<template v-if="row.reviewDueAt"> · {{row.diagnostic.status==='paused'?'原计划':'下次'}} {{dateLabel(row.reviewDueAt)}}</template></p>
+      <div class="chunk-score"><span>语境填空</span><strong>{{scoreLabel(row.diagnostic.cloze)}}</strong></div>
+      <progress v-if="row.diagnostic.cloze.attempts" :value="row.diagnostic.cloze.correct" :max="row.diagnostic.cloze.attempts" aria-label="语境填空正确率"/>
+      <div class="chunk-score"><span>中译英回忆</span><strong>{{scoreLabel(row.diagnostic.recall)}}</strong></div>
+      <progress v-if="row.diagnostic.recall.attempts" :value="row.diagnostic.recall.correct" :max="row.diagnostic.recall.attempts" aria-label="中译英回忆正确率"/>
+      <div class="chunk-score"><span>搭配辨析</span><strong>{{scoreLabel(row.diagnostic.contrast)}}</strong></div>
+      <progress v-if="row.diagnostic.contrast.attempts" :value="row.diagnostic.contrast.correct" :max="row.diagnostic.contrast.attempts" aria-label="搭配辨析正确率"/>
+      <div class="chunk-score"><span>造句词块命中</span><strong>{{scoreLabel(row.diagnostic.production)}}</strong></div>
+      <progress v-if="row.diagnostic.production.attempts" :value="row.diagnostic.production.correct" :max="row.diagnostic.production.attempts" aria-label="造句目标词块命中率"/>
+      <p v-if="row.diagnostic.production.attempts" class="sub">仅词面命中证据，不代表语法或表达正确。</p>
+      <details><summary class="sub">记忆模型与历史证据</summary>
+       <template v-if="row.diagnostic.memory"><p>FSRS 估算当前回忆概率：{{Math.round(row.diagnostic.memory.retrievability*100)}}%</p><p class="sub">稳定性 {{row.diagnostic.memory.stability.toFixed(2)}} 天 · 难度 {{row.diagnostic.memory.difficulty.toFixed(2)}} · 复习 {{row.diagnostic.memory.reps}} 次 · 遗忘 {{row.diagnostic.memory.lapses}} 次</p><p class="sub">最后复习 {{dateLabel(row.diagnostic.memory.lastReviewedAt)}}。估算值随时间变化，由自评记录推算。</p></template><p v-else class="sub">暂无 FSRS 记忆估算，请完成自评复习。</p>
+       <p class="sub">最近填空 {{dateLabel(row.diagnostic.cloze.lastAnsweredAt)}} · 最近中译英 {{dateLabel(row.diagnostic.recall.lastAnsweredAt)}} · 最近辨析 {{dateLabel(row.diagnostic.contrast.lastAnsweredAt)}} · 最近造句 {{dateLabel(row.diagnostic.production.lastAnsweredAt)}}</p>
+       <p class="sub">旧版本已答 {{row.diagnostic.historicalAttempts}} 次（保留历史，排除出当前成绩）；客观题分数与自评记忆估算独立。</p>
+      </details>
+     </div>
      <details v-if="row.sourceText"><summary class="sub">例句出处{{row.sourceExample?.sourceLabel?' · '+row.sourceExample.sourceLabel:''}}{{row.sourceExample?.archivedAt?' · 来源已归档':''}}</summary><p>{{row.sourceText}}</p><p v-if="row.sourceExample?.sourceLocation" class="sub">{{row.sourceExample.sourceLocation}}</p></details>
      <span v-else-if="row.corpusEvidence" class="sub">OANC 参考：{{row.corpusEvidence.headword}} · {{row.corpusEvidence.partner}} · {{row.corpusEvidence.count}} 次（收藏时确认）</span>
      <span v-else class="sub">人工录入</span>
-     <label v-if="!archived&&!report.archived&&!row.archivedAt">搭配掌握度 <select :value="row.mastery" :disabled="busy" @change="setMastery(row,$event)"><option value="NEW">½ 星 · 待学</option><option value="PASSIVE">1 星 · 能理解</option><option value="LEARNING">2 星 · 正在运用</option><option value="ACTIVE">3 星 · 能主动使用</option></select></label>
+     <label v-if="!archived&&!report.archived&&!row.archivedAt">搭配掌握度（自评，独立于 FSRS） <select :value="row.mastery" :disabled="busy" @change="setMastery(row,$event)"><option value="NEW">½ 星 · 待学</option><option value="PASSIVE">1 星 · 能理解</option><option value="LEARNING">2 星 · 正在运用</option><option value="ACTIVE">3 星 · 能主动使用</option></select></label>
      <div v-if="!archived&&!report.archived" class="row"><button v-if="!row.archivedAt" class="quiet" type="button" :disabled="busy" @click="edit(row)">编辑</button><button class="quiet" type="button" :disabled="busy" @click="archive(row)">{{row.archivedAt?'恢复':'归档'}}</button></div>
     </article>
     <p v-if="!visible.length" class="sub">当前没有搭配记录。</p>
@@ -95,5 +124,5 @@ function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
  </section>
 </template>
 <style scoped>
-.collocation-library{margin:10px 0;overflow-wrap:anywhere}.chunk{display:grid;gap:4px;padding:10px 0;border-top:1px solid #8884}.collocation-library form,.collocation-library form label{display:grid;gap:6px}.collocation-library form{border-top:1px solid #8884;padding-top:10px}.collocation-library .row{flex-wrap:wrap}.collocation-library select,.collocation-library input:not([type=checkbox]),.collocation-library textarea{width:100%;min-width:0;box-sizing:border-box}
+.collocation-library{margin:10px 0;overflow-wrap:anywhere}.chunk-diagnostics,.chunk-evidence{border:1px solid #8884;border-radius:8px;padding:10px;margin:6px 0}.chunk-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.chunk-metrics div{display:grid;gap:3px}.chunk-metrics span,.chunk-score{font-size:.85rem}.chunk-score{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:5px 0}.chunk-evidence progress{width:100%;height:6px}.chunk{display:grid;gap:4px;padding:10px 0;border-top:1px solid #8884}.collocation-library form,.collocation-library form label{display:grid;gap:6px}.collocation-library form{border-top:1px solid #8884;padding-top:10px}.collocation-library .row{flex-wrap:wrap}.collocation-library select,.collocation-library input:not([type=checkbox]),.collocation-library textarea{width:100%;min-width:0;box-sizing:border-box}
 </style>
