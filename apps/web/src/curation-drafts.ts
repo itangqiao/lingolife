@@ -24,3 +24,16 @@ export function restoreDraft(entry:DraftEntry,text:string):CurationDraft[]{
 export function remainingAfterSave(drafts:readonly CurationDraft[]):CurationDraft[]{
   return drafts.filter(d=>!d.selected).map(d=>({...d}));
 }
+
+export function selectedBankDrafts(entries:readonly DraftEntry[],bankId:string){
+  return entries.filter(e=>e.bankId===bankId).flatMap(e=>e.drafts.filter(d=>d.selected).map(d=>({wordId:e.wordId,expectedText:e.text,part:d.part.trim(),meaning:d.meaning.trim(),example:d.example.trim()})));
+}
+export function countInvalidSelection(items:ReturnType<typeof selectedBankDrafts>){
+  const seen=new Set<string>();let invalid=0;
+  for(const item of items){
+    const key=JSON.stringify([item.wordId,item.part,item.meaning]);
+    if(!item.part||!item.meaning||item.part.length>100||item.meaning.length>2000||item.example.length>4000||seen.has(key))invalid++;
+    seen.add(key);
+  }
+  return invalid;
+}

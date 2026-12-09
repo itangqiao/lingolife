@@ -25,3 +25,13 @@ test('successful partial saves remove only selected drafts',()=>{
   assert.deepEqual(remainingAfterSave([draft('记录',true),draft('唱片'),draft('档案',true)]),[draft('唱片')]);
   assert.deepEqual(remainingAfterSave([draft('记录',true)]),[]);
 });
+
+import { selectedBankDrafts,countInvalidSelection } from '../src/curation-drafts.ts';
+test('cross-page selection includes only the current bank and preserves cached word identity',()=>{
+ const d={part:' n. ',meaning:' 书 ',example:' example ',selected:true};
+ const rows=[{bankId:'a',wordId:'w1',text:'book',drafts:[d,{...d,selected:false}]},{bankId:'a',wordId:'w2',text:'record',drafts:[d]},{bankId:'b',wordId:'w1',text:'book',drafts:[d]}];
+ const selected=selectedBankDrafts(rows,'a');
+ assert.deepEqual(selected.map(x=>[x.wordId,x.expectedText,x.part,x.meaning]),[['w1','book','n.','书'],['w2','record','n.','书']]);
+ assert.equal(countInvalidSelection(selected),0);
+ assert.equal(countInvalidSelection([...selected,selected[0],{...selected[1],meaning:''}]),2);
+});
