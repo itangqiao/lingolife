@@ -695,6 +695,7 @@ model MediaVocabularyCapture {
  id String @id
  wordId String
  surface String
+ matchKind String @default("exact")
  context String
  title String
  subtitleName String
