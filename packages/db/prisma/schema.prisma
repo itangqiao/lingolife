@@ -249,6 +249,7 @@ model Lexeme {
   profiles LexemeProfile[]
   pronunciations LexemePronunciation[]
   frequencies LexemeFrequency[]
+  corpusCollocations LexemeCorpusCollocation[]
 }
 
 model LexemeSense {
@@ -806,5 +807,36 @@ model LexemeFrequency {
   lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
   @@id([snapshotId, lexemeKey])
   @@unique([snapshotId, rank])
+  @@index([lexemeKey])
+}
+
+model CorpusCollocationSnapshot {
+  id String @id
+  sourceKey String
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  methodVersion String
+  meta Json
+  headwordCount Int
+  groupCount Int
+  pairCount Int
+  importedAt DateTime @default(now())
+  groups LexemeCorpusCollocation[]
+  @@index([sourceKey, importedAt])
+}
+
+model LexemeCorpusCollocation {
+  snapshotId String
+  lexemeKey String
+  pos String
+  headword String
+  frequency Int
+  partners Json
+  digest String
+  snapshot CorpusCollocationSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([snapshotId, lexemeKey, pos])
   @@index([lexemeKey])
 }

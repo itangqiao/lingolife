@@ -12,7 +12,8 @@
     "profile:import": "node -r ts-node/register src/vocabulary-profile-import.ts",
     "exam:import": "node -r ts-node/register src/exam-wordlist-import.ts",
     "pronunciation:import": "node -r ts-node/register src/pronunciation-import.ts",
-    "frequency:oanc": "node -r ts-node/register src/oanc-frequency-import.ts"
+    "frequency:oanc": "node -r ts-node/register src/oanc-frequency-import.ts",
+    "collocations:oanc": "node -r ts-node/register src/oanc-collocation-import.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",

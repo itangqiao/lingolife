@@ -26,7 +26,7 @@ npm run frequency:oanc -w @lingolife/api -- /tmp/oanc_wordfreq_written.csv --app
 - GET /api/vocabulary/frequency/queue?snapshotId=...&band=3&mode=ready&page=1：按快照、千词区间及真实掌握度筛选，每页 100 条。mode=all/new/ready；new 包含未登记或 NEW 词；ready 仅已存在释义的 NEW 词。词头精确匹配个人 Word.normalized，不将词形命中视为掌握。
 - 本轮 API 可供万词速览调用；前端尚未接入。新词缺少释义时需要补全资料。
 
-Lingevo 公布书面词表 31,754 行，覆盖约 390 万书面词元，偏美国杂志语体；非人工校对。该数量不是独立词头数。口语表、搭配 JSON、其他语料适配器后续增加，不与书面词频直接混排。
+Lingevo 公布书面词表 31,754 行，覆盖约 390 万书面词元，偏美国杂志语体；非人工校对。该数量不是独立词头数。口语表、其他语料适配器后续增加，不与书面词频直接混排。搭配 JSON 独立导入，见下节。
 
 ## 可选旧适配器：wordfreq
 
@@ -40,3 +40,16 @@ cd apps/api
 node -r ts-node/register src/frequency-wordlist-import.ts /tmp/lingolife-frequency.json
 # 显式 --apply 才写入
 ```
+
+## OANC 搭配参考
+
+下载 https://lingevo.com/resources/oanc/oanc_collocations.json （上游资源页 https://lingevo.com/resources/），保留原文件与双方署名；完整格式由 https://lingevo.com/resources/oanc/build_oanc.py 的 REL 映射、meta 和 entries 定义。使用完整 JSON，而非裁剪后的 web 版。先升级数据库：
+```sh
+npm run db:generate
+npm run db:migrate
+npm run collocations:oanc -w @lingolife/api -- /tmp/oanc_collocations.json
+npm run collocations:oanc -w @lingolife/api -- /tmp/oanc_collocations.json --apply
+```
+默认只预览；显式写入时创建来源快照、共享词头及按词性分组的语料记录，不创建个人 Word、WordSense 或 WordSenseCollocation，不改变任何学习状态。原始 lemma、POS、head frequency、relation、partner、joint count 和 logDice 保留；按文件 SHA-256 固定快照，重复导入核对组数与组摘要。导入有大小、关系枚举、数值及重复校验，备份导出包含新表。
+
+GET /api/words/:id/corpus-collocations 可查个人词条的精确规范化词头，默认最新快照，可传 snapshotId 查历史版本。目标词库编辑个人词条时可展开「语料搭配参考」，按词性/关系显示关联词、原始共现次数和 logDice；支持按强度或共现频次排序，默认显示计数至少 10 的条目，可展开低频条目。短语提示按上游关系方向组合词头与搭配词，仅表示词元关联，不还原实际原句、词形、冠词或句法结构。语料未经人工校对；logDice 不是语义正确率，方向映射不等同可直接套用的表达。中文义项、例句及个人搭配收藏须独立确认，后续再接入速览与确认收藏流程。
