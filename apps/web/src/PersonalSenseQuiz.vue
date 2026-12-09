@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
+import CollocationRevision from './CollocationRevision.vue';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number;senseId?:string;initialMode?:'meaning'|'blank'|'mixed'}>();
 type Mode='meaning'|'blank'|'mixed'|'novel'|'collocation'|'collocation-recall'|'collocation-contrast'|'collocation-production';
 type Item={novelContext?:boolean;id:string;kind:'meaning'|'blank'|'choice'|'production';targetPhrase?:string;prompt:string;options:string[];part:string;wordText?:string;clue?:string};
@@ -94,6 +95,7 @@ function finish(){
        <strong>自然表达参考</strong><p class="production-text">{{modelFeedback.feedback.natural}}</p>
        <article v-for="(issue,i) in modelFeedback.feedback.issues" :key="i" class="model-issue"><strong>{{categories[issue.category]??issue.category}}</strong><p class="production-text">{{issue.excerpt}} → {{issue.replacement||'（删除）'}}</p><p>{{issue.reason}}</p></article>
        <p v-if="!modelFeedback.feedback.issues.length" class="sub">模型未列出具体修改项。</p><p>{{modelFeedback.feedback.note}}</p>
+       <CollocationRevision v-if="item&&feedback.response" :key="item.id" :quiz-id="item.id" :original="feedback.response" />
       </template>
      </section>
      <button type="button" :disabled="busy" @click="next">{{index+1===items.length?'查看结果':'下一题'}}</button>

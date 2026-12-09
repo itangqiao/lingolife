@@ -834,8 +834,17 @@ model WordSenseCollocationReview {
 
 model WordSenseCollocationFeedback {
   quizId String @id
+  revision WordSenseCollocationRevision?
   quiz WordSenseCollocationQuiz @relation(fields: [quizId], references: [id], onDelete: Restrict)
   provider String
   feedback Json
+  createdAt DateTime @default(now())
+}
+
+model WordSenseCollocationRevision {
+  quizId String @id
+  feedback WordSenseCollocationFeedback @relation(fields: [quizId], references: [quizId], onDelete: Restrict)
+  response String
+  targetHit Boolean
   createdAt DateTime @default(now())
 }

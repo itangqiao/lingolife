@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import CollocationProductionHistory from './CollocationProductionHistory.vue';
 const props=defineProps<{wordId:string;senseId:string;wordText:string;archived:boolean}>();
 type Kind='collocation'|'fixed'|'phrasal'|'pattern';
 const kinds:{value:Kind;label:string}[]=[{value:'collocation',label:'常用搭配'},{value:'fixed',label:'固定短语'},{value:'phrasal',label:'短语动词'},{value:'pattern',label:'表达结构'}];
@@ -60,6 +61,7 @@ function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
    <p v-if="busy" role="status" class="sub">正在处理…</p>
    <template v-if="report">
     <div class="row"><span class="sub">{{report.items.filter(r=>!r.archivedAt).length}} 条有效搭配</span><label class="sub"><input type="checkbox" v-model="showArchived"> 显示归档</label><button class="quiet" type="button" :disabled="busy" @click="run(load)">刷新</button></div>
+    <CollocationProductionHistory :word-id="wordId" :sense-id="senseId" />
     <section class="chunk-diagnostics" aria-label="搭配学习概况">
      <strong>学习概况</strong>
      <div class="chunk-metrics"><div><strong>{{report.summary.due}}</strong><span>已到期</span></div><div><strong>{{report.summary.newCount}}</strong><span>待学习</span></div><div><strong>{{report.summary.scheduled}}</strong><span>已安排</span></div><div><strong>{{report.summary.recallPracticed}} / {{report.summary.active}}</strong><span>已练回忆</span></div></div>
