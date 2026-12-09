@@ -6,6 +6,7 @@ import { normalizeName, normalizeWord } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
 import { ratePersonalSense, personalSenseQueue } from './personal-sense-srs';
+import { senseReference } from './personal-sense-reference';
 import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
@@ -151,6 +152,17 @@ export class AppController {
     const limit=rawLimit===undefined?10:Number(rawLimit);
     if(rawLimit!==undefined&&(typeof rawLimit!=='string'||!Number.isInteger(limit)||limit<1||limit>10))throw new BadRequestException('每轮义项数须为 1–10');
     return personalSenseQueue(this.db,bankId,new Date(),limit);
+  }
+  @Get('words/:id/sense-reference') async wordSenseReference(@Param('id') id:string){
+    const word=await this.db.word.findUnique({where:{id},select:{
+      normalized:true,part:true,meaning:true,example:true,
+      lexeme:{select:{profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true}},senses:{orderBy:{meaning:'asc'},select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}
+    }});
+    if(!word)throw new NotFoundException('词汇不存在');
+    const reference=senseReference(word,word.lexeme?.profiles||[],word.lexeme?.senses||[]);
+    const ids=[...new Set(reference.profiles.map(p=>p.sourceId))];
+    const sources=await this.db.vocabularyProfileSource.findMany({where:{id:{in:ids}},select:{id:true,title:true,version:true,sourceUrl:true,attribution:true}});
+    return {...reference,sources};
   }
   @Get('words/:id/senses') async wordSenses(@Param('id') id:string){
     if(!await this.db.word.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词汇不存在');
