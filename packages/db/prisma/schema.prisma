@@ -246,6 +246,7 @@ model Lexeme {
   senses LexemeSense[]
   words Word[]
   profiles LexemeProfile[]
+  pronunciations LexemePronunciation[]
 }
 
 model LexemeSense {
@@ -617,4 +618,29 @@ model WordSenseQuiz {
   answeredAt DateTime?
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   @@index([senseId, kind, answeredAt])
+}
+
+model PronunciationSource {
+  id String @id
+  title String
+  version String
+  locale String
+  sourceUrl String
+  license String
+  attribution String
+  blobSha String
+  importedAt DateTime @default(now())
+  entries LexemePronunciation[]
+}
+
+model LexemePronunciation {
+  sourceId String
+  rowNumber Int
+  lexemeKey String
+  headword String
+  ipa String[]
+  source PronunciationSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([sourceId,rowNumber])
+  @@index([lexemeKey])
 }
