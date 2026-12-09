@@ -49,15 +49,15 @@ const focusFinished=computed(()=>focusActive.value&&focusIndex.value>=focusIds.v
 const focusMeaningVisible=computed(()=>!focusHidden.value||focusRevealed.value);
 const focusCanRecognize=computed(()=>!!focusWord.value&&focusWord.value.mastery==='NEW'&&hasMeaning(focusWord.value));
 const focusMasteryLabel=computed(()=>masteryFilters.find(item=>item.value===focusWord.value?.mastery)?.label??'—');
-function focusRegionNow(){void nextTick(()=>focusRegion.value?.focus({preventScroll:true}))}
+function focusRegionNow(scroll=false){void nextTick(()=>{if(scroll)focusRegion.value?.scrollIntoView({block:'start'});focusRegion.value?.focus({preventScroll:true})})}
 function startFocus(){
  if(busy.value||wordsLoading.value||editing.value||adding.value||!paged.value.length)return;
- focusIds.value=focusQueue(paged.value);focusIndex.value=0;focusRevealed.value=false;focusPromoted.value=[];error.value='';stop();focusRegionNow();
+ focusIds.value=focusQueue(paged.value);focusIndex.value=0;focusRevealed.value=false;focusPromoted.value=[];error.value='';stop();focusRegionNow(true);
 }
 function closeFocus(restoreFocus=true){
  if(busy.value)return;
  stop();focusIds.value=[];focusIndex.value=0;focusRevealed.value=false;focusPromoted.value=[];
- if(restoreFocus)void nextTick(()=>focusStartButton.value?.focus({preventScroll:true}));
+ if(restoreFocus)void nextTick(()=>{focusStartButton.value?.scrollIntoView({block:'nearest'});focusStartButton.value?.focus({preventScroll:true})});
 }
 function moveFocus(delta:number){
  if(busy.value||!focusActive.value)return;
