@@ -37,7 +37,7 @@ defineExpose({allowLeave});
 </section>
 </template>
 <style scoped>
-.missions{min-width:0}
+.missions{min-width:0;container:mission-layout / inline-size}
 .mission-head,.tabs{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .mission-panel-head{margin:0 0 14px}
 .tabs{justify-content:flex-start;margin:12px 0 0}
@@ -65,7 +65,7 @@ defineExpose({allowLeave});
 .mission-card-footer button{font-size:13px;min-height:36px;padding:8px 10px;white-space:nowrap}
 .selected{outline:2px solid #6276c7;outline-offset:-2px}
 .reward{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin:8px 0}
-@media(max-width:1150px) and (min-width:801px){.mission-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:800px){.mission-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:520px){.mission-grid{grid-template-columns:1fr;grid-auto-rows:auto}.metrics{gap:6px}.metrics>div{padding:9px 7px}.metrics small{font-size:12px}.metrics strong{font-size:20px}.missions{padding:14px}}
+@container mission-layout (max-width:699px){.mission-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container mission-layout (max-width:439px){.mission-grid{grid-template-columns:1fr;grid-auto-rows:auto}.metrics{gap:6px}.metrics>div{padding:9px 7px}.metrics small{font-size:12px}.metrics strong{font-size:20px}}
+@media(max-width:520px){.missions{padding:14px}}
 </style>

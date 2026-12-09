@@ -56,3 +56,17 @@ test('appending pasted drafts preserves existing content and selection and remov
  assert.deepEqual(appendPastedDrafts([empty,existing],[incoming]),[existing,draft('唱片')]);
  assert.equal(incoming.selected,true);
 });
+
+import { pasteHeadwords, mergePasteTargets } from '../src/curation-drafts.ts';
+test('whole-bank lookup uses unique literal headwords and enforces bounds',()=>{
+ assert.deepEqual(pasteHeadwords('\uFEFFbook\tn.\t书\r\nbook\tv.\t预订\nBook\tn.\t书\n\tx\ty\n'+'x'.repeat(201)+'\tn.\t义'),['book','Book']);
+ assert.deepEqual(pasteHeadwords('a\tn.\t甲\nb\tn.\t乙',1),[]);
+});
+test('lookup merges off-page drafts from the selected bank and clears selection for renamed words',()=>{
+ const found=[{wordId:'w1',text:'book',existing:[]},{wordId:'w2',text:'recorded',existing:[{part:'n.',meaning:'旧义'}]}];
+ const cache=[entry('a','w1',[draft('书')],'book'),entry('a','w2',[draft('记录',true)],'record'),entry('b','w2',[draft('他库')],'recorded')];
+ const targets=mergePasteTargets(found,cache,'a',[{wordId:'w1',text:'book',drafts:[draft('本页编辑',true)],existing:[]}]);
+ assert.deepEqual(targets.map(t=>t.drafts),[[draft('本页编辑',true)],[draft('记录')]]);
+ const plan=planDraftPaste('recorded\tn.\t旧义\nrecorded\tv.\t录制',targets);
+ assert.equal(plan.rows[0].wordId,'w2');assert.equal(plan.issues.length,1);
+});

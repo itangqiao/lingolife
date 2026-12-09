@@ -56,6 +56,7 @@ class FillSenseExampleDto { @IsString() @MaxLength(4000) example!:string; @IsInt
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsOptional() @IsString() @MaxLength(200) expectedText?:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
+class SenseCurationLookupDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({each:true}) @MaxLength(200,{each:true}) words!:string[]; }
 class SenseCurationDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>SenseCurationItemDto) items!:SenseCurationItemDto[]; }
 class ReferenceBackfillItemDto { @IsString() @MaxLength(100) wordId!:string; @IsIn(['part','meaning']) field!:BackfillField; @IsString() @MaxLength(64) token!:string; }
 class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>ReferenceBackfillItemDto) items!:ReferenceBackfillItemDto[]; }
@@ -470,6 +471,13 @@ export class AppController {
       }}}})
     ]);
     return {bankId:id,offset,limit,filter,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses, ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
+  }
+  @Post('banks/:id/sense-curation/lookup') async lookupBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationLookupDto){
+    const texts=[...new Set(dto.words.map(word=>word.trim()).filter(Boolean))];
+    if(!texts.length)throw new BadRequestException('至少提供一个词头');
+    if(!await this.db.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
+    const members=await this.db.bankWord.findMany({where:{bankId:id,word:{text:{in:texts}}},select:{word:{select:{id:true,text:true,personalSenses:{select:{part:true,meaning:true}}}}}});
+    return {bankId:id,items:members.filter(({word})=>texts.includes(word.text)).map(({word})=>({wordId:word.id,text:word.text,existing:word.personalSenses}))};
   }
   @Post('banks/:id/sense-curation') async saveBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationDto){
     let items;try{items=normalizeCurationItems(dto.items)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}

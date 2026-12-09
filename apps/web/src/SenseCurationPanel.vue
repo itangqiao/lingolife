@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
-import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, planDraftPaste, appendPastedDrafts, type DraftEntry } from './curation-drafts';
+import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, planDraftPaste, appendPastedDrafts, pasteHeadwords, mergePasteTargets, type LookupTarget, type DraftEntry } from './curation-drafts';
 import { planBatchSelection, batchPreviewCounts } from './curation-batch';
 type Bank={id:string;name:string;words:unknown[]};
 type Profile={headword:string;pos:string;cefr:string;sourceId:string;source:{title:string;version:string;sourceUrl:string;attribution:string}};
@@ -19,7 +19,11 @@ const loading=ref(false),saving=ref(false),error=ref(''),notice=ref('');
 const filter=ref<CurationFilter>('all');
 const filterOptions:{value:CurationFilter;label:string}[]=[{value:'all',label:'全部词条'},{value:'unbuilt',label:'待建卡（无有效个人义项）'},{value:'built',label:'已有有效个人义项'},{value:'part',label:'原词条缺词性'},{value:'meaning',label:'原词条缺释义'},{value:'phonetic',label:'原词条缺音标'},{value:'example',label:'原词条缺例句'}];
 const batchLimit=100;
-const pasteText=ref(''),pasteMessage=ref('');
+const pasteText=ref(''),pasteMessage=ref(''),pasteError=ref(''),pasteLoading=ref(false);
+const pasteLookup=ref<{bankId:string;raw:string;items:LookupTarget[]}|null>(null);
+let pasteVersion=0;
+function invalidatePaste(){pasteVersion++;pasteLookup.value=null;pasteLoading.value=false;pasteError.value='';}
+watch([pasteText,bankId],invalidatePaste,{flush:'sync'});
 const previewOpen=ref(false),previewHeading=ref<HTMLElement|null>(null),savedBank=ref('');
 const cachedDrafts=ref<DraftEntry[]>([]),storageWarning=ref(''),renameWarning=ref('');
 const bankDrafts=computed(()=>cachedDrafts.value.filter(entry=>entry.bankId===bankId.value));
@@ -40,7 +44,7 @@ function persistDraft(entry:DraftEntry){
 function guardUnload(event:BeforeUnloadEvent){if(unsynced){event.preventDefault();event.returnValue=''}}
 onMounted(()=>window.addEventListener('beforeunload',guardUnload));
 onBeforeUnmount(()=>window.removeEventListener('beforeunload',guardUnload));
-function clearPage(){pasteMessage.value='';hydrating=true;previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
+function clearPage(){invalidatePaste();pasteMessage.value='';hydrating=true;previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
 function canLeavePage(){return !loading.value&&!saving.value}
 function storeChangedDrafts(){
   if(hydrating||!result.value)return;
@@ -55,18 +59,45 @@ watch(drafts,storeChangedDrafts,{deep:true,flush:'sync'});
 clearPage();
 const pageCount=computed(()=>Math.max(1,Math.ceil((result.value?.matchedTotal||0)/limit)));
 const page=computed(()=>Math.floor(offset.value/limit)+1);
-const pastePlan=computed(()=>planDraftPaste(pasteText.value,(result.value?.items||[]).map(item=>({wordId:item.word.id,text:item.word.text,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses})),batchLimit));
-function applyPastedDrafts(){
-  if(loading.value||saving.value||result.value?.bankId!==bankId.value)return;
+const pasteHeads=computed(()=>pasteHeadwords(pasteText.value,batchLimit));
+const pasteReady=computed(()=>pasteLookup.value?.bankId===bankId.value&&pasteLookup.value.raw===pasteText.value);
+const pasteTargets=computed(()=>mergePasteTargets(pasteReady.value?(pasteLookup.value?.items||[]):[],cachedDrafts.value,bankId.value,(result.value?.items||[]).map(item=>({wordId:item.word.id,text:item.word.text,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses}))));
+const pastePlan=computed(()=>planDraftPaste(pasteText.value,pasteTargets.value,batchLimit));
+async function lookupPaste(){
+  if(loading.value||saving.value||pasteLoading.value||!bankId.value||pastePlan.value.overflow)return;
+  invalidatePaste();
+  const version=pasteVersion,requestedBank=bankId.value,raw=pasteText.value;
+  pasteLoading.value=true;
+  try{
+    const words=pasteHeadwords(raw,batchLimit);
+    const response=words.length?await request<{bankId:string;items:LookupTarget[]}>('/banks/'+encodeURIComponent(requestedBank)+'/sense-curation/lookup',{method:'POST',body:JSON.stringify({words})}):{bankId:requestedBank,items:[]};
+    if(version!==pasteVersion||requestedBank!==bankId.value||raw!==pasteText.value)return;
+    if(response.bankId!==requestedBank)throw new Error('词库匹配响应不一致');
+    pasteLookup.value={bankId:requestedBank,raw,items:response.items};
+  }catch(e){if(version===pasteVersion)pasteError.value=e instanceof Error?e.message:'匹配失败'}finally{if(version===pasteVersion)pasteLoading.value=false}
+}
+function applyPastedDrafts(selectImported=false){
+  if(loading.value||saving.value||pasteLoading.value||!pasteReady.value||result.value?.bankId!==bankId.value)return;
   const plan=pastePlan.value;if(plan.overflow||!plan.rows.length)return;
+  if(selectImported&&selectedItems.value.length+plan.rows.length>batchLimit)return;
   const grouped=new Map<string,Draft[]>();
   for(const row of plan.rows){const group=grouped.get(row.wordId)||[];group.push(row.draft);grouped.set(row.wordId,group)}
-  // One assignment so the existing synchronous draft watcher sees the complete change.
   const next={...drafts.value};
-  for(const [wordId,rows] of grouped)next[wordId]=appendPastedDrafts(next[wordId]||[],rows);
-  drafts.value=next;previewOpen.value=false;
-  pasteMessage.value='已加入 '+plan.rows.length+' 条未勾选草稿，跳过 '+plan.issues.length+' 行。请核对词性与释义后选择保存。';
-  // Retain rejected lines for correction; applied rows can no longer be accidentally added again.
+  const targets=new Map(pasteTargets.value.map(target=>[target.wordId,target]));
+  // A page may have become stale after a rename. Reload before using its old word identity.
+  if((result.value?.items||[]).some(item=>grouped.has(item.word.id)&&targets.get(item.word.id)?.text!==item.word.text)){
+    pasteError.value='当前页词条已改名，请刷新页面并重新匹配。';return;
+  }
+  for(const [wordId,rows] of grouped){
+    const target=targets.get(wordId)!;
+    const merged=appendPastedDrafts(target.drafts,rows);
+    if(selectImported)for(const draft of merged.slice(-rows.length))draft.selected=true;
+    if(Object.prototype.hasOwnProperty.call(next,wordId))next[wordId]=merged;
+    persistDraft({bankId:bankId.value,wordId,text:target.text,drafts:merged});
+    if(Object.prototype.hasOwnProperty.call(next,wordId))baseline.set(wordId,JSON.stringify(merged));
+  }
+  hydrating=true;drafts.value=next;hydrating=false;previewOpen.value=false;
+  pasteMessage.value='已加入 '+plan.rows.length+' 条'+(selectImported?'已勾选':'未勾选')+'草稿，跳过 '+plan.issues.length+' 行。正式义项仍需保存预览确认。';
   const rejected=new Set(plan.issues.map(issue=>issue.line));
   pasteText.value=pasteText.value.split(/\r\n|\n|\r/u).filter((_,i)=>rejected.has(i+1)).join('\n');
 }
@@ -212,19 +243,21 @@ async function save(){
       <p v-if="result" class="sub" aria-live="polite">当前队列：{{filterOptions.find(option=>option.value===filter)?.label}} · 匹配 {{result.matchedTotal}} / {{result.total}} 词。原词条资料与个人义项分别维护，原词条释义、音标和例句可在全量词汇列表中编辑。</p>
       <div v-if="result&&!loading&&!result.items.length" class="empty">当前筛选范围没有待整理词条。</div>
       <div v-if="result?.items.length" class="row curation-batch-actions"><button type="button" class="quiet" :disabled="loading||saving||!selectable.length" @click="selectComplete">选中本页可用草稿（{{selectable.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!selectedItems.length" @click="clearSelection">取消本页选择</button><span class="sub">仅检查字段和重复记录；词性与释义是否对应仍需核对。</span></div>
-      <details v-if="result?.items.length" class="curation-cache curation-paste">
+      <details v-if="result" class="curation-cache curation-paste">
         <summary>粘贴批量义项草稿</summary>
-        <p class="sub">从表格复制最多 100 行，无表头；每行按 Tab 分隔：单词、词性、具体释义、可选例句。仅匹配当前页精确词头；同词可提供多行。重复或无效行跳过，已有草稿保留，新增草稿默认未勾选。</p>
+        <p class="sub">从表格复制最多 100 行，无表头；每行按 Tab 分隔：单词、词性、具体释义、可选例句。匹配当前整个词库的精确词头，无需逐页搜索；同词可提供多行。已有草稿保留，重复或无效行跳过。可先加入草稿，或在核对预览后加入并勾选。</p>
         <label>粘贴内容<textarea v-model="pasteText" :disabled="loading||saving" rows="5" maxlength="650000" placeholder="book&#9;n.&#9;书&#9;I borrowed a book."></textarea></label>
         <p v-if="pastePlan.overflow" class="error" role="alert">最多 100 个非空数据行，请拆分后重试。</p>
-        <template v-else-if="pasteText.trim()">
+        <p v-if="pasteError" class="error" role="alert">{{pasteError}}</p>
+        <div class="row"><button type="button" class="quiet" :disabled="loading||saving||pasteLoading||!pasteText.trim()||pastePlan.overflow" @click="lookupPaste">{{pasteLoading?'正在匹配…':'匹配整个词库'}}</button><span v-if="pasteReady" class="sub">匹配 {{pasteHeads.length}} 个不同输入词头</span></div>
+        <template v-if="pasteReady&&!pastePlan.overflow&&pasteText.trim()">
           <p class="sub" aria-live="polite">可加入 {{pastePlan.rows.length}} 条 · 待修正或重复 {{pastePlan.issues.length}} 行</p>
           <div v-if="pastePlan.rows.length||pastePlan.issues.length" class="curation-preview-list">
             <div v-for="row in pastePlan.rows" :key="'ok-'+row.line" class="curation-preview-row"><strong>第 {{row.line}} 行 · {{row.word}} · {{row.draft.part}}</strong><span>{{row.draft.meaning}}</span><span class="sub">{{row.draft.example||'待补例句'}}</span></div>
             <div v-for="issue in pastePlan.issues" :key="'issue-'+issue.line" class="curation-preview-row"><strong>第 {{issue.line}} 行 · {{issue.word||'空词头'}}</strong><span class="sub">{{issue.reason}}</span></div>
           </div>
         </template>
-        <div class="row"><button type="button" :disabled="loading||saving||pastePlan.overflow||!pastePlan.rows.length" @click="applyPastedDrafts">加入可用草稿</button><button type="button" class="quiet" :disabled="loading||saving||!pasteText" @click="pasteText='';pasteMessage=''">清空粘贴区</button></div>
+        <div class="row"><button type="button" :disabled="loading||saving||pasteLoading||!pasteReady||pastePlan.overflow||!pastePlan.rows.length" @click="applyPastedDrafts(false)">加入可用草稿</button><button type="button" class="quiet" :disabled="loading||saving||pasteLoading||!pasteReady||pastePlan.overflow||!pastePlan.rows.length||selectedItems.length+pastePlan.rows.length>batchLimit" @click="applyPastedDrafts(true)">加入并勾选（待保存）</button><button type="button" class="quiet" :disabled="loading||saving||!pasteText" @click="pasteText='';pasteMessage=''">清空粘贴区</button></div>
         <p v-if="pasteMessage" class="success" role="status">{{pasteMessage}}</p>
       </details>
       <fieldset class="curation-fields" :disabled="loading||saving">

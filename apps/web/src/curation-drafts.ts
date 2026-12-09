@@ -41,6 +41,19 @@ export function countInvalidSelection(items:ReturnType<typeof selectedBankDrafts
 export type PasteTarget={wordId:string;text:string;drafts:readonly CurationDraft[];existing:readonly {part:string;meaning:string}[]};
 export type PasteRow={line:number;word:string;wordId:string;draft:CurationDraft};
 export type PasteIssue={line:number;word:string;reason:string};
+export function pasteHeadwords(raw:string,maxRows=100):string[]{
+  const lines=raw.replace(/^\uFEFF/u,'').split(/\r\n|\n|\r/u).filter(l=>l.trim());
+  if(lines.length>maxRows)return [];
+  return [...new Set(lines.map(line=>line.split('\t')[0].trim()).filter(word=>word.length>0&&word.length<=200))];
+}
+export type LookupTarget={wordId:string;text:string;existing:{part:string;meaning:string}[]};
+export function mergePasteTargets(found:readonly LookupTarget[],cache:readonly DraftEntry[],bankId:string,page:readonly PasteTarget[]):PasteTarget[]{
+  return found.map(target=>{
+    const current=page.find(p=>p.wordId===target.wordId&&p.text===target.text);
+    const cached=cache.find(e=>e.bankId===bankId&&e.wordId===target.wordId);
+    return {...target,drafts:current?.drafts||(cached?restoreDraft(cached,target.text):[])};
+  });
+}
 // TSV is deliberately literal: no inferred word forms, POS/meaning pairing or fuzzy matches.
 export function planDraftPaste(raw:string,targets:readonly PasteTarget[],maxRows=100):{rows:PasteRow[];issues:PasteIssue[];overflow:boolean}{
   const lines=raw.replace(/^\uFEFF/u,'').split(/\r\n|\n|\r/u).map((text,i)=>({text,line:i+1})).filter(l=>l.text.trim());
@@ -54,9 +67,9 @@ export function planDraftPaste(raw:string,targets:readonly PasteTarget[],maxRows
     const [word='',part='',meaning='',example='']=fields;
     const reject=(reason:string)=>issues.push({line:line.line,word,reason});
     if(fields.length<3||fields.length>4||!word||!part||!meaning){reject('需要单词、词性、具体释义三列，例句为可选第四列');continue}
-    if(part.length>100||meaning.length>2000||example.length>4000){reject('字段超过长度限制');continue}
+    if(word.length>200||part.length>100||meaning.length>2000||example.length>4000){reject('字段超过长度限制');continue}
     const matches=targets.filter(t=>t.text===word);
-    if(matches.length!==1){reject(matches.length?'当前页词头有歧义':'当前页没有精确匹配词条');continue}
+    if(matches.length!==1){reject(matches.length?'当前词库词头有歧义':'当前词库没有精确匹配词条');continue}
     const target=matches[0],fingerprint=key(target.wordId,part,meaning);
     if(seen.has(fingerprint)){reject('与已有义项、草稿或本次粘贴重复');continue}
     seen.add(fingerprint);
