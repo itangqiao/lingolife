@@ -1,26 +1,36 @@
 <script setup lang="ts">
 import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue';
-import {catalogRows,filterCatalog,kindLabels,stateLabels,type CatalogRow,type CatalogKind,type CatalogState,type CatalogRemote} from './studio-catalog';
+import StudioReviewEditor from './StudioReviewEditor.vue';
+import {statusLabels,priorityLabels,statuses,priorities,type Status,type Priority,type Review} from './studio-review-rules';
+import {catalogRows,filterCatalog,filterReviews,kindLabels,stateLabels,type CatalogRow,type CatalogKind,type CatalogState,type CatalogRemote} from './studio-catalog';
 import {decodeDraftCache,draftCacheKey,type DraftEntry} from './curation-drafts';
 import type {CreationAsset,CreationLevel} from './studio-library';
 import {reviewStudioCandidate} from './studio-candidate';
 type Chapter=Parameters<typeof catalogRows>[3][number];
 type ExerciseDetail={id:string;assetId:string;version:number;level:CreationLevel;publishedAt:string|null;isLatest:boolean;candidate:unknown};
 const props=defineProps<{assets:CreationAsset[];chapters:Chapter[];banks:{id:string;name:string}[];localIssue:string;disabled:boolean}>();
-const emit=defineEmits<{candidate:[id:string];bank:[id:string];chapter:[id:string,version?:number];busy:[value:boolean];refresh:[ ]}>();
+const emit=defineEmits<{candidate:[id:string];bank:[id:string];chapter:[id:string,version?:number];busy:[value:boolean];dirty:[value:boolean];refresh:[ ]}>();
 const remote=ref<CatalogRemote|null>(null),drafts=ref<DraftEntry[]>([]),localError=ref(''),error=ref(''),notice=ref(''),busy=ref(false);
 const query=ref(''),kind=ref<CatalogKind|'all'>('all'),state=ref<CatalogState|'all'>('all'),level=ref(''),queue=ref(true),page=ref(1);
 const detail=ref<ExerciseDetail|null>(null),confirmed=ref(false);
+type Summary=Review&{targetKey:string;version:number;updatedAt:string};
+const summaries=ref<Record<string,Summary>>({}),reviewReady=ref(false),reviewError=ref(''),reviewBusy=ref(false),reviewDirty=ref(false),selectedReview=ref<{key:string;title:string}|null>(null),reviewStatus=ref<Status|'all'>('all'),priority=ref<Priority|'all'>('all'),tag=ref('');
 const rows=computed(()=>catalogRows(props.assets,drafts.value,props.banks,props.chapters,remote.value));
-const visible=computed(()=>filterCatalog(rows.value,{query:query.value,kind:kind.value,state:state.value,level:level.value,queue:queue.value}));
+const visible=computed(()=>{const list=filterCatalog(rows.value,{query:query.value,kind:kind.value,state:state.value,level:level.value,queue:queue.value});return reviewReady.value?filterReviews(list,summaries.value,reviewStatus.value,priority.value,tag.value):list});
 const pageSize=25,pages=computed(()=>Math.max(1,Math.ceil(visible.value.length/pageSize)));
 const paged=computed(()=>visible.value.slice((page.value-1)*pageSize,page.value*pageSize));
 const pending=computed(()=>rows.value.filter(r=>r.state==='draft').length);
 const candidates=computed(()=>rows.value.filter(r=>r.state==='candidate').length);
 const published=computed(()=>rows.value.filter(r=>r.state==='published').length);
-const locked=computed(()=>props.disabled||busy.value);
+const locked=computed(()=>props.disabled||busy.value||reviewBusy.value);
+function childBusy(value:boolean){reviewBusy.value=value;emit('busy',value)}
+function childDirty(value:boolean){reviewDirty.value=value;emit('dirty',value)}
+function summary(row:CatalogRow){return row.reviewKey?summaries.value[row.reviewKey]:undefined}
+function closeReview(){if(locked.value||reviewDirty.value&&!window.confirm('放弃尚未保存的审核修改？'))return false;selectedReview.value=null;childDirty(false);return true}
+function showReview(row:CatalogRow){if(!row.reviewKey||locked.value||selectedReview.value?.key===row.reviewKey||!closeReview())return;selectedReview.value={key:row.reviewKey,title:row.title}}
+function receiveReview(value:Summary|null){const key=selectedReview.value?.key;if(!key)return;const next={...summaries.value};if(value)next[key]=value;else delete next[key];summaries.value=next}
 const review=computed(()=>detail.value?reviewStudioCandidate(JSON.stringify(detail.value.candidate),'exercise',detail.value.level):null);
-watch([query,kind,state,level,queue],()=>page.value=1);
+watch([query,kind,state,level,queue,reviewStatus,priority,tag],()=>page.value=1);
 watch(pages,n=>page.value=Math.min(page.value,n));
 function readDrafts(){try{drafts.value=decodeDraftCache(window.localStorage.getItem(draftCacheKey));localError.value=''}catch{drafts.value=[];localError.value='本机建卡草稿无法读取，计数不可用；原缓存保留。'}}
 function storageChanged(event:StorageEvent){if(event.key===draftCacheKey||event.key===null)readDrafts()}
@@ -33,10 +43,11 @@ async function request<T>(path:string,body?:unknown):Promise<T>{
  return data as T;
 }
 async function run(fn:()=>Promise<void>){if(locked.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false;emit('busy',false)}}
-async function load(){remote.value=await request<CatalogRemote>('/content-catalog')}
-async function refresh(){if(locked.value)return;readDrafts();await run(load);emit('refresh')}
+async function loadReviews(){reviewReady.value=false;reviewError.value='';try{const keys=[...new Set(rows.value.flatMap(row=>row.reviewKey?[row.reviewKey]:[]))],all:Summary[]=[];for(let i=0;i<keys.length;i+=500)all.push(...await request<Summary[]>('/content-review/lookup',{keys:keys.slice(i,i+500)}));summaries.value=Object.fromEntries(all.map(r=>[r.targetKey,r]));reviewReady.value=true}catch(e){reviewError.value=e instanceof Error?e.message:'审核记录读取失败'}}
+async function load(){remote.value=await request<CatalogRemote>('/content-catalog');await loadReviews()}
+async function refresh(){if(locked.value||!closeReview())return;readDrafts();await run(load);emit('refresh')}
 function open(row:CatalogRow){
- if(locked.value)return;
+ if(locked.value||!closeReview())return;
  if(row.action==='candidate'){emit('candidate',row.id);return}
  if(row.action==='bank'){emit('bank',row.id);return}
  if(row.action==='chapter'){emit('chapter',row.id,row.version);return}
@@ -60,15 +71,17 @@ function publish(){
  <div class="catalog-metrics"><div><small>本机候选</small><strong>{{candidates}}</strong></div><div><small>待审核草稿</small><strong>{{pending}}</strong></div><div><small>已发布版本</small><strong>{{published}}</strong></div></div>
  <div class="row"><button type="button" class="quiet" :class="{active:queue}" @click="queue=true;state='all'">审核队列</button><button type="button" class="quiet" :class="{active:!queue}" @click="queue=false;state='all'">全部资产</button><span class="sub">共 {{visible.length}} 项</span></div>
  <div class="catalog-filters"><label>搜索<input v-model="query" placeholder="标题、词库、章节或 ID"></label><label>类型<select v-model="kind"><option value="all">全部</option><option v-for="(label,value) in kindLabels" :key="value" :value="value">{{label}}</option></select></label><label>状态<select v-model="state"><option value="all">全部</option><option value="candidate">本机候选</option><option value="draft">待审核草稿</option><template v-if="!queue"><option value="published">已发布</option><option value="saved">已保存批次</option><option value="undone">已撤销批次</option></template></select></label><label>等级<select v-model="level"><option value="">全部</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l" :value="l">{{l}}</option></select></label></div>
+ <div class="catalog-filters"><label>审核状态<select v-model="reviewStatus" :disabled="!reviewReady"><option value="all">全部</option><option v-for="s in statuses" :key="s" :value="s">{{statusLabels[s]}}</option></select></label><label>优先级<select v-model="priority" :disabled="!reviewReady"><option value="all">全部</option><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select></label><label>分类标签<input v-model="tag" :disabled="!reviewReady" placeholder="雅思"></label></div><p v-if="reviewError" class="error" role="alert">审核元数据：{{reviewError}}</p>
  <p v-if="busy" class="sub" role="status">正在读取或审核…</p><p v-if="!paged.length&&!busy" class="sub">当前范围没有匹配记录。</p>
- <div class="catalog-list"><article v-for="row in paged" :key="row.key" class="catalog-row"><div><small>{{kindLabels[row.kind]}} · {{stateLabels[row.state]}}<span v-if="row.level"> · {{row.level}}</span> · {{row.source==='local'?'本机':'数据库'}}</small><strong>{{row.title}}</strong><p class="sub">{{row.detail}}<span v-if="row.updatedAt"> · {{new Date(row.updatedAt).toLocaleString('zh-CN')}}</span></p></div><RouterLink v-if="row.action==='reading'" :to="{name:'reading',query:{document:row.id}}">打开阅读 →</RouterLink><button v-else type="button" class="quiet" :disabled="locked||row.action==='bank'&&!banks.some(b=>b.id===row.id)" @click="open(row)">{{row.action==='exercise'?'查看版本':row.action==='bank'?'词库建卡':row.action==='chapter'?'打开章节':'编辑候选'}}</button></article></div>
+ <div class="catalog-list"><article v-for="row in paged" :key="row.key" class="catalog-row"><div><small>{{kindLabels[row.kind]}} · {{stateLabels[row.state]}}<span v-if="row.level"> · {{row.level}}</span> · {{row.source==='local'?'本机':'数据库'}}</small><strong>{{row.title}}</strong><p class="sub">{{row.detail}}<span v-if="row.updatedAt"> · {{new Date(row.updatedAt).toLocaleString('zh-CN')}}</span></p><p v-if="row.reviewKey&&reviewReady" class="sub">{{statusLabels[summary(row)?.status??'pending']}} · {{priorityLabels[summary(row)?.priority??'normal']}}优先级<span v-if="summary(row)?.tags.length"> · {{summary(row)?.tags.join(' · ')}}</span></p></div><div class="row"><button v-if="row.reviewKey" type="button" class="quiet" :disabled="locked" @click="showReview(row)">审核记录</button><RouterLink v-if="row.action==='reading'" :to="{name:'reading',query:{document:row.id}}">打开阅读 →</RouterLink><button v-else type="button" class="quiet" :disabled="locked||row.action==='bank'&&!banks.some(b=>b.id===row.id)" @click="open(row)">{{row.action==='exercise'?'查看版本':row.action==='bank'?'词库建卡':row.action==='chapter'?'打开章节':'编辑候选'}}</button></div></article></div>
  <div class="row"><button type="button" class="quiet" :disabled="page<=1" @click="page--">上一页</button><span class="sub">{{page}} / {{pages}}</span><button type="button" class="quiet" :disabled="page>=pages" @click="page++">下一页</button></div>
+ <section v-if="selectedReview"><button type="button" class="quiet" :disabled="locked" @click="closeReview">关闭审核记录</button><StudioReviewEditor :key="selectedReview.key" :target-key="selectedReview.key" :title="selectedReview.title" :disabled="disabled||busy" @busy="childBusy" @dirty="childDirty" @saved="receiveReview"/></section>
  <section v-if="detail" class="catalog-review"><div class="section-title"><h3>训练版本 V{{detail.version}} · {{detail.publishedAt?'已发布':'草稿'}}</h3><button type="button" class="quiet" :disabled="locked" @click="detail=null;confirmed=false">关闭</button></div>
   <template v-if="review?.candidate"><strong>{{review.candidate.title}} · {{detail.level}}</strong><article v-for="(q,i) in review.candidate.questions" :key="i"><p>{{i+1}}. {{q.prompt}}</p><p v-for="(option,j) in q.options" :key="j" :class="{correct:j===q.answer}">{{j+1}}. {{option}}{{j===q.answer?' · 正确答案':''}}</p><p class="sub">{{q.explanation}}</p></article>
   <template v-if="detail.isLatest&&!detail.publishedAt"><label class="catalog-confirm"><input type="checkbox" v-model="confirmed" :disabled="locked"> 已逐题核对题干、选项、答案及目标等级</label><button type="button" :disabled="locked||!confirmed" @click="publish">发布当前数据库草稿</button></template><p v-else-if="!detail.publishedAt" class="sub">已有更新版本，请刷新目录后审核最新草稿。</p></template><p v-else class="error">版本结构校验失败，请返回原创作资料修订。</p>
   <button v-if="assets.some(a=>a.id===detail?.assetId)" type="button" class="quiet" :disabled="locked" @click="emit('candidate',detail.assetId)">编辑关联本机候选</button>
  </section>
- <p class="sub">候选收藏与发布版本是不同记录；本机候选的当前内容未自动判定为已发布。建卡批次、草稿按各自状态展示；未收录的媒体、固定训练目录仍由原模块管理。</p>
+ <p class="sub">审核记录及标签绑定具体数据库版本或批次，本机候选与建卡草稿仍由原工具维护。审核状态与发布独立。候选收藏与发布版本是不同记录；本机候选的当前内容未自动判定为已发布。建卡批次、草稿按各自状态展示；未收录的媒体、固定训练目录仍由原模块管理。</p>
 </section>
 </template>
 <style scoped>

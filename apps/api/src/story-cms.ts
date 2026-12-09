@@ -1,3 +1,4 @@
+import {lookupReviews,reviewHistory,saveReview} from './studio-review';
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { reviewStudioCandidate, readingCandidateIssues, readingWordCount } from './studio-reading-candidate';
@@ -68,6 +69,9 @@ export class StoryCmsController{
   const latest=await this.db.studioExerciseRevision.findFirst({where:{assetId:row.assetId},orderBy:{version:'desc'},select:{id:true}});
   return {id:row.id,assetId:row.assetId,version:row.version,level:row.level,publishedAt:row.publishedAt,isLatest:latest?.id===row.id,candidate:row.candidate};
  }
+ @Post('content-review/lookup') async lookupReview(@Body() raw:unknown){return lookupReviews(this.db,raw)}
+ @Get('content-review/history') async readReviewHistory(@Query('key') key?:string,@Query('before') before?:string){return reviewHistory(this.db,key,before)}
+ @Post('content-review/save') async writeReview(@Body() raw:unknown){return saveReview(this.db,raw)}
  @Get('quality/senses') async qualitySenses(){return this.db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000})}
  @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}

@@ -1439,3 +1439,27 @@ model StudioExerciseAttempt {
   createdAt DateTime @default(now())
   @@index([revisionId,createdAt])
 }
+
+model StudioContentReview {
+ targetKey String @id
+ version Int
+ status String
+ priority String
+ tags String[]
+ checks String[]
+ note String
+ updatedAt DateTime @updatedAt
+ events StudioContentReviewEvent[]
+}
+model StudioContentReviewEvent {
+ targetKey String
+ review StudioContentReview @relation(fields:[targetKey],references:[targetKey],onDelete:Restrict)
+ version Int
+ status String
+ priority String
+ tags String[]
+ checks String[]
+ note String
+ createdAt DateTime @default(now())
+ @@id([targetKey,version])
+}
