@@ -62,7 +62,7 @@ function onBreadthKey(event:KeyboardEvent){
  if(!word||mode.value!=='continuous'||batchBusy.value)return;
  const target=event.target;
  const blocked=target instanceof Element&&!!target.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="combobox"],[data-breadth-detail]');
- const action=breadthShortcut({key:event.key,repeat:event.repeat,modified:event.altKey||event.ctrlKey||event.metaKey||event.shiftKey,composing:event.isComposing,blocked,visible:meaningVisible(word.id),audio:audioSupported.value});
+ const action=breadthShortcut({key:event.key,repeat:event.repeat,modified:event.altKey||event.ctrlKey||event.metaKey||event.shiftKey,composing:event.isComposing,blocked,visible:meaningVisible(word.id),audio:audioSupported});
  if(!action)return;
  event.preventDefault();
  if(action==='reveal')revealWord(word.id);
