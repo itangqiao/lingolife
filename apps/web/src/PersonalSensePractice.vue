@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
-const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number}>();
+const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number;senseId?:string}>();
 type Item={id:string;wordId:string;text:string;part:string;meaning:string;example:string;reviewDueAt:string|null;reviewVersion:number};
 type Queue={due:number;newCount:number;upcoming:number;missingExample:number;nextDueAt:string|null;items:Item[]};
 const scope=ref(props.current??''),summary=ref<Queue|null>(null),session=ref<Item[]>([]),index=ref(0),ratings=ref<number[]>([]),started=ref(false),revealed=ref(false),busy=ref(false),error=ref('');
@@ -23,6 +23,7 @@ async function run(action:()=>Promise<void>){
 async function load(){
  const query=new URLSearchParams({limit:String(props.limit??10)});
  if(scope.value)query.set('bankId',scope.value);
+ if(props.senseId)query.set('senseId',props.senseId);
  summary.value=await api<Queue>('/practice/personal-senses?'+query);
 }
 function refresh(){void run(async()=>{summary.value=null;await load()})}
@@ -51,14 +52,14 @@ onMounted(refresh);
  <section class="personal-practice panel" aria-label="个人义项复习">
   <div class="section-title"><div><h2>义项复习 · FSRS</h2><p class="sub">按具体语境回忆含义；与普通词卡及故事审核义项独立。</p></div></div>
   <template v-if="!started">
-   <label class="scope">练习范围 <select v-model="scope" :disabled="busy" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+   <label class="scope">练习范围 <select v-model="scope" :disabled="busy||!!props.senseId" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
    <div v-if="summary" class="sense-counts">
     <div><strong>{{summary.due}}</strong><span>已到期</span></div>
     <div><strong>{{summary.newCount}}</strong><span>待学习</span></div>
     <div><strong>{{summary.upcoming}}</strong><span>未来复习</span></div>
     <div><strong>{{summary.missingExample}}</strong><span>待补例句</span></div>
    </div>
-   <p v-if="summary" class="sub">每轮最多 {{props.limit??10}} 个义项，优先最早到期的卡片，再加入新卡；归档义项不参与。</p>
+   <p v-if="props.senseId" class="sub">指定义项复习 · 仅加载当前义项，遵守 FSRS 到期规则。</p><p v-if="summary" class="sub">每轮最多 {{props.limit??10}} 个义项，优先最早到期的卡片，再加入新卡；归档义项不参与。</p>
    <p v-if="summary?.nextDueAt" class="sub">下一次计划复习：{{new Date(summary.nextDueAt).toLocaleString()}}</p>
    <p v-if="summary&&!summary.items.length" class="sub">当前范围暂无可练习的义项。可在目标词库的词汇编辑面板添加义项及例句，或等待已安排的复习到期。</p>
    <div class="row"><button type="button" :disabled="busy||!summary?.items.length" @click="start">开始一轮义项复习</button><button type="button" class="quiet" :disabled="busy" @click="refresh">刷新队列</button></div>
