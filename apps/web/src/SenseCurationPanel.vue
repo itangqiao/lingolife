@@ -5,7 +5,7 @@ type Profile={headword:string;pos:string;cefr:string;sourceId:string;source:{tit
 type ReferenceSense={id:string;meaning:string;cefr:string|null;source:string|null;evidence:string|null;reviewedAt:string|null;reviewed:boolean};
 type ExistingSense={id:string;part:string;meaning:string;example:string;archivedAt:string|null};
 type Candidate={word:{id:string;text:string;part:string;meaning:string;phonetic:string;example:string;mastery:string};profiles:Profile[];senses:ReferenceSense[];existingSenses:ExistingSense[]};
-type Result={bankId:string;offset:number;limit:number;total:number;wordsWithSenses:number;wordsWithoutSenses:number;activeSenses:number;missing:{part:number;meaning:number;phonetic:number;example:number};items:Candidate[]};
+type Result={bankId:string;offset:number;limit:number;total:number;matchedTotal:number;wordsWithSenses:number;wordsWithoutSenses:number;activeSenses:number;missing:{part:number;meaning:number;phonetic:number;example:number};items:Candidate[]};
 type Draft={part:string;meaning:string;example:string;selected:boolean};
 const props=defineProps<{banks:Bank[];currentBankId:string|null}>();
 const emit=defineEmits<{saved:[]}>();
@@ -13,7 +13,7 @@ const expanded=ref(false),bankId=ref(props.currentBankId||props.banks[0]?.id||''
 const result=ref<Result|null>(null),drafts=ref<Record<string,Draft[]>>({});
 const offset=ref(0),limit=50,query=ref(''),appliedQuery=ref('');
 const loading=ref(false),saving=ref(false),error=ref(''),notice=ref('');
-const pageCount=computed(()=>Math.max(1,Math.ceil((result.value?.total||0)/limit)));
+const pageCount=computed(()=>Math.max(1,Math.ceil((result.value?.matchedTotal||0)/limit)));
 const page=computed(()=>Math.floor(offset.value/limit)+1);
 const selectedItems=computed(()=>result.value?.items.flatMap(item=>(drafts.value[item.word.id]||[]).filter(d=>d.selected).map(d=>({wordId:item.word.id,part:d.part.trim(),meaning:d.meaning.trim(),example:d.example.trim()})))||[]);
 const invalidCount=computed(()=>result.value?.items.reduce((count,item)=>(drafts.value[item.word.id]||[]).reduce((n,d,index)=>n+(d.selected&&(!d.part.trim()||!d.meaning.trim()||isDuplicate(item,d,index))?1:0),count),0)||0);
@@ -143,7 +143,7 @@ async function save(){
         </div>
       </article>
       <div v-if="result&&result.total" class="curation-footer">
-        <div class="row"><button class="quiet" type="button" :disabled="loading||page===1" @click="changePage(page-1)">上一页</button><span class="sub">第 {{page}} / {{pageCount}} 页 · 每页 {{limit}} 词</span><button class="quiet" type="button" :disabled="loading||page===pageCount" @click="changePage(page+1)">下一页</button></div>
+        <div class="row"><button class="quiet" type="button" :disabled="loading||page===1" @click="changePage(page-1)">上一页</button><span class="sub">第 {{page}} / {{pageCount}} 页 · 当前匹配 {{result.matchedTotal}} 词 · 每页 {{limit}} 词</span><button class="quiet" type="button" :disabled="loading||page===pageCount" @click="changePage(page+1)">下一页</button></div>
         <div class="row"><span class="sub">已选择 {{selectedItems.length}} 条 · 待补词性或释义 {{invalidCount}} 条</span><button type="button" :disabled="saving||loading||!selectedItems.length||invalidCount>0" @click="save">{{saving?'正在保存…':'确认批量保存'}}</button></div>
       </div>
     </template>
