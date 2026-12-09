@@ -10,6 +10,7 @@ import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { missingExampleQueue, fillSenseExample } from './personal-sense-examples';
 import { listSenseExamples, saveSenseExample, recordSenseExample, manageSenseExample, type ExampleAction } from './sense-example-library';
+import { readContextReport } from './sense-context-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
@@ -166,6 +167,9 @@ export class AppController {
   }
   @Get('words/:id/senses/:senseId/examples') async senseExamples(@Param('id') id:string,@Param('senseId') senseId:string){
     return listSenseExamples(this.db,id,senseId);
+  }
+  @Get('words/:id/senses/:senseId/examples/report') async senseExampleReport(@Param('id') id:string,@Param('senseId') senseId:string){
+    return readContextReport(this.db,id,senseId);
   }
   @Post('words/:id/senses/:senseId/examples') async addSenseExample(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:FillSenseExampleDto){
     return saveSenseExample(this.db,id,senseId,dto,false);
