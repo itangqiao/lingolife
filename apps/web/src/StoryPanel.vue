@@ -13,7 +13,7 @@ import StoryMissionPanel from './StoryMissionPanel.vue';
 import DailyRoutePanel from './DailyRoutePanel.vue';
 import StoryListeningPanel from './StoryListeningPanel.vue';
 import TopicVocabularyPanel from './TopicVocabularyPanel.vue';
-import { storyNavigationGroups,storyNavigationGroup,storyGroupDestinations,type StoryNavigationGroup,type StoryDestination } from './story-dashboard';
+import { storyNavigationGroups,storyNavigationGroup,storyGroupDestinations,type StoryNavigationGroup,type StoryDestination,type StoryLevel } from './story-dashboard';
 import LearnerEvidencePanel from './LearnerEvidencePanel.vue';
 import { adaptiveLabels, type AdaptivePlan } from './story-adaptive';
 import type { LearnerEvidence } from './learner-evidence';
@@ -29,8 +29,9 @@ type Chapter={id:string;revisionId:string;version:number;level:Level;rate:number
 const board=ref<Board|null>(null),chapter=ref<Chapter|null>(null),activeWord=ref<Target|null>(null),showGlossary=ref(false),answerIndex=ref<number|null>(null),choice=ref<number|null>(null),answer=ref(''),difficulty=ref<'easy'|'right'|'hard'>('right'),id=ref(''),saved=ref<Saved|null>(null),busy=ref(false),error=ref(''),speechError=ref(''),playing=ref(false);
 const senseQueue=ref<SenseQueue|null>(null),senseQueueError=ref('');
 const levels:Level[]=['A2','B1','B2'];
-const level=ref<Level>('A2');
-const props=defineProps<{initialDestination?:StoryDestination;banks:VocabularyBank[]}>();
+const props=defineProps<{initialDestination?:StoryDestination;initialChapterId?:string|null;initialLevel?:StoryLevel|null;initialSenseId?:string|null;banks:VocabularyBank[]}>();
+const level=ref<Level>(props.initialLevel??'A2');
+const focusedChapterId=ref<string|null>(null);
 const emit=defineEmits<{saved:[]}>();
 const tagIndex=computed(()=>buildVocabularyTags(props.banks));
 const destination=ref<StoryDestination>(props.initialDestination??'overview');
@@ -121,7 +122,23 @@ function back(){if(busy.value||recallSaving.value||wordSaving.value)return;if(re
 function complete(){if(!chapter.value||choice.value===null||answerIndex.value===null||!answer.value.trim())return;const cid=chapter.value.id;void run(async()=>{saved.value=await api<Saved>('/'+encodeURIComponent(cid)+'/complete',{id:id.value,revisionId:chapter.value!.revisionId,choice:choice.value,answerIndex:answerIndex.value,answer:answer.value,difficulty:difficulty.value});try{await loadBoard()}catch{error.value='本章已保存；目录暂时无法刷新'}})}
 function escapeRegex(s:string){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function pieces(text:string){const targets=chapter.value?.targets||[];if(!targets.length)return [{text,target:null as Target|null}];const pattern=new RegExp('(^|[^A-Za-z0-9_])('+[...new Set(targets.flatMap(t=>t.forms))].map(t=>escapeRegex(t)).sort((a,b)=>b.length-a.length).join('|')+')(?=$|[^A-Za-z0-9_])','gi');const out:{text:string;target:Target|null}[]=[];let last=0;for(const m of text.matchAll(pattern)){const start=(m.index??0)+m[1].length;const target=targets.find(t=>t.text.toLowerCase()===m[2].toLowerCase())||targets.find(t=>t.forms.includes(m[2].toLowerCase()))||null;if(start>last)out.push({text:text.slice(last,start),target:null});out.push({text:m[2],target});last=start+m[2].length}if(last<text.length)out.push({text:text.slice(last),target:null});return out}
-onMounted(()=>{try{const stored=localStorage.getItem('lingolife-story-level');if(levels.includes(stored as Level))level.value=stored as Level}catch{}void run(loadBoard);window.addEventListener('scroll',scheduleReaderPosition,{passive:true});window.addEventListener('pagehide',captureReaderPosition)});
+async function openInitialChapter(){
+  await run(loadBoard);
+  if(props.initialDestination==='role'||!props.initialChapterId||!board.value)return;
+  const id=props.initialChapterId;
+  const target=board.value.chapters.find(c=>c.id===id);
+  if(!target){error.value='该故事章节当前不可用';return}
+  if(target.status==='locked'){
+    destination.value='reading';
+    focusedChapterId.value=id;
+    error.value='已定位到对应章节；请先完成前置章节以解锁。';
+    await nextTick();
+    document.getElementById('story-chapter-'+id)?.scrollIntoView({block:'center'});
+    return;
+  }
+  open(target);
+}
+onMounted(()=>{if(!props.initialLevel){try{const stored=localStorage.getItem('lingolife-story-level');if(levels.includes(stored as Level))level.value=stored as Level}catch{}}void openInitialChapter();window.addEventListener('scroll',scheduleReaderPosition,{passive:true});window.addEventListener('pagehide',captureReaderPosition)});
 onBeforeUnmount(()=>{captureReaderPosition();window.removeEventListener('scroll',scheduleReaderPosition);window.removeEventListener('pagehide',captureReaderPosition);if(positionFrame)cancelAnimationFrame(positionFrame)});onUnmounted(stop);
 </script>
 <template>
@@ -135,8 +152,8 @@ onBeforeUnmount(()=>{captureReaderPosition();window.removeEventListener('scroll'
  <div class="primary-nav" role="group" aria-label="功能分类"><button v-for="g in storyNavigationGroups" :key="g.id" :class="{active:activeGroup.id===g.id}" :aria-pressed="activeGroup.id===g.id" :disabled="busy" @click="selectGroup(g)">{{g.title}}</button></div>
  <div v-if="secondaryDestinations.length>1" class="secondary-nav" role="group" :aria-label="activeGroup?.title"><button v-for="d in secondaryDestinations" :key="d.id" :class="{active:destination===d.id}" :aria-pressed="destination===d.id" :disabled="busy" @click="goDestination(d.id)">{{d.title}}</button></div>
 </nav>
-<DailyRoutePanel v-if="destination==='overview'" :level="level" :season-art="board?.art" :navigation-busy="busy" @go="goDestination" @resume="resumeChapter" /><StoryMissionPanel v-else-if="destination==='missions'" ref="modulePanel" :level="level" /><template v-else-if="destination==='review'"><SenseReviewPanel ref="modulePanel" :level="level" /><section v-if="senseQueue" class="panel"><h2>义项复现清单 · {{level}}</h2><p class="sub">共 {{senseQueue.total}} 项有遗漏反馈的具体义项（最多显示30项）。{{senseQueue.notice}}</p><p v-if="!senseQueue.items.length" class="sub">当前没有义项遗漏记录。</p><div v-for="w in senseQueue.items" :key="w.senseId" class="vocab-item"><strong>{{w.text}} · {{w.meaning}}</strong><small>{{w.cefr||'等级待核查'}} · {{senseLabels[w.progress.status]}} · {{w.progress.contexts}} 个章节语境 · 自评记得 {{w.progress.known}} / 遗漏 {{w.progress.missed}}</small></div></section><p v-else-if="senseQueueError" class="sub">{{senseQueueError}}</p></template><TopicVocabularyPanel v-else-if="destination==='topics'" ref="modulePanel" :level="level" @saved="emit('saved')" /><StoryListeningPanel v-else-if="destination==='listening'" ref="modulePanel" :level="level" /><SenseUsagePanel v-else-if="destination==='usage'" ref="modulePanel" :level="level" /><StoryWorldPanel v-else-if="destination==='world'" ref="modulePanel" :level="level" /><StoryRolePanel v-else-if="destination==='role'" ref="modulePanel" :level="level" /><template v-else-if="destination==='reading'">
-<StoryChapterLibrary v-if="board" :level="level" :title="board.title" :summary="board.summary" :art="board.art" :completed="board.completed" :total="board.chapters.length" :volumes="volumes" :current="current" :busy="busy" @open="openLibraryChapter"/>
+<DailyRoutePanel v-if="destination==='overview'" :level="level" :season-art="board?.art" :navigation-busy="busy" @go="goDestination" @resume="resumeChapter" /><StoryMissionPanel v-else-if="destination==='missions'" ref="modulePanel" :level="level" /><template v-else-if="destination==='review'"><SenseReviewPanel ref="modulePanel" :level="level" /><section v-if="senseQueue" class="panel"><h2>义项复现清单 · {{level}}</h2><p class="sub">共 {{senseQueue.total}} 项有遗漏反馈的具体义项（最多显示30项）。{{senseQueue.notice}}</p><p v-if="!senseQueue.items.length" class="sub">当前没有义项遗漏记录。</p><div v-for="w in senseQueue.items" :key="w.senseId" class="vocab-item"><strong>{{w.text}} · {{w.meaning}}</strong><small>{{w.cefr||'等级待核查'}} · {{senseLabels[w.progress.status]}} · {{w.progress.contexts}} 个章节语境 · 自评记得 {{w.progress.known}} / 遗漏 {{w.progress.missed}}</small></div></section><p v-else-if="senseQueueError" class="sub">{{senseQueueError}}</p></template><TopicVocabularyPanel v-else-if="destination==='topics'" ref="modulePanel" :level="level" @saved="emit('saved')" /><StoryListeningPanel v-else-if="destination==='listening'" ref="modulePanel" :level="level" /><SenseUsagePanel v-else-if="destination==='usage'" ref="modulePanel" :level="level" /><StoryWorldPanel v-else-if="destination==='world'" ref="modulePanel" :level="level" /><StoryRolePanel v-else-if="destination==='role'" ref="modulePanel" :level="level" :initial-chapter-id="props.initialChapterId" :initial-sense-id="props.initialSenseId" /><template v-else-if="destination==='reading'">
+<StoryChapterLibrary v-if="board" :level="level" :title="board.title" :summary="board.summary" :art="board.art" :completed="board.completed" :total="board.chapters.length" :volumes="volumes" :current="current" :busy="busy" :focused-chapter-id="focusedChapterId" @open="openLibraryChapter"/>
 <p v-else-if="busy" role="status" class="sub">正在读取故事章节…</p>
 </template>
 </template>
