@@ -123,3 +123,13 @@ test('equivalent query URLs retain the mounted session and skip exit confirmatio
   assert.notEqual(key(a),key(b));
   assert.equal(shouldCheckLeave(a,b),true);
 });
+
+
+test('legacy breadth path redirects to the canonical sprint route and preserves query and hash',async()=>{
+ const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ await router.push('/vocabulary/breadth?source=test#details');
+ assert.equal(router.currentRoute.value.name,'sprint');
+ assert.equal(router.currentRoute.value.fullPath,'/vocabulary/sprint?source=test#details');
+ assert.equal(routeViewKey('words','/vocabulary'),routeViewKey(router.currentRoute.value.name,router.currentRoute.value.path));
+});

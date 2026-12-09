@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 const props=defineProps<{bankId:string;senseId?:string}>();
 const emit=defineEmits<{saved:[];'open-change':[boolean]}>();
 type Candidate={source:'story'|'reading';sourceId:string;label:string;level:string;location:string;example:string};
@@ -7,6 +7,12 @@ type Item={id:string;wordId:string;part:string;meaning:string;reviewVersion:numb
 type Queue={total:number;items:Item[];candidateScanLimited:boolean};
 const opened=ref(false),busy=ref(false),error=ref(''),notice=ref(''),queue=ref<Queue|null>(null),active=ref<Item|null>(null),example=ref('');
 const dirty=computed(()=>!!example.value.trim());
+function allowLeave(){return !busy.value}
+function hasUnsavedWork(){return busy.value||dirty.value}
+function guardUnload(event:BeforeUnloadEvent){if(hasUnsavedWork()){event.preventDefault();event.returnValue=''}}
+onMounted(()=>window.addEventListener('beforeunload',guardUnload));
+onBeforeUnmount(()=>window.removeEventListener('beforeunload',guardUnload));
+defineExpose({allowLeave,hasUnsavedWork});
 const picked=ref<Candidate|null>(null);
 function useCandidate(candidate:Candidate){picked.value=candidate;example.value=candidate.example}
 const chosenSource=computed(()=>picked.value&&picked.value.example===example.value.trim()?picked.value:null);

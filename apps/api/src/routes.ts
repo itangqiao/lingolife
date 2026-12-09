@@ -8,6 +8,7 @@ import { previewKnownWords, applyKnownWords } from './known-word-import';
 import { readReadingCatalog, startReadingLab, lookupReadingLab, finishReadingLab, readDocumentCoverage, readReadingGrowth } from './reading-lab';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { listFrequencySnapshots, readFrequencyQueue } from './frequency-queue';
+import { expansionQueue, expansionKind, confirmExpansion } from './breadth-expansion';
 import { readBreadthStatus, recordBreadthDecision, type BreadthAction } from './breadth-learning';
 import { readCorpusCollocations, saveCorpusCollocation } from './corpus-collocations';
 import { dictionaryReferences } from './ecdict-import';
@@ -31,7 +32,7 @@ import { compositionModes, type CompositionMode } from './collocation-exam-compo
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
-import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
+import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, dictionaryCurationCandidates } from './sense-curation';
 import { senseReference } from './personal-sense-reference';
 import { parseCurationFilter, curationWordWhere } from './curation-filter';
 import { parseLegacy } from './legacy';
@@ -71,6 +72,7 @@ class ReferenceBackfillItemDto { @IsString() @MaxLength(100) wordId!:string; @Is
 class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>ReferenceBackfillItemDto) items!:ReferenceBackfillItemDto[]; }
 const referenceBackfillSelect={id:true,text:true,normalized:true,part:true,meaning:true,lexemeKey:true,lexeme:{select:{text:true,profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},senses:{select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}} satisfies Prisma.WordSelect;
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
+class ExpansionConfirmDto { @IsString() @MaxLength(200) senseId!:string; @IsString() @MaxLength(200) senseFingerprint!:string; @IsOptional() @IsString() @MaxLength(200) fingerprint?:string; @IsOptional() @IsInt() @Min(0) version?:number; }
 class BreadthDecisionDto { @IsUUID() id!:string; @IsIn(['known','later']) action!:BreadthAction; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class KnownWordsDto { @IsString() @MaxLength(2000000) text!:string; @IsIn(['txt','csv','tsv']) format!:'txt'|'csv'|'tsv'; @IsInt() @Min(0) @Max(100) column!:number; @IsBoolean() header!:boolean; @IsString() @MaxLength(255) sourceName!:string; }
@@ -390,6 +392,8 @@ export class AppController {
   @Post('words/:id/corpus-collocations/save') async saveCorpus(@Param('id') id:string,@Body() dto:CorpusSaveDto){return saveCorpusCollocation(this.db,id,dto);}
   @Get('words/:id/dictionary-references') async dictionaryReference(@Param('id') id:string){const result=await dictionaryReferences(this.db,id);if(!result)throw new NotFoundException('词汇不存在');return result;}
   @Patch('words/:id/senses/:senseId/collocations/:collocationId/mastery') async collocationMastery(@Param('id') id:string,@Param('senseId') senseId:string,@Param('collocationId') collocationId:string,@Body() dto:CollocationMasteryDto){return setCollocationMastery(this.db,id,senseId,collocationId,dto);}
+  @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly});}
+  @Patch('vocabulary/breadth/expansion/:kind/:id') async expansionConfirm(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionConfirmDto){return confirmExpansion(this.db,expansionKind(kind),id,dto);}
   @Get('vocabulary/breadth/status') async breadthStatus(){return readBreadthStatus(this.db);}
   @Post('words/:id/breadth-decision') async breadthDecision(@Param('id') id:string,@Body() dto:BreadthDecisionDto){return recordBreadthDecision(this.db,id,dto);}
   @Patch('words/:id/breadth-confirm') async breadthConfirm(@Param('id') id:string){
@@ -499,10 +503,11 @@ export class AppController {
     const query=(rawQuery||'').trim();if(query.length>100)throw new BadRequestException('搜索内容过长');
     if(!await this.db.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
     const base:Prisma.BankWordWhereInput={bankId:id,word:curationWordWhere(filter,query)};
-    const [total,wordsWithSenses,activeSenses,missingSenses,missingPart,missingMeaning,missingPhonetic,missingExample,matchedTotal,items]=await Promise.all([
+    const [total,wordsWithSenses,activeSenses,missingSenseExamples,missingSenses,missingPart,missingMeaning,missingPhonetic,missingExample,matchedTotal,items]=await Promise.all([
       this.db.bankWord.count({where:{bankId:id}}),
       this.db.bankWord.count({where:{bankId:id,word:{personalSenses:{some:{archivedAt:null}}}}}),
       this.db.wordSense.count({where:{archivedAt:null,word:{banks:{some:{bankId:id}}}}}),
+      this.db.wordSense.count({where:{archivedAt:null,example:'',word:{banks:{some:{bankId:id}}}}}),
       this.db.bankWord.count({where:{bankId:id,word:{personalSenses:{none:{archivedAt:null}}}}}),
       this.db.bankWord.count({where:{bankId:id,word:{part:''}}}),
       this.db.bankWord.count({where:{bankId:id,word:{meaning:''}}}),
@@ -518,7 +523,9 @@ export class AppController {
         }}
       }}}})
     ]);
-    return {bankId:id,offset,limit,filter,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses, ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
+    const dictionaryRows=await this.db.dictionaryEntryReference.findMany({where:{normalized:{in:items.map(({word})=>word.normalized)}},orderBy:[{snapshot:{importedAt:'desc'}},{snapshotId:'asc'}],distinct:['normalized'],select:{normalized:true,translation:true,snapshotId:true}});
+    const dictionaryByWord=new Map(dictionaryRows.map(row=>[row.normalized,dictionaryCurationCandidates(row.translation,row.snapshotId)]));
+    return {bankId:id,offset,limit,filter,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missingSenseExamples,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses,dictionaryCandidates:dictionaryByWord.get(word.normalized)||[], ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
   }
   @Post('banks/:id/sense-curation') async saveBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationDto){
     let items;try{items=normalizeCurationItems(dto.items)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}

@@ -108,4 +108,4 @@ CEFR 词表参考数据：迁移并生成 Prisma 客户端后运行 `npm run pro
 
 英语人生支持 `/story`、`/story/reading`、`/story/review`、`/story/listening`、`/story/topics`、`/story/usage`、`/story/role`、`/story/world`、`/story/missions`；查询参数 `level`、`chapter`、`sense` 保存入口上下文。旧的 `?destination=` 链接仍可访问。词库 URL 保存范围、星级、搜索、词性、资料完整度与页码；筛选使用 replace 更新当前历史项，返回/前进恢复对应地址，直接进入无参数词库时使用默认筛选。仅编辑草稿保留在会话缓存内，刷新不恢复未保存的表单。路由加载异常显示重载入口。
 
-万词速览 `/vocabulary/sprint`、信息获取训练 `/stories/lab`、万词成长 `/progress/growth` 为独立直达入口。词汇列表和速览共用页面实例，切换期间保留当前批次；离开整个词汇模块前确认未完成批次，训练提交中阻止导航。已提交记录继续使用原有后端；页面刷新后未提交的批次和阅读会话仍需要重新开始。
+万词速览 `/vocabulary/sprint`、信息获取训练 `/stories/lab`、万词成长 `/progress/growth` 为独立直达入口。兼容 `/vocabulary/breadth` 旧入口并重定向到 `/vocabulary/sprint`。词汇列表和速览共用页面实例，切换期间保留当前词头批次；浏览器本机断点保存批次与未确认请求，返回或刷新后重新核对数据库。专项义项/搭配/短语批次仍为页面状态，离开前确认，训练提交中阻止导航。阅读训练会话刷新后仍需重新开始。

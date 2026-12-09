@@ -69,6 +69,7 @@ export function buildRouteRecords<T>(components:Record<Page|'not-found',T>){
     {path:pagePaths.story,children:[
       {path:':destination('+storyRouteDestinations.join('|')+')?',name:'story',component:components.story},
     ]},
+    {path:'/vocabulary/breadth',redirect:(to:{query:LocationQuery;hash:string})=>({name:'sprint',query:to.query,hash:to.hash})},
     {path:'/:pathMatch(.*)*',name:'not-found',component:components['not-found']},
   ];
 }
