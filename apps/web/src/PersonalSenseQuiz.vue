@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 import CollocationRevision from './CollocationRevision.vue';
+import CollocationProductionHistory from './CollocationProductionHistory.vue';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number;senseId?:string;initialMode?:'meaning'|'blank'|'mixed'}>();
 type Mode='meaning'|'blank'|'mixed'|'novel'|'collocation'|'collocation-recall'|'collocation-contrast'|'collocation-production';
 type Item={novelContext?:boolean;id:string;kind:'meaning'|'blank'|'choice'|'production';targetPhrase?:string;prompt:string;options:string[];part:string;wordText?:string;clue?:string};
@@ -62,6 +63,7 @@ function finish(){
    <p v-if="props.senseId" class="sub">指定义项实战 · 同词其他义项仍可用于辨析选项。</p><p v-if="isCollocation" class="sub">每轮最多 {{props.limit??10}} 条搭配，优先当前题型的错题，再安排新搭配。{{mode==='collocation-production'?'根据中文含义与目标词块，自选生活情境写一个完整英文句子。系统只检查目标原形是否出现且有额外英文词，不评定语法、语义或自然度。':mode==='collocation-contrast'?'使用与收藏词块和含义匹配的课程原题及选项，提交后展示解析。':mode==='collocation-recall'?'仅显示中文含义，提交后展示目标词块和可用例句；按收藏的目标表达匹配，其他合理译法可能不同。':'根据例句填入完整词块。'}} 大小写与连续空格不计；填空、回忆、辨析和造句证据分别保存。</p><p v-else class="sub">每轮最多 {{props.limit??10}} 题；优先最近 500 条答题记录中该题型最后答错的义项，其次安排未见记录。同一义项、题型优先选择近期未答过的语境，再选择最久未练习的语境。每轮每个义项最多一题。个人例句和释义仍需人工核对。</p>
    <p v-if="mode==='novel'" class="sub">仅使用系统此前没有出题或自评记录的语境，且该义项在其他语境已有正确辨析或成功回忆证据。曾在阅读、词库或其他场合看到的例句仍可能出现；此测试只衡量本次新语境答题表现。</p>
    <button type="button" :disabled="busy" @click="start">{{mode==='novel'?'开始新语境测试':'开始实战'}}</button>
+   <CollocationProductionHistory v-if="mode==='collocation-production'" :key="scope+':'+(props.senseId??'')" :bank-id="scope||undefined" :sense-id="props.senseId" workbench />
   </template>
   <template v-else>
    <div class="row"><span>已保存 {{results.length}} / {{items.length}}</span><button type="button" class="quiet" :disabled="busy" @click="finish">{{item?'退出':'返回'}}</button></div>

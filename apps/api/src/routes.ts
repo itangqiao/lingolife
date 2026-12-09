@@ -15,7 +15,7 @@ import { readContextReport } from './sense-context-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode } from './collocation-quiz';
 import { readProductionFeedback, reviewProduction, type FeedbackProvider } from './collocation-production-feedback';
-import { saveProductionRevision, readProductionRevision, readProductionHistory } from './collocation-production-history';
+import { saveProductionRevision, readProductionRevision, readProductionHistory, productionCategories, type ProductionCategory } from './collocation-production-history';
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
@@ -167,10 +167,22 @@ export class AppController {
   @Post('practice/collocation-quiz/:id/revision') async reviseCollocationProduction(@Param('id') id:string,@Body() dto:ProductionRevisionDto){
     return saveProductionRevision(this.db,id,dto.response);
   }
-  @Get('words/:id/senses/:senseId/collocations/production-history') async collocationProductionHistory(@Param('id') id:string,@Param('senseId') senseId:string,@Query('page') rawPage?:string){
+  private productionHistoryQuery(rawPage?:string,category?:string,pending?:string){
     const page=rawPage===undefined?1:Number(rawPage);
     if(rawPage!==undefined&&(typeof rawPage!=='string'||!Number.isInteger(page)||page<1||page>100000))throw new BadRequestException('无效页码');
-    return readProductionHistory(this.db,id,senseId,page);
+    if(category!==undefined&&!productionCategories.includes(category as ProductionCategory))throw new BadRequestException('无效问题类别');
+    if(pending!==undefined&&pending!=='true'&&pending!=='false')throw new BadRequestException('无效改写筛选');
+    return {page,filter:{category:category as ProductionCategory|undefined,pending:pending==='true'}};
+  }
+  @Get('words/:id/senses/:senseId/collocations/production-history') async collocationProductionHistory(@Param('id') id:string,@Param('senseId') senseId:string,@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string){
+    const query=this.productionHistoryQuery(rawPage,category,pending);
+    return readProductionHistory(this.db,id,senseId,query.page,query.filter);
+  }
+  @Get('practice/collocation-production-history') async productionHistoryWorkbench(@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string,@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
+    const query=this.productionHistoryQuery(rawPage,category,pending);
+    return readProductionHistory(this.db,undefined,senseId,query.page,query.filter,bankId);
   }
   @Get('practice/collocation-quiz/:id/feedback') async collocationFeedback(@Param('id') id:string){
     return readProductionFeedback(this.db,id);

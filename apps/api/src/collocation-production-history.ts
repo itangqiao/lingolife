@@ -23,15 +23,29 @@ export async function saveProductionRevision(db:PrismaClient,id:string,input:str
 export async function readProductionRevision(db:PrismaClient,id:string){
   return {item:await db.wordSenseCollocationRevision.findUnique({where:{quizId:id}})};
 }
-export async function readProductionHistory(db:PrismaClient,wordId:string,senseId:string,page:number){
+export const productionCategories=['grammar','collocation','word-choice','spelling','punctuation','clarity'] as const;
+export type ProductionCategory=typeof productionCategories[number];
+export type ProductionHistoryFilter={category?:ProductionCategory;pending?:boolean};
+export function productionHistoryWhere(scope:Prisma.WordSenseCollocationQuizWhereInput,filter:ProductionHistoryFilter):Prisma.WordSenseCollocationQuizWhereInput{
+  const conditions:Prisma.WordSenseCollocationQuizWhereInput[]=[scope];
+  if(filter.category)conditions.push({productionFeedback:{is:{feedback:{path:['issues'],array_contains:[{category:filter.category}]}}}});
+  if(filter.pending)conditions.push({productionFeedback:{is:{revision:{is:null}}}});
+  return {AND:conditions};
+}
+export async function readProductionHistory(db:PrismaClient,wordId:string|undefined,senseId:string|undefined,page:number,filter:ProductionHistoryFilter={},bankId?:string){
   return db.$transaction(async tx=>{
-    const sense=await tx.wordSense.findFirst({where:{id:senseId,wordId},select:{fingerprint:true}});
-    if(!sense)throw new NotFoundException('义项不存在');
-    const where:Prisma.WordSenseCollocationQuizWhereInput={mode:'production',answeredAt:{not:null},response:{not:null},collocation:{senseId}};
-    const [total,rows]=await Promise.all([
+    if(senseId&&!await tx.wordSense.findFirst({where:{id:senseId,...(wordId?{wordId}:{})},select:{id:true}}))throw new NotFoundException('义项不存在');
+    if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
+    const scope:Prisma.WordSenseCollocationQuizWhereInput={mode:'production',answeredAt:{not:null},response:{not:null},collocation:{...(senseId?{senseId}:{}),...(bankId?{sense:{word:{banks:{some:{bankId}}}}}:{})}};
+    const where=productionHistoryWhere(scope,filter);
+    const [total,rows,all,reviewed,pending,counts]=await Promise.all([
       tx.wordSenseCollocationQuiz.count({where}),
-      tx.wordSenseCollocationQuiz.findMany({where,orderBy:[{answeredAt:'desc'},{id:'desc'}],skip:(page-1)*20,take:20,select:{id:true,phrase:true,meaning:true,response:true,correct:true,answeredAt:true,collocationVersion:true,collocationFingerprint:true,senseFingerprint:true,collocation:{select:{version:true,fingerprint:true,archivedAt:true}},productionFeedback:{select:{provider:true,feedback:true,createdAt:true,revision:true}}}})
+      tx.wordSenseCollocationQuiz.findMany({where,orderBy:[{answeredAt:'desc'},{id:'desc'}],skip:(page-1)*20,take:20,select:{id:true,phrase:true,meaning:true,response:true,correct:true,answeredAt:true,collocationVersion:true,collocationFingerprint:true,senseFingerprint:true,collocation:{select:{version:true,fingerprint:true,archivedAt:true,sense:{select:{fingerprint:true,archivedAt:true,word:{select:{text:true}}}}}},productionFeedback:{select:{provider:true,feedback:true,createdAt:true,revision:true}}}}),
+      tx.wordSenseCollocationQuiz.count({where:scope}),
+      tx.wordSenseCollocationQuiz.count({where:{AND:[scope,{productionFeedback:{isNot:null}}]}}),
+      tx.wordSenseCollocationQuiz.count({where:productionHistoryWhere(scope,{pending:true})}),
+      Promise.all(productionCategories.map(async category=>({category,attempts:await tx.wordSenseCollocationQuiz.count({where:productionHistoryWhere(scope,{category})}),pending:await tx.wordSenseCollocationQuiz.count({where:productionHistoryWhere(scope,{category,pending:true})})})))
     ]);
-    return {page,total,pageSize:20,items:rows.map(({collocation,collocationVersion,collocationFingerprint,senseFingerprint,...row})=>({...row,historical:collocationVersion!==collocation.version||collocationFingerprint!==collocation.fingerprint||senseFingerprint!==sense.fingerprint,archived:!!collocation.archivedAt}))};
+    return {page,total,pageSize:20,summary:{all,reviewed,pending,categories:counts},items:rows.map(({collocation,collocationVersion,collocationFingerprint,senseFingerprint,...row})=>({...row,word:collocation.sense.word.text,historical:collocationVersion!==collocation.version||collocationFingerprint!==collocation.fingerprint||senseFingerprint!==collocation.sense.fingerprint,archived:!!collocation.archivedAt||!!collocation.sense.archivedAt}))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
