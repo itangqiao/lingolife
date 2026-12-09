@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw, type Router } from 'vue-router';
-import { buildRouteRecords, routeViewKey, type Page } from './route-state';
+import { buildRouteRecords, routeViewKey, routeDocumentTitle, type Page } from './route-state';
 import { navigationError, reportNavigationError } from './navigation-error';
 import { resolveScroll, scrollIntent, setExplicitScroll } from './router-scroll';
 
@@ -67,4 +67,8 @@ export const router:Router=createRouter({
 
 router.beforeEach(()=>{cancelPendingScroll?.()});
 router.onError(reportNavigationError);
-router.afterEach((_to,_from,failure)=>{if(!failure)navigationError.value=''});
+router.afterEach((to,_from,failure)=>{
+  if(failure)return;
+  navigationError.value='';
+  document.title=routeDocumentTitle(to.name,to.query,to.params.destination);
+});

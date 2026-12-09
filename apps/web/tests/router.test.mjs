@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
+import { pagePaths, pageFromName, pageMetadata, navigationGroups, activeNavPage, routeDocumentTitle, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
@@ -132,4 +132,27 @@ test('legacy breadth path redirects to the canonical sprint route and preserves 
  assert.equal(router.currentRoute.value.name,'sprint');
  assert.equal(router.currentRoute.value.fullPath,'/vocabulary/sprint?source=test#details');
  assert.equal(routeViewKey('words','/vocabulary'),routeViewKey(router.currentRoute.value.name,router.currentRoute.value.path));
+});
+
+
+test('navigation metadata covers all routes and displays each visible page once',async()=>{
+ const pages=Object.keys(pagePaths);
+ assert.deepEqual(Object.keys(pageMetadata).sort(),pages.sort());
+ const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
+ assert.equal(new Set(visible).size,visible.length);
+ assert.deepEqual([...visible,'mission'].sort(),pages);
+ assert.equal(activeNavPage('mission'),'home');
+ assert.equal(activeNavPage('sprint'),'sprint');
+ assert.equal(activeNavPage('unknown'),'not-found');
+ const components=Object.fromEntries([...pages,'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ for(const page of pages){const route=router.resolve(pagePaths[page]);assert.equal(route.meta.title,pageMetadata[page].title);assert.equal(!!route.meta.guard,requiresLeaveCheck(page));assert.equal(!!route.meta.shared,needsSharedVocabulary(page));}
+ assert.equal(router.resolve('/unavailable').meta.title,'页面未找到');
+});
+
+test('document titles resolve story destinations and exclude arbitrary query text',()=>{
+ assert.equal(routeDocumentTitle('sprint',{q:'secret'}),'万词速览 · LingoLife');
+ assert.equal(routeDocumentTitle('story',{level:'B1',chapter:'chapter-1'},'reading'),'英语人生工作台 · 主线故事 · B1 · LingoLife');
+ assert.equal(routeDocumentTitle('story',{destination:'missions',level:'C2'}),'英语人生工作台 · 任务成就 · LingoLife');
+ assert.equal(routeDocumentTitle('unknown'),'页面未找到 · LingoLife');
 });
