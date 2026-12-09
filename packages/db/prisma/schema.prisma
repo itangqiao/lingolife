@@ -28,6 +28,7 @@ model Word {
   missionAnswer MissionAnswer?
   encounters VocabularyEncounter[]
   readingCaptures CoreReadingCapture[]
+  personalSenses WordSense[]
   lexemeKey String?
   lexeme Lexeme? @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
   @@index([lexemeKey])
@@ -557,4 +558,63 @@ model SpiralGrammarAttempt {
   correct Boolean
   createdAt DateTime @default(now())
   @@index([unitId,level,createdAt])
+}
+
+ 
+// Personal dictionary notes, independent of reviewed story senses.
+model WordSense {
+  id String @id @default(cuid())
+  wordId String
+  part String
+  meaning String
+  example String @default("")
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  fingerprint String
+  mastery Mastery @default(NEW)
+  reviewCard Json?
+  reviewDueAt DateTime?
+  reviewVersion Int @default(0)
+  reviewLogs WordSenseReview[]
+  quizItems WordSenseQuiz[]
+  @@index([archivedAt, reviewDueAt])
+  @@unique([wordId, fingerprint])
+  @@index([wordId, archivedAt])
+}
+
+model WordSenseReview {
+  id String @id
+  senseId String
+  rating Int
+  reviewedAt DateTime
+  previousVersion Int
+  nextDueAt DateTime
+  previousCard Json
+  nextCard Json
+  part String
+  meaning String
+  example String
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  @@index([senseId, reviewedAt])
+}
+
+model WordSenseQuiz {
+  id String @id
+  senseId String
+  kind String
+  wordText String
+  part String
+  meaning String
+  example String
+  prompt String
+  options Json
+  answer String
+  response String?
+  correct Boolean?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
+  @@index([senseId, kind, answeredAt])
 }

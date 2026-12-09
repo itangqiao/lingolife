@@ -83,6 +83,7 @@ class RoleCreateDto {
  @IsString() @MaxLength(200) scenarioId!:string;
  @IsIn(['codex','api']) provider!:'codex'|'api';
  @IsOptional() @IsBoolean() remember?:boolean;
+ @IsOptional() @IsString() @MaxLength(100) targetSenseId?:string;
 }
 class RoleTurnDto {
  @IsUUID() id!:string;
