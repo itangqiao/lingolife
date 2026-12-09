@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewWords, masteryCounts, filterOverview, qualityCounts, filterQuality, vocabularyReviewExport } from '../src/bank-overview.ts';
+import { overviewWords, masteryCounts, filterOverview, qualityCounts, filterQuality, vocabularyReviewExport, classifyPart, posCounts, filterPos } from '../src/bank-overview.ts';
 import { buildVocabularyTags } from '../src/vocabulary-tags.ts';
 
 const apple={id:'a',text:'apple',meaning:'苹果',mastery:'NEW'};
@@ -63,4 +63,27 @@ test('review export preserves raw fields and collection provenance for every mat
   assert.deepEqual(review.words[0].missing,['part','phonetic']);
   assert.equal(review.words[0].part,'  ');
   assert.equal(review.words[0].mastery,'ACTIVE');
+});
+
+test('POS facets recognize multilingual and compound labels without substring confusion',()=>{
+  assert.deepEqual(classifyPart('n.; v.'),['noun','verb']);
+  assert.deepEqual(classifyPart('名词 / verb'),['noun','verb']);
+  assert.deepEqual(classifyPart('adv.'),['adverb']);
+  assert.deepEqual(classifyPart('n.v.'),['noun','verb']);
+  assert.deepEqual(classifyPart('v. v. vt.'),['verb']);
+  assert.deepEqual(classifyPart('phrasal verb'),['phrase']);
+  assert.deepEqual(classifyPart(' '),['missing']);
+  assert.deepEqual(classifyPart('adj.; unrecognized'),['adjective','other']);
+  assert.deepEqual(classifyPart('constructor'),['other']);
+});
+test('POS counts allow multi-category words, keep original labels and compose with other filters',()=>{
+  const words=[{...apple,part:'n.; v.'},{...book,part:'adv.'},{...cat,part:'名词'},{...dog,part:''}];
+  const counts=posCounts(words);
+  assert.equal(counts.noun,2);
+  assert.equal(counts.verb,1);
+  assert.equal(counts.adverb,1);
+  assert.equal(counts.missing,1);
+  assert.deepEqual(filterPos(words,'verb').map(w=>w.id),['a']);
+  assert.deepEqual(filterPos(filterOverview(words,'PASSIVE',''),'noun').map(w=>w.id),['c']);
+  assert.equal(filterPos(words,'noun')[0].part,'n.; v.');
 });
