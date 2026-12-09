@@ -10,7 +10,7 @@ import { applyDictionary, selectDictionaryEntries } from './ecdict-import';
 import { applyKnownWords, previewKnownWords } from './known-word-import';
 import { recordBreadthDecision, readBreadthStatus } from './breadth-learning';
 import { readFrequencyQueue } from './frequency-queue';
-import { captureVocabularySnapshot } from './vocabulary-milestones';
+import { captureVocabularySnapshot, readVocabularyMilestones } from './vocabulary-milestones';
 import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
 import { saveGapBatch } from './breadth-gap-batch';
@@ -58,6 +58,7 @@ async function verify(){
   const imported=await importCorpusCollocations(db,corpus);
   assert.equal(imported.pairs,1);assert.equal((await importCorpusCollocations(db,corpus)).groups,1);
   assert.equal(await db.lexemeCorpusCollocation.count({where:{snapshotId:imported.snapshotId}}),1);
+  const mapGrowth=await readVocabularyMilestones(db);const writtenMap=mapGrowth.maps.find(m=>m.snapshotId===first.snapshotId);assert.ok(writtenMap);assert.equal(writtenMap.ranked,3);assert.equal(writtenMap.bands[0].known,1);assert.equal(writtenMap.bands[0].ready,2);assert.equal(writtenMap.bands[0].unranked,997);assert.equal(writtenMap.recommendedBand,1);
   const gaps=await readBreadthGaps(db,{snapshotId:first.snapshotId,band:1,minimum:3});
   const gap=gaps.items.find(x=>x.id===original.id);assert.ok(gap);assert.equal(gap.missingGlosses,1);assert.equal(gap.missingAssociations,1);assert.equal(gap.associations[0].partner,beta);
   assert.equal(await db.wordSense.count({where:{wordId:original.id}}),0,'Gap analysis is read-only');
