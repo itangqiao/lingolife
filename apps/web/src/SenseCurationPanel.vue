@@ -2,7 +2,7 @@
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, planDraftPaste, appendPastedDrafts, pasteHeadwords, mergePasteTargets, type LookupTarget, type DraftEntry } from './curation-drafts';
 import { guessColumns, mapCurationFile, defaultMapping, type ColumnMapping } from './curation-file';
-import { importQueueKey, importMaxRows, importBatchSize, createImportQueue, currentImportBatch, advanceImportQueue, decodeImportQueue, type ImportQueue } from './curation-import-queue';
+import { importQueueKey, importMaxRows, importBatchSize, createImportQueue, currentImportBatch, advanceImportQueue, decodeImportQueue, importReport, retryIssueRows, failedImportSheet, type ImportQueue } from './curation-import-queue';
 import SenseExampleQueue from './SenseExampleQueue.vue';
 import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut } from './curation-batch';
 type Bank={id:string;name:string;words:unknown[]};
@@ -33,6 +33,34 @@ let queueStorageRaw:string|null=null,queueStorageReadable=true;
 try{queueStorageRaw=window.localStorage.getItem(importQueueKey);importQueue.value=decodeImportQueue(queueStorageRaw)}catch{queueStorageReadable=false;queueError.value='无法恢复本机导入队列，请保留原文件。'}
 const queueForBank=computed(()=>importQueue.value?.bankId===bankId.value?importQueue.value:null);
 const queueBatch=computed(()=>queueForBank.value?currentImportBatch(queueForBank.value):[]);
+const queueReport=computed(()=>queueForBank.value?importReport(queueForBank.value):null);
+const issueReason=ref(''),issuePage=ref(0),reportBusy=ref(false),reportError=ref('');
+watch([bankId,importQueue],()=>{issueReason.value='';issuePage.value=0;reportError.value='';});
+watch(issueReason,()=>{issuePage.value=0;});
+const issueCount=computed(()=>queueForBank.value?.issues.filter(issue=>!issueReason.value||issue.reason===issueReason.value).length||0);
+const visibleIssues=computed(()=>queueForBank.value?retryIssueRows(queueForBank.value,issueReason.value,issuePage.value*100):[]);
+function downloadReport(){
+ const report=queueReport.value;if(!report)return;
+ const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+ const link=document.createElement('a');link.href=url;link.download='lingolife-curation-report.json';document.body.appendChild(link);
+ try{link.click()}finally{link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);}
+}
+async function downloadFailedRows(){
+ const queue=queueForBank.value;if(!queue||!queue.issues.length||reportBusy.value)return;
+ reportBusy.value=true;reportError.value='';
+ try{
+  const XLSX=await import('xlsx');
+  const sheet=XLSX.utils.aoa_to_sheet(failedImportSheet(queue));
+  const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,'待修正');
+  XLSX.writeFile(book,'lingolife-curation-retry.xlsx');
+ }catch(e){reportError.value=e instanceof Error?e.message:'导出失败'}finally{reportBusy.value=false}
+}
+function retryVisibleIssues(){
+ if(!canLeavePage()||queueLoaded.value||pasteLoading.value||!visibleIssues.value.length)return;
+ if(pasteText.value.trim()&&!window.confirm('替换当前未处理的粘贴内容？'))return;
+ pasteText.value=visibleIssues.value.map(issue=>issue.raw).join('\n');
+ pasteMessage.value='已载入 '+visibleIssues.value.length+' 条跳过数据，请修正后重新匹配。历史报告保持不变。';
+}
 const queueRaw=computed(()=>queueBatch.value.join('\n'));
 const queueActive=computed(()=>queueLoaded.value&&!!queueBatch.value.length&&pasteText.value===queueRaw.value);
 watch(bankId,()=>{if(queueLoaded.value){queueLoaded.value=false;pasteText.value='';}queueMessage.value='';},{flush:'sync'});
@@ -420,7 +448,18 @@ async function save(){
               <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||!queueLoaded" @click="pauseQueue">暂停队列</button>
               <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||pasteLoading" @click="clearQueue">清除队列</button>
             </div>
-            <details v-if="queueForBank.issues.length"><summary>跳过记录（{{queueForBank.issues.length}}）</summary><div class="curation-preview-list"><div v-for="issue in queueForBank.issues" :key="issue.row" class="curation-preview-row"><strong>数据行 {{issue.row}} · {{issue.reason}}</strong><span>{{queueForBank.rows[issue.row-1]}}</span></div></div></details>
+            <div class="row"><button type="button" class="quiet" @click="downloadReport">导出完整处理报告 JSON</button><button type="button" class="quiet" :disabled="reportBusy||!queueForBank.issues.length" @click="downloadFailedRows">{{reportBusy?'导出中…':'导出跳过行 XLSX'}}</button></div>
+            <p v-if="reportError" class="error" role="alert">{{reportError}}</p>
+            <details v-if="queueForBank.issues.length">
+              <summary>跳过记录（{{queueForBank.issues.length}}）</summary>
+              <div class="curation-grid">
+                <label>跳过原因<select v-model="issueReason"><option value="">全部原因（{{queueForBank.issues.length}}）</option><option v-for="group in queueReport?.reasons||[]" :key="group.reason" :value="group.reason">{{group.reason}}（{{group.count}}）</option></select></label>
+                <div class="row"><button type="button" class="quiet" :disabled="issuePage===0" @click="issuePage--">上一组</button><span class="sub">{{issuePage+1}} / {{Math.max(1,Math.ceil(issueCount/100))}}</span><button type="button" class="quiet" :disabled="(issuePage+1)*100>=issueCount" @click="issuePage++">下一组</button></div>
+              </div>
+              <div class="curation-preview-list"><div v-for="issue in visibleIssues" :key="issue.row" class="curation-preview-row"><strong>数据行 {{issue.row}} · {{issue.reason}}</strong><span>{{issue.raw}}</span></div></div>
+              <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||queueLoaded||pasteLoading||!visibleIssues.length" @click="retryVisibleIssues">载入本组跳过行进行修正</button>
+              <p class="sub">每组最多 100 行，可在粘贴区修正后重新匹配。原队列报告保留历史结果；也可在 Excel 中修改导出的表格后建立新队列。</p>
+            </details>
             <p v-if="queueMessage" class="success" role="status">{{queueMessage}}</p>
           </template>
           <p v-else-if="importQueue" class="sub">已有其他词库的导入队列，请切换至对应词库继续，或明确创建新队列替换。</p>
