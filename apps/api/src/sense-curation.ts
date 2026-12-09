@@ -34,3 +34,13 @@ export function normalizeCurationItems(items:{wordId:string;part:string;meaning:
     return {wordId,part,meaning,example,fingerprint};
   });
 }
+
+// Group each word's submitted POS values so a batch updates and counts a word once.
+export function groupCurationParts(items:readonly {wordId:string;part:string}[]){
+  const grouped=new Map<string,string[]>();
+  for(const {wordId,part} of items){
+    const parts=grouped.get(wordId)||[];
+    parts.push(part);grouped.set(wordId,parts);
+  }
+  return [...grouped.entries()].sort(([a],[b])=>a.localeCompare(b));
+}

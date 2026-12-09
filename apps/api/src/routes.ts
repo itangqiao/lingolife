@@ -10,7 +10,7 @@ import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
-import { buildCurationReferences, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
+import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
 import { senseReference } from './personal-sense-reference';
 import { parseLegacy } from './legacy';
 import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
@@ -297,11 +297,14 @@ export class AppController {
       if(members.length!==wordIds.length)throw new BadRequestException('部分词条不属于当前词库，请刷新后重试');
       const created=await tx.wordSense.createMany({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true});
       let updatedWords=0;
-      for(const item of items){
-        const current=await tx.word.findUnique({where:{id:item.wordId},select:{part:true}});
-        if(!current)continue;
-        const part=mergeWordPartSummary(current.part,item.part);
-        if(part!==current.part)updatedWords+=(await tx.word.updateMany({where:{id:item.wordId,part:current.part},data:{part}})).count;
+      for(const [wordId,parts] of groupCurationParts(items)){
+        const current=await tx.word.findUnique({where:{id:wordId},select:{part:true}});
+        if(!current)throw new ConflictException('词条已变化，请刷新后重试');
+        const part=parts.reduce(mergeWordPartSummary,current.part);
+        if(part===current.part)continue;
+        const updated=await tx.word.updateMany({where:{id:wordId,part:current.part},data:{part}});
+        if(updated.count!==1)throw new ConflictException('词条词性已被修改，本批义项未保存，请刷新后重试');
+        updatedWords++;
       }
       return {created:created.count,duplicates:items.length-created.count,updatedWords};
     },{timeout:60000});
