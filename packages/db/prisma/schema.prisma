@@ -1424,6 +1424,18 @@ model StudioExerciseRevision {
   candidate Json
   createdAt DateTime @default(now())
   publishedAt DateTime?
+  attempts StudioExerciseAttempt[]
   @@unique([assetId,version])
   @@index([publishedAt])
+}
+
+model StudioExerciseAttempt {
+  id String @id
+  revisionId String
+  revision StudioExerciseRevision @relation(fields:[revisionId],references:[id],onDelete:Restrict)
+  answers Int[]
+  correct Int
+  total Int
+  createdAt DateTime @default(now())
+  @@index([revisionId,createdAt])
 }

@@ -21,3 +21,16 @@ test('learner question payload omits answers and server grades bounded selection
  assert.throws(()=>gradeExercise(c,[1,8]));
  assert.throws(()=>gradeExercise(c,[1,'0']));
 });
+
+import {parseExerciseAttempt,matchesExerciseAttempt} from './studio-exercise';
+test('attempt identity and selection validation preserve exact-version retries',()=>{
+ const id='12345678-1234-4123-8123-123456789abc';
+ const input=parseExerciseAttempt({id,answers:[1,0]});
+ assert.deepEqual(input,{id,answers:[1,0]});
+ assert.throws(()=>parseExerciseAttempt({id:'invalid',answers:[1,0]}));
+ assert.throws(()=>parseExerciseAttempt({id,answers:[1,'0']}));
+ assert.throws(()=>parseExerciseAttempt({id,answers:[1,5]}));
+ assert.equal(matchesExerciseAttempt({revisionId:'v1',answers:[1,0]},'v1',[1,0]),true);
+ assert.equal(matchesExerciseAttempt({revisionId:'v1',answers:[1,0]},'v2',[1,0]),false);
+ assert.equal(matchesExerciseAttempt({revisionId:'v1',answers:[1,0]},'v1',[0,1]),false);
+});

@@ -73,3 +73,35 @@ export async function publishedExercise(db:Database,id:string){
  if(!row)throw new NotFoundException('已发布练习不存在');
  return {row,candidate:readExerciseCandidate(row.candidate,row.level)};
 }
+
+// A retry uses the same attempt ID and the same immutable revision/answers.
+export function parseExerciseAttempt(raw:unknown){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new BadRequestException('答题参数无效');
+ const input=raw as {id?:unknown;answers?:unknown};
+ if(typeof input.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.id)||!Array.isArray(input.answers)||input.answers.length<2||input.answers.length>30||input.answers.some(a=>!Number.isInteger(a)||a<0||a>4))throw new BadRequestException('需要有效答题标识及完整答案');
+ return {id:input.id,answers:input.answers as number[]};
+}
+export function matchesExerciseAttempt(prior:{revisionId:string;answers:number[]},revisionId:string,answers:number[]){
+ return prior.revisionId===revisionId&&prior.answers.length===answers.length&&prior.answers.every((a,i)=>a===answers[i]);
+}
+export async function saveExerciseAttempt(db:Database,revisionId:string,raw:unknown){
+ const input=parseExerciseAttempt(raw),{candidate}=await publishedExercise(db,revisionId);
+ const grade=gradeExercise(candidate,input.answers);
+ const check=(prior:{id:string;revisionId:string;answers:number[];createdAt:Date})=>{
+  if(!matchesExerciseAttempt(prior,revisionId,input.answers))throw new ConflictException('答题标识已用于不同答案或版本');
+  return {...grade,id:prior.id,createdAt:prior.createdAt};
+ };
+ const existing=await db.studioExerciseAttempt.findUnique({where:{id:input.id}});
+ if(existing)return check(existing);
+ try{const row=await db.studioExerciseAttempt.create({data:{id:input.id,revisionId,answers:input.answers,correct:grade.correct,total:grade.total}});return check(row)}
+ catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){const prior=await db.studioExerciseAttempt.findUnique({where:{id:input.id}});if(prior)return check(prior)}throw e}
+}
+export async function exerciseAttemptHistory(db:Database,revisionId:string){
+ await publishedExercise(db,revisionId);
+ const where={revisionId};
+ const [recent,summary]=await db.$transaction([
+  db.studioExerciseAttempt.findMany({where,orderBy:[{createdAt:'desc'},{id:'desc'}],take:20,select:{id:true,correct:true,total:true,createdAt:true}}),
+  db.studioExerciseAttempt.aggregate({where,_count:{_all:true},_max:{correct:true}})
+ ]);
+ return {recent,count:summary._count._all,best:summary._max.correct};
+}
