@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preferredVoice, normalizeListeningAnswer, listeningChoices } from '../src/word-audio.ts';
+import { preferredVoice, normalizeListeningAnswer, listeningChoices, eligibleListeningTargets } from '../src/word-audio.ts';
 
 test('prefer local exact accent without silently selecting a different locale',()=>{
   const online={lang:'en-US',name:'online',localService:false};
@@ -22,4 +22,10 @@ test('recognition choices include target once and distinct spellings from same p
   assert.equal(new Set(choices.map(normalizeListeningAnswer)).size,4);
   assert.ok(!choices.includes('back'));
   assert.deepEqual(listeningChoices(target,[target,{text:'apple'}]),[]);
+});
+
+test('eligible listening targets count unique alternative spellings without quadratic scanning',()=>{
+  const pool=['book','back','apple','Apple','cat'].map(text=>({text}));
+  assert.equal(eligibleListeningTargets(pool).length,5);
+  assert.deepEqual(eligibleListeningTargets([{text:'book'},{text:'back'},{text:'apple'}]).map(x=>x.text),['apple']);
 });
