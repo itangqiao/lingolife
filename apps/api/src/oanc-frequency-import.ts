@@ -56,7 +56,8 @@ export function planOancBanks(bytes:Buffer){
  const banks=Array.from({length:10},(_,i)=>({name:'通用英语词频 · OANC · '+String(i*1000+1).padStart(5,'0')+'–'+String((i+1)*1000).padStart(5,'0')+' ['+sourceSha256+']',words:parsed.ranked.slice(i*1000,(i+1)*1000).map(r=>r.lexemeKey)}));
  return {...parsed,banks,snapshot:{id,...oancSource,sourceSha256,sourceRows:parsed.sourceRows}};
 }
-export async function importOancBanks(db:PrismaClient,plan:ReturnType<typeof planOancBanks>){
+export type FrequencyPlan={banks:{name:string;words:string[]}[];snapshot:{id:string;sourceKey:string;sourceUrl:string;license:string;attribution:string;unit:string;methodVersion:string;sourceSha256:string;sourceRows:number};ranked:{lexemeKey:string;rank:number;count:number;perMillion:number;details:Prisma.InputJsonValue}[]};
+export async function importOancBanks(db:PrismaClient,plan:FrequencyPlan){
  return db.$transaction(async tx=>{
   const bankResult=await applyBankPlan(tx,plan);
   const source=await tx.vocabularyFrequencySnapshot.upsert({where:{id:plan.snapshot.id},create:plan.snapshot,update:{}});

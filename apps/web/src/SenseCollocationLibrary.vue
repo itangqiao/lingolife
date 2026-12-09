@@ -3,7 +3,8 @@ import { computed, ref } from 'vue';
 const props=defineProps<{wordId:string;senseId:string;wordText:string;archived:boolean}>();
 type Kind='collocation'|'fixed'|'phrasal'|'pattern';
 const kinds:{value:Kind;label:string}[]=[{value:'collocation',label:'常用搭配'},{value:'fixed',label:'固定短语'},{value:'phrasal',label:'短语动词'},{value:'pattern',label:'表达结构'}];
-type Item={id:string;phrase:string;meaning:string;kind:Kind;sourceExampleId:string|null;sourceText:string|null;sourceExample:{sourceKind:string;sourceLabel:string|null;sourceLocation:string|null;sourceLevel:string|null;archivedAt:string|null}|null;archivedAt:string|null;version:number};
+type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';
+type Item={mastery:Mastery;corpusEvidence:null|{sourceUrl:string;headword:string;pos:string;partner:string;count:number;logDice:number};id:string;phrase:string;meaning:string;kind:Kind;sourceExampleId:string|null;sourceText:string|null;sourceExample:{sourceKind:string;sourceLabel:string|null;sourceLocation:string|null;sourceLevel:string|null;archivedAt:string|null}|null;archivedAt:string|null;version:number};
 type Candidate={phrase:string;sourceExampleId:string;sourceText:string;occurrences:number;referenceMeaning?:string;referenceLabel?:string;referenceLevel?:string;kind:'editorial'|'fragment'};
 type Report={fingerprint:string;archived:boolean;items:Item[];sources:{id:string;text:string}[];candidates:Candidate[];candidateScanLimited:boolean};
 const opened=ref(false),busy=ref(false),error=ref(''),showArchived=ref(false),report=ref<Report|null>(null),editing=ref<Item|null>(null);
@@ -44,6 +45,11 @@ function archive(row:Item){void run(async()=>{
  if(editing.value?.id===row.id)reset();
  await load();
 })}
+function setMastery(row:Item,event:Event){void run(async()=>{
+ if(!report.value||props.archived||report.value.archived||row.archivedAt)return;
+ const mastery=(event.target as HTMLSelectElement).value;
+ await request('/'+encodeURIComponent(row.id)+'/mastery',{method:'PATCH',body:JSON.stringify({mastery,version:row.version,senseFingerprint:report.value.fingerprint})});await load();
+})}
 function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
 </script>
 <template>
@@ -58,7 +64,9 @@ function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
     <article v-for="row in visible" :key="row.id" class="chunk">
      <span class="sub">{{kindLabel(row.kind)}}{{row.archivedAt?' · 已归档':''}}</span><strong>{{row.phrase}}</strong><span>{{row.meaning}}</span>
      <details v-if="row.sourceText"><summary class="sub">例句出处{{row.sourceExample?.sourceLabel?' · '+row.sourceExample.sourceLabel:''}}{{row.sourceExample?.archivedAt?' · 来源已归档':''}}</summary><p>{{row.sourceText}}</p><p v-if="row.sourceExample?.sourceLocation" class="sub">{{row.sourceExample.sourceLocation}}</p></details>
+     <span v-else-if="row.corpusEvidence" class="sub">OANC 参考：{{row.corpusEvidence.headword}} · {{row.corpusEvidence.partner}} · {{row.corpusEvidence.count}} 次（收藏时确认）</span>
      <span v-else class="sub">人工录入</span>
+     <label v-if="!archived&&!report.archived&&!row.archivedAt">搭配掌握度 <select :value="row.mastery" :disabled="busy" @change="setMastery(row,$event)"><option value="NEW">½ 星 · 待学</option><option value="PASSIVE">1 星 · 能理解</option><option value="LEARNING">2 星 · 正在运用</option><option value="ACTIVE">3 星 · 能主动使用</option></select></label>
      <div v-if="!archived&&!report.archived" class="row"><button v-if="!row.archivedAt" class="quiet" type="button" :disabled="busy" @click="edit(row)">编辑</button><button class="quiet" type="button" :disabled="busy" @click="archive(row)">{{row.archivedAt?'恢复':'归档'}}</button></div>
     </article>
     <p v-if="!visible.length" class="sub">当前没有搭配记录。</p>

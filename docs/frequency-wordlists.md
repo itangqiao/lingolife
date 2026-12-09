@@ -24,9 +24,9 @@ npm run frequency:oanc -w @lingolife/api -- /tmp/oanc_wordfreq_written.csv --app
 
 - GET /api/vocabulary/frequency/snapshots：列出快照、来源、许可及词数。
 - GET /api/vocabulary/frequency/queue?snapshotId=...&band=3&mode=ready&page=1：按快照、千词区间及真实掌握度筛选，每页 100 条。mode=all/new/ready；new 包含未登记或 NEW 词；ready 仅已存在释义的 NEW 词。词头精确匹配个人 Word.normalized，不将词形命中视为掌握。
-- 本轮 API 可供万词速览调用；前端尚未接入。新词缺少释义时需要补全资料。
+- API 已接入万词速览。新词缺少释义时需要补全资料。
 
-Lingevo 公布书面词表 31,754 行，覆盖约 390 万书面词元，偏美国杂志语体；非人工校对。该数量不是独立词头数。口语表、其他语料适配器后续增加，不与书面词频直接混排。搭配 JSON 独立导入，见下节。
+Lingevo 公布书面词表 31,754 行，覆盖约 390 万书面词元，偏美国杂志语体；非人工校对。该数量不是独立词头数。其他语料适配器后续增加，不与书面词频直接混排。搭配 JSON 独立导入，见下节。
 
 ## 可选旧适配器：wordfreq
 
@@ -52,4 +52,21 @@ npm run collocations:oanc -w @lingolife/api -- /tmp/oanc_collocations.json --app
 ```
 默认只预览；显式写入时创建来源快照、共享词头及按词性分组的语料记录，不创建个人 Word、WordSense 或 WordSenseCollocation，不改变任何学习状态。原始 lemma、POS、head frequency、relation、partner、joint count 和 logDice 保留；按文件 SHA-256 固定快照，重复导入核对组数与组摘要。导入有大小、关系枚举、数值及重复校验，备份导出包含新表。
 
-GET /api/words/:id/corpus-collocations 可查个人词条的精确规范化词头，默认最新快照，可传 snapshotId 查历史版本。目标词库编辑个人词条时可展开「语料搭配参考」，按词性/关系显示关联词、原始共现次数和 logDice；支持按强度或共现频次排序，默认显示计数至少 10 的条目，可展开低频条目。短语提示按上游关系方向组合词头与搭配词，仅表示词元关联，不还原实际原句、词形、冠词或句法结构。语料未经人工校对；logDice 不是语义正确率，方向映射不等同可直接套用的表达。中文义项、例句及个人搭配收藏须独立确认，后续再接入速览与确认收藏流程。
+GET /api/words/:id/corpus-collocations 可查个人词条的精确规范化词头，默认最新快照，可传 snapshotId 查历史版本。目标词库编辑个人词条时可展开「语料搭配参考」，按词性/关系显示关联词、原始共现次数和 logDice；支持按强度或共现频次排序，默认显示计数至少 10 的条目，可展开低频条目。短语提示按上游关系方向组合词头与搭配词，仅表示词元关联，不还原实际原句、词形、冠词或句法结构。语料未经人工校对；logDice 不是语义正确率，方向映射不等同可直接套用的表达。中文义项、例句及个人搭配收藏须独立确认，已接入速览与确认收藏流程，释义由使用者维护。
+
+## 口语词频与 ECDICT 词典补全
+
+```sh
+npm run db:generate
+npm run db:migrate
+# 下载书面、口语、搭配源文件至本地，先导入词频再补词典
+npm run frequency:spoken -w @lingolife/api -- /tmp/oanc_wordfreq_spoken.csv
+npm run frequency:spoken -w @lingolife/api -- /tmp/oanc_wordfreq_spoken.csv --apply
+# 从 https://github.com/skywind3000/ECDICT 获取基础版 ecdict.csv，保存原始 LICENSE
+npm run dictionary:ecdict -w @lingolife/api -- /tmp/ecdict.csv
+npm run dictionary:ecdict -w @lingolife/api -- /tmp/ecdict.csv --apply
+```
+
+口语数据按表层词形统计，最多 10000 个，可能不足十个完整区间；保留 OANC 来源、计数和独立快照，不与书面词头统计混合。ECDICT 项目 MIT 许可（https://github.com/skywind3000/ECDICT/blob/master/LICENSE），使用者保留上游完整许可并自行检查具体下载版本及第三方数据权利；项目不捆绑完整源文件。预览连接数据库只读，以现有个人词头精确匹配，冲突的规范化词头跳过。仅显式 apply 才补空白释义、音标和从中文释义显式前缀取得的词性摘要，已有人工内容保持不变；来源 pos 百分比分布及 exchange 原文作为参考保留，不自动创建具体义项或合并词形。逐词参考、来源哈希及实际补过的字段保存并进入备份；后续人工修改依然优先。
+
+万词速览支持独立书面/口语来源、千词梯度、实时待学筛选、每批最多 100 词，以及按需展开 ECDICT 参考和语料搭配。确认理解只会把 NEW 提升至 PASSIVE；已经更高的星级保留。暂缓目前仍为会话记录。语料搭配收藏需要选择现有有效个人义项，确认实际短语和含义，服务器校验原始关联证据并将其保存在个人搭配。独立搭配掌握度和版本冲突检查复用现有搭配表，编辑实质内容时重新评估；不修改词头/义项掌握度。收藏可在个人义项搭配库刷新查看。实际源文件、构建、迁移与浏览器仍须验证。

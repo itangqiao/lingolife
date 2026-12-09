@@ -13,7 +13,9 @@
     "exam:import": "node -r ts-node/register src/exam-wordlist-import.ts",
     "pronunciation:import": "node -r ts-node/register src/pronunciation-import.ts",
     "frequency:oanc": "node -r ts-node/register src/oanc-frequency-import.ts",
-    "collocations:oanc": "node -r ts-node/register src/oanc-collocation-import.ts"
+    "collocations:oanc": "node -r ts-node/register src/oanc-collocation-import.ts",
+    "frequency:spoken": "node -r ts-node/register src/oanc-spoken-import.ts",
+    "dictionary:ecdict": "node -r ts-node/register src/ecdict-import.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",

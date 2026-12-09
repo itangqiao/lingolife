@@ -769,6 +769,8 @@ model WordSenseCollocation {
   meaning String
   kind String
   fingerprint String
+  mastery Mastery @default(NEW)
+  corpusEvidence Json?
   sourceExampleId String?
   sourceExample WordSenseExample? @relation(fields: [sourceExampleId], references: [id], onDelete: Restrict)
   sourceText String?
@@ -839,4 +841,29 @@ model LexemeCorpusCollocation {
   lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
   @@id([snapshotId, lexemeKey, pos])
   @@index([lexemeKey])
+}
+
+model DictionaryImportSnapshot {
+  id String @id
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  importedAt DateTime @default(now())
+  entries DictionaryEntryReference[]
+}
+model DictionaryEntryReference {
+  snapshotId String
+  normalized String
+  headword String
+  translation String
+  definition String
+  phonetic String
+  part String
+  exchange String
+  sourcePos String
+  filledFields String[] @default([])
+  snapshot DictionaryImportSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  @@id([snapshotId, normalized])
+  @@index([normalized])
 }
