@@ -7,6 +7,7 @@ import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
 import { dayWindow } from './breadth-learning';
 import { coverageSeries } from './breadth-analytics';
+import { readingYield } from './reading-yield';
 export type ReadingStrategy='full'|'skim'|'scan';
 const passageText=(p:Passage)=>p.paragraphs.join('\n\n');
 export function passageDigest(p:Passage){return createHash('sha256').update(JSON.stringify(p)).digest('hex')}
@@ -102,5 +103,11 @@ export async function readReadingGrowth(db:PrismaClient){
  const strategies=['full','skim','scan'].map(strategy=>{const rows=valid.filter(s=>s.strategy===strategy);return {strategy,attempts:rows.length,accuracy:rows.length?Math.round(100*rows.reduce((n,r)=>n+r.grade.correct,0)/rows.reduce((n,r)=>n+r.grade.total,0)):null}});
  const trend=new Map<string,{date:string;level:string;attempts:number;tokens:number;seconds:number;correct:number;total:number;lookups:number}>();
  for(const s of valid){const date=dayWindow(s.finishedAt!).date,key=date+':'+s.level,g=trend.get(key)??{date,level:s.level,attempts:0,tokens:0,seconds:0,correct:0,total:0,lookups:0};g.attempts++;g.tokens+=s.tokenCount;g.seconds+=s.readingSeconds!;g.correct+=s.grade.correct;g.total+=s.grade.total;g.lookups+=s.lookups.length;trend.set(key,g)}
- return {completed:valid.length,coverageSeries:coverageSeries(valid),levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:Math.round(g.tokens*60/g.seconds),accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:s.readingSeconds,correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。速度为用户主动阅读计时，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
+ // Match only actual successful word-level promotions strictly between comparable sessions.
+ const earliest=valid.reduce<Date|null>((min,s)=>!min||s.startedAt<min?s.startedAt:min,null);
+ const latestStart=valid.reduce<Date|null>((max,s)=>!max||s.startedAt>max?s.startedAt:max,null);
+ const promotions=earliest&&latestStart&&earliest<latestStart?await db.wordBreadthDecision.findMany({where:{action:'known',before:'NEW',after:'PASSIVE',createdAt:{gt:earliest,lt:latestStart}},select:{wordId:true,action:true,before:true,after:true,createdAt:true,word:{select:{normalized:true,mastery:true}}}}):[];
+ const tokensByPassage=new Map(readingPassages.map(p=>[p.id,tokenize(passageText(p))]));
+ const yieldRows=readingYield(valid,promotions.map(({word,...d})=>({...d,...word})),tokensByPassage);
+ return {yieldRows,completed:valid.length,coverageSeries:coverageSeries(valid),levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:Math.round(g.tokens*60/g.seconds),accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:s.readingSeconds,correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。速度为用户主动阅读计时，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
 }
