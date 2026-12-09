@@ -8,6 +8,7 @@ import { registerLexemes } from './shared-lexicon';
 import { ratePersonalSense, personalSenseQueue } from './personal-sense-srs';
 import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
+import { missingExampleQueue, fillSenseExample } from './personal-sense-examples';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
@@ -27,6 +28,7 @@ class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxL
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
+class FillSenseExampleDto { @IsString() @MaxLength(4000) example!:string; @IsInt() @Min(0) version!:number; @IsString() @MaxLength(200) text!:string; }
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
@@ -64,7 +66,7 @@ export class AppController {
     const data=await this.db.$transaction(async tx=>({
       words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
-      reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),
+      reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),intensiveDictationAttempts:await tx.intensiveDictationAttempt.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
       chatSessions:await tx.chatSession.findMany(),chatMessages:await tx.chatMessage.findMany(),
       legacyBackups:await tx.legacyBackup.findMany(),legacyLearningHistory:await tx.legacyLearningHistory.findMany(),vocabularyEncounters:await tx.vocabularyEncounter.findMany(),lifeEventAttempts:await tx.lifeEventAttempt.findMany(),storyChapterCompletions:await tx.storyChapterCompletion.findMany(),storyTargetFeedback:await tx.storyTargetFeedback.findMany(),senseReviewCards:await tx.senseReviewCard.findMany(),senseReviewLogs:await tx.senseReviewLog.findMany(),senseUsageAttempts:await tx.senseUsageAttempt.findMany(),storyRoleScenarios:await tx.storyRoleScenario.findMany(),storyRoleSessions:await tx.storyRoleSession.findMany(),storyWorldCharacters:await tx.storyWorldCharacter.findMany(),storyWorldEvents:await tx.storyWorldEvent.findMany(),storyWorldStates:await tx.storyWorldState.findMany(),storyWorldDecisions:await tx.storyWorldDecision.findMany(),storyLifePlaces:await tx.storyLifePlace.findMany(),storyLifeActivities:await tx.storyLifeActivity.findMany(),storyLifeActions:await tx.storyLifeAction.findMany(),storyMissionClaims:await tx.storyMissionClaim.findMany(),storyListeningLessons:await tx.storyListeningLesson.findMany(),storyListeningAttempts:await tx.storyListeningAttempt.findMany(),topicVocabularyAttempts:await tx.topicVocabularyAttempt.findMany(),spiralGrammarAttempts:await tx.spiralGrammarAttempt.findMany(),coreReadingSignals:await tx.coreReadingSignal.findMany(),coreTransferAttempts:await tx.coreTransferAttempt.findMany(),coreReadingCaptures:await tx.coreReadingCapture.findMany(),storyAssets:await tx.storyAsset.findMany(),storySeasons:await tx.storySeason.findMany(),storyVolumes:await tx.storyVolume.findMany(),storyChapters:await tx.storyChapter.findMany(),storyRevisions:await tx.storyRevision.findMany(),lexemes:await tx.lexeme.findMany(),lexemeSenses:await tx.lexemeSense.findMany(),vocabularyProfileSources:await tx.vocabularyProfileSource.findMany(),lexemeProfiles:await tx.lexemeProfile.findMany(),storyRevisionTargets:await tx.storyRevisionTarget.findMany()
@@ -154,6 +156,14 @@ export class AppController {
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
     if(typeof timeZone!=='string'||!timeZone||timeZone.length>100)throw new BadRequestException('无效时区');
     return personalSenseDaily(this.db,bankId,timeZone);
+  }
+  @Get('practice/personal-sense-examples') async personalExamples(@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
+    if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
+    return missingExampleQueue(this.db,bankId,senseId);
+  }
+  @Patch('words/:id/senses/:senseId/example') async fillPersonalExample(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:FillSenseExampleDto){
+    return fillSenseExample(this.db,id,senseId,dto);
   }
   @Get('practice/personal-senses') async personalSensePractice(@Query('bankId') bankId?:string,@Query('limit') rawLimit?:string,@Query('senseId') senseId?:string){
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');

@@ -477,6 +477,7 @@ model StoryListeningLesson {
   content Json
   revision StoryRevision @relation(fields: [revisionId], references: [id], onDelete: Restrict)
   attempts StoryListeningAttempt[]
+  dictations IntensiveDictationAttempt[]
   @@index([revisionId])
 }
 model StoryListeningAttempt {
@@ -665,4 +666,26 @@ model ConnectedSpeechAttempt {
  createdAt DateTime @default(now())
  @@index([kind,createdAt])
  @@index([questionId,createdAt])
+}
+
+model IntensiveDictationAttempt {
+ id String @id
+ lessonId String
+ revisionId String
+ level String
+ turnIndex Int
+ speaker String
+ reference String
+ response String
+ locale String
+ matches Int
+ missing Int
+ extra Int
+ substitutions Int
+ expectedCount Int
+ errors Int
+ createdAt DateTime @default(now())
+ lesson StoryListeningLesson @relation(fields:[lessonId],references:[id],onDelete:Restrict)
+ @@index([lessonId,turnIndex,createdAt])
+ @@index([level,createdAt])
 }
