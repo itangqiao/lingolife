@@ -1013,6 +1013,17 @@ model WordBreadthState {
   word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
   @@index([dueAt])
 }
+// Independent breadth history for specific senses and chunks; historical IDs survive archival.
+model ExpansionBreadthDecision {
+  id String @id @default(cuid())
+  kind String
+  entityId String
+  action String
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@index([kind, entityId, createdAt])
+}
+
 model WordBreadthDecision {
   id String @id
   wordId String

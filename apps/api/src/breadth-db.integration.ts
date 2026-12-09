@@ -14,6 +14,7 @@ import { captureVocabularySnapshot, readVocabularyMilestones } from './vocabular
 import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
 import { readBreadthPool } from './breadth-pool';
+import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
@@ -151,6 +152,7 @@ async function verify(){
   const a={senseId:s1.id,senseFingerprint:s1.fingerprint};
   const deferAt=new Date('2026-12-09T01:00:00Z'),deferId=randomUUID();
   const firstDefer=await deferExpansion(db,'sense',s1.id,{...a,requestId:deferId},deferAt);
+  const planAfterDefer=await readDailyBreadthSchedule(db,deferAt);const plannedSense=planAfterDefer.specialties.find(s=>s.kind==='sense');assert.ok(plannedSense);assert.equal(plannedSense.processed,1);assert.equal(plannedSense.left,19);assert.ok(!plannedSense.ids.includes(s1.id));
   assert.equal(firstDefer.dueAt.getTime(),deferAt.getTime()+86400000);
   assert.equal((await deferExpansion(db,'sense',s1.id,{...a,requestId:randomUUID()},new Date(deferAt.getTime()+1000))).dueAt.getTime(),firstDefer.dueAt.getTime());
   assert.equal((await expansionQueue(db,{kind:'sense',...range,ids:s1.id},deferAt)).items.length,0);
@@ -162,6 +164,8 @@ async function verify(){
   assert.equal((await confirmExpansion(db,'sense',s1.id,a)).promoted,true);
   assert.equal((await db.wordSense.findUniqueOrThrow({where:{id:s1.id}})).breadthDueAt,null);
   assert.equal((await confirmExpansion(db,'sense',s1.id,a)).promoted,false);
+  assert.equal(await db.expansionBreadthDecision.count({where:{kind:'sense',entityId:s1.id,action:'known'}}),1);
+  assert.equal(await db.expansionBreadthDecision.count({where:{kind:'sense',entityId:s1.id,action:'later'}}),2);
   assert.equal((await confirmExpansion(db,'sense',s2.id,{senseId:s2.id,senseFingerprint:s2.fingerprint})).promoted,false);
   const c={...a,fingerprint:chunk.fingerprint,version:chunk.version};
   const chunkDeferred=await deferExpansion(db,'collocation',chunk.id,{...c,requestId:randomUUID()},deferAt);
