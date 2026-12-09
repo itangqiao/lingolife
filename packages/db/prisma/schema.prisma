@@ -760,6 +760,11 @@ model WordSenseExample {
 
 model WordSenseCollocation {
   id String @id @default(cuid())
+  quizItems WordSenseCollocationQuiz[]
+  reviewLogs WordSenseCollocationReview[]
+  reviewCard Json?
+  reviewDueAt DateTime?
+  reviewVersion Int @default(0)
   senseId String
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   senseFingerprint String
@@ -777,4 +782,123 @@ model WordSenseCollocation {
   @@unique([senseId, senseFingerprint, fingerprint])
   @@index([senseId, archivedAt])
   @@index([sourceExampleId])
+}
+
+model WordSenseCollocationQuiz {
+  id String @id
+  productionFeedback WordSenseCollocationFeedback?
+  mode String @default("cloze")
+  options Json @default("[]")
+  explanation String?
+  referenceId String?
+  referenceLabel String?
+  referenceLevel String?
+  collocationId String
+  collocation WordSenseCollocation @relation(fields: [collocationId], references: [id], onDelete: Restrict)
+  collocationVersion Int
+  collocationFingerprint String
+  senseFingerprint String
+  exampleId String?
+  example String
+  prompt String
+  phrase String
+  meaning String
+  part String
+  response String?
+  correct Boolean?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  @@index([collocationId, answeredAt])
+  @@index([collocationId, mode, answeredAt])
+}
+
+model WordSenseCollocationReview {
+  id String @id
+  collocationId String
+  collocation WordSenseCollocation @relation(fields: [collocationId], references: [id], onDelete: Restrict)
+  collocationVersion Int
+  collocationFingerprint String
+  senseFingerprint String
+  rating Int
+  reviewedAt DateTime
+  previousVersion Int
+  nextDueAt DateTime
+  previousCard Json
+  nextCard Json
+  phrase String
+  meaning String
+  kind String
+  example String
+  @@index([collocationId, reviewedAt])
+}
+
+model WordSenseCollocationFeedback {
+  quizId String @id
+  errorTransfers WordSenseErrorTransfer[]
+  revision WordSenseCollocationRevision?
+  quiz WordSenseCollocationQuiz @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  provider String
+  feedback Json
+  createdAt DateTime @default(now())
+}
+
+model WordSenseCollocationRevision {
+  quizId String @id
+  feedback WordSenseCollocationFeedback @relation(fields: [quizId], references: [quizId], onDelete: Restrict)
+  response String
+  targetHit Boolean
+  recheckProvider String?
+  recheck Json?
+  recheckedAt DateTime?
+  createdAt DateTime @default(now())
+}
+
+model WordSenseErrorTransfer {
+  id String @id
+  sourceQuizId String
+  source WordSenseCollocationFeedback @relation(fields: [sourceQuizId], references: [quizId], onDelete: Restrict)
+  ruleId String
+  ruleLabel String
+  category String
+  level String
+  questionId String
+  prompt String
+  options Json
+  answerIndex Int
+  explanation String
+  sourceCount Int
+  selected Int?
+  correct Boolean?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  @@index([ruleId, answeredAt])
+  @@index([sourceQuizId])
+}
+
+model WordSenseCollocationComposition {
+  id String @id
+  support String @default("full")
+  feedback WordSenseCompositionFeedback?
+  mode String @default("general")
+  guidance Json @default("[]")
+  bankId String?
+  unitId String
+  title String
+  level String
+  prompt String
+  targets Json
+  response String?
+  evidence Json?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  @@index([bankId, answeredAt])
+  @@index([unitId, answeredAt])
+}
+
+model WordSenseCompositionFeedback {
+  compositionId String @id
+  composition WordSenseCollocationComposition @relation(fields: [compositionId], references: [id], onDelete: Restrict)
+  provider String
+  feedback Json
+  createdAt DateTime @default(now())
 }
