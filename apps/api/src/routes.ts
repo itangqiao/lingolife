@@ -8,7 +8,7 @@ import { previewKnownWords, applyKnownWords } from './known-word-import';
 import { readReadingCatalog, startReadingLab, lookupReadingLab, finishReadingLab, readDocumentCoverage, readReadingGrowth } from './reading-lab';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { listFrequencySnapshots, readFrequencyQueue } from './frequency-queue';
-import { expansionQueue, expansionKind, confirmExpansion } from './breadth-expansion';
+import { expansionQueue, expansionKind, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthStatus, recordBreadthDecision, type BreadthAction } from './breadth-learning';
 import { readCorpusCollocations, saveCorpusCollocation } from './corpus-collocations';
 import { dictionaryReferences } from './ecdict-import';
@@ -74,6 +74,7 @@ class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:s
 const referenceBackfillSelect={id:true,text:true,normalized:true,part:true,meaning:true,lexemeKey:true,lexeme:{select:{text:true,profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},senses:{select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}} satisfies Prisma.WordSelect;
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
 class ExpansionConfirmDto { @IsString() @MaxLength(200) senseId!:string; @IsString() @MaxLength(200) senseFingerprint!:string; @IsOptional() @IsString() @MaxLength(200) fingerprint?:string; @IsOptional() @IsInt() @Min(0) version?:number; }
+class ExpansionDeferDto extends ExpansionConfirmDto { @IsUUID() requestId!:string; }
 class BreadthDecisionDto { @IsUUID() id!:string; @IsIn(['known','later']) action!:BreadthAction; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class KnownWordsDto { @IsString() @MaxLength(2000000) text!:string; @IsIn(['txt','csv','tsv']) format!:'txt'|'csv'|'tsv'; @IsInt() @Min(0) @Max(100) column!:number; @IsBoolean() header!:boolean; @IsString() @MaxLength(255) sourceName!:string; }
@@ -394,7 +395,8 @@ export class AppController {
   @Post('words/:id/corpus-collocations/save') async saveCorpus(@Param('id') id:string,@Body() dto:CorpusSaveDto){return saveCorpusCollocation(this.db,id,dto);}
   @Get('words/:id/dictionary-references') async dictionaryReference(@Param('id') id:string){const result=await dictionaryReferences(this.db,id);if(!result)throw new NotFoundException('词汇不存在');return result;}
   @Patch('words/:id/senses/:senseId/collocations/:collocationId/mastery') async collocationMastery(@Param('id') id:string,@Param('senseId') senseId:string,@Param('collocationId') collocationId:string,@Body() dto:CollocationMasteryDto){return setCollocationMastery(this.db,id,senseId,collocationId,dto);}
-  @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly});}
+  @Post('vocabulary/breadth/expansion/:kind/:id/later') async expansionLater(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionDeferDto){return deferExpansion(this.db,expansionKind(kind),id,dto);}
+  @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown,@Query('ids') ids:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly,ids});}
   @Patch('vocabulary/breadth/expansion/:kind/:id') async expansionConfirm(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionConfirmDto){return confirmExpansion(this.db,expansionKind(kind),id,dto);}
   @Get('vocabulary/breadth/status') async breadthStatus(){return readBreadthStatus(this.db);}
   @Post('words/:id/breadth-decision') async breadthDecision(@Param('id') id:string,@Body() dto:BreadthDecisionDto){return recordBreadthDecision(this.db,id,dto);}

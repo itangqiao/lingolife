@@ -573,6 +573,10 @@ model SpiralGrammarAttempt {
  
 // Personal dictionary notes, independent of reviewed story senses.
 model WordSense {
+  breadthDueAt DateTime?
+  breadthDeferCount Int @default(0)
+  breadthDeferKey String?
+  breadthDeferRequestId String?
   id String @id @default(cuid())
   wordId String
   part String
@@ -766,6 +770,10 @@ model WordSenseExample {
 }
 
 model WordSenseCollocation {
+  breadthDueAt DateTime?
+  breadthDeferCount Int @default(0)
+  breadthDeferKey String?
+  breadthDeferRequestId String?
   id String @id @default(cuid())
   quizItems WordSenseCollocationQuiz[]
   reviewLogs WordSenseCollocationReview[]
