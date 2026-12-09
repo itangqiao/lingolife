@@ -142,7 +142,7 @@ async function save(){
           <a v-for="sense in item.senses.filter(s=>sourceUrl(s.source))" :key="sense.id+'-source'" :href="sourceUrl(sense.source)" target="_blank" rel="noopener noreferrer">查看出处</a>
         </div>
       </article>
-      <div v-if="result&&result.total" class="curation-footer">
+      <div v-if="result&&result.matchedTotal" class="curation-footer">
         <div class="row"><button class="quiet" type="button" :disabled="loading||page===1" @click="changePage(page-1)">上一页</button><span class="sub">第 {{page}} / {{pageCount}} 页 · 当前匹配 {{result.matchedTotal}} 词 · 每页 {{limit}} 词</span><button class="quiet" type="button" :disabled="loading||page===pageCount" @click="changePage(page+1)">下一页</button></div>
         <div class="row"><span class="sub">已选择 {{selectedItems.length}} 条 · 待补词性或释义 {{invalidCount}} 条</span><button type="button" :disabled="saving||loading||!selectedItems.length||invalidCount>0" @click="save">{{saving?'正在保存…':'确认批量保存'}}</button></div>
       </div>
