@@ -913,6 +913,35 @@ model RegisterRewriteAttempt {
  rating String?
  createdAt DateTime @default(now())
  ratedAt DateTime?
+ diagnostic RewriteDiagnostic?
  @@index([taskId,createdAt])
  @@index([kind,createdAt])
+}
+
+model RewriteDiagnostic {
+ id String @id @default(cuid())
+ attemptId String @unique
+ attempt RegisterRewriteAttempt @relation(fields:[attemptId],references:[id],onDelete:Restrict)
+ provider String
+ summary String
+ revision String
+ createdAt DateTime @default(now())
+ issues RewriteDiagnosticIssue[]
+}
+model RewriteDiagnosticIssue {
+ id String @id @default(cuid())
+ diagnosticId String
+ diagnostic RewriteDiagnostic @relation(fields:[diagnosticId],references:[id],onDelete:Restrict)
+ index Int
+ kind String
+ quote String
+ replacement String
+ reason String
+ start Int
+ end Int
+ status String @default("pending")
+ createdAt DateTime @default(now())
+ reviewedAt DateTime?
+ @@unique([diagnosticId,index])
+ @@index([status,kind])
 }
