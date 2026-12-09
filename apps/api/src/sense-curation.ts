@@ -24,7 +24,7 @@ export function mergeWordPartSummary(existing:string,added:string){
 export function normalizeCurationItems(items:{wordId:string;part:string;meaning:string;example?:string}[]){
   const seen=new Set<string>();
   return items.map(item=>{
-    const wordId=item.wordId.trim(),part=item.part.trim().replace(/\s+/gu,' '),meaning=item.meaning.trim().replace(/\s+/gu,' '),example=(item.example||'').trim();
+    const wordId=item.wordId.trim(),part=item.part.trim(),meaning=item.meaning.trim(),example=(item.example||'').trim();
     if(!wordId||!part||!meaning)throw new Error('每条义项都需要词条、词性和具体释义');
     if(part.length>100||meaning.length>2000||example.length>4000)throw new Error('义项资料超过字段长度限制');
     const key=wordId+'\u0000'+JSON.stringify([part,meaning]);
