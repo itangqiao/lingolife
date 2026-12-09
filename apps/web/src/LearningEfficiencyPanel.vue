@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue';
+import {computed,onMounted,onBeforeUnmount,ref} from 'vue';
+import {readTiming,summarizeTiming,TIMING_PREFIX,type TimingSample} from './breadth-timing';
 import {paceEfficiency,readingEfficiency,repeatedCoverage,type PaceRow,type ReadingSample,type ReadingSeries} from './learning-efficiency';
 const props=defineProps<{pace:PaceRow[];reading:{recent:ReadingSample[];coverageSeries:ReadingSeries[]}|null}>();
 const period=ref(7),level=ref('B1'),strategy=ref('full');
+const timingRows=ref<TimingSample[]>([]),timingReadError=ref(false),timingNow=ref(Date.now());
+function refreshTiming(){try{timingNow.value=Date.now();timingRows.value=readTiming(localStorage,timingNow.value);timingReadError.value=false}catch{timingReadError.value=true}}
+function onStorage(e:StorageEvent){if(e.key===null||e.key.startsWith(TIMING_PREFIX))refreshTiming()}
+onMounted(()=>{refreshTiming();window.addEventListener('storage',onStorage)});onBeforeUnmount(()=>window.removeEventListener('storage',onStorage));
+const timed=computed(()=>summarizeTiming(timingRows.value,timingNow.value,period.value));
 const breadth=computed(()=>{const row=props.pace.find(p=>p.days===period.value);return row?paceEfficiency(row):null});
 const measured=computed(()=>props.reading?readingEfficiency(props.reading.recent,props.reading.coverageSeries,level.value,strategy.value):null);
 const repeated=computed(()=>repeatedCoverage(props.reading?.coverageSeries??[]).filter(r=>level.value==='all'||r.level===level.value));
@@ -21,8 +27,9 @@ const signed=(value:number)=> (value>0?'+':'')+value.toFixed(1);
     <div><span>每百个处理词的升星数</span><strong>{{fmt(breadth.uniqueYield,'%')}}</strong><small>实际升星事件 {{breadth.promotionEvents}} 次</small></div>
     <div><span>每百次操作的升星事件</span><strong>{{fmt(breadth.promotionYield,'%')}}</strong><small>学习日均处理 {{fmt(breadth.perActiveDay)}} 词</small></div>
    </div>
-   <p v-if="!breadth.actions" class="sub">本周期尚无速览提交记录。</p><p class="sub">含当日的北京时间窗口；7 天与 30 天重叠。升星为 NEW → PASSIVE 的实际事件，属于自评，含确认原本认识的词。当前速览记录没有可靠学习时长，暂不计算每小时升星或记忆保持率。</p>
+   <p v-if="!breadth.actions" class="sub">本周期尚无速览提交记录。</p><p class="sub">含当日的北京时间窗口；7 天与 30 天重叠。升星为 NEW → PASSIVE 的实际事件，属于自评，含确认原本认识的词。下方计时样本仅包含本浏览器新记录的成功提交，历史操作仍保留在上方统计。</p>
   </template><p v-else class="sub">暂无此周期数据。</p>
+  <div class="eff-heading"><h4>速览计时 · 本浏览器</h4><button type="button" class="quiet" @click="refreshTiming">刷新</button></div><p v-if="timingReadError" class="sub" role="alert">本地计时数据不可读取。</p><template v-else><div class="eff-metrics"><div><span>有计时的操作</span><strong>{{timed.samples}}</strong><small>仅成功提交样本</small></div><div><span>估计有效时间</span><strong>{{fmt(timed.minutes,' 分钟')}}</strong><small>按成功提交日归属</small></div><div><span>样本内实际升星</span><strong>{{timed.promoted}}</strong><small>去重 {{timed.uniquePromoted}} 词</small></div><div><span>每小时升星事件</span><strong>{{fmt(timed.perHour)}}</strong><small>至少 5 次且累计 1 分钟才计算</small></div></div><p class="sub">只累计前台有焦点且近期有操作的速览时间；连续 60 秒无操作暂停，后台、长调度间隔与提交等待时间排除。失败或重放提交、未完成操作、少于 1 秒或超出 1 小时的区间不纳入样本。数据仅在当前浏览器保留约 31 天，不代表全部学习时长、长期记忆保持率或实际净增长。</p></template>
   <div class="eff-heading"><h4>阅读信息获取效率</h4><RouterLink :to="{name:'reading'}">进入阅读训练 →</RouterLink></div>
   <template v-if="reading">
    <div class="eff-filters"><label>等级 <select v-model="level"><option value="all">全部等级（混合样本）</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select></label><label>方式 <select v-model="strategy"><option value="full">全文阅读</option><option value="skim">略读主旨</option><option value="scan">扫读定位</option><option value="all">全部方式</option></select></label></div>
