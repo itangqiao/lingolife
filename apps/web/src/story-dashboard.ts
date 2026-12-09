@@ -7,7 +7,7 @@ export const storyDestinations=[{id:'overview',title:'学习路线'},{id:'readin
 export const storyNavigationGroups = [
  {id:'overview',title:'学习路线',items:['overview']},
  {id:'reading',title:'故事世界',items:['reading']},
- {id:'training',title:'语言训练',items:['listening','review','topics','usage']},
+ {id:'training',title:'语言训练',items:['review','listening','topics','usage']},
  {id:'life',title:'人生探索',items:['role','world']},
  {id:'missions',title:'成长成就',items:['missions']}
 ] as const satisfies ReadonlyArray<{id:string;title:string;items:readonly StoryDestination[]}>;

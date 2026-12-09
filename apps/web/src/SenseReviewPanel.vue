@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted,onUnmounted, ref, watch } from 'vue';
+import TrainingModuleHeader from './TrainingModuleHeader.vue';
 type Level='A2'|'B1'|'B2';
 type Card={senseId:string;text:string;meaning:string;cefr:string|null;chapterId:string;revisionId:string;title:string;context:string;version:number;dueAt:string|null;isNew:boolean};
 type Queue={algorithm:string;retention:number;due:number;newCount:number;upcoming:number;nextDueAt:string|null;items:Card[];notice:string};
@@ -32,18 +33,20 @@ function allowLeave(){if(busy.value)return false;return !(started.value&&!!curre
 defineExpose({allowLeave});
 </script>
 <template>
-<section class="panel sense-srs">
- <div class="srs-header"><div><h2>义项间隔复习 · {{level}}</h2><p class="srs-note">FSRS · 具体含义回忆 · 目标记忆保留率 90%</p></div><button class="quiet" :disabled="busy" @click="finish">{{started?'退出并刷新':'刷新'}}</button></div>
+<section class="panel sense-srs training-module">
+ <TrainingModuleHeader eyebrow="RECALL & RETAIN" title="义项间隔复习" description="FSRS · 具体含义回忆 · 目标记忆保留率 90%" :level="level" :stage="1">
+  <template #actions><button class="quiet" :disabled="busy" @click="finish">{{started?'退出并刷新':'刷新'}}</button></template>
+ </TrainingModuleHeader>
  <p v-if="error" role="alert" class="srs-note">{{error}}</p>
  <template v-if="!started&&queue">
-  <div class="srs-metrics"><div><small>已到期</small><strong>{{queue.due}}</strong></div><div><small>待首次复习</small><strong>{{queue.newCount}}</strong></div><div><small>尚未到期</small><strong>{{queue.upcoming}}</strong></div></div>
+  <div class="srs-metrics training-metrics"><div class="training-metric"><small>已到期</small><strong>{{queue.due}}</strong></div><div class="training-metric"><small>待首次复习</small><strong>{{queue.newCount}}</strong></div><div class="training-metric"><small>尚未到期</small><strong>{{queue.upcoming}}</strong></div></div>
   <p class="srs-note">{{queue.notice}}</p><p v-if="queue.nextDueAt" class="srs-note">下次计划复习：{{format(queue.nextDueAt)}}</p>
   <button v-if="queue.items.length" :disabled="busy" @click="start">开始本组复习 · {{queue.items.length}} 项</button><p v-else class="srs-note">暂无待复习义项，继续阅读故事或等待已安排的复习。</p>
  </template>
  <template v-else-if="started">
-  <p class="srs-note">已完成 {{completed}} / {{session.length}} 项</p><progress :value="completed" :max="session.length"/>
-  <div v-if="current" class="srs-card"><small>{{current.title}} · {{current.isNew?'首次复习':'到期复习'}}</small><h3>{{current.text}}</h3><p>{{current.context}}</p><p class="srs-note">先回忆这个词在本句中的具体中文含义。</p><button v-if="!revealed" :disabled="busy" @click="revealed=true">显示释义</button>
-   <template v-else><div class="srs-answer"><strong>{{current.meaning}}</strong><small>{{current.cefr||'等级待核查'}}</small></div><p class="srs-note">根据刚才独立回忆的表现评分，系统保存实际评分并计算下次复习。</p><div class="srs-ratings"><button v-for="rating in ratings" :key="rating.value" class="quiet" :disabled="busy||(ratingPending!==null&&ratingPending!==rating.value)" @click="rate(rating.value)"><strong>{{rating.label}}</strong><small>{{rating.note}}</small></button></div></template>
+  <p class="srs-note">已完成 {{completed}} / {{session.length}} 项</p><progress class="training-progress" :value="completed" :max="session.length"/>
+  <div v-if="current" class="srs-card training-practice-card"><small>{{current.title}} · {{current.isNew?'首次复习':'到期复习'}}</small><h3>{{current.text}}</h3><p>{{current.context}}</p><p class="srs-note">先回忆这个词在本句中的具体中文含义。</p><button v-if="!revealed" :disabled="busy" @click="revealed=true">显示释义</button>
+   <template v-else><div class="srs-answer"><strong>{{current.meaning}}</strong><small>{{current.cefr||'等级待核查'}}</small></div><p class="srs-note">根据刚才独立回忆的表现评分，系统保存实际评分并计算下次复习。</p><div class="srs-ratings training-option-grid"><button v-for="rating in ratings" :key="rating.value" class="quiet training-choice" :disabled="busy||(ratingPending!==null&&ratingPending!==rating.value)" @click="rate(rating.value)"><strong>{{rating.label}}</strong><small>{{rating.note}}</small></button></div></template>
   </div>
   <div v-else><h3>本组完成</h3><p class="srs-note">最近一张卡的下次复习：{{format(lastDue)}}。刷新后可查看新的到期清单。</p><button :disabled="busy" @click="finish">返回复习清单</button></div>
  </template><p v-else class="srs-note">正在读取复习计划…</p>

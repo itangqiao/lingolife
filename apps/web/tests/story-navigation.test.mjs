@@ -11,10 +11,11 @@ test('every story destination belongs to exactly one group',()=>{
   for(const id of group.items) assert.equal(storyNavigationGroup(id).id,group.id);
  }
 });
-test('training opens listening first and preserves all existing tools',()=>{
+test('language training follows recall, listening, topic and active-use progression',()=>{
  const group=storyNavigationGroup('review');
  assert.equal(group.id,'training');
- assert.deepEqual(storyGroupDestinations(group).map(item=>item.id),['listening','review','topics','usage']);
+ assert.deepEqual(storyGroupDestinations(group).map(item=>item.id),['review','listening','topics','usage']);
+ for(const id of ['review','listening','topics','usage']) assert.equal(storyNavigationGroup(id).id,'training');
 });
 test('next step must exist and be ready',()=>{
  const ready={id:'reading',status:'ready'};
