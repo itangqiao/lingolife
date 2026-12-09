@@ -91,8 +91,8 @@ const locked=computed(()=>props.disabled||busy.value||handoffBusy.value||backupB
 function backupStatus(value:boolean){backupBusy.value=value;emit('busy',value)}
 function applyBackup(next:ReturnType<typeof emptyStudioLibrary>,source:string){
  if(locked.value)return;
- if((hasContent()&&!sessionSaved.value||assetDirty.value||handoff.value)&&!window.confirm('当前有未保存编辑，恢复后仍会保留当前编辑；请核对并另存后再覆盖资料库。继续？'))return;
- if(persistLibrary(next)){currentSessionId.value=null;editingAsset.value=null;assetSnapshot.value='';libraryNotice.value=source+' 已写入本机资料库；当前聊天内容保留，可另存为新创作。';changed()}
+ if(hasContent()&&!sessionSaved.value||assetDirty.value||handoff.value){libraryError.value='请先保存当前创作、保存或关闭候选编辑，并结束词卡审核，再恢复资料库。';return;}
+ if(persistLibrary(next)){if(!sessionSaved.value)currentSessionId.value=null;editingAsset.value=null;assetSnapshot.value='';libraryNotice.value=source+' 已写入本机资料库；当前聊天内容保留。';changed()}
 }
 function handoffStatus(value:boolean){handoffBusy.value=value;emit('busy',value)}
 function startHandoff(text:string){if(locked.value)return;if(handoff.value!==null&&!window.confirm('替换正在审核的词卡候选？'))return;handoff.value=text}

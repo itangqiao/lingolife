@@ -36,8 +36,9 @@ function loadVersion(version:number){
 function saveRemote(){
  if(latest.value===null||locked.value)return;
  if(!window.confirm('将当前已保存的本机资料创建为数据库新版本？数据库既有版本会保留。请先核对其他设备的最新版本，未保存的当前编辑不在快照中。'))return;
- const expectedVersion=latest.value,library=JSON.parse(encodeStudioLibrary(props.library)) as StudioLibrary;
+ const expectedVersion=latest.value;
  void run(async()=>{
+  const library=JSON.parse(encodeStudioLibrary(props.library)) as StudioLibrary;
   const result=await api<Revision&{unchanged:boolean}>('',{expectedVersion,library});
   latest.value=result.version;notice.value=result.unchanged?'数据库内容无变化，保留 V'+result.version:'数据库快照 V'+result.version+' 已保存';
   try{await listVersions()}catch{notice.value+='；版本列表暂未刷新'}
