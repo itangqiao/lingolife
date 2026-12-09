@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { config } from 'dotenv';
 import { Prisma, PrismaClient } from '@prisma/client';
-import { storyText, wordCount, isValidStoryMediaPath, type ImportedChapter } from './story-content';
+import { storyText, wordCount, isValidStorySceneMedia, type ImportedChapter } from './story-content';
 import { levelRules, isPublishedLevel } from './story-seasons';
 import { normalizeStoryTerm } from './story-forms';
 import { matchVocabulary } from './recurrence';
@@ -38,12 +38,7 @@ export function validateBundle(raw:unknown):Bundle{
   const position=c.level+':'+c.index;requireValue(!ids.has(c.id)&&!positions.has(position),'内容包内章节重复');ids.add(c.id);positions.add(position);
   requireValue([c.title,c.zh,c.topic,c.question,c.prompt,c.reference].every(nonempty),c.id+' 缺少正文元数据或练习');
   requireValue(Array.isArray(c.scenes)&&c.scenes.length>=2&&c.scenes.every(s=>s&&nonempty(s.art)&&nonempty(s.caption)&&strings(s.paragraphs)&&s.paragraphs.length>0),c.id+' 场景格式错误');
-   for(const scene of c.scenes)if(scene.media){
-    const media=scene.media;
-    requireValue(media&&['image','gif','video'].includes(media.type)&&nonempty(media.alt)&&media.alt.length<=200&&isValidStoryMediaPath(media.src,media.type),c.id+' 场景媒体路径或替代文本错误');
-    if(media.poster!==undefined)requireValue(isValidStoryMediaPath(media.poster,'image'),c.id+' 媒体封面路径错误');
-    if(media.type==='gif'||media.type==='video')requireValue(nonempty(media.poster)&&isValidStoryMediaPath(media.poster,'image'),c.id+' GIF/视频必须提供静态封面');
-   }
+   for(const scene of c.scenes)if(scene.media)requireValue(isValidStorySceneMedia(scene.media),c.id+' 场景媒体路径、封面或替代文本错误');
   const body=storyText(c),rule=levelRules[c.level],count=wordCount(body);
   requireValue(count>=rule.minWords&&count<=rule.maxWords,c.id+' 正文篇幅超出等级要求');
   requireValue(strings(c.options,3)&&Number.isInteger(c.correct)&&c.correct>=0&&c.correct<3,c.id+' 理解题格式错误');
