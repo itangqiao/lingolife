@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue';
 import type { TrainingCatalog } from './studio-training-types';
-const props=defineProps<{catalog:TrainingCatalog|null;busy:boolean}>();
+const props=defineProps<{catalog:TrainingCatalog|null;busy:boolean;target?:{id:string;module:string}|null}>();
 const emit=defineEmits<{refresh:[]}>();
 const moduleId=ref(''),level=ref(''),kind=ref(''),query=ref(''),flagged=ref(false),page=ref(1),selected=ref('');
 const pageSize=30;
@@ -16,6 +16,7 @@ const detail=computed(()=>visible.value.find(r=>key(r)===selected.value)??visibl
 watch(moduleId,()=>{kind.value=''});
 watch([moduleId,level,kind,query,flagged],()=>{page.value=1;selected.value=''});
 watch(pageCount,n=>{page.value=Math.min(page.value,n)});
+watch(()=>[props.target,props.catalog] as const,([target,catalog])=>{if(!target||!catalog)return;const row=catalog.items.find(r=>r.id===target.id&&r.module===target.module);if(!row)return;moduleId.value='';kind.value='';level.value='';flagged.value=false;query.value='';const index=catalog.items.indexOf(row);page.value=Math.floor(index/pageSize)+1;selected.value=key(row)},{immediate:true,flush:'post'});
 function moduleLabel(id:string){return modules.value.find(m=>m.id===id)?.label??id}
 function reset(){moduleId.value='';level.value='';kind.value='';query.value='';flagged.value=false;page.value=1}
 </script>

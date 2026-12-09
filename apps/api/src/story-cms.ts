@@ -15,6 +15,7 @@ import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
 import { trainingCatalog } from './studio-training';
+import { studioSearch } from './studio-search';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
@@ -53,7 +54,8 @@ export class StoryCmsController{
  @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('training') training(){return trainingCatalog()}
- @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown}){
+ @Get('search') search(@Query() query:{q?:unknown;kind?:unknown}){return studioSearch(this.db,query)}
+ @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown;lexemeKey?:unknown}){
   return dictionaryCatalog(this.db,query);
  }
  @Post('dictionary/sense') async reviewSense(@Body() raw:unknown){return reviewDictionarySense(this.db,raw)}

@@ -5,6 +5,8 @@ import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
 import ContentStudioTraining from './ContentStudioTraining.vue';
+import ContentStudioSearch from './ContentStudioSearch.vue';
+import type { SearchHit,SearchResult } from './studio-search-types';
 import type { TrainingCatalog } from './studio-training-types';
 import SenseCurationPanel from './SenseCurationPanel.vue';
 import { useVocabulary } from './vocabulary-state';
@@ -160,7 +162,7 @@ function repairChapter(c:QualityReport['chapters'][number]){
 }
 function reviewFromQueue(i:SenseAuditItem){
  if(!allowLeave())return;
- tab.value='dictionary';dictSearch.value=i.text;dictStatus.value='';dictLevel.value='';dictProfileLevel.value='';dictBank.value='';dictionaryPage.value=1;
+ tab.value='dictionary';exactLexeme.value='';dictSearch.value=i.text;dictStatus.value='';dictLevel.value='';dictProfileLevel.value='';dictBank.value='';dictionaryPage.value=1;
  senseDraft.value={lexemeKey:i.lexemeKey,text:i.text,meaning:i.meaning,cefr:i.cefr||'',evidence:i.evidence||'',source:i.source||'',confirmed:false};
  void run(fetchDictionary);
 }
@@ -173,11 +175,21 @@ function editQualityChapter(id:string){
  });
 }
 function openBankDictionary(id:string){
- dictBank.value=id;dictSearch.value='';dictLevel.value='';dictProfileLevel.value='';dictStatus.value='';
+ dictBank.value=id;exactLexeme.value='';dictSearch.value='';dictLevel.value='';dictProfileLevel.value='';dictStatus.value='';
  changeTab('dictionary');
 }
 function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
-const training=ref<TrainingCatalog|null>(null);
+const training=ref<TrainingCatalog|null>(null),trainingTarget=ref<{id:string;module:string}|null>(null),exactLexeme=ref('');
+const globalResult=ref<SearchResult|null>(null);
+function executeSearch(q:string,kind:string){void run(async()=>{globalResult.value=await api<SearchResult>('/search?'+new URLSearchParams({q,kind}).toString())})}
+function openSearchHit(hit:SearchHit){
+ const t=hit.target;if(!t||busy.value||assistantBusy.value||cardLocked.value)return;
+ if(t.type==='story'&&t.extra){if(!allowLeave())return;const target=catalog.value?.chapters.find(c=>c.id===t.id);void run(async()=>{await load(t.id,t.extra);if(target){level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''}});return}
+ if(t.type==='dictionary'){dictSearch.value='';dictBank.value='';dictLevel.value='';dictStatus.value='';dictProfileLevel.value='';exactLexeme.value=t.id;dictionaryPage.value=1;tab.value='dictionary';void run(fetchDictionary);return}
+ if(t.type==='bank'){openBankDictionary(t.id);return}
+ if(t.type==='training'&&t.extra){trainingTarget.value={id:t.id,module:t.extra};tab.value='training';loadTraining();return}
+ if(t.type==='assets')changeTab('assets');
+}
 function loadTraining(){void run(async()=>{training.value=await api<TrainingCatalog>('/training')})}
 function changeTab(value:typeof tab.value){
  if(assistantBusy.value||busy.value||cardLocked.value)return;
@@ -186,14 +198,14 @@ function changeTab(value:typeof tab.value){
  tab.value=value;
  if(value==='dictionary')loadDictionary();
  if(value==='quality')loadQuality();
- if(value==='training')loadTraining();
+ if(value==='training'){trainingTarget.value=null;loadTraining();}
 }
 async function fetchDictionary(){
- const query=new URLSearchParams({q:dictSearch.value,bankId:dictBank.value,level:dictLevel.value,profileLevel:dictProfileLevel.value,status:dictStatus.value,page:String(dictionaryPage.value)});
+ const query=new URLSearchParams({q:dictSearch.value,bankId:dictBank.value,level:dictLevel.value,profileLevel:dictProfileLevel.value,status:dictStatus.value,page:String(dictionaryPage.value),lexemeKey:exactLexeme.value});
  const result=await api<DictionaryPage>('/dictionary?'+query.toString());
  dictionary.value=result.rows;dictionaryTotal.value=result.total;dictionaryPage.value=result.page;dictionaryPageSize.value=result.pageSize;dictionaryBanks.value=result.banks;profileSources.value=result.profileSources;
 }
-function loadDictionary(reset=true){if(reset)dictionaryPage.value=1;void run(fetchDictionary)}
+function loadDictionary(reset=true){if(reset){dictionaryPage.value=1;exactLexeme.value=''}void run(fetchDictionary)}
 function dictionaryNavigate(delta:number){
  const next=Math.max(1,Math.min(Math.max(1,Math.ceil(dictionaryTotal.value/dictionaryPageSize.value)),dictionaryPage.value+delta));
  if(next===dictionaryPage.value||busy.value)return;
@@ -215,6 +227,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
  <ContentStudioAssistant v-show="tab==='assistant'" :disabled="busy" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab"/>
+ <ContentStudioSearch v-show="tab==='search'" :result="globalResult" :busy="busy||assistantBusy||cardLocked" @search="executeSearch" @open="openSearchHit"/>
  <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy" :draft-tasks="draftTasks" @navigate="changeTab" @browse="browseChapters" @open-chapter="editQualityChapter"/>
  <details v-if="tab==='edit'||tab==='preview'" class="panel ai-author" :open="aiGenerating||!!aiReport"><summary>AI 内容生成 <span class="sub">· {{level}} 下一章草稿</span></summary><p class="sub">按 {{level}} 难度延续已发布故事。生成下一章到编辑器，人工审核后才保存。</p><div class="fields"><label>生成模型<select v-model="aiProvider" :disabled="busy"><option value="codex">本地 Codex CLI</option><option value="api">已配置的第三方 API</option></select></label><label>章节主题 / 情节方向<input v-model="aiTheme" :disabled="busy" maxlength="500" placeholder="例如：职业面试、朋友关系、日常生活"></label></div><label class="personalize"><input v-model="aiPersonalize" type="checkbox" :disabled="busy"> 使用个人词库与同等级学习反馈调整候选词及生成难度（可选）</label><p class="sub">只生成一章，使用两个近期已发布章节的剧情和历史词汇。不发送个人英文作答、身份或 API 密钥。模型输出未经完整 CEFR 审核。</p><button :disabled="busy" @click="generateChapter">{{aiGenerating?'模型生成中…':'生成下一章草稿候选'}}</button><p v-if="aiReport" class="sub">生成时校验：{{aiReport.words}} 词 · {{aiReport.targets}} 项目标词 · {{aiReport.reviews}} 项跨章复现（{{aiReport.distantReviews}} 项距上次至少4章） · {{aiReport.sourceChecked}} 项已有词典依据。{{aiReport.notice}}</p><div v-if="aiReport?.adaptive" class="edit-block"><strong>{{adaptiveLabels[aiReport.adaptive.mode]}}</strong><p class="sub">建议篇幅 {{aiReport.adaptive.wordRange.join('–')}} 词 · 目标词 {{aiReport.adaptive.targetRange.join('–')}} 项</p><p v-for="reason in aiReport.adaptive.reasons" :key="reason" class="sub">{{reason}}</p><p class="sub">本次建议为生成目标，实际结果仍按原等级规则校验。</p></div><p v-if="aiReport?.coverage" class="sub">本次词汇记录覆盖 {{aiReport.coverage.recordedPercent}}%，有认识记录 {{aiReport.coverage.recognizedPercent}}%，标记生词 {{aiReport.coverage.newPercent}}%，未评估 {{aiReport.coverage.unassessedPercent}}%。该数据不代表实际掌握率。</p></details>
  <div v-if="tab==='edit'||tab==='preview'" class="cms-layout">
@@ -234,7 +247,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
- <ContentStudioTraining v-else-if="tab==='training'" :catalog="training" :busy="busy" @refresh="loadTraining"/>
+ <ContentStudioTraining v-else-if="tab==='training'"  :catalog="training" :busy="busy" :target="trainingTarget" @refresh="loadTraining"/>
  <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary" @cards="openBankCards"/>
  <template v-else-if="tab==='cards'">
   <section v-if="!cardBanksLoaded" class="panel"><p class="sub" role="status">{{vocabulary.busy.value?'正在读取词库…':vocabulary.error.value||'词库尚未加载。'}}</p><button type="button" class="quiet" :disabled="vocabulary.busy.value" @click="refreshCardVocabulary">刷新词库</button></section>
@@ -245,7 +258,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 <form class="row dictionary-filters" @submit.prevent="loadDictionary()"><input v-model="dictSearch" placeholder="英文词汇或中文释义" aria-label="搜索词汇"><select v-model="dictBank" :disabled="busy" aria-label="目标词库" @change="loadDictionary()"><option value="">全部词库及故事词</option><option v-for="b in dictionaryBanks" :key="b.id" :value="b.id">{{b.name}}</option></select><select v-model="dictStatus" :disabled="busy" aria-label="审核状态" @change="loadDictionary()"><option value="">所有审核状态</option><option value="ungraded">待分级</option><option value="source-provided">已有来源待确认</option><option value="reviewed">人工确认来源</option></select><select v-model="dictProfileLevel" :disabled="busy" aria-label="词表等级" @change="loadDictionary()"><option value="">全部词表等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select><select v-model="dictLevel" :disabled="busy" aria-label="义项等级" @change="loadDictionary()"><option value="">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select><button :disabled="busy">搜索</button></form>
 <p class="sub">共 {{dictionaryTotal}} 个匹配词条 · 第 {{dictionaryPage}} 页；词表等级和已审核义项等级分别筛选。</p><details class="edit-block"><summary>外部分级数据及许可</summary><p v-if="!profileSources.length" class="sub">尚未导入外部词表，运行 npm run profile:import。</p><div v-for="source in profileSources" :key="source.id"><p><a :href="source.sourceUrl" target="_blank" rel="noopener noreferrer">{{source.title}} v{{source.version}}</a> · {{source._count?.entries}} 条</p><p class="sub">{{source.license}}</p><p class="sub">{{source.attribution}}</p></div></details>
 <section v-if="senseDraft" class="edit-block sense-editor"><h3>{{senseDraft.text}} · 审核义项</h3><div class="fields"><label>具体中文释义<input v-model="senseDraft.meaning" :disabled="busy"></label><label>CEFR 等级<select v-model="senseDraft.cefr" :disabled="busy"><option value="">请选择</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select></label><label>具体义项与词性说明<textarea v-model="senseDraft.evidence" rows="3" :disabled="busy"></textarea></label><label>词典出处 URL<input v-model="senseDraft.source" type="url" :disabled="busy"></label></div><label class="personalize"><input v-model="senseDraft.confirmed" type="checkbox" :disabled="busy"> 已人工核对该具体义项、等级及出处</label><p class="sub">修改释义或等级会新增义项；原故事版本继续引用旧记录。</p><div class="row"><button :disabled="busy||!senseDraft.confirmed||!senseDraft.meaning.trim()||!senseDraft.cefr||!senseDraft.evidence.trim()||!senseDraft.source.trim()" @click="saveSense">保存审核义项</button><button class="quiet" :disabled="busy" @click="senseDraft=null">取消</button></div></section>
-<ContentStudioDictionary :rows="dictionary" :busy="busy" :draft-key="senseDraft?.lexemeKey??null" @review="beginSense"/><div class="row dictionary-pagination"><button class="quiet" :disabled="busy||dictionaryPage<=1" @click="dictionaryNavigate(-1)">上一页</button><span class="sub">{{dictionaryPage}} / {{Math.max(1,Math.ceil(dictionaryTotal/dictionaryPageSize))}} 页</span><button class="quiet" :disabled="busy||dictionaryPage*dictionaryPageSize>=dictionaryTotal" @click="dictionaryNavigate(1)">下一页</button></div></section>
+<p v-if="exactLexeme" class="sub">精确定位：{{exactLexeme}} <button type="button" class="quiet" :disabled="busy" @click="loadDictionary()">清除定位</button></p><ContentStudioDictionary :rows="dictionary" :busy="busy" :draft-key="senseDraft?.lexemeKey??null" @review="beginSense"/><div class="row dictionary-pagination"><button class="quiet" :disabled="busy||dictionaryPage<=1" @click="dictionaryNavigate(-1)">上一页</button><span class="sub">{{dictionaryPage}} / {{Math.max(1,Math.ceil(dictionaryTotal/dictionaryPageSize))}} 页</span><button class="quiet" :disabled="busy||dictionaryPage*dictionaryPageSize>=dictionaryTotal" @click="dictionaryNavigate(1)">下一页</button></div></section>
  <section v-else-if="tab==='quality'" class="panel quality-panel"><div class="section-title"><div><h2>课程质量审查</h2><p class="sub">按最新发布章节检查结构与证据，保留历史版本。逐章审核表达自然度和语义。</p></div><button class="quiet" :disabled="busy" @click="loadQuality">重新扫描</button></div>
  <template v-if="quality"><div class="row"><button class="quiet" :class="{active:qualityView==='chapters'}" @click="qualityView='chapters'">章节问题</button><button class="quiet" :class="{active:qualityView==='senses'}" @click="qualityView='senses'">义项审核队列 · {{senseAudit?.total??0}}</button></div><div v-if="qualityView==='senses'&&senseAudit"><p class="sub">{{senseAudit.notice}}</p><p>{{senseAudit.total}} 个待人工核对义项 · {{senseAudit.ungraded}} 个缺少完整等级来源</p><div class="row"><input v-model="senseQuery" @input="sensePage=1" placeholder="搜索词或释义"><select v-model="qualityLevel" @change="sensePage=1"><option value="all">全部等级</option><option v-for="l in ['A2','B1','B2']" :key="l" :value="l">{{l}}</option></select></div><article v-for="i in sensePageItems" :key="i.senseId" class="quality-card"><div class="section-title"><div><strong>{{i.text}} · {{i.meaning}}</strong><p class="sub">{{i.status==='ungraded'?'待分级':'已有来源待核对'}} · {{i.occurrences}} 次章节关联</p></div><button class="quiet" :disabled="busy" @click="reviewFromQueue(i)">人工审核</button></div><details><summary>语境与词表线索</summary><div v-for="c in i.contexts" :key="c.revisionId"><small>{{c.chapterId}} · {{c.level}}</small><p lang="en">{{c.excerpt}}</p></div><p v-if="!i.profiles.length" class="sub">暂无精确词头匹配；可在词典中核查。</p><p v-for="p in i.profiles" :key="p.source.id+':'+p.rowNumber" class="sub">{{p.headword}} · {{p.pos}} · {{p.cefr}} · <a :href="p.source.sourceUrl" target="_blank" rel="noopener noreferrer">{{p.source.title}} {{p.source.version}}</a>（词头参考）</p><p v-for="a in i.reviewedAlternatives" :key="a.id" class="sub">已审核候选：{{a.cefr}} · {{a.meaning}} · {{a.evidence}}（需编辑版本后采用）</p></details></article><p v-if="!senseResults.length" class="sub">暂无符合条件的义项。</p><div class="row"><button class="quiet" :disabled="sensePage<=1" @click="sensePage--">上一页</button><span>{{sensePage}} / {{Math.max(1,Math.ceil(senseResults.length/15))}}</span><button class="quiet" :disabled="sensePage*15>=senseResults.length" @click="sensePage++">下一页</button></div></div><template v-else><div class="quality-grid"><article v-for="l in quality.levels" :key="l.level" class="quality-card"><h3>{{l.level}} · {{l.chapters}} 章</h3><p>{{l.words.toLocaleString()}} 词 · {{l.targets}} 项目标词</p><p>精确复现 {{l.verifiedReviews}} / {{l.reviews}} · 待分级 {{l.ungraded}} 项</p><p>复现间隔：相邻 {{l.gaps.adjacent}} · 2–3章 {{l.gaps.twoToThree}} · 4章以上 {{l.gaps.fourOrMore}}</p><p>平均 {{l.gaps.mean??'—'}} 章 · 听力 {{l.listeningQuestions}} 题 · {{l.flagged}} 章有待核查项</p></article></div><p class="sub">{{quality.notice}}</p><div class="row"><label>等级 <select v-model="qualityLevel"><option value="all">全部</option><option v-for="l in ['A2','B1','B2']" :key="l" :value="l">{{l}}</option></select></label><label>筛选 <select v-model="qualityFilter"><option value="issues">待核查章节</option><option value="ungraded">有待分级义项</option><option value="all">全部章节</option></select></label></div>
  <article v-for="c in qualityRows" :key="c.id" class="quality-card"><div class="section-title"><div><strong>{{c.id}} · {{c.title}}</strong><p class="sub">{{c.zh}} · {{c.revisionId}}</p></div><button class="quiet" :disabled="busy" @click="editQualityChapter(c.id)">进入章节编辑</button><button v-if="c.issues.some(i=>i.kind==='review-without-prior')" class="quiet" :disabled="busy" @click="repairChapter(c)">更正复现标签并发布</button></div><p>{{c.words}} 词 · 近似平均句长 {{c.averageSentenceWords}} 词 · 最长 {{c.longestSentenceWords}} 词 · 复现 {{c.verifiedReviews}} / {{c.reviews}} · 待分级 {{c.ungraded}} · 听力 {{c.listeningQuestions}} 题</p><p v-for="(issue,i) in c.issues" :key="i" class="sub"><strong>{{qualityLabels[issue.kind]||issue.kind}}</strong>：{{issue.detail}}</p><p v-if="!c.issues.length" class="sub">本次结构扫描未发现异常；仍需人工审核。</p></article><p v-if="!qualityRows.length" class="sub">暂无符合筛选条件的章节。</p></template></template><p v-else class="sub">{{busy?'正在扫描课程…':'尚未读取质检报告。'}}</p></section>
