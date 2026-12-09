@@ -2,6 +2,7 @@
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, planDraftPaste, appendPastedDrafts, pasteHeadwords, mergePasteTargets, type LookupTarget, type DraftEntry } from './curation-drafts';
 import { guessColumns, mapCurationFile, defaultMapping, type ColumnMapping } from './curation-file';
+import { importQueueKey, importMaxRows, importBatchSize, createImportQueue, currentImportBatch, advanceImportQueue, decodeImportQueue, type ImportQueue } from './curation-import-queue';
 import SenseExampleQueue from './SenseExampleQueue.vue';
 import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut } from './curation-batch';
 type Bank={id:string;name:string;words:unknown[]};
@@ -27,6 +28,60 @@ const pasteLookup=ref<{bankId:string;raw:string;items:LookupTarget[]}|null>(null
 let pasteVersion=0;
 const fileBook=ref<{name:string;sheets:{name:string;rows:string[][]}[]}|null>(null),fileSheet=ref(0),fileHeader=ref(true),fileMapping=ref<ColumnMapping>({...defaultMapping}),fileError=ref(''),fileBusy=ref(false);
 let fileVersion=0;
+const importQueue=ref<ImportQueue|null>(null),queueLoaded=ref(false),queueError=ref(''),queueMessage=ref('');
+let queueStorageRaw:string|null=null,queueStorageReadable=true;
+try{queueStorageRaw=window.localStorage.getItem(importQueueKey);importQueue.value=decodeImportQueue(queueStorageRaw)}catch{queueStorageReadable=false;queueError.value='无法恢复本机导入队列，请保留原文件。'}
+const queueForBank=computed(()=>importQueue.value?.bankId===bankId.value?importQueue.value:null);
+const queueBatch=computed(()=>queueForBank.value?currentImportBatch(queueForBank.value):[]);
+const queueRaw=computed(()=>queueBatch.value.join('\n'));
+const queueActive=computed(()=>queueLoaded.value&&!!queueBatch.value.length&&pasteText.value===queueRaw.value);
+watch(bankId,()=>{if(queueLoaded.value){queueLoaded.value=false;pasteText.value='';}queueMessage.value='';},{flush:'sync'});
+function checkpointQueue(next:ImportQueue|null){
+ try{
+  if(!queueStorageReadable||window.localStorage.getItem(importQueueKey)!==queueStorageRaw)throw Error('队列缓存不可用或已被其他页面更新，请刷新后重试');
+  const raw=next?JSON.stringify(next):null;
+  if(raw===null)window.localStorage.removeItem(importQueueKey);else window.localStorage.setItem(importQueueKey,raw);
+  queueStorageRaw=raw;importQueue.value=next;queueError.value='';return true;
+ }catch(e){queueError.value=e instanceof Error?e.message:'导入进度保存失败';return false}
+}
+function startFileQueue(){
+ if(!canLeavePage()||fileBusy.value||!fileBook.value||pasteLoading.value||queueLoaded.value)return;
+ try{
+  if(importQueue.value&&(!window.confirm('替换已存在的导入队列？原队列处理记录将清除，已加入的草稿和正式义项保留。')))return;
+  if(pasteText.value.trim()&&!window.confirm('创建新队列后清空当前未处理粘贴文本？'))return;
+  const raw=mapCurationFile(fileRows.value,fileMapping.value,fileHeader.value,importMaxRows);
+  const next=createImportQueue(bankId.value,fileBook.value.name+' · '+fileBook.value.sheets[fileSheet.value].name,raw);
+  if(checkpointQueue(next)){pasteText.value='';queueMessage.value='已建立 '+Math.ceil(next.rows.length/importBatchSize)+' 个批次。';fileError.value='';}
+ }catch(e){fileError.value=e instanceof Error?e.message:'建立导入队列失败'}
+}
+function loadQueueBatch(){
+ if(!canLeavePage()||pasteLoading.value||!queueBatch.value.length)return;
+ if(pasteText.value.trim()&&pasteText.value!==queueRaw.value&&!window.confirm('替换当前未处理的粘贴文本？'))return;
+ queueLoaded.value=true;pasteText.value=queueRaw.value;queueMessage.value='';void lookupPaste();
+}
+function pauseQueue(){
+ if(!canLeavePage()||!queueLoaded.value)return;
+ queueLoaded.value=false;pasteText.value='';queueMessage.value='已暂停；可从当前批次继续。';
+}
+function clearQueue(){
+ if(!canLeavePage()||pasteLoading.value||!window.confirm('清除导入队列及处理记录？已加入草稿和正式义项保留。'))return;
+ if(checkpointQueue(null)){if(queueLoaded.value)pasteText.value='';queueLoaded.value=false;queueMessage.value='';}
+}
+function finishQueueBatch(plan:ReturnType<typeof planDraftPaste>){
+ const current=queueForBank.value;
+ if(!current||!queueActive.value)return;
+ if(!storageReadable||unsynced){queueError.value='草稿未能持久化，队列未前进。请处理缓存问题后重新匹配本批。';invalidatePaste();return;}
+ try{
+  const next=advanceImportQueue(current,plan.rows.map(row=>row.line),plan.issues);
+  if(!checkpointQueue(next)){invalidatePaste();return;}
+  queueLoaded.value=false;pasteText.value='';
+  queueMessage.value=next.cursor===next.rows.length?'全部批次已处理，可查看跳过记录；正式义项仍需确认保存。':'已处理 '+next.cursor+' / '+next.rows.length+' 行，可匹配下一批。';
+ }catch(e){queueError.value=e instanceof Error?e.message:'更新队列失败';invalidatePaste();}
+}
+function finishRejectedBatch(){
+ if(!canLeavePage()||pasteLoading.value||!queueActive.value||!pasteReady.value||pastePlan.value.rows.length||!pastePlan.value.issues.length)return;
+ finishQueueBatch(pastePlan.value);
+}
 const fileRows=computed(()=>fileBook.value?.sheets[fileSheet.value]?.rows||[]);
 const fileColumns=computed(()=>Array.from({length:Math.min(100,fileRows.value.reduce((n,row)=>Math.max(n,row.length),0))},(_,i)=>({index:i,label:'第 '+(i+1)+' 列'+(fileHeader.value&&fileRows.value[0]?.[i]?' · '+fileRows.value[0][i].slice(0,80):'')})));
 const fileFields:{key:keyof ColumnMapping;label:string;optional?:boolean}[]=[{key:'word',label:'单词'},{key:'part',label:'词性'},{key:'meaning',label:'释义'},{key:'example',label:'例句',optional:true}];
@@ -53,7 +108,7 @@ async function chooseFile(event:Event){
  }catch(e){if(version===fileVersion)fileError.value=e instanceof Error?e.message:'文件解析失败'}finally{if(version===fileVersion)fileBusy.value=false}
 }
 function transferFile(){
- if(!canLeavePage()||fileBusy.value||!fileBook.value)return;
+ if(!canLeavePage()||fileBusy.value||!fileBook.value||queueLoaded.value)return;
  try{
   const text=mapCurationFile(fileRows.value,fileMapping.value,fileHeader.value,batchLimit);
   if(pasteText.value.trim()&&!window.confirm('替换粘贴区尚未处理的文本？已加入草稿的数据保留。'))return;
@@ -143,6 +198,7 @@ function applyPastedDrafts(selectImported=false){
   }
   hydrating=true;drafts.value=next;hydrating=false;closePreview();
   pasteMessage.value='已加入 '+plan.rows.length+' 条'+(selectImported?'已勾选':'未勾选')+'草稿，跳过 '+plan.issues.length+' 行。正式义项仍需保存预览确认。';
+  if(queueActive.value){finishQueueBatch(plan);return;}
   const rejected=new Set(plan.issues.map(issue=>issue.line));
   pasteText.value=pasteText.value.split(/\r\n|\n|\r/u).filter((_,i)=>rejected.has(i+1)).join('\n');
 }
@@ -348,11 +404,28 @@ async function save(){
             <label>工作表<select v-model.number="fileSheet" :disabled="fileBusy||saving"><option v-for="(sheet,index) in fileBook.sheets" :key="index" :value="index">{{sheet.name}}</option></select></label>
             <label><span><input v-model="fileHeader" type="checkbox" :disabled="fileBusy||saving"> 第一行为表头</span></label>
             <div class="curation-grid"><label v-for="field in fileFields" :key="field.key">{{field.label}}<select v-model.number="fileMapping[field.key]" :disabled="fileBusy||saving"><option :value="-1">{{field.optional?'不导入':'请选择列'}}</option><option v-for="column in fileColumns" :key="column.index" :value="column.index">{{column.label}}</option></select></label></div>
-            <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||fileBusy" @click="transferFile">映射至粘贴区</button>
+            <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||fileBusy||queueLoaded" @click="transferFile">映射单批（≤100行）</button><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||fileBusy||pasteLoading||queueLoaded" @click="startFileQueue">建立分批导入队列</button>
           </template>
-          <p class="sub">支持 UTF-8 CSV、XLSX；最多 2 MiB，每次映射最多 100 条。原文件留在浏览器。</p>
+          <p class="sub">支持 UTF-8 CSV、XLSX；最多 2 MiB，单工作表最多 5000 行。队列自动按每批 100 条拆分，原文件留在浏览器。</p>
         </div>
-        <label>粘贴内容<textarea v-model="pasteText" :disabled="loading||saving||exampleQueueOpen" rows="5" maxlength="650000" placeholder="book&#9;n.&#9;书&#9;I borrowed a book."></textarea></label>
+        <section v-if="importQueue||queueError" class="curation-preview" aria-label="分批导入队列">
+          <h3>分批导入队列</h3>
+          <p v-if="queueError" class="error" role="alert">{{queueError}}</p>
+          <template v-if="queueForBank">
+            <p><strong>{{queueForBank.name}}</strong> · 已处理 {{queueForBank.cursor}} / {{queueForBank.rows.length}} 行</p>
+            <progress :value="queueForBank.cursor" :max="queueForBank.rows.length"></progress>
+            <p class="sub">已加入草稿 {{queueForBank.staged}} 条 · 跳过 {{queueForBank.issues.length}} 行 · 剩余 {{queueForBank.rows.length-queueForBank.cursor}} 行。加入草稿不代表已入库或已掌握。</p>
+            <div class="row">
+              <button type="button" :disabled="loading||saving||exampleQueueOpen||pasteLoading||!queueBatch.length" @click="loadQueueBatch">{{queueLoaded?'重新匹配当前批':'匹配下一批（'+queueBatch.length+' 行）'}}</button>
+              <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||!queueLoaded" @click="pauseQueue">暂停队列</button>
+              <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||pasteLoading" @click="clearQueue">清除队列</button>
+            </div>
+            <details v-if="queueForBank.issues.length"><summary>跳过记录（{{queueForBank.issues.length}}）</summary><div class="curation-preview-list"><div v-for="issue in queueForBank.issues" :key="issue.row" class="curation-preview-row"><strong>数据行 {{issue.row}} · {{issue.reason}}</strong><span>{{queueForBank.rows[issue.row-1]}}</span></div></div></details>
+            <p v-if="queueMessage" class="success" role="status">{{queueMessage}}</p>
+          </template>
+          <p v-else-if="importQueue" class="sub">已有其他词库的导入队列，请切换至对应词库继续，或明确创建新队列替换。</p>
+        </section>
+        <label>粘贴内容<textarea v-model="pasteText" :disabled="loading||saving||exampleQueueOpen||queueLoaded" rows="5" maxlength="650000" placeholder="book&#9;n.&#9;书&#9;I borrowed a book."></textarea></label>
         <p v-if="pastePlan.overflow" class="error" role="alert">最多 100 个非空数据行，请拆分后重试。</p>
         <p v-if="pasteError" class="error" role="alert">{{pasteError}}</p>
         <div class="row"><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||pasteLoading||!pasteText.trim()||pastePlan.overflow" @click="lookupPaste">{{pasteLoading?'正在匹配…':'匹配整个词库'}}</button><span v-if="pasteReady" class="sub">匹配 {{pasteHeads.length}} 个不同输入词头</span></div>
@@ -363,7 +436,7 @@ async function save(){
             <div v-for="issue in pastePlan.issues" :key="'issue-'+issue.line" class="curation-preview-row"><strong>第 {{issue.line}} 行 · {{issue.word||'空词头'}}</strong><span class="sub">{{issue.reason}}</span></div>
           </div>
         </template>
-        <div class="row"><button type="button" :disabled="loading||saving||exampleQueueOpen||pasteLoading||!pasteReady||pastePlan.overflow||!pastePlan.rows.length" @click="applyPastedDrafts(false)">加入可用草稿</button><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||pasteLoading||!pasteReady||pastePlan.overflow||!pastePlan.rows.length||selectedItems.length+pastePlan.rows.length>batchLimit" @click="applyPastedDrafts(true)">加入并勾选（待保存）</button><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||!pasteText" @click="pasteText='';pasteMessage=''">清空粘贴区</button></div>
+        <div class="row"><button type="button" :disabled="loading||saving||exampleQueueOpen||pasteLoading||!pasteReady||pastePlan.overflow||!pastePlan.rows.length" @click="applyPastedDrafts(false)">加入可用草稿</button><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||pasteLoading||!pasteReady||pastePlan.overflow||!pastePlan.rows.length||selectedItems.length+pastePlan.rows.length>batchLimit" @click="applyPastedDrafts(true)">加入并勾选（待保存）</button><button v-if="queueActive&&pasteReady&&!pastePlan.rows.length&&pastePlan.issues.length" type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||pasteLoading" @click="finishRejectedBatch">记录跳过项并继续</button><button type="button" class="quiet"  :disabled="loading||saving||exampleQueueOpen||queueLoaded||!pasteText" @click="pasteText='';pasteMessage=''">清空粘贴区</button></div>
         <p v-if="pasteMessage" class="success" role="status">{{pasteMessage}}</p>
       </details>
       <fieldset class="curation-fields" :disabled="loading||saving||exampleQueueOpen">
