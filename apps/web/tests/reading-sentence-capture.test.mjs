@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {captureCandidates,isCapturableSentence} from '../src/reading-sentence-capture.ts';
+import {captureCandidates,isCapturableSentence,paragraphNumberAt} from '../src/reading-sentence-capture.ts';
 test('captures exact original punctuation, contractions and internal whitespace',()=>{
  const text='  Dr. Smith said, “I can’t go.”  The report is  ready.\nAnother sentence.';
  const result=captureCandidates(text);
@@ -27,4 +27,11 @@ test('candidate list is bounded but reports total, and preserves repeated source
  const result=captureCandidates(text);
  assert.equal(result.total,200);assert.equal(result.items.length,150);
  assert.notEqual(result.items[0].start,result.items[1].start);
+});
+test('paragraph numbering follows blank-line boundaries and clamps offsets',()=>{
+ const text='First.\\n\\nSecond.\\n\\nThird.';
+ assert.equal(paragraphNumberAt(text,0),1);
+ assert.equal(paragraphNumberAt(text,text.indexOf('Second')),2);
+ assert.equal(paragraphNumberAt(text,text.indexOf('Third')),3);
+ assert.equal(paragraphNumberAt(text,text.length+10),3);
 });

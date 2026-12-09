@@ -23,3 +23,8 @@ export function captureCandidates(text:string,from=0,to=text.length){
  }
  return {items:items.slice(0,150),total:items.length,heuristic:!Segmenter};
 }
+
+export function paragraphNumberAt(text:string,offset:number){
+ const end=Math.max(0,Math.min(text.length,Math.trunc(offset)));
+ return (text.slice(0,end).match(/\r?\n[ \t]*\r?\n+/gu)||[]).length+1;
+}

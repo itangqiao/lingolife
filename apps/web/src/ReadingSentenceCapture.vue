@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,onUnmounted,ref,watch} from 'vue';
-import {captureCandidates,type SentenceCandidate} from './reading-sentence-capture';
+import {captureCandidates,paragraphNumberAt,type SentenceCandidate} from './reading-sentence-capture';
 type Evidence={id:string;total:number;recognized:number;newTokens:number;inferredNew:number;inferredRecognized:number;unassessed:number;unrecorded:number;conflicting:number;review:{text:string;kind:'new'|'inferred-new'|'unassessed'|'unrecorded'|'conflicting';count:number;lemma:string|null}[];long:boolean};
 type Saved={id:string;sentence:string;source:string;version:number;archivedAt:string|null};
 const props=defineProps<{text:string;title:string;source:string;from?:number;to?:number}>();
@@ -9,6 +9,14 @@ const saved=ref<Record<string,Saved>>({});
 const evidence=ref<Record<string,Evidence>>({}),ranked=ref<string[]>([]),analyzing=ref(false),analysisError=ref(''),sortBy=ref<'source'|'priority'>('source');
 const candidates=computed(()=>expanded.value?captureCandidates(props.text,props.from??0,props.to??props.text.length):{items:[],total:0,heuristic:false});
 const visible=computed(()=>{const items=candidates.value.items.filter(x=>x.text.toLowerCase().includes(filter.value.trim().toLowerCase()));if(sortBy.value==='source')return items;const order=new Map(ranked.value.map((id,i)=>[id,i]));return [...items].sort((a,b)=>(order.get(key(a))??999)-(order.get(key(b))??999))});
+const paragraphSummaries=computed(()=>{
+ const groups=new Map<number,{paragraph:number;sentences:number;analyzed:number;newTokens:number;inferredNew:number;unassessed:number;unrecorded:number;conflicting:number;long:number}>();
+ for(const item of candidates.value.items){
+  const paragraph=paragraphNumberAt(props.text,item.start),row=groups.get(paragraph)||{paragraph,sentences:0,analyzed:0,newTokens:0,inferredNew:0,unassessed:0,unrecorded:0,conflicting:0,long:0};row.sentences++;
+  const e=evidence.value[key(item)];if(e){row.analyzed++;row.newTokens+=e.newTokens;row.inferredNew+=e.inferredNew;row.unassessed+=e.unassessed;row.unrecorded+=e.unrecorded;row.conflicting+=e.conflicting;row.long+=Number(e.long)}groups.set(paragraph,row);
+ }
+ return [...groups.values()].sort((a,b)=>b.newTokens-a.newTokens||b.inferredNew-a.inferredNew||b.long-a.long||a.paragraph-b.paragraph);
+});
 let epoch=0;
 const key=(item:SentenceCandidate)=>item.start+':'+item.end;
 watch(()=>[props.text,props.title,props.source,props.from,props.to],()=>{epoch++;busy.value=false;expanded.value=false;saved.value={};filter.value='';error.value='';notice.value='';evidence.value={};ranked.value=[];analyzing.value=false;analysisError.value='';sortBy.value='source'});
@@ -52,6 +60,7 @@ async function save(item:SentenceCandidate){
    <p v-if="candidates.total>150" class="sub">本范围共有 {{candidates.total}} 个候选，仅展示前 150 个。</p>
    <input v-if="candidates.items.length>5" v-model="filter" :disabled="busy" aria-label="筛选候选句" placeholder="筛选原文关键词">
    <div class="sentence-actions"><button type="button" class="quiet" :disabled="analyzing||busy||!candidates.items.length" @click="analyze">{{analyzing?'正在分析…':ranked.length?'刷新个人词汇分析':'按我的词汇推荐精读'}}</button><label v-if="ranked.length">顺序 <select v-model="sortBy"><option value="priority">精读优先</option><option value="source">原文顺序</option></select></label></div><p v-if="analysisError" role="alert" class="capture-error">{{analysisError}}</p><p v-if="ranked.length" class="sub">已分析 {{ranked.length}} / {{candidates.items.length}} 个候选。精确生词优先，其次推断生词与长句；未收录、空释义与冲突记录分开显示，均不计为生词。25 词以上仅提示句长，不能证明句法难度。</p>
+   <div v-if="ranked.length&&paragraphSummaries.length" class="paragraph-evidence"><strong>段落诊断</strong><p class="sub">按段落汇总当前阅读范围；精读排序依据真实生词、推断生词和句长，未收录词单独展示。</p><article v-for="p in paragraphSummaries" :key="p.paragraph"><strong>段落 {{p.paragraph}}</strong><span>{{p.analyzed}} / {{p.sentences}} 句已分析 · 精确生词 {{p.newTokens}} · 推断生词 {{p.inferredNew}} · 长句 {{p.long}}</span><small>释义待评估 {{p.unassessed}} · 个人词库未收录 {{p.unrecorded}} · 状态冲突 {{p.conflicting}}</small></article></div>
    <p v-if="!visible.length" class="sub">暂无匹配的可收藏句子。超长或截断的片段不列入候选。</p>
    <div class="sentence-options">
     <article v-for="item in visible" :key="key(item)" class="sentence-option">
@@ -65,5 +74,5 @@ async function save(item:SentenceCandidate){
  </section>
 </template>
 <style scoped>
-.sentence-capture{margin:8px 0 16px;min-width:0}.sentence-capture>input{max-width:100%;margin:6px 0}.sentence-options{display:grid;gap:6px;max-height:440px;overflow:auto}.sentence-option{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border:1px solid #8884;border-radius:8px;padding:9px;min-width:0}.sentence-option p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;line-height:1.6}.sentence-option button{flex:none;font-size:12px}.sentence-actions,.sentence-targets{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:8px 0}.sentence-targets span{font-size:12px;border:1px solid #8884;border-radius:5px;padding:3px 5px}.sentence-text{min-width:0;flex:1}.sentence-text .sub{font-size:12px;margin-top:6px}.capture-error{color:#b42318}@media(max-width:600px){.sentence-option{flex-direction:column}}
+.sentence-capture{margin:8px 0 16px;min-width:0}.sentence-capture>input{max-width:100%;margin:6px 0}.sentence-options{display:grid;gap:6px;max-height:440px;overflow:auto}.sentence-option{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border:1px solid #8884;border-radius:8px;padding:9px;min-width:0}.sentence-option p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;line-height:1.6}.sentence-option button{flex:none;font-size:12px}.paragraph-evidence{display:grid;gap:7px;margin:12px 0}.paragraph-evidence>strong{font-size:13px}.paragraph-evidence article{display:grid;gap:3px;padding:8px 10px;border:1px solid #8884;border-radius:8px;font-size:12px}.paragraph-evidence article span,.paragraph-evidence article small{color:var(--muted,#687386)}.sentence-actions,.sentence-targets{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:8px 0}.sentence-targets span{font-size:12px;border:1px solid #8884;border-radius:5px;padding:3px 5px}.sentence-text{min-width:0;flex:1}.sentence-text .sub{font-size:12px;margin-top:6px}.capture-error{color:#b42318}@media(max-width:600px){.sentence-option{flex-direction:column}}
 </style>
