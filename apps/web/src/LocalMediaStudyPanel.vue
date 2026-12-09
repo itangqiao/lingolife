@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { parseSubtitles, cueAt, playableCue, formatMediaTime, MAX_SUBTITLE_BYTES, type SubtitleCue } from './local-subtitles';
 import { gradeLocalDictation, speechTokens } from './speech-comparison';
 const emit=defineEmits<{back:[]}>();
@@ -8,25 +8,26 @@ type Attempt={cueId:string;start:number;end:number;reference:string;response:str
 const media=ref<HTMLMediaElement|null>(null),mediaUrl=ref(''),mediaName=ref(''),mediaKind=ref<'audio'|'video'>('video');
 const cues=ref<SubtitleCue[]>([]),subtitleName=ref(''),skipped=ref(0),format=ref(''),selected=ref(''),time=ref(0),duration=ref(0),rate=ref(1),loop=ref(false),showText=ref(false);
 const segment=ref(false),playing=ref(false),heard=ref(false),input=ref(''),result=ref<Score|null>(null),attempts=ref<Attempt[]>([]),error=ref(''),query=ref(''),page=ref(1),wrongOnly=ref(false);
-let loadEpoch=0,playEpoch=0,disposed=false,frame:number|null=null;
+let loadEpoch=0,playEpoch=0,disposed=false,frame:number|null=null,internalSeek:number|null=null;
 const current=computed(()=>cues.value.find(c=>c.id===selected.value));
 const latest=computed(()=>new Map(attempts.value.map(a=>[a.cueId,a])));
 const filtered=computed(()=>cues.value.filter(c=>(!wrongOnly.value||(latest.value.get(c.id)?.score.wordErrorRate??0)>0)&&(!query.value.trim()||c.text.toLowerCase().includes(query.value.trim().toLowerCase()))));
 const pages=computed(()=>Math.max(1,Math.ceil(filtered.value.length/50)));
 const visible=computed(()=>filtered.value.slice((page.value-1)*50,page.value*50));
+watch(pages,n=>page.value=Math.min(page.value,n));
 const activeCue=computed(()=>cueAt(cues.value,time.value));
 const bounds=computed(()=>current.value?playableCue(current.value,duration.value):null);
 const eligible=computed(()=>{const n=speechTokens(current.value?.text||'').length;return n>0&&n<=200});
-function pause(){playEpoch++;segment.value=false;media.value?.pause();playing.value=false;stopFrame()}
+function pause(){playEpoch++;internalSeek=null;segment.value=false;media.value?.pause();playing.value=false;stopFrame()}
 function stopFrame(){if(frame!==null){cancelAnimationFrame(frame);frame=null}}
 function resetExercise(){input.value='';result.value=null;heard.value=false;showText.value=false}
 function confirmReset(){return (!attempts.value.length&&!input.value.trim())||window.confirm('更换材料会清空当前会话练习记录，建议先导出。继续？')}
-function clearMedia(){pause();if(mediaUrl.value)URL.revokeObjectURL(mediaUrl.value);mediaUrl.value='';mediaName.value='';time.value=0;duration.value=0}
+function clearMedia(){loadEpoch++;pause();if(mediaUrl.value)URL.revokeObjectURL(mediaUrl.value);mediaUrl.value='';mediaName.value='';time.value=0;duration.value=0}
 async function pickMedia(event:Event){
  const element=event.target as HTMLInputElement,file=element.files?.[0];element.value='';
  if(!file)return;
  const ext=file.name.toLowerCase().split('.').pop()||'';
- const kind=file.type.startsWith('audio/')||(!file.type&&['mp3','m4a','aac','wav','ogg','flac','opus'].includes(ext))?'audio':file.type.startsWith('video/')||(!file.type&&['mp4','webm','mov','mkv','m4v'].includes(ext))?'video':null;
+ const kind=file.type.startsWith('audio/')||((!file.type||file.type==='application/octet-stream')&&['mp3','m4a','aac','wav','ogg','flac','opus'].includes(ext))?'audio':file.type.startsWith('video/')||((!file.type||file.type==='application/octet-stream')&&['mp4','webm','mov','mkv','m4v'].includes(ext))?'video':null;
  if(!kind){error.value='请选择浏览器支持的本地音频或视频文件。';return}
  if(!confirmReset())return;
  clearMedia();attempts.value=[];resetExercise();error.value='';
@@ -57,24 +58,27 @@ function changeRate(){if(media.value)media.value.playbackRate=rate.value}
 function tick(){
  const m=media.value;if(!m)return;time.value=m.currentTime;
  const range=bounds.value;
- if(segment.value&&range&&m.currentTime>=range.end-.025){
+ if(segment.value&&range&&!m.seeking&&m.currentTime>=range.end-.025){
   heard.value=true;
-  if(loop.value&&!m.ended){m.currentTime=range.start}
+  if(loop.value&&!m.ended){internalSeek=range.start;m.currentTime=range.start}
   else{pause();m.currentTime=range.end;time.value=range.end}
  }
 }
 function animate(){frame=null;tick();if(playing.value)frame=requestAnimationFrame(animate)}
 function onPlay(){playing.value=true;stopFrame();frame=requestAnimationFrame(animate)}
 function onPause(){playing.value=false;stopFrame()}
-function onEnded(){if(segment.value&&bounds.value&&media.value&&media.value.currentTime>=bounds.value.end-.1)heard.value=true;pause()}
+function onEnded(){const m=media.value,range=bounds.value;if(segment.value&&range&&m&&m.currentTime>=range.end-.1){heard.value=true;if(loop.value){internalSeek=range.start;m.currentTime=range.start;void m.play().catch(()=>{pause();error.value='循环播放已中断。'});return}}pause()}
+function onSeeked(){internalSeek=null}
 function onSeeking(){
  const m=media.value,range=bounds.value;
- if(segment.value&&m&&range&&(m.currentTime<range.start-.1||m.currentTime>range.end+.1)){segment.value=false;heard.value=false}
+ if(!segment.value||!m||!range)return;
+ if(internalSeek!==null&&Math.abs(m.currentTime-internalSeek)<.1)return;
+ segment.value=false;heard.value=false;internalSeek=null;
 }
 async function playRange(){
  const m=media.value,range=bounds.value;if(!m||!range)return;
  pause();error.value='';heard.value=false;const token=++playEpoch;
- try{m.currentTime=range.start;segment.value=true;await m.play();if(token!==playEpoch)return}
+ try{internalSeek=range.start;m.currentTime=range.start;segment.value=true;await m.play();if(token!==playEpoch)return}
  catch{if(token===playEpoch){pause();error.value='无法播放此片段，请检查媒体格式或浏览器权限。'}}
 }
 async function playFull(){
@@ -108,8 +112,8 @@ onUnmounted(()=>{disposed=true;loadEpoch++;clearMedia()});
  <div class="import-grid"><label>选择音频或视频<input type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.webm,.mov" @change="pickMedia"><small>{{mediaName||'尚未选择媒体'}}</small></label><label>选择英文字幕（SRT / VTT）<input type="file" accept=".srt,.vtt,text/vtt" @change="pickSubtitle"><small>{{subtitleName?subtitleName+' · '+format+' · '+cues.length+' 个有效片段':'尚未选择字幕'}}</small></label></div>
  <p v-if="skipped" class="sub">跳过 {{skipped}} 个无效字幕块。请核对时间轴和字幕内容。</p><p v-if="error" class="error" role="alert">{{error}}</p>
  <div v-if="mediaUrl" class="player">
-  <video v-if="mediaKind==='video'" :key="mediaUrl" ref="media" :src="mediaUrl" playsinline controls preload="metadata" @loadedmetadata="loaded" @durationchange="loaded" @play="onPlay" @pause="onPause" @timeupdate="tick" @seeking="onSeeking" @ended="onEnded" @error="mediaError"/>
-  <audio v-else :key="mediaUrl" ref="media" :src="mediaUrl" controls preload="metadata" @loadedmetadata="loaded" @durationchange="loaded" @play="onPlay" @pause="onPause" @timeupdate="tick" @seeking="onSeeking" @ended="onEnded" @error="mediaError"/>
+  <video v-if="mediaKind==='video'" :key="mediaUrl" ref="media" :src="mediaUrl" playsinline controls preload="metadata" @loadedmetadata="loaded" @durationchange="loaded" @play="onPlay" @pause="onPause" @timeupdate="tick" @seeking="onSeeking" @seeked="onSeeked" @ended="onEnded" @error="mediaError"/>
+  <audio v-else :key="mediaUrl" ref="media" :src="mediaUrl" controls preload="metadata" @loadedmetadata="loaded" @durationchange="loaded" @play="onPlay" @pause="onPause" @timeupdate="tick" @seeking="onSeeking" @seeked="onSeeked" @ended="onEnded" @error="mediaError"/>
   <div class="row controls"><button type="button" class="quiet" @click="playFull">连续播放</button><button type="button" class="quiet" @click="pause">暂停</button><label>语速 <select v-model.number="rate" @change="changeRate"><option v-for="r in [.5,.75,1,1.25,1.5]" :key="r" :value="r">{{r}}×</option></select></label><span class="sub">{{formatMediaTime(time)}} / {{formatMediaTime(duration)}}</span></div>
   <p v-if="showText&&activeCue" class="caption-text" lang="en">{{activeCue.text}}</p>
  </div>
