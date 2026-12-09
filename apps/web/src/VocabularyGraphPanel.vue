@@ -6,10 +6,11 @@ type Family={id:string;root:string;label:string;source:string;members:Member[];m
 type Relation={id:string;base:string;derived:string;affix:string;familyId:string|null;evidence:'accepted'|'stale'|'excluded';other:string;otherWord:Word|null};
 type Collocation={id:string;phrase:string;meaning:string;kind:string;sourceText:string|null};
 type Sense={id:string;part:string;meaning:string;example:string;mastery:string;collocations:Collocation[];more:number};
-type Graph={normalized:string;focus:Word|null;found:boolean;families:Family[];relations:Relation[];senses:Sense[];limits:{families:boolean;relations:boolean;senses:boolean}};
+type SemanticGroup={id:string;title:string;kind:'confusable'|'semantic';words:string[]};
+type Graph={semantic:SemanticGroup[];normalized:string;focus:Word|null;found:boolean;families:Family[];relations:Relation[];senses:Sense[];limits:{families:boolean;relations:boolean;senses:boolean}};
 type SearchHit={normalized:string;text:string;mastery:string|null};
 const props=defineProps<{initialWord:string;allowPractice:boolean}>();
-const emit=defineEmits<{back:[];family:[id:string];practice:[id:string]}>();
+const emit=defineEmits<{back:[];family:[id:string];practice:[id:string];semantic:[id:string,word:string]}>();
 const query=ref(props.initialWord),hits=ref<SearchHit[]>([]),graph=ref<Graph|null>(null),loading=ref(false),searching=ref(false),error=ref(''),searchError=ref(''),selectedSense=ref(''),selectedMember=ref<Member|null>(null),selectedRelation=ref<Relation|null>(null);
 const history=ref<string[]>([]);
 const levels:Record<string,string>={NEW:'½ 星',PASSIVE:'1 星',LEARNING:'2 星',ACTIVE:'3 星'};
@@ -25,7 +26,7 @@ async function search(){
 async function open(word:string,remember=true){
  if(!word.trim())return;const token=++epoch;loading.value=true;error.value='';
  try{const data=await read<Graph>('?word='+encodeURIComponent(word));if(!active||token!==epoch)return;
-  if(!data.found){error.value='未找到该词的个人词条或词族记录。';return}
+  if(!data.found){error.value='未找到该词的个人词条、词族或辨析课程记录。';return}
   if(remember&&graph.value&&graph.value.normalized!==data.normalized)history.value=[...history.value.slice(-19),graph.value.normalized];
   graph.value=data;query.value=data.normalized;hits.value=[];selectedSense.value=data.senses[0]?.id||'';selectedMember.value=null;selectedRelation.value=null;
  }catch(e){if(active&&token===epoch)error.value=e instanceof Error?e.message:'读取失败'}finally{if(active&&token===epoch)loading.value=false}
@@ -44,7 +45,7 @@ onMounted(()=>{if(props.initialWord)void open(props.initialWord,false)});onUnmou
  <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="loading" role="status" class="sub">正在读取关联知识…</p>
  <template v-if="graph">
   <div class="graph-map">
-   <div class="graph-center"><span class="sub">中心词</span><h3 lang="en">{{graph.focus?.text||graph.normalized}}</h3><p>{{graph.focus?.part||'词性待补'}} · {{graph.focus?.mastery?levels[graph.focus.mastery]||graph.focus.mastery:'个人词库未收录'}}</p><p>{{graph.focus?.meaning||'查看关联词族资料'}}</p><p v-if="graph.focus?.example" lang="en">{{graph.focus.example}}</p></div>
+   <div class="graph-center"><span class="sub">中心词</span><h3 lang="en">{{graph.focus?.text||graph.normalized}}</h3><p>{{graph.focus?.part||'词性待补'}} · {{graph.focus?.mastery?levels[graph.focus.mastery]||graph.focus.mastery:'个人词库未收录'}}</p><p>{{graph.focus?.meaning||'查看关联知识资料'}}</p><p v-if="graph.focus?.example" lang="en">{{graph.focus.example}}</p></div>
    <div class="graph-branches">
     <section class="branch"><h3>词族成员</h3><p class="sub">同族关系 · 项目原创或人工维护</p><p v-if="!graph.families.length" class="sub">暂无词族</p>
      <article v-for="family in graph.families" :key="family.id" class="branch-group"><div class="row graph-controls"><strong>{{family.root}} · {{family.label}}</strong><button v-if="allowPractice" type="button" class="quiet" @click="emit('family',family.id)">查看词族</button></div><div class="nodes"><button v-for="member in family.members" :key="member.id" type="button" class="quiet node" :aria-pressed="selectedMember?.id===member.id" @click="chooseMember(member)"><strong>{{member.text}}</strong><small>{{member.part}} · {{member.personal?levels[member.personal.mastery]||member.personal.mastery:'未收录'}}</small></button></div><p v-if="family.more" class="sub">另有 {{family.more}} 个成员，请在词族工作台查看。</p></article>
@@ -54,6 +55,7 @@ onMounted(()=>{if(props.initialWord)void open(props.initialWord,false)});onUnmou
     <section class="branch"><h3>个人义项</h3><p class="sub">独立词性、释义与掌握度</p><p v-if="!graph.senses.length" class="sub">暂无有效个人义项</p><div class="nodes"><button v-for="item in graph.senses" :key="item.id" type="button" class="quiet node" :aria-pressed="selectedSense===item.id" @click="chooseSense(item.id)"><strong>{{item.part}} · {{item.meaning}}</strong><small>{{levels[item.mastery]||item.mastery}} · {{item.collocations.length+item.more}} 条搭配</small></button></div><p v-if="graph.limits.senses" class="sub">当前最多显示八个义项。</p></section>
    </div>
   </div>
+  <article v-if="graph.semantic.length" class="graph-detail"><h3>语义场与易混词</h3><p class="sub">项目原创教学分组 · 同组不代表完全同义</p><div v-for="group in graph.semantic" :key="group.id" class="branch-group"><div class="row graph-controls"><strong>{{group.title}}</strong><button type="button" class="quiet" @click="emit('semantic',group.id,graph.normalized)">进入辨析课程</button></div><div class="row graph-controls"><button v-for="term in group.words" :key="term" type="button" class="quiet" :disabled="loading||term===graph.normalized" @click="open(term)">{{term}}</button></div></div></article>
   <article v-if="selectedMember" class="graph-detail"><h3>{{selectedMember.text}} · {{selectedMember.part}}</h3><p>{{selectedMember.meaning}}</p><p v-if="selectedMember.collocation" lang="en">{{selectedMember.collocation}}</p><p v-if="selectedMember.example" lang="en">{{selectedMember.example}}</p><p v-else class="sub">例句待补</p><p class="sub">{{selectedMember.source==='manual'?'人工维护':'项目原创'}}</p><button type="button" :disabled="loading" @click="open(selectedMember.normalized)">以此词为中心展开</button></article>
   <article v-else-if="selectedRelation" class="graph-detail"><h3>{{selectedRelation.base}} → {{selectedRelation.derived}}</h3><p>{{selectedRelation.affix}} · {{selectedRelation.evidence==='accepted'?'审核资料一致':'历史审核记录，当前资料已变化，需重新核对'}}</p><p v-if="selectedRelation.otherWord">{{selectedRelation.otherWord.part}} · {{selectedRelation.otherWord.meaning}}</p><div class="row graph-controls"><button type="button" :disabled="loading" @click="open(selectedRelation.other)">展开 {{selectedRelation.other}}</button><button v-if="allowPractice&&selectedRelation.familyId" type="button" class="quiet" @click="emit('family',selectedRelation.familyId)">查看所属词族</button></div></article>
   <article v-else-if="sense" class="graph-detail"><h3>{{sense.part}} · {{sense.meaning}}</h3><p v-if="sense.example" lang="en">{{sense.example}}</p><p class="sub">当前有效搭配 · 仅属于此义项版本</p><div v-if="sense.collocations.length" class="collocation-nodes"><div v-for="item in sense.collocations" :key="item.id" class="collocation"><strong lang="en">{{item.phrase}}</strong><p>{{item.meaning}}</p><p v-if="item.sourceText" class="sub" lang="en">{{item.sourceText}}</p></div></div><p v-else class="sub">暂无有效搭配。</p><p v-if="sense.more" class="sub">另有 {{sense.more}} 条搭配，可在个人义项搭配库查看。</p></article>

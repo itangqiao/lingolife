@@ -878,3 +878,22 @@ model WordFamilyRelationReview {
  @@unique([lessonId,base,derived])
  @@index([status])
 }
+
+model SemanticContrastAttempt {
+ id String @id
+ questionId String
+ groupId String
+ prompt String
+ hint String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ expected String
+ explanation String
+ example String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([groupId,createdAt])
+ @@index([questionId,createdAt])
+}

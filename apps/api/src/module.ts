@@ -14,6 +14,7 @@ import { WordFamilyController } from './word-family-controller';
 import { WordFormationController } from './word-formation-controller';
 import { FormationTransferController } from './formation-transfer-controller';
 import { VocabularyGraphController } from './vocabulary-graph-controller';
+import { SemanticContrastController } from './semantic-contrast-controller';
 import { ChatSessions, ChatSessionsController } from './chat-sessions';
-@Module({ controllers: [AppController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, WordFormationController, FormationTransferController, VocabularyGraphController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController], providers: [Database, ChatSessions, StoryCmsGuard] })
+@Module({ controllers: [AppController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, WordFormationController, FormationTransferController, VocabularyGraphController, SemanticContrastController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController], providers: [Database, ChatSessions, StoryCmsGuard] })
 export class AppModule {}

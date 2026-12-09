@@ -2,6 +2,7 @@
 import {computed,onMounted,onUnmounted,ref} from 'vue';
 import WordFormationPanel from './WordFormationPanel.vue';
 import VocabularyGraphPanel from './VocabularyGraphPanel.vue';
+import SemanticContrastPanel from './SemanticContrastPanel.vue';
 type Part='noun'|'verb'|'adjective'|'adverb';
 type Personal={id:string;mastery:string;meaning:string;part:string};
 type Member={id:string;text:string;part:Part;meaning:string;collocation:string;example:string;source:string;personal:Personal|null};
@@ -10,7 +11,8 @@ type Question={id:string;prompt:string;options:string[];part:Part;meaning:string
 type Feedback={correct:boolean;answer:number;example:string;meaning:string;part:Part;collocation:string};
 type Stat={familyId:string;total:number;correct:number};
 const props=defineProps<{word?:string}>();
-const formationOpen=ref(false),graphOpen=ref(false),graphWord=ref('');
+const formationOpen=ref(false),graphOpen=ref(false),graphWord=ref(''),semanticOpen=ref(false),semanticGroup=ref('');
+function showSemantic(id='',word?:string){semanticGroup.value=id;if(word)graphWord.value=word;semanticOpen.value=true;editing.value=null}
 const emit=defineEmits<{back:[];saved:[]}>();
 const families=ref<Family[]>([]),stats=ref<Stat[]>([]),selected=ref(''),search=ref(''),busy=ref(false),loading=ref(true),error=ref(''),notice=ref(''),mode=ref<'browse'|'quiz'>('browse'),editing=ref<'family'|'member'|null>(null);
 const form=ref({text:'',part:'noun' as Part,meaning:'',collocation:'',example:'',label:''});
@@ -74,13 +76,14 @@ onMounted(async()=>{try{await load()}catch(e){error.value=e instanceof Error?e.m
 onUnmounted(()=>{active=false});
 </script>
 <template>
-<WordFormationPanel v-if="formationOpen" @back="formationOpen=false;void refresh()"/>
-<VocabularyGraphPanel v-else-if="graphOpen" :initial-word="graphWord" :allow-practice="!word" @back="graphOpen=false" @family="fromGraph"/>
+<SemanticContrastPanel v-if="semanticOpen" :initial-group="semanticGroup" @back="semanticOpen=false"/>
+<WordFormationPanel v-else-if="formationOpen" @back="formationOpen=false;void refresh()"/>
+<VocabularyGraphPanel v-else-if="graphOpen" :initial-word="graphWord" :allow-practice="!word" @back="graphOpen=false" @family="fromGraph" @semantic="showSemantic"/>
 <section v-else class="family-panel" :class="{'panel':!word}" aria-label="词族学习">
  <div class="section-title"><div><h2>{{word?'关联词族':'词族学习工作台'}}</h2><p class="sub">同一词族中的派生词与部分分词形容词，各自保留独立释义、词性和掌握记录。</p></div><button v-if="!word" type="button" class="quiet" :disabled="busy" @click="back">返回练习中心</button></div>
  <p v-if="loading" class="sub">正在读取词族…</p><p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p>
  <template v-if="mode==='browse'&&!loading">
-  <div class="row controls"><input v-if="!word" v-model="search" placeholder="搜索词族、单词或释义" aria-label="搜索词族"><button v-if="!word" type="button" :disabled="busy" @click="formationOpen=true;editing=null">构词法专项</button><button type="button" class="quiet" :disabled="busy" @click="showGraph(word||current?.root||'')">知识图谱</button><button v-if="!word" type="button" class="quiet" :disabled="busy" @click="edit('family')">新建词族</button><button type="button" class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
+  <div class="row controls"><input v-if="!word" v-model="search" placeholder="搜索词族、单词或释义" aria-label="搜索词族"><button v-if="!word" type="button" :disabled="busy" @click="formationOpen=true;editing=null">构词法专项</button><button v-if="!word" type="button" class="quiet" :disabled="busy" @click="showSemantic()">近义词辨析</button><button type="button" class="quiet" :disabled="busy" @click="showGraph(word||current?.root||'')">知识图谱</button><button v-if="!word" type="button" class="quiet" :disabled="busy" @click="edit('family')">新建词族</button><button type="button" class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
   <p v-if="!filtered.length" class="sub">{{word?'该词暂无词族关联。':'没有匹配的词族。'}}</p>
   <div v-if="filtered.length" class="family-list"><button v-for="f in filtered" :key="f.id" type="button" class="quiet" :aria-pressed="selected===f.id" :disabled="busy" @click="open(f)"><strong>{{f.root}}</strong><small>{{f.label}} · {{f.members.length}} 词</small></button></div>
   <div v-if="current" class="family-detail"><div class="row controls"><h3>{{current.root}} · {{current.label}}</h3><span class="sub">{{current.members.filter(m=>m.personal).length}} / {{current.members.length}} 已收录</span></div>

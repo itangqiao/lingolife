@@ -3,6 +3,7 @@ import {Prisma} from '@prisma/client';
 import {Database} from './routes';
 import {normalizeWord} from './normalize';
 import {formationLessons} from './word-formation';
+import {semanticForWord,semanticGroups} from './semantic-contrast';
 import {currentGraphCollocations,relationEvidence,bounded} from './vocabulary-graph';
 const wordSelect={id:true,text:true,normalized:true,part:true,meaning:true,mastery:true,example:true} as const;
 @Controller('vocabulary-graph')
@@ -16,13 +17,14 @@ export class VocabularyGraphController{
    this.db.wordFamilyMember.findMany({where:{normalized:{startsWith:q}},distinct:['normalized'],select:{normalized:true,text:true},orderBy:{normalized:'asc'},take:20})
   ]);
   const results=new Map<string,{normalized:string;text:string;mastery:string|null}>();
+  for(const word of new Set(semanticGroups.flatMap(g=>g.members.map(m=>m.word))))if(word.startsWith(q))results.set(word,{normalized:word,text:word,mastery:null});
   for(const m of members)results.set(m.normalized,{...m,mastery:null});
   for(const w of words)results.set(w.normalized,w);
   return [...results.values()].sort((a,b)=>Number(b.normalized===q)-Number(a.normalized===q)||a.normalized.localeCompare(b.normalized)).slice(0,20);
  }
  @Get() async graph(@Query('word') raw:string){
   if(typeof raw!=='string'||raw.length>100||!raw.trim())throw new BadRequestException('无效词头');
-  const normalized=normalizeWord(raw);
+  const normalized=normalizeWord(raw),semantic=semanticForWord(normalized);
   return this.db.$transaction(async tx=>{
    const focus=await tx.word.findUnique({where:{normalized},select:wordSelect});
    const [familyRows,relationRows,senseRows]=await Promise.all([
@@ -43,7 +45,7 @@ export class VocabularyGraphController{
     return {id:s.id,part:s.part,meaning:s.meaning,example:s.example,mastery:s.mastery,collocations:items,more:Math.max(0,count-items.length)};
    }));
    return {
-    normalized,focus,found:!!focus||familyRows.length>0||relationRows.length>0,
+    normalized,focus,semantic,found:!!focus||familyRows.length>0||relationRows.length>0||semantic.length>0,
     families:families.map(f=>({id:f.id,root:f.root,label:f.label,source:f.source,members:f.members.filter(m=>m.normalized!==normalized).slice(0,12).map(m=>({...m,personal:index.get(m.normalized)||null})),more:Math.max(0,f._count.members-1-f.members.filter(m=>m.normalized!==normalized).slice(0,12).length)})),
     relations:relations.map(r=>({id:r.id,base:r.base,derived:r.derived,lessonId:r.lessonId,affix:formationLessons.find(l=>l.id===r.lessonId)?.affix||'',familyId:r.familyId,evidence:relationEvidence(r,index.get(r.base),index.get(r.derived)),other:r.base===normalized?r.derived:r.base,otherWord:index.get(r.base===normalized?r.derived:r.base)||null})),
     senses:senseDetails,limits:{families:familyRows.length>6,relations:relationRows.length>12,senses:senseRows.length>8}
