@@ -4,10 +4,10 @@ import { normalizeStoryTerm } from './story-forms';
 
 type LearnerWord={id?:string;text:string;mastery:string;lexemeKey?:string|null;meaning?:string;part?:string};
 type ReviewKind='new'|'inferred-new'|'unassessed'|'unrecorded'|'conflicting';
+type DifficultyOptions={strictEvidence?:boolean};
 function compatiblePart(part:string|undefined,predicted:string|null){
  if(!part?.trim()||!predicted)return false;
- const value=part.toLowerCase();
- const labels:string[]=[];
+ const value=part.toLowerCase(),labels:string[]=[];
  if(/(?:^|\W)(?:n\.|noun)(?:$|\W)/.test(value))labels.push('noun');
  if(/(?:^|\W)(?:v\.|verb)(?:$|\W)/.test(value))labels.push('verb');
  if(/(?:^|\W)(?:adj\.|adjective)(?:$|\W)/.test(value))labels.push('adjective');
@@ -17,23 +17,33 @@ function compatiblePart(part:string|undefined,predicted:string|null){
 function uniqueRows(rows:LearnerWord[]){
  return [...new Map(rows.map(w=>[w.id||JSON.stringify([normalizeStoryTerm(w.text),w.mastery,w.part||'',w.meaning??null]),w])).values()];
 }
-export function learnerDifficulty(text:string,words:LearnerWord[],tokens:MorphToken[]=analyzeMorphology(text)){
- const surfaces=new Map<string,LearnerWord[]>(),lemmas=new Map<string,LearnerWord[]>();
+export function learnerDifficulty(text:string,words:LearnerWord[],tokens:MorphToken[]=analyzeMorphology(text),options:DifficultyOptions={}){
+ const strict=options.strictEvidence===true;
+ const legacy=new Map<string,LearnerWord[]>(),surfaces=new Map<string,LearnerWord[]>(),lemmas=new Map<string,LearnerWord[]>();
  for(const w of words){
   const surface=normalizeStoryTerm(w.text),root=w.lexemeKey?normalizeStoryTerm(w.lexemeKey):'';
+  if(!strict){
+   const key=root||surface;if(key){const list=legacy.get(key)||[];list.push(w);legacy.set(key,list)}
+   continue;
+  }
   if(surface){const list=surfaces.get(surface)||[];list.push(w);surfaces.set(surface,list)}
   if(root&&root!==surface){const list=lemmas.get(root)||[];list.push(w);lemmas.set(root,list)}
  }
  const counts={recognized:0,newTokens:0,unassessed:0,unrecorded:0,inferredRecognized:0,inferredNew:0,conflicting:0};
  const review=new Map<string,{text:string;count:number;kind:ReviewKind;lemma:string|null}>();
  for(const t of tokens){
-  const direct=surfaces.get(t.text)||[];
-  const inferred=direct.length?[]:uniqueRows([...(surfaces.get(t.lemma||'')||[]),...(lemmas.get(t.lemma||'')||[])].filter(w=>compatiblePart(w.part,t.pos)));
-  const matched=direct.length?direct:inferred;
-  const isInferred=!direct.length&&inferred.length>0;
-  const statuses=new Set(matched.map(w=>w.meaning!==undefined&&!w.meaning.trim()?'UNASSESSED':w.mastery));
+  let matched:LearnerWord[]=[],isInferred=false;
+  if(strict){
+   const direct=surfaces.get(t.text)||[];
+   const inferred=direct.length?[]:uniqueRows([...(surfaces.get(t.lemma||'')||[]),...(lemmas.get(t.lemma||'')||[])].filter(w=>compatiblePart(w.part,t.pos)));
+   matched=direct.length?direct:inferred;isInferred=!direct.length&&inferred.length>0;
+  }else{
+   const direct=legacy.get(t.text)||[],inferred=!direct.length&&t.lemma?legacy.get(t.lemma)||[]:[];
+   matched=direct.length?direct:inferred;isInferred=!direct.length&&inferred.length>0;
+  }
+  const statuses=new Set(matched.map(w=>strict&&w.meaning!==undefined&&!w.meaning.trim()?'UNASSESSED':w.mastery));
   let kind:ReviewKind|null=null;
-  if(!matched.length){counts.unrecorded++;kind='unrecorded'}
+  if(!matched.length){if(strict){counts.unrecorded++;kind='unrecorded'}else{counts.unassessed++;kind='unassessed'}}
   else if(statuses.size>1){counts.conflicting++;kind='conflicting'}
   else if(statuses.has('UNASSESSED')){counts.unassessed++;kind='unassessed'}
   else if(statuses.has('NEW')){if(isInferred){counts.inferredNew++;kind='inferred-new'}else{counts.newTokens++;kind='new'}}
@@ -54,7 +64,8 @@ export function learnerDifficulty(text:string,words:LearnerWord[],tokens:MorphTo
   if(!recommendations.length)recommendations.push('现有词汇记录显示可尝试阅读；仍需结合句法、语境和阅读理解自评。');
  }
  const reviewOrder:Record<ReviewKind,number>={new:0,'inferred-new':1,unassessed:2,conflicting:3,unrecorded:4};
- return {total,...counts,recordedPercent:percent(exactRecorded),recognizedPercent:percent(counts.recognized),newPercent:percent(counts.newTokens),unassessedPercent:percent(counts.unassessed),unrecordedPercent:percent(counts.unrecorded),estimatedRecordedPercent:percent(estimatedRecorded),inferredPercent:percent(counts.inferredRecognized+counts.inferredNew),conflictingPercent:percent(counts.conflicting),review:[...review.values()].sort((a,b)=>reviewOrder[a.kind]-reviewOrder[b.kind]||b.count-a.count||a.text.localeCompare(b.text)).slice(0,20),recommendations,notice:'精确词形优先；推断词形须有词性兼容的个人词条。空释义、未收录词与冲突记录分开统计，均不自动判为生词。认识记录不等于已理解当前语境义项。建议阈值是产品启发式，不是实测 i+1 或 CEFR 等级。'};
+ const review=[...review.values()].sort((a,b)=>reviewOrder[a.kind]-reviewOrder[b.kind]||b.count-a.count||a.text.localeCompare(b.text)).slice(0,20);
+ return {total,...counts,recordedPercent:percent(exactRecorded),recognizedPercent:percent(counts.recognized),newPercent:percent(counts.newTokens),unassessedPercent:percent(counts.unassessed),unrecordedPercent:percent(counts.unrecorded),estimatedRecordedPercent:percent(estimatedRecorded),inferredPercent:percent(counts.inferredRecognized+counts.inferredNew),conflictingPercent:percent(counts.conflicting),review,recommendations,notice:strict?'精确词形优先；推断词形须有词性兼容的个人词条。空释义、未收录词与冲突记录分开统计，均不自动判为生词。认识记录不等于已理解当前语境义项。建议阈值是产品启发式，不是实测 i+1 或 CEFR 等级。':'按个人词级记录计算精确匹配与词形推断；认识记录不等于已理解当前语境义项。'};
 }
 export async function auditLearnerDifficulty(db:PrismaClient,text:string){
  const tokens=analyzeMorphology(text),keys=morphologyKeys(tokens);

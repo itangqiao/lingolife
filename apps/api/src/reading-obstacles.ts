@@ -9,7 +9,7 @@ export function validSentenceBatch(items:readonly SentenceInput[]){
  return items.length>0&&items.length<=MAX_SENTENCES&&new Set(items.map(x=>x.id)).size===items.length&&items.every(x=>typeof x.id==='string'&&/^\d+:\d+$/.test(x.id)&&x.id.length<=50&&validRange(x.id)&&typeof x.text==='string'&&x.text.trim()===x.text&&x.text.length>0&&x.text.length<=2000&&/[A-Za-z]/.test(x.text)&&!x.text.includes('\0'))&&items.reduce((n,x)=>n+x.text.length,0)<=MAX_CHARS;
 }
 export function sentenceEvidence(item:SentenceInput,words:Word[],tokens:MorphToken[]){
- const d=learnerDifficulty(item.text,words,tokens);
+ const d=learnerDifficulty(item.text,words,tokens,{strictEvidence:true});
  return {id:item.id,total:d.total,recognized:d.recognized,newTokens:d.newTokens,inferredNew:d.inferredNew,inferredRecognized:d.inferredRecognized,unassessed:d.unassessed,unrecorded:d.unrecorded,conflicting:d.conflicting,review:d.review.slice(0,8),long:d.total>=25};
 }
 export type Evidence=ReturnType<typeof sentenceEvidence>;
