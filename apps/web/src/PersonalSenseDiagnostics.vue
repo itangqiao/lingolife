@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
-const emit=defineEmits<{go:[page:'banks'|'practice']}>();
+import type { PersonalTask } from './personal-daily';
+const emit=defineEmits<{go:[page:'banks'|'practice'];task:[task:PersonalTask]}>();
 type Report={words:number;wordsWithoutSenses:number;senses:number;mastery:Record<string,number>;memory:{reviewed:number;new:number;targetRetention:number;belowTarget:number;critical:number;atTarget:number;meanRetrievability:number|null;medianStabilityDays:number|null;meanDifficulty:number|null;totalLapses:number;overdue:number;riskItems:{id:string;text:string;part:string;meaning:string;stability:number;difficulty:number;retrievability:number;elapsedDays:number;scheduledDays:number;reps:number;lapses:number;lastReviewedAt:string;dueAt:string;risk:string;overdueDays:number}[]};recurrence:{summary:{senses:number;mappedToStory:number;unmapped:number;ambiguous:number;multiChannel:number;singleChannel:number;noEvidence:number;storyOpportunities:number;storyTouched:number;readingCaptures:number;dialogueTurns:number;quizAttempts:number;roleSessionsScanned:number;roleHistoryLimited:boolean};items:{senseId:string;wordId:string;text:string;part:string;meaning:string;channels:string[];channelCount:number;storyOpportunities:number;storyTouched:number;storyLookups:number;storyUnderstood:number;storyUsageAttempts:number;storyChoiceCorrect:number;storyExpressions:number;independentExpressions:number;readingCaptures:number;dialogueSessions:number;dialogueTurns:number;quizAttempts:number;quizCorrect:number;lastEncounterAt:string|null;nextSuggested:string[];contexts:{source:'story'|'reading'|'dialogue'|'practice';label:string;detail:string;surface:string;date:string|null;status:'recorded'|'available';evidence:string|null}[];ambiguous:boolean;mappedToStory:boolean}[];notice:string};skills:{kind:string;attempts:number;correct:number;accuracy:number|null;recentAssessed:number;recentWrong:number}[];review:{due:number;fresh:number;upcoming:number;missingExample:number;reviewed:number;forgotten:number;events:number};priorityCount:number;priorities:{id:string;wordId:string;text:string;part:string;meaning:string;reasons:string[];lastRating:number|null;reviewDueAt:string|null}[];recentLimit:number};
 const scope=ref(props.current??''),report=ref<Report|null>(null),busy=ref(false),error=ref('');
 const levels=[{key:'NEW',label:'½ 星 · 生词'},{key:'PASSIVE',label:'1 星 · 能理解'},{key:'LEARNING',label:'2 星 · 正在运用'},{key:'ACTIVE',label:'3 星 · 主动使用'}];
@@ -68,7 +69,7 @@ onMounted(()=>void refresh());
   <article v-for="item in report.recurrence.items" :key="item.senseId" class="priority">
    <div class="section-title"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><span>{{item.channelCount}} / 4 场景</span></div>
    <p class="sub">已触达：{{item.channels.join(' · ')||'尚无场景证据'}} · 故事 {{item.storyTouched}} / {{item.storyOpportunities}} · 阅读 {{item.readingCaptures}} · 对话 {{item.dialogueTurns}} 轮 · 义项练习 {{item.quizAttempts}} 次</p>
-   <p v-if="item.nextSuggested.length" class="sub">下一步建议：{{item.nextSuggested.join(' → ')}}</p>
+   <p v-if="item.nextSuggested.length" class="sub">下一步建议：{{item.nextSuggested.join(' → ')}}</p><button type="button" class="quiet" @click="emit('task',{kind:'quiz',limit:1,mode:'mixed',senseId:item.senseId,bankId:scope||null})">练习此义项</button>
    <details v-if="item.contexts.length">
     <summary>查看语境记录与可复现机会 · {{item.contexts.length}}</summary>
     <div v-for="(context,i) in item.contexts" :key="context.source+context.label+context.surface+i" class="recurrence-context">
@@ -81,7 +82,7 @@ onMounted(()=>void refresh());
   <p class="sub">{{report.recurrence.notice}}<span v-if="report.recurrence.summary.roleHistoryLimited"> 对话统计已达到最近 500 个会话的扫描上限。</span></p>
   <h3>优先处理 · {{report.priorityCount}} 个义项</h3>
   <p v-if="!report.priorities.length" class="sub">当前没有到期、近期错题、忘记或缺例句的义项。新卡仍可在练习中心学习。</p>
-  <article v-for="item in report.priorities" :key="item.id" class="priority"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><p class="sub">{{item.reasons.map(reason=>reasons[reason]||reason).join(' · ')}}</p></article>
+  <article v-for="item in report.priorities" :key="item.id" class="priority"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><p class="sub">{{item.reasons.map(reason=>reasons[reason]||reason).join(' · ')}}</p><div class="row"><button v-if="item.reasons.includes('due')" class="quiet" @click="emit('task',{kind:'review',limit:1,senseId:item.id,bankId:scope||null})">复习此义项</button><button v-if="item.reasons.includes('meaning-wrong')" class="quiet" @click="emit('task',{kind:'quiz',mode:'meaning',limit:1,senseId:item.id,bankId:scope||null})">辨析回练</button><button v-if="item.reasons.includes('blank-wrong')" class="quiet" @click="emit('task',{kind:'quiz',mode:'blank',limit:1,senseId:item.id,bankId:scope||null})">填空回练</button></div></article>
   <p v-if="report.priorityCount>report.priorities.length" class="sub">显示前 {{report.priorities.length}} 个高优先级义项，练习中心可继续分轮训练。</p>
   <div class="row"><button type="button" @click="emit('go','practice')">进入练习中心</button><button type="button" class="quiet" @click="emit('go','banks')">管理词汇资料</button></div>
   <p class="sub">建议依据实际记录；个人语料仍需审核，诊断不生成 CEFR、IELTS 分数或自动改动星级。</p>
