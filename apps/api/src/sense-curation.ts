@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { normalizeWord } from './normalize';
 
 export type CurationProfile={headword:string;pos:string;cefr:string;sourceId:string;source:{title:string;version:string;sourceUrl:string;attribution:string}};
@@ -26,8 +27,8 @@ export function normalizeCurationItems(items:{wordId:string;part:string;meaning:
     const wordId=item.wordId.trim(),part=item.part.trim().replace(/\s+/gu,' '),meaning=item.meaning.trim().replace(/\s+/gu,' '),example=(item.example||'').trim();
     if(!wordId||!part||!meaning)throw new Error('每条义项都需要词条、词性和具体释义');
     if(part.length>100||meaning.length>2000||example.length>4000)throw new Error('义项资料超过字段长度限制');
-    const fingerprint=JSON.stringify([part,meaning]);
-    const key=wordId+'\u0000'+fingerprint;
+    const key=wordId+'\u0000'+JSON.stringify([part,meaning]);
+    const fingerprint=createHash('sha256').update(JSON.stringify([part,meaning])).digest('hex');
     if(seen.has(key))throw new Error('本批次包含重复的词性与释义');
     seen.add(key);
     return {wordId,part,meaning,example,fingerprint};
