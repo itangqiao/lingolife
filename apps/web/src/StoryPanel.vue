@@ -11,7 +11,7 @@ import StoryMissionPanel from './StoryMissionPanel.vue';
 import DailyRoutePanel from './DailyRoutePanel.vue';
 import StoryListeningPanel from './StoryListeningPanel.vue';
 import TopicVocabularyPanel from './TopicVocabularyPanel.vue';
-import { storyDestinations,type StoryDestination } from './story-dashboard';
+import { storyNavigationGroups,storyNavigationGroup,storyGroupDestinations,type StoryNavigationGroup,type StoryDestination } from './story-dashboard';
 import LearnerEvidencePanel from './LearnerEvidencePanel.vue';
 import { adaptiveLabels, type AdaptivePlan } from './story-adaptive';
 import type { LearnerEvidence } from './learner-evidence';
@@ -32,21 +32,15 @@ const props=defineProps<{initialDestination?:StoryDestination;banks:VocabularyBa
 const emit=defineEmits<{saved:[]}>();
 const tagIndex=computed(()=>buildVocabularyTags(props.banks));
 const destination=ref<StoryDestination>(props.initialDestination??'overview');
-const navigationGroups: {title:string;items:StoryDestination[]}[]=[
- {title:'学习路线',items:['overview']},
- {title:'故事世界',items:['reading']},
- {title:'语言训练',items:['listening','review','topics','usage']},
- {title:'人生探索',items:['role','world']},
- {title:'成长成就',items:['missions']}
-];
-const activeGroup=computed(()=>navigationGroups.find(g=>g.items.includes(destination.value)));
-const secondaryDestinations=computed(()=>storyDestinations.filter(d=>activeGroup.value?.items.includes(d.id)));
-function selectGroup(group:typeof navigationGroups[number]){if(!group.items.includes(destination.value))goDestination(group.items[0])}
+const activeGroup=computed(()=>storyNavigationGroup(destination.value));
+const secondaryDestinations=computed(()=>storyGroupDestinations(activeGroup.value));
+const lastDestinations:Partial<Record<StoryNavigationGroup['id'],StoryDestination>>={};
+function selectGroup(group:StoryNavigationGroup){if(activeGroup.value.id!==group.id)goDestination(lastDestinations[group.id]??group.items[0])}
 function changeLevel(event:Event){const select=event.target as HTMLSelectElement;switchLevel(select.value);select.value=level.value}
-function resumeChapter(chapterId:string){const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item&&allowLeave())open(item);else goDestination('reading')}
+function resumeChapter(chapterId:string){if(!allowLeave())return;const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
 const modulePanel=ref<{allowLeave:()=>boolean}|null>(null);
 function allowLeave(){if(busy.value||recallSaving.value||wordSaving.value)return false;if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))return window.confirm('离开本章？未提交的答案不会保存。');return modulePanel.value?.allowLeave()??true}
-function goDestination(d:StoryDestination){if(d===destination.value||!allowLeave())return;destination.value=d;window.scrollTo({top:0,behavior:'auto'});if(d==='reading'||d==='review')void run(loadBoard)}
+function goDestination(d:StoryDestination){if(d===destination.value||!allowLeave())return;destination.value=d;lastDestinations[storyNavigationGroup(d).id]=d;window.scrollTo({top:0,behavior:'auto'});if(d==='reading'||d==='review')void run(loadBoard)}
 defineExpose({allowLeave});
 let audioToken=0;
 const wordFeedback=ref(''),wordSaving=ref(false),wordFromBody=ref(false);
@@ -86,10 +80,10 @@ onMounted(()=>{try{const stored=localStorage.getItem('lingolife-story-level');if
 <template v-if="!chapter">
 <button v-if="!board&&!busy" class="quiet retry-board" @click="run(loadBoard)">重新载入故事</button>
 <nav class="story-workbench-nav" aria-label="英语人生功能">
- <div class="primary-nav" role="group" aria-label="功能分类"><button v-for="g in navigationGroups" :key="g.title" :class="{active:activeGroup===g}" :aria-pressed="activeGroup===g" :disabled="busy" @click="selectGroup(g)">{{g.title}}</button></div>
+ <div class="primary-nav" role="group" aria-label="功能分类"><button v-for="g in storyNavigationGroups" :key="g.id" :class="{active:activeGroup.id===g.id}" :aria-pressed="activeGroup.id===g.id" :disabled="busy" @click="selectGroup(g)">{{g.title}}</button></div>
  <div v-if="secondaryDestinations.length>1" class="secondary-nav" role="group" :aria-label="activeGroup?.title"><button v-for="d in secondaryDestinations" :key="d.id" :class="{active:destination===d.id}" :aria-pressed="destination===d.id" :disabled="busy" @click="goDestination(d.id)">{{d.title}}</button></div>
 </nav>
-<DailyRoutePanel v-if="destination==='overview'" :level="level" :season-art="board?.art" @go="goDestination" @resume="resumeChapter" /><StoryMissionPanel v-else-if="destination==='missions'" ref="modulePanel" :level="level" /><template v-else-if="destination==='review'"><SenseReviewPanel ref="modulePanel" :level="level" /><section v-if="senseQueue" class="panel"><h2>义项复现清单 · {{level}}</h2><p class="sub">共 {{senseQueue.total}} 项有遗漏反馈的具体义项（最多显示30项）。{{senseQueue.notice}}</p><p v-if="!senseQueue.items.length" class="sub">当前没有义项遗漏记录。</p><div v-for="w in senseQueue.items" :key="w.senseId" class="vocab-item"><strong>{{w.text}} · {{w.meaning}}</strong><small>{{w.cefr||'等级待核查'}} · {{senseLabels[w.progress.status]}} · {{w.progress.contexts}} 个章节语境 · 自评记得 {{w.progress.known}} / 遗漏 {{w.progress.missed}}</small></div></section><p v-else-if="senseQueueError" class="sub">{{senseQueueError}}</p></template><TopicVocabularyPanel v-else-if="destination==='topics'" ref="modulePanel" :level="level" @saved="emit('saved')" /><StoryListeningPanel v-else-if="destination==='listening'" ref="modulePanel" :level="level" /><SenseUsagePanel v-else-if="destination==='usage'" ref="modulePanel" :level="level" /><StoryWorldPanel v-else-if="destination==='world'" ref="modulePanel" :level="level" /><StoryRolePanel v-else-if="destination==='role'" ref="modulePanel" :level="level" /><template v-else-if="destination==='reading'"><section v-if="board" class="season-cover"><StoryIllustration :art="board.art" :caption="board.title"/><div><p class="eyebrow">{{level}} · {{board.volumes.length}} 卷</p><h2>{{board.title}}</h2><p>{{board.summary}}</p><p class="sub">{{board.completed}} / {{board.chapters.length}} 章完成</p><button v-if="current" :disabled="busy" @click="open(current)">继续阅读 · {{current.zh}} →</button><p v-else-if="board" class="sub">本季当前发布的章节已读完，可回顾已完成章节。</p></div></section>
+<DailyRoutePanel v-if="destination==='overview'" :level="level" :season-art="board?.art" :navigation-busy="busy" @go="goDestination" @resume="resumeChapter" /><StoryMissionPanel v-else-if="destination==='missions'" ref="modulePanel" :level="level" /><template v-else-if="destination==='review'"><SenseReviewPanel ref="modulePanel" :level="level" /><section v-if="senseQueue" class="panel"><h2>义项复现清单 · {{level}}</h2><p class="sub">共 {{senseQueue.total}} 项有遗漏反馈的具体义项（最多显示30项）。{{senseQueue.notice}}</p><p v-if="!senseQueue.items.length" class="sub">当前没有义项遗漏记录。</p><div v-for="w in senseQueue.items" :key="w.senseId" class="vocab-item"><strong>{{w.text}} · {{w.meaning}}</strong><small>{{w.cefr||'等级待核查'}} · {{senseLabels[w.progress.status]}} · {{w.progress.contexts}} 个章节语境 · 自评记得 {{w.progress.known}} / 遗漏 {{w.progress.missed}}</small></div></section><p v-else-if="senseQueueError" class="sub">{{senseQueueError}}</p></template><TopicVocabularyPanel v-else-if="destination==='topics'" ref="modulePanel" :level="level" @saved="emit('saved')" /><StoryListeningPanel v-else-if="destination==='listening'" ref="modulePanel" :level="level" /><SenseUsagePanel v-else-if="destination==='usage'" ref="modulePanel" :level="level" /><StoryWorldPanel v-else-if="destination==='world'" ref="modulePanel" :level="level" /><StoryRolePanel v-else-if="destination==='role'" ref="modulePanel" :level="level" /><template v-else-if="destination==='reading'"><section v-if="board" class="season-cover"><StoryIllustration :art="board.art" :caption="board.title"/><div><p class="eyebrow">{{level}} · {{board.volumes.length}} 卷</p><h2>{{board.title}}</h2><p>{{board.summary}}</p><p class="sub">{{board.completed}} / {{board.chapters.length}} 章完成</p><button v-if="current" :disabled="busy" @click="open(current)">继续阅读 · {{current.zh}} →</button><p v-else-if="board" class="sub">本季当前发布的章节已读完，可回顾已完成章节。</p></div></section>
 
 <section v-for="volume in volumes" :key="volume.id" class="panel"><div class="section-title"><h2>{{volume.title}}</h2><span class="sub">{{volume.chapters.filter(c=>c.status==='completed').length}} / {{volume.chapters.length}} 完成</span></div><button v-for="c in volume.chapters" :key="c.id" class="chapter-tile" :disabled="busy||c.status==='locked'" @click="open(c)"><span class="chapter-number">{{c.id.slice(-2)}}</span><span><strong>{{c.title}}</strong><small>{{c.zh}} · {{c.words}} 词 · {{c.topic}}</small></span><span class="sub">{{c.status==='completed'?'已完成':c.status==='ready'?'阅读 →':'未解锁'}}</span></button></section>
 </template>
