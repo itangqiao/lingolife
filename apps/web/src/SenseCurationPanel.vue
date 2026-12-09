@@ -5,7 +5,8 @@ type Profile={headword:string;pos:string;cefr:string;sourceId:string;source:{tit
 type ReferenceSense={id:string;meaning:string;cefr:string|null;source:string|null;evidence:string|null;reviewedAt:string|null;reviewed:boolean};
 type ExistingSense={id:string;part:string;meaning:string;example:string;archivedAt:string|null};
 type Candidate={word:{id:string;text:string;part:string;meaning:string;phonetic:string;example:string;mastery:string};profiles:Profile[];senses:ReferenceSense[];existingSenses:ExistingSense[]};
-type Result={bankId:string;offset:number;limit:number;total:number;matchedTotal:number;wordsWithSenses:number;wordsWithoutSenses:number;activeSenses:number;missing:{part:number;meaning:number;phonetic:number;example:number};items:Candidate[]};
+type CurationFilter='all'|'unbuilt'|'built'|'part'|'meaning'|'phonetic'|'example';
+type Result={bankId:string;offset:number;limit:number;filter:CurationFilter;total:number;matchedTotal:number;wordsWithSenses:number;wordsWithoutSenses:number;activeSenses:number;missing:{part:number;meaning:number;phonetic:number;example:number};items:Candidate[]};
 type Draft={part:string;meaning:string;example:string;selected:boolean};
 const props=defineProps<{banks:Bank[];currentBankId:string|null}>();
 const emit=defineEmits<{saved:[]}>();
@@ -13,6 +14,8 @@ const expanded=ref(false),bankId=ref(props.currentBankId||props.banks[0]?.id||''
 const result=ref<Result|null>(null),drafts=ref<Record<string,Draft[]>>({});
 const offset=ref(0),limit=50,query=ref(''),appliedQuery=ref('');
 const loading=ref(false),saving=ref(false),error=ref(''),notice=ref('');
+const filter=ref<CurationFilter>('all');
+const filterOptions:{value:CurationFilter;label:string}[]=[{value:'all',label:'全部词条'},{value:'unbuilt',label:'待建卡（无有效个人义项）'},{value:'built',label:'已有有效个人义项'},{value:'part',label:'原词条缺词性'},{value:'meaning',label:'原词条缺释义'},{value:'phonetic',label:'原词条缺音标'},{value:'example',label:'原词条缺例句'}];
 const batchLimit=100;
 const initialDrafts=ref('');
 const dirty=computed(()=>JSON.stringify(drafts.value)!==initialDrafts.value);
@@ -59,15 +62,16 @@ function initDrafts(items:Candidate[]){
 async function load(preserveNotice=false){
   const version=++loadVersion;
   if(!bankId.value){clearPage();loading.value=false;return}
-  const requestedBank=bankId.value;
+  const requestedBank=bankId.value,requestedFilter=filter.value;
   loading.value=true;error.value='';if(!preserveNotice)notice.value='';
   clearPage();
   try{
-    const params=new URLSearchParams({offset:String(offset.value),limit:String(limit)});
+    const params=new URLSearchParams({offset:String(offset.value),limit:String(limit),filter:requestedFilter});
     if(appliedQuery.value)params.set('q',appliedQuery.value);
     const next=await request<Result>('/banks/'+encodeURIComponent(requestedBank)+'/sense-curation?'+params.toString());
     if(version!==loadVersion||requestedBank!==bankId.value)return;
-    if(next.bankId!==requestedBank)throw new Error('词库响应不匹配，请重新加载');
+    if(next.bankId!==requestedBank||next.filter!==requestedFilter)throw new Error('词库筛选响应不匹配，请重新加载');
+    if(offset.value>0&&offset.value>=next.matchedTotal){offset.value=Math.max(0,Math.floor((next.matchedTotal-1)/limit)*limit);await load(preserveNotice);return}
     result.value=next;initDrafts(next.items);
   }catch(e){if(version===loadVersion)error.value=e instanceof Error?e.message:'加载失败'}finally{if(version===loadVersion)loading.value=false}
 }
@@ -81,6 +85,12 @@ function changeBank(event:Event){
   if(!canLeavePage()){select.value=bankId.value;return}
   bankId.value=value;userPickedBank.value=true;offset.value=0;if(expanded.value)void load();
 }
+function changeFilter(event:Event){
+  const select=event.target as HTMLSelectElement,value=select.value as CurationFilter;
+  if(value===filter.value)return;
+  if(!canLeavePage()){select.value=filter.value;return}
+  filter.value=value;offset.value=0;void load();
+}
 function search(){if(!canLeavePage())return;appliedQuery.value=query.value.trim();offset.value=0;void load()}
 function changePage(value:number){if(value<1||value>pageCount.value||!canLeavePage())return;offset.value=(value-1)*limit;void load()}
 function addDraft(item:Candidate){drafts.value[item.word.id].push({part:'',meaning:'',example:'',selected:false})}
@@ -92,6 +102,7 @@ async function save(){
   try{
     const saved=await request<{created:number;duplicates:number;updatedWords:number}>('/banks/'+encodeURIComponent(bankId.value)+'/sense-curation',{method:'POST',body:JSON.stringify({items:selectedItems.value})});
     notice.value='已保存 '+saved.created+' 条义项；重复跳过 '+saved.duplicates+' 条；同步词条词性摘要 '+saved.updatedWords+' 个。';
+    if(filter.value!=='all')offset.value=0;
     clearPage();emit('saved');await load(true);
   }catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{saving.value=false}
 }
@@ -110,6 +121,11 @@ async function save(){
             <option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bank.name}}</option>
           </select>
         </label>
+        <label>整理队列
+          <select :value="filter" :disabled="loading||saving" @change="changeFilter">
+            <option v-for="option in filterOptions" :key="option.value" :value="option.value">{{option.label}}</option>
+          </select>
+        </label>
         <form class="curation-search" @submit.prevent="search"><input v-model="query" maxlength="100" placeholder="搜索单词或释义"><button type="submit" :disabled="loading||saving">搜索</button></form>
       </div>
       <div v-if="result" class="curation-metrics">
@@ -125,7 +141,8 @@ async function save(){
       <p v-if="error" class="error" role="alert">{{error}}</p>
       <p v-if="notice" class="success" role="status">{{notice}}</p>
       <p v-if="loading" class="sub" aria-live="polite">正在读取词库资料…</p>
-      <div v-if="result&&!loading&&!result.items.length" class="empty">当前搜索范围没有词条。</div>
+      <p v-if="result" class="sub" aria-live="polite">当前队列：{{filterOptions.find(option=>option.value===filter)?.label}} · 匹配 {{result.matchedTotal}} / {{result.total}} 词。原词条资料与个人义项分别维护，原词条释义、音标和例句可在词汇质量中心编辑。</p>
+      <div v-if="result&&!loading&&!result.items.length" class="empty">当前筛选范围没有待整理词条。</div>
       <fieldset class="curation-fields" :disabled="loading||saving">
       <article v-for="item in result?.items||[]" :key="item.word.id" class="curation-word">
         <div class="curation-word-heading">
@@ -178,10 +195,10 @@ async function save(){
 <style scoped>
 .curation-panel{min-width:0}
 .curation-fields{border:0;padding:0;margin:0;min-width:0}
-.curation-controls{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,2fr);gap:12px;margin:14px 0}
+.curation-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
 .curation-controls label{display:grid;gap:6px;font-size:.88rem}
 .curation-controls select,.curation-search input,.curation-word input,.curation-word select,.curation-word textarea{box-sizing:border-box;width:100%;min-width:0;font:inherit;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:var(--surface,#fff);color:inherit}
-.curation-search{display:flex;gap:8px;align-items:end}
+ .curation-search{display:flex;gap:8px;align-items:end;grid-column:1/-1}
 .curation-search button{flex:none}
 .curation-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
 .curation-metrics>div{display:grid;gap:5px;padding:10px;border:1px solid #8884;border-radius:9px;min-width:0}
