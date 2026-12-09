@@ -97,6 +97,11 @@ jobs:
           STORY_DB_VERIFY: '1'
         run: npm run story:verify-db
 
+      - name: Verify vocabulary imports and breadth learning on isolated PostgreSQL
+        env:
+          BREADTH_DB_VERIFY: '1'
+        run: npm run breadth:verify-db -w @lingolife/api
+
       - name: Record the tree that passed full CI
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         id: tested-tree
