@@ -31,7 +31,7 @@ class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; 
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
 class CollocationRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(0) reviewVersion!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
-class CollocationQuizDto { @IsOptional() @IsIn(['cloze','recall','contrast']) mode?:CollocationQuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
+class CollocationQuizDto { @IsOptional() @IsIn(['cloze','recall','contrast','production']) mode?:CollocationQuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class CollocationAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsBoolean() novelContext?:boolean; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { matchContrast, shuffleContrastOptions } from './collocation-contrast';
+import { containsPhrase } from './sense-collocations';
 
 const norm=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('en-US');
 export function maskCollocation(text:string,phrase:string){
@@ -16,7 +17,14 @@ export function maskCollocation(text:string,phrase:string){
 }
 export const correctCollocation=(answer:string,response:string)=>norm(answer)===norm(response);
 type Candidate={id:string;phrase:string;meaning:string;version:number;fingerprint:string;senseFingerprint:string;sourceExampleId:string|null;sense:{fingerprint:string;example:string;part:string;word?:{text:string};examples:{id:string;text:string;senseFingerprint:string}[]}};
-export type CollocationQuizMode='cloze'|'recall'|'contrast';
+export type CollocationQuizMode='cloze'|'recall'|'contrast'|'production';
+export function productionHit(response:string,phrase:string){
+  // Presence evidence only: require the target plus at least one additional English word.
+  if(!containsPhrase(response,phrase))return false;
+  const words=(value:string)=>value.normalize('NFKC').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/gu)?.length??0;
+  return words(response)>words(phrase);
+}
+export function scoreCollocation(mode:string,phrase:string,response:string){return mode==='production'?productionHit(response,phrase):correctCollocation(phrase,response)}
 type ContextHistory={example:string;answeredAt:Date|null;collocationVersion:number;collocationFingerprint:string;senseFingerprint:string};
 export function makeCollocationQuestion(row:Candidate,mode:CollocationQuizMode='cloze',history:readonly ContextHistory[]=[]){
   if(row.senseFingerprint!==row.sense.fingerprint||!row.meaning.trim())return null;
@@ -29,7 +37,7 @@ export function makeCollocationQuestion(row:Candidate,mode:CollocationQuizMode='
     return {...base,exampleId:null,...reference,options:shuffleContrastOptions(reference.options)};
   }
   const choices=[...(preferred?[{id:preferred.id,text:preferred.text}]:[]),{id:null,text:row.sense.example},...examples.filter(e=>e.id!==preferred?.id)];
-  if(mode==='recall'){
+  if(mode==='recall'||mode==='production'){
     const context=choices.find(c=>maskCollocation(c.text,row.phrase));
     return {...base,exampleId:context?.id??null,example:context?.text??'',prompt:row.meaning,options:[] as string[]};
   }
@@ -55,7 +63,7 @@ export function makeCollocationQuestion(row:Candidate,mode:CollocationQuizMode='
   return selected?{...base,exampleId:selected.id,example:selected.text,prompt:selected.prompt,options:[] as string[]}:null;
 }
 export async function issueCollocationQuiz(db:PrismaClient,bankId?:string,limit=10,senseId?:string,mode:CollocationQuizMode='cloze'){
-  if(!['cloze','recall','contrast'].includes(mode))throw new BadRequestException('无效搭配训练模式');
+  if(!['cloze','recall','contrast','production'].includes(mode))throw new BadRequestException('无效搭配训练模式');
   return db.$transaction(async tx=>{
     if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
     const scope:Prisma.WordSenseCollocationWhereInput={archivedAt:null,sense:{archivedAt:null,...(senseId?{id:senseId}:{}),...(bankId?{word:{banks:{some:{bankId}}}}:{})}};
@@ -63,7 +71,7 @@ export async function issueCollocationQuiz(db:PrismaClient,bankId?:string,limit=
     const rank=(r:typeof rows[number])=>{const latest=r.quizItems[0];return !latest||latest.collocationVersion!==r.version?1:latest.correct===false?0:2};
     const questions=rows.sort((a,b)=>rank(a)-rank(b)||(a.quizItems[0]?.answeredAt?.getTime()??0)-(b.quizItems[0]?.answeredAt?.getTime()??0)).map(row=>makeCollocationQuestion(row,mode,row.quizItems)).filter(q=>q!==null).slice(0,limit).map(q=>({...q,id:randomUUID()}));
     if(questions.length)await tx.wordSenseCollocationQuiz.createMany({data:questions});
-    return {items:questions.map(({id,prompt,meaning,part,mode,options})=>({id,kind:mode==='contrast'?'choice':'blank',mode,prompt,options,clue:meaning,part}))};
+    return {items:questions.map(({id,prompt,meaning,part,mode,options,phrase})=>({id,kind:mode==='contrast'?'choice':mode==='production'?'production':'blank',mode,prompt,options,clue:meaning,part,...(mode==='production'?{targetPhrase:phrase}:{})}))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }
 export async function answerCollocationQuiz(db:PrismaClient,id:string,answer:string){
@@ -84,8 +92,8 @@ export async function answerCollocationQuiz(db:PrismaClient,id:string,answer:str
         const source=await tx.wordSenseExample.findFirst({where:{id:row.exampleId,senseId:current.senseId,senseFingerprint:row.senseFingerprint,archivedAt:null,text:row.example},select:{id:true}});
         if(!source)throw new ConflictException('例句已变化，请重新出题');
       }else if(row.mode==='cloze'&&current.sense.example!==row.example)throw new ConflictException('主例句已变化，请重新出题');
-      await tx.wordSenseCollocationQuiz.update({where:{id},data:{response,correct:correctCollocation(row.phrase,response),answeredAt:new Date()}});
+      await tx.wordSenseCollocationQuiz.update({where:{id},data:{response,correct:scoreCollocation(row.mode,row.phrase,response),answeredAt:new Date()}});
     }
-    return {mode:row.mode,correct:row.correct??correctCollocation(row.phrase,response),answer:row.phrase,wordText:row.phrase,meaning:row.meaning,example:row.example,part:row.part,explanation:row.explanation,referenceLabel:row.referenceLabel,referenceLevel:row.referenceLevel};
+    return {mode:row.mode,correct:row.correct??scoreCollocation(row.mode,row.phrase,response),response,answer:row.phrase,wordText:row.phrase,meaning:row.meaning,example:row.example,part:row.part,explanation:row.explanation,referenceLabel:row.referenceLabel,referenceLevel:row.referenceLevel};
   });
 }
