@@ -65,8 +65,10 @@ export function planExamBanks(inputs:Input[]){
  return {snapshot,banks,summary:{unique:membership.size,graduate:group(g=>g>0).length,ielts:group((g,i)=>i>0).length,derived:derived.map(x=>({name:x.name,words:x.words.length})),sources:inputs.map(x=>({id:x.source.id,exam:x.source.exam,title:x.source.title,url:sourceUrl(x.source),sha:x.source.sha,rows:x.source.rows,unique:x.words.length}))}};
 }
 export async function applyExamBanks(db:PrismaClient,plan:Pick<ReturnType<typeof planExamBanks>,'banks'>){
+ return db.$transaction(tx=>applyBankPlan(tx,plan),{timeout:120000,isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+}
+export async function applyBankPlan(tx:Prisma.TransactionClient,plan:Pick<ReturnType<typeof planExamBanks>,'banks'>){
  const all=[...new Set(plan.banks.flatMap(b=>b.words))];
- return db.$transaction(async tx=>{
   const ids=new Map<string,string>();let createdWords=0,addedLinks=0;
   for(let i=0;i<all.length;i+=500){
    const keys=all.slice(i,i+500);
@@ -87,7 +89,6 @@ export async function applyExamBanks(db:PrismaClient,plan:Pick<ReturnType<typeof
   }
   // Preserve existing meanings, mastery, review histories and current bank.
   return {createdWords,addedLinks,banks:plan.banks.length};
- },{timeout:120000,isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }
 async function main(){
  const args=process.argv.slice(2);

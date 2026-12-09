@@ -11,7 +11,8 @@
     "story:export": "node -r ts-node/register src/story-export.ts",
     "profile:import": "node -r ts-node/register src/vocabulary-profile-import.ts",
     "exam:import": "node -r ts-node/register src/exam-wordlist-import.ts",
-    "pronunciation:import": "node -r ts-node/register src/pronunciation-import.ts"
+    "pronunciation:import": "node -r ts-node/register src/pronunciation-import.ts",
+    "frequency:oanc": "node -r ts-node/register src/oanc-frequency-import.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",

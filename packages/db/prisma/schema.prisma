@@ -248,6 +248,7 @@ model Lexeme {
   words Word[]
   profiles LexemeProfile[]
   pronunciations LexemePronunciation[]
+  frequencies LexemeFrequency[]
 }
 
 model LexemeSense {
@@ -777,4 +778,33 @@ model WordSenseCollocation {
   @@unique([senseId, senseFingerprint, fingerprint])
   @@index([senseId, archivedAt])
   @@index([sourceExampleId])
+}
+
+model VocabularyFrequencySnapshot {
+  id String @id
+  sourceKey String
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  unit String
+  methodVersion String
+  sourceRows Int
+  importedAt DateTime @default(now())
+  entries LexemeFrequency[]
+  @@index([sourceKey, importedAt])
+}
+
+model LexemeFrequency {
+  snapshotId String
+  lexemeKey String
+  rank Int
+  count Int
+  perMillion Float
+  details Json
+  snapshot VocabularyFrequencySnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([snapshotId, lexemeKey])
+  @@unique([snapshotId, rank])
+  @@index([lexemeKey])
 }
