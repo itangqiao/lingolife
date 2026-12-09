@@ -2,14 +2,15 @@
 import { computed, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number;senseId?:string;initialMode?:'meaning'|'blank'|'mixed'}>();
-type Mode='meaning'|'blank'|'mixed'|'novel'|'collocation';
+type Mode='meaning'|'blank'|'mixed'|'novel'|'collocation'|'collocation-recall';
 type Item={novelContext?:boolean;id:string;kind:'meaning'|'blank';prompt:string;options:string[];part:string;wordText?:string;clue?:string};
 type Result={novelContext?:boolean;correct:boolean;answer:string;wordText:string;meaning:string;example:string;part:string};
 const scope=ref(props.current??''),mode=ref<Mode>(props.initialMode??'mixed'),items=ref<Item[]>([]),results=ref<Result[]>([]),index=ref(0),answer=ref(''),pending=ref(''),feedback=ref<Result|null>(null),started=ref(false),busy=ref(false),error=ref('');
 const item=computed(()=>items.value[index.value]);
 const correctCount=computed(()=>results.value.filter(r=>r.correct).length);
+const isCollocation=computed(()=>mode.value==='collocation'||mode.value==='collocation-recall');
 async function api<T>(path:string,data:unknown):Promise<T>{
-  const r=await fetch('/api/practice/'+(mode.value==='collocation'?'collocation-quiz':'personal-sense-quiz')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const r=await fetch('/api/practice/'+(isCollocation.value?'collocation-quiz':'personal-sense-quiz')+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const body=await r.json().catch(()=>null);
   if(!r.ok)throw Error(Array.isArray(body?.message)?body.message.join('；'):body?.message||'请求失败');
   return body;
@@ -19,8 +20,8 @@ async function run(action:()=>Promise<void>){
   try{await action()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}
 }
 function start(){void run(async()=>{
-  const response=await api<{items:Item[]}>('',{...(mode.value==='collocation'?{}:{mode:mode.value==='novel'?'meaning':mode.value,...(mode.value==='novel'?{novelContext:true}:{})}),limit:props.limit??10,...(props.senseId?{senseId:props.senseId}:{}),...(scope.value?{bankId:scope.value}:{})});
-  if(!response.items.length){error.value=mode.value==='collocation'?'暂无可出题的有效搭配。请在义项搭配库保存搭配及包含完整词块的例句。':mode.value==='novel'?'当前没有符合条件的新语境。请先完成已维护义项的词义辨析或成功回忆，并添加其他可辨析的语境。':'当前范围没有符合条件的题目，请添加含词条原形的例句；辨析题需要同一词条至少两个不同释义及语境。';return}
+  const response=await api<{items:Item[]}>('',{...(isCollocation.value?{mode:mode.value==='collocation-recall'?'recall':'cloze'}:{mode:mode.value==='novel'?'meaning':mode.value,...(mode.value==='novel'?{novelContext:true}:{})}),limit:props.limit??10,...(props.senseId?{senseId:props.senseId}:{}),...(scope.value?{bankId:scope.value}:{})});
+  if(!response.items.length){error.value=mode.value==='collocation-recall'?'暂无可回忆的有效搭配，请先在义项搭配库保存词块及中文含义。':mode.value==='collocation'?'暂无可出题的有效搭配。请在义项搭配库保存搭配及包含完整词块的例句。':mode.value==='novel'?'当前没有符合条件的新语境。请先完成已维护义项的词义辨析或成功回忆，并添加其他可辨析的语境。':'当前范围没有符合条件的题目，请添加含词条原形的例句；辨析题需要同一词条至少两个不同释义及语境。';return}
   items.value=response.items;results.value=[];index.value=0;answer.value='';pending.value='';feedback.value=null;started.value=true;
 })}
 function submit(value:string){void run(async()=>{
@@ -44,9 +45,9 @@ function finish(){
   <template v-if="!started">
    <div class="quiz-fields">
     <label>词库范围 <select v-model="scope" :disabled="busy||!!props.senseId"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
-    <label>练习方式 <select v-model="mode" :disabled="busy"><option value="mixed">混合训练</option><option value="meaning">同词多义辨析</option><option value="blank">语境原形填空</option><option value="novel">新语境迁移测试</option><option value="collocation">搭配专项填空</option></select></label>
+    <label>练习方式 <select v-model="mode" :disabled="busy"><option value="mixed">混合训练</option><option value="meaning">同词多义辨析</option><option value="blank">语境原形填空</option><option value="novel">新语境迁移测试</option><option value="collocation">搭配专项填空</option><option value="collocation-recall">搭配中译英回忆</option></select></label>
    </div>
-   <p v-if="props.senseId" class="sub">指定义项实战 · 同词其他义项仍可用于辨析选项。</p><p v-if="mode==='collocation'" class="sub">每轮最多 {{props.limit??10}} 条搭配，优先当前版本的错题，再安排新搭配。输入完整英文词块，大小写与连续空格不计；成绩独立保存。</p><p v-else class="sub">每轮最多 {{props.limit??10}} 题；优先最近 500 条答题记录中该题型最后答错的义项，其次安排未见记录。同一义项、题型优先选择近期未答过的语境，再选择最久未练习的语境。每轮每个义项最多一题。个人例句和释义仍需人工核对。</p>
+   <p v-if="props.senseId" class="sub">指定义项实战 · 同词其他义项仍可用于辨析选项。</p><p v-if="isCollocation" class="sub">每轮最多 {{props.limit??10}} 条搭配，优先当前题型的错题，再安排新搭配。{{mode==='collocation-recall'?'仅显示中文含义，提交后展示目标词块和可用例句；按收藏的目标表达匹配，其他合理译法可能不同。':'根据例句填入完整词块。'}} 大小写与连续空格不计；填空和回忆成绩分开保存。</p><p v-else class="sub">每轮最多 {{props.limit??10}} 题；优先最近 500 条答题记录中该题型最后答错的义项，其次安排未见记录。同一义项、题型优先选择近期未答过的语境，再选择最久未练习的语境。每轮每个义项最多一题。个人例句和释义仍需人工核对。</p>
    <p v-if="mode==='novel'" class="sub">仅使用系统此前没有出题或自评记录的语境，且该义项在其他语境已有正确辨析或成功回忆证据。曾在阅读、词库或其他场合看到的例句仍可能出现；此测试只衡量本次新语境答题表现。</p>
    <button type="button" :disabled="busy" @click="start">{{mode==='novel'?'开始新语境测试':'开始实战'}}</button>
   </template>
@@ -54,17 +55,17 @@ function finish(){
    <div class="row"><span>已保存 {{results.length}} / {{items.length}}</span><button type="button" class="quiet" :disabled="busy" @click="finish">{{item?'退出':'返回'}}</button></div>
    <progress :value="results.length" :max="items.length" aria-label="已保存题数"/>
    <template v-if="item">
-    <h3>{{mode==='collocation'?'填入完整搭配':item.kind==='meaning'?'选择语境中的义项':'填入词条原形'}}</h3>
+    <h3>{{mode==='collocation-recall'?'回忆英文词块':mode==='collocation'?'填入完整搭配':item.kind==='meaning'?'选择语境中的义项':'填入词条原形'}}</h3>
     <p v-if="item.kind==='meaning'"><strong>{{item.wordText}}</strong><template v-if="!item.novelContext"> · {{item.part}}</template></p>
     <p class="prompt">{{item.prompt}}</p>
     <div v-if="item.kind==='meaning'" class="options"><button v-for="option in item.options" :key="option" type="button" class="quiet" :disabled="busy||!!feedback||!!pending&&pending!==option" @click="submit(option)">{{option}}</button></div>
     <template v-else>
-     <p class="sub">提示：{{item.part}} · {{item.clue}}。{{mode==='collocation'?'请填写完整英文搭配，大小写不计。':'请填写原词条，大小写不计。'}}</p>
-     <form class="row" @submit.prevent="submit(answer)"><input v-model="answer" aria-label="填空答案" autocomplete="off" :disabled="busy||!!feedback||!!pending"><button :disabled="busy||!!feedback||!answer.trim()">提交</button></form>
+     <p class="sub">{{mode==='collocation-recall'?'请回忆收藏的完整英文词块。':('提示：'+item.part+' · '+item.clue+'。'+(isCollocation?'请填写完整英文搭配，大小写不计。':'请填写原词条，大小写不计。'))}}</p>
+     <form class="row" @submit.prevent="submit(answer)"><input v-model="answer"  :aria-label="mode==='collocation-recall'?'英文词块回忆答案':'填空答案'" autocomplete="off" :disabled="busy||!!feedback||!!pending"><button :disabled="busy||!!feedback||!answer.trim()">提交</button></form>
     </template>
     <div v-if="feedback" role="status">
-     <p><strong>{{feedback.correct?'回答正确':'再辨析一次'}}</strong> · {{feedback.answer}}</p>
-     <p>{{feedback.example}}</p><p>{{feedback.part}} {{feedback.meaning}}</p>
+     <p><strong>{{feedback.correct?'回答正确':mode==='collocation-recall'?'与收藏表达不同':'再辨析一次'}}</strong> · {{feedback.answer}}</p>
+     <p v-if="feedback.example">{{feedback.example}}</p><p>{{feedback.part}} {{feedback.meaning}}</p>
      <button type="button" @click="next">{{index+1===items.length?'查看结果':'下一题'}}</button>
     </div>
    </template>

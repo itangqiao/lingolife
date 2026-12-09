@@ -782,6 +782,7 @@ model WordSenseCollocation {
 
 model WordSenseCollocationQuiz {
   id String @id
+  mode String @default("cloze")
   collocationId String
   collocation WordSenseCollocation @relation(fields: [collocationId], references: [id], onDelete: Restrict)
   collocationVersion Int
@@ -798,4 +799,5 @@ model WordSenseCollocationQuiz {
   createdAt DateTime @default(now())
   answeredAt DateTime?
   @@index([collocationId, answeredAt])
+  @@index([collocationId, mode, answeredAt])
 }

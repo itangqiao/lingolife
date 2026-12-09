@@ -13,7 +13,7 @@ import { listSenseExamples, saveSenseExample, recordSenseExample, manageSenseExa
 import { readCollocations, saveCollocation, archiveCollocation, type CollocationKind } from './sense-collocations';
 import { readContextReport } from './sense-context-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
-import { issueCollocationQuiz, answerCollocationQuiz } from './collocation-quiz';
+import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode } from './collocation-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
 import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
@@ -29,7 +29,7 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
-class CollocationQuizDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
+class CollocationQuizDto { @IsOptional() @IsIn(['cloze','recall']) mode?:CollocationQuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class CollocationAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsBoolean() novelContext?:boolean; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
@@ -153,7 +153,7 @@ export class AppController {
     return {part,meaning,example,fingerprint};
   }
   @Post('practice/collocation-quiz') async collocationQuiz(@Body() dto:CollocationQuizDto){
-    return issueCollocationQuiz(this.db,dto.bankId,dto.limit,dto.senseId);
+    return issueCollocationQuiz(this.db,dto.bankId,dto.limit,dto.senseId,dto.mode??'cloze');
   }
   @Post('practice/collocation-quiz/:id/answer') async collocationAnswer(@Param('id') id:string,@Body() dto:CollocationAnswerDto){
     return answerCollocationQuiz(this.db,id,dto.answer);
