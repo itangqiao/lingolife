@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue';
+import {useRoute} from 'vue-router';
 import {analyzeReadingPreview,previewProjection,MAX_PREVIEW_CHARS,type PreviewWord} from './reading-preview';
 const props=defineProps<{words:PreviewWord[];ready:boolean;saving:boolean}>();
 const emit=defineEmits<{save:[title:string,text:string];reload:[]}>();
-const text=ref(''),title=ref(''),result=ref<ReturnType<typeof analyzeReadingPreview>|null>(null),error=ref(''),limit=ref(20),selected=ref<string[]>([]),expanded=ref(false);
+const route=useRoute();
+const text=ref(''),title=ref(''),result=ref<ReturnType<typeof analyzeReadingPreview>|null>(null),error=ref(''),limit=ref(20),selected=ref<string[]>([]),expanded=ref(route.hash==='#reading-preview');
+watch(()=>route.hash,hash=>{if(hash==='#reading-preview')expanded.value=true});
 const rows=computed(()=>result.value?.candidates.slice(0,100)??[]);
 const chosen=computed(()=>rows.value.filter(r=>selected.value.includes(r.token)));
 const projected=computed(()=>result.value?previewProjection(result.value.tokens,result.value.counts.known,chosen.value):0);
