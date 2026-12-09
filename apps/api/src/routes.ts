@@ -13,6 +13,7 @@ import { listSenseExamples, saveSenseExample, recordSenseExample, manageSenseExa
 import { readCollocations, saveCollocation, archiveCollocation, type CollocationKind } from './sense-collocations';
 import { readContextReport } from './sense-context-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
+import { issueCollocationQuiz, answerCollocationQuiz } from './collocation-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
 import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems } from './sense-curation';
@@ -28,6 +29,8 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
+class CollocationQuizDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
+class CollocationAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsBoolean() novelContext?:boolean; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; @IsOptional() @IsString() @MaxLength(200) exampleId?:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
@@ -71,7 +74,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),intensiveDictationAttempts:await tx.intensiveDictationAttempt.findMany(),mediaVocabularyCaptures:await tx.mediaVocabularyCapture.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -148,6 +151,12 @@ export class AppController {
     if(!part||!meaning)throw new BadRequestException('词性和具体释义不能为空');
     const fingerprint=createHash('sha256').update(JSON.stringify([part,meaning])).digest('hex');
     return {part,meaning,example,fingerprint};
+  }
+  @Post('practice/collocation-quiz') async collocationQuiz(@Body() dto:CollocationQuizDto){
+    return issueCollocationQuiz(this.db,dto.bankId,dto.limit,dto.senseId);
+  }
+  @Post('practice/collocation-quiz/:id/answer') async collocationAnswer(@Param('id') id:string,@Body() dto:CollocationAnswerDto){
+    return answerCollocationQuiz(this.db,id,dto.answer);
   }
   @Post('practice/personal-sense-quiz') async personalQuiz(@Body() dto:PersonalQuizDto){
     return issuePersonalQuiz(this.db,dto.mode,dto.bankId,dto.limit,dto.senseId,dto.novelContext??false);

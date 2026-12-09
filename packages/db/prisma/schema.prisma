@@ -760,6 +760,7 @@ model WordSenseExample {
 
 model WordSenseCollocation {
   id String @id @default(cuid())
+  quizItems WordSenseCollocationQuiz[]
   senseId String
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   senseFingerprint String
@@ -777,4 +778,24 @@ model WordSenseCollocation {
   @@unique([senseId, senseFingerprint, fingerprint])
   @@index([senseId, archivedAt])
   @@index([sourceExampleId])
+}
+
+model WordSenseCollocationQuiz {
+  id String @id
+  collocationId String
+  collocation WordSenseCollocation @relation(fields: [collocationId], references: [id], onDelete: Restrict)
+  collocationVersion Int
+  collocationFingerprint String
+  senseFingerprint String
+  exampleId String?
+  example String
+  prompt String
+  phrase String
+  meaning String
+  part String
+  response String?
+  correct Boolean?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  @@index([collocationId, answeredAt])
 }
