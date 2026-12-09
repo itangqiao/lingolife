@@ -1,7 +1,7 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,Post,Query} from '@nestjs/common';
 import {IsInt,IsString,IsUUID,Max,MaxLength,Min} from 'class-validator';
 import {Database} from './routes';
-import {semanticGroups,semanticQuestions,publicSemanticQuestion,rankSemantic} from './semantic-contrast';
+import {semanticGroups,semanticQuestions,publicSemanticQuestion,rankSemantic,semanticKinds,filterSemanticQuestions} from './semantic-contrast';
 class AnswerDto{
  @IsUUID() id!:string;
  @IsString() @MaxLength(100) questionId!:string;
@@ -16,9 +16,11 @@ export class SemanticContrastController{
   const index=new Map(words.map(w=>[w.normalized,w]));
   return semanticGroups.map(g=>({...g,questionCount:semanticQuestions.filter(q=>q.groupId===g.id).length,members:g.members.map(m=>({...m,personal:index.get(m.word)||null})),total:stats.filter(x=>x.groupId===g.id).reduce((n,x)=>n+x._count._all,0),correct:stats.filter(x=>x.groupId===g.id&&x.correct).reduce((n,x)=>n+x._count._all,0)}));
  }
- @Get('questions') async questions(@Query('groupId') groupId:string){
+ @Get('questions') async questions(@Query('groupId') groupId:string,@Query('kind') kind?:string){
   if(groupId!=='all'&&!semanticGroups.some(g=>g.id===groupId))throw new BadRequestException('无效辨析组');
-  const pool=semanticQuestions.filter(q=>groupId==='all'||q.groupId===groupId);
+  if(kind!==undefined&&kind!=='all'&&!semanticKinds.some(k=>k===kind))throw new BadRequestException('无效辨析类别');
+  if(groupId!=='all'&&kind&&kind!=='all'&&!semanticGroups.some(g=>g.id===groupId&&g.kind===kind))throw new BadRequestException('辨析组与类别不匹配');
+  const pool=filterSemanticQuestions(groupId,kind);
   const recent=await this.db.semanticContrastAttempt.findMany({where:{questionId:{in:pool.map(q=>q.id)}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:500,select:{questionId:true,correct:true}});
   return rankSemantic(pool,recent).slice(0,8).map(publicSemanticQuestion);
  }

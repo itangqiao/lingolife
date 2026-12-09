@@ -1,6 +1,83 @@
 export type SemanticMember={word:string;part:string;meaning:string;usage:string;collocation:string;example:string;translation:string};
 type SeedMember=[string,string,string,string,string,string,string,string,string,string[],string,string];
-type SeedGroup=[string,string,'confusable'|'semantic',string,SeedMember[]];
+export const semanticKinds=['confusable','semantic','intensity','register'] as const;
+export type SemanticKind=typeof semanticKinds[number];
+type Dimension={label:string;note:string;items:[string,string][]};
+const dimensions:Record<string,Dimension>={
+  "anger": {
+    "label": "愤怒程度（常见体感）",
+    "note": "此顺序用于典型情境，语气与修饰语可能改变实际强度。",
+    "items": [
+      [
+        "annoyed",
+        "轻微烦恼"
+      ],
+      [
+        "angry",
+        "明确愤怒"
+      ],
+      [
+        "furious",
+        "极度愤怒"
+      ]
+    ]
+  },
+  "temperature": {
+    "label": "体感寒冷程度",
+    "note": "描述常见体感用法；不是具体摄氏温度。",
+    "items": [
+      [
+        "cool",
+        "偏凉"
+      ],
+      [
+        "cold",
+        "寒冷"
+      ],
+      [
+        "freezing",
+        "极冷"
+      ]
+    ]
+  },
+  "requests": {
+    "label": "沟通功能与语域",
+    "note": "并列比较使用条件；正式性与词义、句型共同决定选词。",
+    "items": [
+      [
+        "ask",
+        "通用询问／请求"
+      ],
+      [
+        "request",
+        "书面请求"
+      ],
+      [
+        "inquire",
+        "较正式询问信息"
+      ]
+    ]
+  },
+  "acquisition": {
+    "label": "取得方式与语域",
+    "note": "buy 与 purchase 都可表示购买；acquire 的取得范围更广。",
+    "items": [
+      [
+        "buy",
+        "日常购买"
+      ],
+      [
+        "purchase",
+        "常见于书面交易"
+      ],
+      [
+        "acquire",
+        "获得／习得"
+      ]
+    ]
+  }
+};
+type SeedGroup=[string,string,SemanticKind,string,SeedMember[]];
 const seeds:SeedGroup[]=[
   [
     "movement",
@@ -434,9 +511,257 @@ const seeds:SeedGroup[]=[
         "这是一个富有成效的下午：我完成了三份报告，还起草了一项提案。"
       ]
     ]
+  ],
+  [
+    "anger",
+    "愤怒程度与情绪表达",
+    "intensity",
+    "在同类愤怒语境中，annoyed 常偏轻微，angry 表达愤怒，furious 表示极强愤怒。实际感受取决于语气、修饰语和事件。",
+    [
+      [
+        "annoyed",
+        "adj.",
+        "恼火的；烦恼的",
+        "常用于被小麻烦、反复打扰引起的不快。",
+        "slightly annoyed",
+        "I was slightly annoyed by the constant notifications.",
+        "不断弹出的通知让我有点烦。",
+        "The small delay left me a little ____ rather than truly angry.",
+        "轻微不快，尚未达到真正愤怒",
+        [
+          "annoyed",
+          "angry",
+          "furious"
+        ],
+        "annoyed 常表示因小麻烦而烦恼。a little 与此处轻微不快的语境相符。",
+        "这次小小的延误让我有点烦，而没有真的生气。"
+      ],
+      [
+        "angry",
+        "adj.",
+        "生气的；愤怒的",
+        "通用的愤怒表达，强度随上下文改变。",
+        "angry about the decision",
+        "She was angry about the unfair decision.",
+        "她对这个不公平的决定感到愤怒。",
+        "He felt ____ about the unfair treatment, but he was far from furious.",
+        "表达明显愤怒，但未达到极端程度",
+        [
+          "annoyed",
+          "angry",
+          "furious"
+        ],
+        "这里用通用的 angry 表达明确的愤怒；far from furious 限定了程度。",
+        "他对不公平的待遇感到愤怒，但远未达到暴怒的程度。"
+      ],
+      [
+        "furious",
+        "adj.",
+        "暴怒的；极其愤怒的",
+        "用于非常强烈的愤怒；常见 absolutely furious。",
+        "absolutely furious",
+        "She was absolutely furious when she discovered the deception.",
+        "发现被骗后，她勃然大怒。",
+        "When he learned that his savings had been stolen, he was absolutely ____.",
+        "极度愤怒；自然搭配 absolutely",
+        [
+          "annoyed",
+          "angry",
+          "furious"
+        ],
+        "furious 本身表达极度愤怒，absolutely furious 是常见搭配。",
+        "得知自己的积蓄被盗后，他勃然大怒。"
+      ]
+    ]
+  ],
+  [
+    "temperature",
+    "寒冷程度与感受",
+    "intensity",
+    "cool、cold、freezing 在谈论天气体感时可以形成大致梯度。freezing 在口语中常作夸张表达，实际温度需另行测量。",
+    [
+      [
+        "cool",
+        "adj.",
+        "凉爽的；偏凉的",
+        "天气体感略凉，通常没有强烈寒冷感。",
+        "a cool evening",
+        "We enjoyed a cool evening by the river.",
+        "我们在河边度过了一个凉爽的夜晚。",
+        "The room was pleasantly ____, so nobody needed a coat.",
+        "舒适的凉爽感",
+        [
+          "cool",
+          "cold",
+          "freezing"
+        ],
+        "pleasantly cool 表示让人觉得舒服的凉意。",
+        "房间凉爽宜人，所以大家都不用穿外套。"
+      ],
+      [
+        "cold",
+        "adj.",
+        "冷的；寒冷的",
+        "日常通用的寒冷表达，程度取决于上下文。",
+        "cold weather",
+        "Cold weather can make the roads slippery.",
+        "寒冷天气可能使道路湿滑。",
+        "It was ____ enough to need a jacket, but nowhere near freezing.",
+        "明显寒冷，需要外套，但并非极冷",
+        [
+          "cool",
+          "cold",
+          "freezing"
+        ],
+        "cold 表示一般意义上的寒冷。这里明确需要外套，同时排除了极冷。",
+        "天气冷得需要穿夹克，但远没有冷到冰点附近。"
+      ],
+      [
+        "freezing",
+        "adj.",
+        "极冷的；冷得要命的",
+        "口语常用来强调体感极冷；freezing temperature 也可涉及结冰温度。",
+        "absolutely freezing",
+        "It's absolutely freezing outside today.",
+        "今天外面冷得要命。",
+        "After waiting outside in the icy wind for an hour, I was absolutely ____.",
+        "体感极冷；强烈强调",
+        [
+          "cool",
+          "cold",
+          "freezing"
+        ],
+        "absolutely freezing 自然表达强烈寒冷感；这里描述体感。",
+        "在刺骨寒风中等了一个小时后，我冷得要命。"
+      ]
+    ]
+  ],
+  [
+    "requests",
+    "询问、请求与正式沟通",
+    "register",
+    "ask、request、inquire 的区别既涉及语域，也涉及请求物品或行动、询问信息等不同功能。正式程度不能脱离句法与语境排序。",
+    [
+      [
+        "ask",
+        "v.",
+        "询问；请求",
+        "广泛用于日常和正式场合；ask someone to do something 是常见请求结构。",
+        "ask for help",
+        "Don't hesitate to ask for help.",
+        "有需要就尽管求助。",
+        "Could I ____ you a quick question?",
+        "日常直接询问某人；双宾语",
+        [
+          "ask",
+          "request",
+          "inquire"
+        ],
+        "ask someone a question 是自然表达。request 与 inquire 在此双宾语结构中不合适。",
+        "我能快速问你一个问题吗？"
+      ],
+      [
+        "request",
+        "v.",
+        "正式请求；要求",
+        "常见于行政、服务或书面请求；request something 或 request that...。",
+        "request a refund",
+        "Customers may request a refund within thirty days.",
+        "顾客可在三十天内申请退款。",
+        "Applicants must formally ____ permission in writing.",
+        "正式书面申请许可",
+        [
+          "ask",
+          "request",
+          "inquire"
+        ],
+        "request permission 是直接接宾语的正式表达；ask 在这里通常需要 for。",
+        "申请人必须以书面形式正式申请许可。"
+      ],
+      [
+        "inquire",
+        "v.",
+        "询问；打听",
+        "较正式，强调获取信息；常见 inquire about/into，英式拼写也常见 enquire。",
+        "inquire about availability",
+        "I'm writing to inquire about room availability.",
+        "我写信询问是否有空房。",
+        "In a formal enquiry, I would like to ____ about the status of my application.",
+        "正式询问信息；与 about 连用",
+        [
+          "ask",
+          "request",
+          "inquire"
+        ],
+        "inquire about 是较正式的询问方式；ask about 语法正确，也可用于正式场合，本题指定较正式的选词。",
+        "在这封正式询问信中，我想了解申请的处理状态。"
+      ]
+    ]
+  ],
+  [
+    "acquisition",
+    "购买、取得与书面表达",
+    "register",
+    "buy、purchase、acquire 的语域与含义不同：购买可以用 buy 或 purchase；acquire 涵盖购买以外的取得方式。",
+    [
+      [
+        "buy",
+        "v.",
+        "买；购买",
+        "日常通用，口语自然，在正式文字中也可以使用。",
+        "buy groceries",
+        "I need to buy some groceries on the way home.",
+        "我回家路上需要买些食品杂货。",
+        "In a casual text to a friend: Can you ____ some milk on your way home?",
+        "朋友间随口请求购买牛奶",
+        [
+          "buy",
+          "purchase",
+          "acquire"
+        ],
+        "buy 最自然地符合日常聊天；purchase 语法成立但较书面，acquire 不直接强调付款购买。",
+        "朋友间的随口请求：你回家路上能买些牛奶吗？"
+      ],
+      [
+        "purchase",
+        "v.",
+        "购买",
+        "常用于交易、票务、采购及说明文字；与 buy 在很多语境中均可表达付款购买。",
+        "purchase a ticket",
+        "You can purchase tickets at the entrance.",
+        "你可以在入口处购买门票。",
+        "In a formal procurement notice: The department will ____ new equipment through approved suppliers.",
+        "采购公告；强调正式书面购买用语",
+        [
+          "buy",
+          "purchase",
+          "acquire"
+        ],
+        "purchase 符合正式采购文字的语域；buy 也可以表示购买，本题指定书面采购措辞。",
+        "正式采购公告：该部门将通过获批供应商购买新设备。"
+      ],
+      [
+        "acquire",
+        "v.",
+        "获得；取得；习得",
+        "强调获得或形成某种所有权、能力、知识等；不必涉及付款。",
+        "acquire skills",
+        "Students acquire practical skills through experience.",
+        "学生通过实践习得实用技能。",
+        "Children ____ their first language through everyday interaction.",
+        "自然习得语言能力",
+        [
+          "buy",
+          "purchase",
+          "acquire"
+        ],
+        "acquire a language 表示习得语言；buy 和 purchase 表示购买，语义不合适。",
+        "儿童通过日常互动习得母语。"
+      ]
+    ]
   ]
 ];
-export const semanticGroups=seeds.map(([key,title,kind,summary,members])=>({id:'semantic-v1-'+key,title,kind,summary,members:members.map(([word,part,meaning,usage,collocation,example,translation])=>({word,part,meaning,usage,collocation,example,translation}))}));
+export const semanticGroups=seeds.map(([key,title,kind,summary,members])=>({id:'semantic-v1-'+key,title,kind,summary,dimension:dimensions[key]||null,members:members.map(([word,part,meaning,usage,collocation,example,translation])=>({word,part,meaning,usage,collocation,example,translation}))}));
 export const semanticQuestions=seeds.flatMap(([key,,, ,members])=>members.map(([word,,,,,,,prompt,hint,choices,explanation,translation],i)=>{
  const id='semantic-v1-'+key+'-'+(i+1),options=choices.filter(w=>w!==word);
  const answer=[...id].reduce((n,c)=>n+c.charCodeAt(0),0)%(options.length+1);
@@ -444,6 +769,9 @@ export const semanticQuestions=seeds.flatMap(([key,,, ,members])=>members.map(([
  return {id,groupId:'semantic-v1-'+key,prompt,hint,options,answer,expected:word,explanation,example:prompt.replace('____',word),translation};
 }));
 export function semanticForWord(word:string){return semanticGroups.filter(g=>g.members.some(m=>m.word===word)).map(g=>({id:g.id,title:g.title,kind:g.kind,words:g.members.map(m=>m.word)}))}
+export function filterSemanticQuestions(groupId:string,kind?:string){
+ return semanticQuestions.filter(q=>(groupId==='all'||q.groupId===groupId)&&(!kind||kind==='all'||semanticGroups.some(g=>g.id===q.groupId&&g.kind===kind)));
+}
 export function publicSemanticQuestion(q:typeof semanticQuestions[number]){const {id,groupId,prompt,hint,options}=q;return {id,groupId,prompt,hint,options}}
 export function rankSemantic<T extends {id:string}>(items:readonly T[],recent:readonly {questionId:string;correct:boolean}[]){
  const latest=new Map<string,boolean>();for(const row of recent)if(!latest.has(row.questionId))latest.set(row.questionId,row.correct);
