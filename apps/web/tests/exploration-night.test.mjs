@@ -1,41 +1,38 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {scenes,loadNight,chooseNight,relationship,ending,nightContext,availableNightChoices} from '../src/exploration-night.ts';
-test('choices persist and produce distinct endings without right or wrong scoring',()=>{
- for(let last=0;last<3;last++){
-  let state=loadNight(null);
-  state=chooseNight(state,0);state=chooseNight(state,1);
-  assert.equal(ending(state),null);
-  state=chooseNight(state,last);
-  assert.equal(state.choices.length,3);
-  assert.ok(ending(state));
-  assert.deepEqual(loadNight(JSON.stringify(state)),state);
+import {scenes,cast,loadNight,chooseNight,relationship,ending,nightContext,availableNightChoices} from '../src/exploration-night.ts';
+
+test('all 81 paths run through Ink and relationship variables determine the ending',()=>{
+ for(let a=0;a<3;a++)for(let b=0;b<3;b++)for(let d=0;d<3;d++)for(let e=0;e<3;e++){
+  const picks=[a,b,d,e];let state=loadNight(null);
+  for(let i=0;i<picks.length;i++){
+   assert.deepEqual(availableNightChoices(state),scenes[i].choices.map(x=>x.line));
+   state=chooseNight(state,picks[i]);
+  }
+  const expected={vesper:scenes[0].choices[a].trust+scenes[3].choices[e].trust,silas:scenes[1].choices[b].trust,dahlia:scenes[2].choices[d].trust,resolve:picks.reduce((sum,x,i)=>sum+scenes[i].choices[x].resolve,0)};
+  assert.deepEqual(relationship(loadNight(JSON.stringify(state))),expected);
+  const expectedEnding=e===0?(expected.dahlia>=2?0:1):e===1?2:3;
+  assert.equal(ending(state),[
+   '坦诚后的同行：Vesper 与你决定一起离开灰港。',
+   '未解的旧债：你选择靠近 Vesper，但 Dahlia 的事仍悬而未决。',
+   '克制的约定：你们决定给彼此时间。',
+   '各自的道路：你选择建立自己的生活。'
+  ][expectedEnding]);
   assert.equal(chooseNight(state,0),state);
+  assert.equal(availableNightChoices(state).length,0);
+  assert.ok(nightContext(state).length>20);
+  assert.deepEqual(loadNight(JSON.stringify(state)),state);
  }
- assert.notEqual(ending({choices:[0,1,0]}),ending({choices:[0,1,2]}));
+ assert.notEqual(nightContext({choices:[0]}),nightContext({choices:[1]}));
+ assert.notEqual(nightContext({choices:[0,0,0]}),nightContext({choices:[0,0,1]}));
 });
-test('invalid choices do not change progress and corrupt saves retain valid prefix',()=>{
+test('invalid choices and corrupted saves are handled safely',()=>{
  const state=loadNight(null);
  assert.equal(chooseNight(state,-1),state);
  assert.equal(chooseNight(state,3),state);
  assert.deepEqual(loadNight('{"choices":[1,99,0]}'),{choices:[1]});
  assert.deepEqual(loadNight('bad'),{choices:[]});
- assert.deepEqual(relationship({choices:[0,0,0]}),{vesper:4,silas:2,resolve:1});
  assert.ok(scenes.every(s=>s.age>=18));
-});
-
-test('Ink runtime exposes the authored options and replays all 27 legacy save paths',()=>{
- for(let a=0;a<3;a++)for(let b=0;b<3;b++)for(let c=0;c<3;c++){
-  const picks=[a,b,c];let state=loadNight(null);
-  for(let i=0;i<picks.length;i++){
-   assert.deepEqual(availableNightChoices(state),scenes[i].choices.map(x=>x.line));
-   state=chooseNight(state,picks[i]);
-  }
-  const expected={vesper:scenes[0].choices[a].trust+scenes[2].choices[c].trust,silas:scenes[1].choices[b].trust,resolve:picks.reduce((sum,x,i)=>sum+scenes[i].choices[x].resolve,0)};
-  assert.deepEqual(relationship(loadNight(JSON.stringify(state))),expected);
-  assert.ok(ending(state));assert.equal(availableNightChoices(state).length,0);
-  assert.ok(nightContext(state).length>20);
- }
- assert.notEqual(nightContext({choices:[0]}),nightContext({choices:[1]}));
- assert.notEqual(nightContext({choices:[0,0]}),nightContext({choices:[0,2]}));
+ assert.ok(cast.every(c=>c.age>=18));
+ assert.equal(cast.length,3);
 });
