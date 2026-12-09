@@ -1,7 +1,8 @@
 // Synthetic fixtures only; never use a learner database. Run after migrate deploy.
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import 'reflect-metadata';
+import { AppController, Database } from './routes';
 import { planSpoken } from './oanc-spoken-import';
 import { parseOancWritten, importOancBanks, oancSource } from './oanc-frequency-import';
 import { planCollocations, importCorpusCollocations } from './oanc-collocation-import';
@@ -17,7 +18,7 @@ const [alpha,beta,gamma,delta]=keys;
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 async function verify(){
  if(process.env.BREADTH_DB_VERIFY!=='1')throw Error('Use an isolated, freshly migrated test database and explicitly set BREADTH_DB_VERIFY=1.');
- const db=new PrismaClient();
+ const db=new Database();
  try{
   assert.equal(await db.word.count({where:{normalized:{in:keys}}}),0,'Fixture already exists; use a fresh isolated database');
   assert.equal(await db.wordBreadthDecision.count(),0,'Breadth verification requires a fresh learning history');
@@ -149,7 +150,45 @@ async function verify(){
   assert.equal(await db.vocabularyDailySnapshot.count({where:{date:'2026-12-09'}}),1);
   await captureVocabularySnapshot(db,snapshotTime);
   assert.equal((await db.vocabularyDailySnapshot.findUniqueOrThrow({where:{date:'2026-12-09'}})).capturedAt.getTime(),decreased.capturedAt.getTime());
-  console.log('Verified synthetic written/spoken frequency, dictionary protection, corpus re-import, breadth decisions, known-word import and reading radar on isolated PostgreSQL.');
+  // Invoke the actual controller methods on the isolated database. DTO transport
+  // validation is covered separately; this tests the real transaction and reads.
+  const controller=new AppController(db);
+  const bank=await db.bank.create({data:{name:'CI curation regression',nameKey:'ci curation regression'}});
+  await db.bankWord.createMany({data:[{bankId:bank.id,wordId:original.id},{bankId:bank.id,wordId:b.id}]});
+  const page=await controller.bankSenseCuration(bank.id,'0','1',undefined,'all');
+  assert.equal(page.total,2);assert.equal(page.items.length,1);
+  assert.ok(page.items[0].dictionaryCandidates.some(x=>x.part==='n.'&&x.meaning==='测试释义'));
+  const items=[
+   {wordId:original.id,expectedText:original.text,part:'adj.',meaning:'审核回归甲',example:'This '+original.text+' is a test.'},
+   {wordId:b.id,expectedText:b.text,part:'adj.',meaning:'审核回归乙',example:''}
+  ];
+  const scope={wordId:{in:[original.id,b.id]}},beforeCount=await db.wordSense.count({where:scope});
+  const quality=await controller.previewBankSenseCuration(bank.id,{items});
+  assert.equal(quality.summary.checked,2);assert.equal(quality.summary.missingExample,1);
+  assert.equal(quality.summary.exampleFormat,0);
+  assert.equal(await db.wordSense.count({where:scope}),beforeCount,'Preview must remain read-only');
+  const wrongMember={items:[items[0],{...items[1],wordId:g.id,expectedText:g.text}]};
+  await assert.rejects(()=>controller.previewBankSenseCuration(bank.id,wrongMember));
+  await assert.rejects(()=>controller.saveBankSenseCuration(bank.id,wrongMember));
+  const stale={items:[items[0],{...items[1],expectedText:'renamed fixture'}]};
+  await assert.rejects(()=>controller.previewBankSenseCuration(bank.id,stale),/改名/);
+  await assert.rejects(()=>controller.saveBankSenseCuration(bank.id,stale),/改名/);
+  assert.equal(await db.wordSense.count({where:scope}),beforeCount,'Rejected batch must not write any sense');
+  assert.equal((await controller.saveBankSenseCuration(bank.id,{items})).created,2);
+  const stored=await db.wordSense.findFirstOrThrow({where:{wordId:original.id,part:'adj.',meaning:'审核回归甲'}});
+  assert.equal(await db.wordSenseExample.count({where:{senseId:stored.id,text:items[0].example}}),1);
+  const savedWithoutExample=await db.wordSense.findFirstOrThrow({where:{wordId:b.id,part:'adj.',meaning:'审核回归乙'}});
+  assert.equal(savedWithoutExample.example,'');
+  assert.equal((await controller.saveBankSenseCuration(bank.id,{items})).duplicates,2);
+  assert.equal(await db.wordSense.count({where:scope}),beforeCount+2);
+  await db.wordSense.update({where:{id:stored.id},data:{archivedAt:new Date()}});
+  const repeatedQuality=await controller.previewBankSenseCuration(bank.id,{items});
+  assert.equal(repeatedQuality.summary.existing,2);
+  assert.ok(repeatedQuality.rows[0].issues.some(x=>x.code==='archived'));
+  assert.ok(repeatedQuality.rows[1].issues.some(x=>x.code==='existing'));
+  assert.equal((await controller.saveBankSenseCuration(bank.id,{items})).duplicates,2);
+  assert.ok((await db.wordSense.findUniqueOrThrow({where:{id:stored.id}})).archivedAt);
+  console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }
 void verify().catch(e=>{console.error(e);process.exitCode=1});
