@@ -338,7 +338,7 @@ async function verify(){
    assert.equal(roleSession.scenario.targetSenseId,roleSense.id);
    assert.ok(roleSession.scenario.targets.some(t=>t.text===firstTarget&&t.senseId===sourceTarget.senseId&&t.meaning===sourceTarget.sense.meaning));
    const turn={id:randomUUID(),version:0,content:'Could you tell me the rent?'};
-   const roleTurn=await sendRoleTurn(db,roleSession.id,turn,async()=> 'Yes, you pay it each week.');
+   const roleTurn=await sendRoleTurn(db,roleSession.id,turn,async(_provider,system)=>{assert.ok(system.includes(firstTarget));assert.ok(system.includes('Create one natural opportunity'));return 'Yes, you pay it each week.';});
    assert.equal(roleTurn.rounds,1);
    assert.equal(roleTurn.targetPresence.find(t=>t.text==='rent')?.occurrences,1);
    const roleDone=await finishRoleSession(db,roleSession.id,{id:randomUUID(),version:1,goals:[0],reflection:'I asked about rent.',aiReview:false},async()=>{throw Error('Unexpected model call')});
