@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
-const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number;initialMode?:'meaning'|'blank'|'mixed'}>();
+const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number;senseId?:string;initialMode?:'meaning'|'blank'|'mixed'}>();
 type Mode='meaning'|'blank'|'mixed';
 type Item={id:string;kind:'meaning'|'blank';prompt:string;options:string[];part:string;wordText?:string;clue?:string};
 type Result={correct:boolean;answer:string;wordText:string;meaning:string;example:string;part:string};
@@ -19,7 +19,7 @@ async function run(action:()=>Promise<void>){
   try{await action()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}
 }
 function start(){void run(async()=>{
-  const response=await api<{items:Item[]}>('',{mode:mode.value,limit:props.limit??10,...(scope.value?{bankId:scope.value}:{})});
+  const response=await api<{items:Item[]}>('',{mode:mode.value,limit:props.limit??10,...(props.senseId?{senseId:props.senseId}:{}),...(scope.value?{bankId:scope.value}:{})});
   if(!response.items.length){error.value='当前范围没有符合条件的题目，请添加含词条原形的例句；辨析题需要同一词条至少两个不同释义及语境。';return}
   items.value=response.items;results.value=[];index.value=0;answer.value='';pending.value='';feedback.value=null;started.value=true;
 })}
@@ -43,10 +43,10 @@ function finish(){
   <p class="sub">使用已维护的个人义项及例句生成客观题；独立判分，不改变星级和 FSRS。</p>
   <template v-if="!started">
    <div class="quiz-fields">
-    <label>词库范围 <select v-model="scope" :disabled="busy"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+    <label>词库范围 <select v-model="scope" :disabled="busy||!!props.senseId"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
     <label>练习方式 <select v-model="mode" :disabled="busy"><option value="mixed">混合训练</option><option value="meaning">同词多义辨析</option><option value="blank">语境原形填空</option></select></label>
    </div>
-   <p class="sub">每轮最多 {{props.limit??10}} 题；优先最近 500 条答题记录中该题型最后答错的义项，其次安排未见记录。个人例句和释义仍需人工核对。</p>
+   <p v-if="props.senseId" class="sub">指定义项实战 · 同词其他义项仍可用于辨析选项。</p><p class="sub">每轮最多 {{props.limit??10}} 题；优先最近 500 条答题记录中该题型最后答错的义项，其次安排未见记录。个人例句和释义仍需人工核对。</p>
    <button type="button" :disabled="busy" @click="start">开始实战</button>
   </template>
   <template v-else>
