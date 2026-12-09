@@ -1161,5 +1161,15 @@ model PersonalSentenceAnalysis {
  version Int
  data Json
  createdAt DateTime @default(now())
+ readingAttempts PersonalSentenceReadingAttempt[]
  @@unique([sentenceId,version])
+}
+model PersonalSentenceReadingAttempt {
+ id String @id
+ analysisId String
+ analysis PersonalSentenceAnalysis @relation(fields:[analysisId],references:[id],onDelete:Restrict)
+ rating String
+ focus String
+ createdAt DateTime @default(now())
+ @@index([analysisId,createdAt])
 }

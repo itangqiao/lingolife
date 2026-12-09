@@ -1,5 +1,5 @@
 import {BadGatewayException,BadRequestException,Body,ConflictException,Controller,Get,Headers,HttpException,HttpStatus,NotFoundException,Param,Post,Query} from '@nestjs/common';
-import {IsBoolean,IsIn,IsInt,IsObject,IsString,MaxLength,Min} from 'class-validator';
+import {IsBoolean,IsIn,IsInt,IsObject,IsString,IsUUID,Max,MaxLength,Min} from 'class-validator';
 import {Prisma} from '@prisma/client';
 import {Database} from './routes';
 import {apiReply,codexReply} from './chat';
@@ -13,6 +13,13 @@ class CollectDto{@IsString() @MaxLength(100) lessonId!:string}
 class SaveDto{
  @IsInt() @Min(0) version!:number;
  @IsObject() analysis!:Record<string,unknown>;
+}
+import {sentenceReadingRatings,sentenceReadingFocuses,validSentenceReadingAssessment} from './sentence-reading-assessment';
+class ReadingAttemptDto{
+ @IsUUID() id!:string;
+ @IsInt() @Min(1) @Max(2147483647) version!:number;
+ @IsIn(sentenceReadingRatings) rating!:string;
+ @IsIn(sentenceReadingFocuses) focus!:string;
 }
 class ArchiveDto{@IsBoolean() archived!:boolean}
 class AnalyzeDto{@IsIn(['api','codex']) provider!:'api'|'codex';@IsBoolean() consent!:boolean}
@@ -64,6 +71,31 @@ export class PersonalSentenceController{
  @Get(':id/versions') async versions(@Param('id') id:string){
   if(!await this.db.personalSentence.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('收藏句不存在');
   return this.db.personalSentenceAnalysis.findMany({where:{sentenceId:id},orderBy:{version:'desc'},take:30,select:{version:true,data:true,createdAt:true}});
+ }
+ @Get(':id/reading-progress') async readingProgress(@Param('id') id:string,@Query('version') rawVersion:string){
+  const version=Number(rawVersion);
+  if(!Number.isInteger(version)||version<1||version>2147483647)throw new BadRequestException('解析版本无效');
+  const revision=await this.db.personalSentenceAnalysis.findUnique({where:{sentenceId_version:{sentenceId:id,version}},select:{id:true}});
+  if(!revision)throw new NotFoundException('解析版本不存在');
+  const where={analysisId:revision.id};
+  const [groups,recent]=await this.db.$transaction([
+   this.db.personalSentenceReadingAttempt.groupBy({by:['rating'],where,_count:{_all:true}}),
+   this.db.personalSentenceReadingAttempt.findMany({where,orderBy:[{createdAt:'desc'},{id:'desc'}],take:20,select:{id:true,rating:true,focus:true,createdAt:true}})
+  ]);
+  const counts=Object.fromEntries(sentenceReadingRatings.map(r=>[r,groups.find(g=>g.rating===r)?._count._all??0]));
+  return {version,counts,recent};
+ }
+ @Post(':id/reading-attempts') async recordReading(@Param('id') id:string,@Body() dto:ReadingAttemptDto){
+  if(!validSentenceReadingAssessment(dto.rating,dto.focus))throw new BadRequestException('请选择与理解自评相符的阅读障碍');
+  const revision=await this.db.personalSentenceAnalysis.findUnique({where:{sentenceId_version:{sentenceId:id,version:dto.version}},select:{id:true,sentence:{select:{archivedAt:true}}}});
+  if(!revision)throw new NotFoundException('解析版本不存在');
+  const matches=(row:{analysisId:string;rating:string;focus:string})=>row.analysisId===revision.id&&row.rating===dto.rating&&row.focus===dto.focus;
+  const existing=await this.db.personalSentenceReadingAttempt.findUnique({where:{id:dto.id}});
+  if(existing){if(!matches(existing))throw new ConflictException('学习记录编号冲突');return existing}
+  if(revision.sentence.archivedAt)throw new ConflictException('请先恢复收藏');
+  const row=await this.db.personalSentenceReadingAttempt.upsert({where:{id:dto.id},create:{id:dto.id,analysisId:revision.id,rating:dto.rating,focus:dto.focus},update:{}});
+  if(!matches(row))throw new ConflictException('学习记录编号冲突');
+  return row;
  }
  @Post(':id/archive') async archive(@Param('id') id:string,@Body() dto:ArchiveDto){
   const row=await this.db.personalSentence.findUnique({where:{id}});if(!row)throw new NotFoundException('收藏句不存在');

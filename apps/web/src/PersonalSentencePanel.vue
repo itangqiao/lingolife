@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
+import LayeredSentenceReading from './LayeredSentenceReading.vue';
 type Node={id:string;parent:string|null;start:number;end:number;label:string;note:string};
 type Analysis={core:string;translation:string;chunks:string[];nodes:Node[]};
 type Summary={id:string;sentence:string;title:string;source:string;version:number;archivedAt:string|null;updatedAt:string};
@@ -14,6 +15,7 @@ const draft=ref<Analysis|null>(null),version=ref(0),selected=ref(''),expanded=re
 const createOpen=ref(false),sentence=ref(''),title=ref(''),source=ref('');
 const parent=ref<string|null>(null),start=ref(0),end=ref(1),label=ref(''),note=ref(''),editingNode=ref<string|null>(null);
 const provider=ref<'api'|'codex'>('codex'),consent=ref(false),loading=ref(true),busy=ref(false),error=ref(''),notice=ref('');
+const readingOpen=ref(false),readingBusy=ref(false);
 const displayed=computed(()=>draft.value||viewAnalysis.value||entry.value?.analysis||null);
 const selectedNode=computed(()=>displayed.value?.nodes.find(n=>n.id===selected.value));
 const tree=computed(()=>{
@@ -26,7 +28,7 @@ const parents=computed(()=>{const nodes=draft.value?.nodes||[];const excluded=ed
 const pages=computed(()=>Math.max(1,Math.ceil(total.value/30)));
 const preview=computed(()=>entry.value?.tokens.slice(start.value,end.value).join('').trim()||'');
 let active=true,epoch=0;
-watch(busy,v=>emit('busy',v),{flush:'sync'});
+watch(()=>busy.value||readingBusy.value,v=>emit('busy',v),{flush:'sync'});
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/personal-sentences'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const data=await r.json();if(!r.ok)throw Error(Array.isArray(data.message)?data.message.join('；'):data.message||'请求失败');return data;
@@ -40,7 +42,7 @@ async function load(){
 function search(){page.value=1;appliedQuery.value=query.value;void load()}
 function changePage(n:number){page.value=n;void load()}
 function resetEditor(){parent.value=null;start.value=0;end.value=1;label.value='';note.value='';editingNode.value=null}
-function adopt(row:Entry){entry.value=row;draft.value=null;viewAnalysis.value=null;viewVersion.value=null;selected.value='';expanded.value=[];versions.value=[];historyOpen.value=false;consent.value=false;resetEditor()}
+function adopt(row:Entry){readingOpen.value=false;readingBusy.value=false;entry.value=row;draft.value=null;viewAnalysis.value=null;viewVersion.value=null;selected.value='';expanded.value=[];versions.value=[];historyOpen.value=false;consent.value=false;resetEditor()}
 async function open(id:string){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{const row=await api<Entry>('/'+encodeURIComponent(id));if(active)adopt(row)}catch(e){fail(e)}finally{if(active)busy.value=false}}
 async function create(){
  if(busy.value||!sentence.value.trim())return;busy.value=true;error.value='';notice.value='';
@@ -52,9 +54,9 @@ async function collect(id:string){
  try{const row=await api<Entry>('/collect',{lessonId:id});if(active){adopt(row);notice.value='已打开收藏；已有同句时保留原解析。'}}
  catch(e){fail(e)}finally{if(active)busy.value=false}
 }
-function canLeave(){return !busy.value&&(!draft.value||window.confirm('放弃尚未保存的解析草稿？'))}
+function canLeave(){return !busy.value&&!readingBusy.value&&(!draft.value||window.confirm('放弃尚未保存的解析草稿？'))}
 function toList(){if(!canLeave())return;entry.value=null;draft.value=null;viewAnalysis.value=null;viewVersion.value=null;createOpen.value=false;notice.value='';void load()}
-function back(){if(canLeave())emit('back')}
+function back(){if(readingOpen.value)return;if(canLeave())emit('back')}
 function clone(a:Analysis):Analysis{return {core:a.core,translation:a.translation,chunks:[...a.chunks],nodes:a.nodes.map(n=>({...n}))}}
 function begin(a:Analysis|null){if(!entry.value||entry.value.archivedAt||busy.value)return;version.value=entry.value.version;draft.value=a?clone(a):{core:'',translation:'',chunks:[...entry.value.tokens],nodes:[]};viewAnalysis.value=null;viewVersion.value=null;selected.value='';expanded.value=draft.value.nodes.map(n=>n.id);resetEditor();error.value=''}
 function cancelDraft(){if(!canLeave())return;draft.value=null;resetEditor();selected.value='';expanded.value=[];notice.value='';error.value=''}
@@ -99,7 +101,7 @@ onMounted(()=>{if(props.initialLessonId){loading.value=false;void collect(props.
 </script>
 <template>
 <section class="personal-sentence" aria-label="个人长难句收藏">
- <div class="section-title"><div><h2>个人长难句收藏</h2><p class="sub">保留原句、来源及每次解析版本。</p></div><button type="button" class="quiet" :disabled="busy" @click="back">返回长难句工作台</button></div>
+ <div class="section-title"><div><h2>个人长难句收藏</h2><p class="sub">保留原句、来源及每次解析版本。</p></div><button type="button" class="quiet" :disabled="busy||readingOpen||readingBusy" @click="back">返回长难句工作台</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p>
  <template v-if="!entry">
   <div class="row controls"><button type="button" :disabled="busy" @click="createOpen=!createOpen">{{createOpen?'收起录入':'录入英文句子'}}</button><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
@@ -110,11 +112,12 @@ onMounted(()=>{if(props.initialLessonId){loading.value=false;void collect(props.
   <div class="row controls"><button type="button" class="quiet" :disabled="busy||loading||page<=1" @click="changePage(page-1)">上一页</button><span>{{page}} / {{pages}} · {{total}} 条</span><button type="button" class="quiet" :disabled="busy||loading||page>=pages" @click="changePage(page+1)">下一页</button></div>
  </template>
  <template v-else>
-  <article class="detail">
+  <LayeredSentenceReading v-if="readingOpen&&displayed" :key="entry.id+':'+(viewVersion??entry.version)" :sentence-id="entry.id" :title="entry.title" :source="entry.source" :version="viewVersion??entry.version" :analysis="displayed" :archived="!!entry.archivedAt" @back="readingOpen=false" @busy="readingBusy=$event"/>
+  <article v-else class="detail">
    <div class="row controls"><h3>{{entry.title||'个人收藏句'}}</h3><span class="sub">{{entry.archivedAt?'已归档':'收藏中'}} · {{entry.version?'已保存 v'+entry.version:'待解析'}}</span><button class="quiet" type="button" :disabled="busy" @click="toList">返回收藏目录</button><button class="quiet" type="button" :disabled="busy||!!draft" @click="archive">{{entry.archivedAt?'恢复收藏':'归档'}}</button></div>
    <p class="sub">来源：{{entry.source||'未填写'}}</p>
    <p class="original" lang="en"><span v-for="(token,i) in entry.tokens" :key="i" :class="{highlight:selectedNode&&i>=selectedNode.start&&i<selectedNode.end}">{{token}}</span></p>
-   <div v-if="!draft" class="row controls"><button v-if="!entry.archivedAt" type="button" :disabled="busy" @click="begin(displayed)">{{displayed?'编辑此解析':'手动标注'}}</button><button type="button" class="quiet" :disabled="busy||!entry.version" @click="showHistory">历史解析版本</button><button v-if="viewVersion!==null" type="button" class="quiet" @click="viewVersion=null;viewAnalysis=null;selected='';expanded=[]">查看最新版本</button></div>
+   <div v-if="!draft" class="row controls"><button v-if="displayed&&entry.version" type="button" :disabled="busy" @click="readingOpen=true">开始分层精读</button><button v-if="!entry.archivedAt" type="button" :disabled="busy" @click="begin(displayed)">{{displayed?'编辑此解析':'手动标注'}}</button><button type="button" class="quiet" :disabled="busy||!entry.version" @click="showHistory">历史解析版本</button><button v-if="viewVersion!==null" type="button" class="quiet" @click="viewVersion=null;viewAnalysis=null;selected='';expanded=[]">查看最新版本</button></div>
    <div v-if="historyOpen&&!draft" class="history"><small>最近 30 个版本</small><button v-for="row in versions" :key="row.version" type="button" class="quiet" :aria-pressed="viewVersion===row.version" @click="showVersion(row)">v{{row.version}} · {{new Date(row.createdAt).toLocaleString()}}</button></div>
    <p v-if="viewVersion!==null&&!draft" class="sub">当前查看历史 v{{viewVersion}}；编辑后保存为新版本。</p>
    <template v-if="draft">
