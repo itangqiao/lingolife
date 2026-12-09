@@ -275,6 +275,7 @@ export class AppController {
       this.db.bankWord.count({where:{bankId:id,word:{meaning:''}}}),
       this.db.bankWord.count({where:{bankId:id,word:{phonetic:''}}}),
       this.db.bankWord.count({where:{bankId:id,word:{example:''}}}),
+      this.db.bankWord.count({where:base}),
       this.db.bankWord.findMany({where:base,orderBy:{word:{text:'asc'}},skip:offset,take:limit,select:{word:{select:{
         id:true,text:true,normalized:true,part:true,meaning:true,phonetic:true,example:true,mastery:true,
         personalSenses:{orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,part:true,meaning:true,example:true,archivedAt:true}},
@@ -284,7 +285,7 @@ export class AppController {
         }}
       }}}})
     ]);
-    return {bankId:id,offset,limit,total,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses, ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
+    return {bankId:id,offset,limit,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses, ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
   }
   @Post('banks/:id/sense-curation') async saveBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationDto){
     let items;try{items=normalizeCurationItems(dto.items)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}
