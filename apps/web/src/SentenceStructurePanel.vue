@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
+import PersonalSentencePanel from './PersonalSentencePanel.vue';
 type Level='A2'|'B1'|'B2'|'C1';
 type Entry={id:string;level:Level;title:string;source:'story-original'|'project-original';unitId:string|null;courseIds:string[];questionCount:number;progress:{assessed:number;correct:number;missed:number}};
 type Node={id:string;parent:string|null;start:number;end:number;label:string;note:string};
@@ -9,6 +10,9 @@ type Feedback={answer:number;correct:boolean;explanation:string};
 const props=defineProps<{initialCourse?:string}>();
 const emit=defineEmits<{back:[];busy:[value:boolean]}>();
 const entries=ref<Entry[]>([]),level=ref<Level|'all'>('all'),courseOnly=ref(!!props.initialCourse),lesson=ref<Lesson|null>(null),selected=ref(''),expanded=ref<string[]>([]),revealCore=ref(false),revealTranslation=ref(false);
+const libraryOpen=ref(false),libraryLesson=ref(''),libraryBusy=ref(false);
+watch(libraryBusy,v=>emit('busy',v),{flush:'sync'});
+function openLibrary(id=''){libraryLesson.value=id;libraryOpen.value=true}
 const loading=ref(true),busy=ref(false),error=ref(''),notice=ref('');
 const mode=ref<'study'|'quiz'>('study'),quizSentence=ref(''),queue=ref<Question[]>([]),index=ref(0),choice=ref<number|null>(null),feedback=ref<Feedback|null>(null),attemptId=ref(''),answered=ref(0),correct=ref(0);
 const rank=(e:Entry)=>e.progress.missed?0:e.progress.assessed<e.questionCount?1:2;
@@ -61,11 +65,13 @@ function back(){if(canLeave())emit('back')}
 onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',false)});
 </script>
 <template>
-<section class="sentence-workbench" aria-label="长难句解析工作台">
+<PersonalSentencePanel v-if="libraryOpen" :initial-lesson-id="libraryLesson" @back="libraryOpen=false" @busy="libraryBusy=$event"/>
+<section v-else class="sentence-workbench" aria-label="长难句解析工作台">
  <div class="section-title"><div><h2>长难句解析工作台</h2><p class="sub">定位主干，逐层理解从句和修饰关系。</p></div><button type="button" class="quiet" :disabled="busy" @click="back">返回语法知识树</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p>
  <template v-if="mode==='study'">
   <template v-if="!lesson">
+   <button type="button" :disabled="busy" @click="openLibrary()">个人长难句收藏</button>
    <div class="row controls"><label>阅读等级 <select v-model="level" :disabled="busy||loading"><option value="all">全部</option><option v-for="item in ['A2','B1','B2','C1']" :key="item" :value="item">{{item}}</option></select></label><label v-if="initialCourse" class="check"><input type="checkbox" v-model="courseOnly" :disabled="busy||loading">仅本课程关联句</label><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
    <p v-if="loading" class="sub" role="status">正在读取句子目录…</p><p v-if="!filtered.length&&!loading" class="sub">暂无符合条件的句子，可切换等级或取消课程筛选。</p>
    <div class="sentence-catalog"><article v-for="entry in filtered" :key="entry.id"><small>{{entry.level}} · {{entry.source==='story-original'?'咖啡店故事原句':'项目原创例句'}}</small><strong>{{entry.title}}</strong><small>最近正确 {{entry.progress.correct}} / {{entry.questionCount}} · 已评估 {{entry.progress.assessed}}</small><div class="row controls"><button type="button" :disabled="busy||loading" @click="open(entry)">逐层解析</button><button type="button" class="quiet" :disabled="busy||loading" @click="start(entry.id)">直接检测</button></div></article></div>
@@ -79,7 +85,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',fal
    <div class="row controls"><h4>句法层级</h4><button type="button" class="quiet" @click="allNodes">全部展开</button><button type="button" class="quiet" @click="collapse">收起层级</button></div>
    <div class="structure"><div v-for="row in visibleNodes" :key="row.node.id" class="node-row" :style="{paddingLeft:Math.min(row.depth,5)*14+'px'}"><button v-if="row.children" type="button" class="quiet expander" :aria-expanded="expanded.includes(row.node.id)" :aria-label="(expanded.includes(row.node.id)?'收起':'展开')+row.node.label" @click="toggle(row.node.id)">{{expanded.includes(row.node.id)?'−':'+'}}</button><span v-else class="expander"></span><button type="button" class="quiet node" :aria-pressed="selected===row.node.id" @click="select(row.node)"><small>{{row.node.label}}</small><span lang="en">{{lesson.chunks.slice(row.node.start,row.node.end).join('').trim()}}</span></button></div></div>
    <div v-if="selectedNode" class="core" role="status"><strong>{{selectedNode.label}}</strong><p>{{selectedNode.note}}</p></div><p v-else class="sub">点击任意节点，在原句中定位对应片段。</p>
-   <button type="button" :disabled="busy||loading" @click="start(lesson.id)">开始理解检测</button>
+   <button type="button" :disabled="busy||loading" @click="start(lesson.id)">开始理解检测</button><button type="button" class="quiet" :disabled="busy||loading" @click="openLibrary(lesson.id)">收藏此句及解析</button>
   </article>
  </template>
  <template v-else>

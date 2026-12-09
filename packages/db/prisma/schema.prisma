@@ -1016,3 +1016,26 @@ model SentenceStructureAttempt {
  @@index([questionId,createdAt])
  @@index([lessonId,createdAt])
 }
+
+model PersonalSentence {
+ id String @id @default(cuid())
+ key String @unique
+ sentence String
+ title String @default("")
+ source String @default("")
+ version Int @default(0)
+ archivedAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ analyses PersonalSentenceAnalysis[]
+ @@index([archivedAt,updatedAt])
+}
+model PersonalSentenceAnalysis {
+ id String @id @default(cuid())
+ sentenceId String
+ sentence PersonalSentence @relation(fields:[sentenceId],references:[id],onDelete:Restrict)
+ version Int
+ data Json
+ createdAt DateTime @default(now())
+ @@unique([sentenceId,version])
+}
