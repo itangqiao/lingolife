@@ -3,6 +3,7 @@ import { normalizeStoryTerm } from './story-forms';
 import { topicUnits } from './topic-vocabulary-content';
 import { dayWindow, summarizeBreadth } from './breadth-learning';
 import { paceSummary } from './breadth-analytics';
+import { planBreadth } from './breadth-plan';
 export const singleWord=(text:string)=>/^[a-z]+(?:[-'][a-z]+)*$/.test(text);
 export const tokenize=(text:string)=>(text.match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*/g)||[]).map(normalizeStoryTerm);
 type WordEvidence={normalized:string;mastery:string;meaning:string};
@@ -57,7 +58,7 @@ export function analyzeCoverage(text:string,words:Map<string,{known:boolean;mean
 }
 export async function loadLexicalEvidence(db:Prisma.TransactionClient|PrismaClient){
  const [words,lexemes,refs]=await Promise.all([
-  db.word.findMany({select:{normalized:true,mastery:true,meaning:true}}),
+  db.word.findMany({select:{id:true,normalized:true,mastery:true,meaning:true}}),
   db.lexeme.findMany({where:{NOT:{forms:{isEmpty:true}}},select:{normalized:true,forms:true}}),
   db.dictionaryEntryReference.findMany({where:{exchange:{not:''}},select:{normalized:true,exchange:true}})
  ]);
@@ -105,12 +106,13 @@ export async function readVocabularyMilestones(db:PrismaClient,now=new Date()){
   const {words,evidence,aliases,ambiguous}=await loadLexicalEvidence(tx);
   const known=new Set([...evidence].filter(([k,v])=>singleWord(k)&&v.known).map(([k])=>k));
   const headwords=new Set([...known].map(k=>aliases.get(k)??k));
-  const [snapshots,senses,collocations,decisions,imports]=await Promise.all([
+  const [snapshots,senses,collocations,decisions,imports,states]=await Promise.all([
    tx.vocabularyFrequencySnapshot.findMany({orderBy:[{importedAt:'desc'},{id:'asc'}],select:{id:true,sourceKey:true,unit:true,entries:{select:{lexemeKey:true,rank:true},orderBy:{rank:'asc'}}}}),
    tx.wordSense.findMany({where:{archivedAt:null},select:{id:true,fingerprint:true,mastery:true}}),
    tx.wordSenseCollocation.findMany({where:{archivedAt:null,sense:{archivedAt:null}},select:{senseId:true,senseFingerprint:true,mastery:true}}),
    tx.wordBreadthDecision.findMany({where:{createdAt:{gte:new Date(dayWindow(now).start.getTime()-29*86400000),lte:now}},select:{wordId:true,action:true,before:true,after:true,createdAt:true}}),
-   tx.knownVocabularyImport.findMany({orderBy:{createdAt:'desc'},take:10,select:{id:true,sourceName:true,itemCount:true,createdAt:true}})
+   tx.knownVocabularyImport.findMany({orderBy:{createdAt:'desc'},take:10,select:{id:true,sourceName:true,itemCount:true,createdAt:true}}),
+   tx.wordBreadthState.findMany({where:{word:{mastery:'NEW'}},select:{wordId:true,dueAt:true}})
   ]);
   const active=new Map(senses.map(s=>[s.id,s.fingerprint])),valid=collocations.filter(c=>active.get(c.senseId)===c.senseFingerprint);
   const latest=new Map<string,typeof snapshots[number]>();
@@ -120,6 +122,8 @@ export async function readVocabularyMilestones(db:PrismaClient,now=new Date()){
    return {band:i+1,total:rows.length,known:rows.filter(r=>known.has(r.lexemeKey)).length,mapped:s.unit==='lemma'?rows.filter(r=>!known.has(r.lexemeKey)&&headwords.has(r.lexemeKey)).length:0};
   })}));
   const days=Array.from({length:30},(_,i)=>{const date=dayWindow(new Date(now.getTime()-(29-i)*86400000)).date;return {date,...summarizeBreadth(decisions.filter(d=>dayWindow(d.createdAt).date===date))}});
-  return {recorded:words.length,knownForms:known.size,knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length,headwordEstimate:headwords.size,ambiguousForms:ambiguous.size,families:countFamilies(known),themes:themeCoverage(evidence),senses:{total:senses.length,known:senses.filter(s=>s.mastery!=='NEW').length},collocations:{total:valid.length,known:valid.filter(s=>s.mastery!=='NEW').length},milestones:[2000,3000,5000,8000,10000].map(goal=>({goal,known:Math.min(goal,headwords.size)})),bands,days,pace:[7,30].map(n=>paceSummary(decisions,now,n)),imports,notice:'归并词头是有来源的近似口径：仅使用共享词形与 ECDICT 明确屈折关系；歧义/链式映射保持分开。词族覆盖使用现有编辑词族的固定成员快照，逐词确认，不代表所有英语词族。熟词由用户自评，具体义项、搭配和文章理解独立统计。'};
+  const dueByWord=new Map(states.map(s=>[s.wordId,s.dueAt]));
+  const plan=planBreadth(decisions,words.map(w=>{const key=normalizeStoryTerm(w.normalized);return {id:w.id,mastery:w.mastery,meaning:w.meaning,root:singleWord(key)?aliases.get(key)??key:null,dueAt:dueByWord.get(w.id)??null}}),headwords,now);
+  return {plan,recorded:words.length,knownForms:known.size,knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length,headwordEstimate:headwords.size,ambiguousForms:ambiguous.size,families:countFamilies(known),themes:themeCoverage(evidence),senses:{total:senses.length,known:senses.filter(s=>s.mastery!=='NEW').length},collocations:{total:valid.length,known:valid.filter(s=>s.mastery!=='NEW').length},milestones:[2000,3000,5000,8000,10000].map(goal=>({goal,known:Math.min(goal,headwords.size)})),bands,days,pace:[7,30].map(n=>paceSummary(decisions,now,n)),imports,notice:'归并词头是有来源的近似口径：仅使用共享词形与 ECDICT 明确屈折关系；歧义/链式映射保持分开。词族覆盖使用现有编辑词族的固定成员快照，逐词确认，不代表所有英语词族。熟词由用户自评，具体义项、搭配和文章理解独立统计。'};
  },{isolationLevel:'RepeatableRead',timeout:30000});
 }
