@@ -8,7 +8,7 @@ async function refreshRecurrence(){try{recurrence.value=await getRecurrence();re
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
 import type { PersonalTask } from './personal-daily';
 import type { StoryLevel } from './story-dashboard';
-const emit=defineEmits<{go:[page:'banks'|'practice'];task:[task:PersonalTask];story:[target:{chapterId:string;level:StoryLevel}]}>();
+const emit=defineEmits<{go:[page:'banks'|'practice'];task:[task:PersonalTask];story:[target:{chapterId:string;level:StoryLevel;destination:'reading'|'role';senseId?:string}]}>();
 type Word={id:string;mastery:string};
 type Stats={completed:number;correct:number;schedules:{reviews:number}[]};
 type Day={date:string;practice:number;review:number};
