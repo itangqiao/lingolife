@@ -19,7 +19,7 @@ test('reject blank, oversized, loading and duplicate submissions',()=>{
  assert.equal(needsChatLeaveConfirmation(' ',false),false);
 });
 test('content navigation has stable sections and preview belongs to editor',()=>{
- assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','banks','dictionary','edit','assets','cards','assistant','import','quality']);
+ assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','banks','dictionary','contexts','edit','assets','cards','assistant','import','quality']);
  assert.equal(studioSection('preview'),'edit');
  assert.equal(studioSection('quality'),'quality');
 });
@@ -48,3 +48,5 @@ test('batch card production belongs to production and review, not study links',(
  assert.equal(studioSection('cards'),'cards');
  assert.ok(!studioManagementLinks.some(item=>item.route==='chat'));
 });
+
+test('context maintenance is a content resource',()=>{assert.equal(studioGroups.find(g=>g.items.some(i=>i.id==='contexts'))?.title,'内容资源');assert.equal(studioSection('contexts'),'contexts')});

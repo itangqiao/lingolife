@@ -7,6 +7,9 @@ type Item={id:string;wordId:string;part:string;meaning:string;reviewVersion:numb
 type Queue={total:number;items:Item[];candidateScanLimited:boolean};
 const opened=ref(false),busy=ref(false),error=ref(''),notice=ref(''),queue=ref<Queue|null>(null),active=ref<Item|null>(null),example=ref('');
 const dirty=computed(()=>!!example.value.trim());
+function isStudioLocked(){return busy.value}
+function hasStudioDraft(){return dirty.value}
+defineExpose({isStudioLocked,hasStudioDraft});
 const picked=ref<Candidate|null>(null);
 function useCandidate(candidate:Candidate){picked.value=candidate;example.value=candidate.example}
 const chosenSource=computed(()=>picked.value&&picked.value.example===example.value.trim()?picked.value:null);

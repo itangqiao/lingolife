@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import CollocationProductionHistory from './CollocationProductionHistory.vue';
-const props=defineProps<{wordId:string;senseId:string;wordText:string;archived:boolean}>();
+const props=defineProps<{wordId:string;senseId:string;wordText:string;archived:boolean;managementOnly?:boolean}>();
 type Kind='collocation'|'fixed'|'phrasal'|'pattern';
 const kinds:{value:Kind;label:string}[]=[{value:'collocation',label:'常用搭配'},{value:'fixed',label:'固定短语'},{value:'phrasal',label:'短语动词'},{value:'pattern',label:'表达结构'}];
 type Score={attempts:number;correct:number;accuracy:number|null;lastAnsweredAt:string|null};
@@ -20,6 +20,9 @@ function chooseCandidate(c:Candidate){
  editing.value=null;chosenCandidate.value=c;draft.value={...blank(),phrase:c.phrase,sourceExampleId:c.sourceExampleId};
 }
 function useReference(){if(chosenCandidate.value?.referenceMeaning&&(!draft.value.meaning.trim()||window.confirm('替换当前含义草稿？')))draft.value.meaning=chosenCandidate.value.referenceMeaning}
+function isStudioLocked(){return busy.value}
+function hasStudioDraft(){return !!editing.value||!!draft.value.phrase.trim()||!!draft.value.meaning.trim()||!!draft.value.sourceExampleId}
+defineExpose({isStudioLocked,hasStudioDraft});
 const visible=computed(()=>report.value?.items.filter(r=>showArchived.value||!r.archivedAt)??[]);
 const selectedSource=computed(()=>report.value?.sources.find(s=>s.id===draft.value.sourceExampleId)?.text??(editing.value?.sourceExampleId===draft.value.sourceExampleId?editing.value?.sourceText:null));
 const sourceMissing=computed(()=>!!draft.value.sourceExampleId&&!report.value?.sources.some(s=>s.id===draft.value.sourceExampleId));
@@ -67,15 +70,15 @@ function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
    <p v-if="busy" role="status" class="sub">正在处理…</p>
    <template v-if="report">
     <div class="row"><span class="sub">{{report.items.filter(r=>!r.archivedAt).length}} 条有效搭配</span><label class="sub"><input type="checkbox" v-model="showArchived"> 显示归档</label><button class="quiet" type="button" :disabled="busy" @click="run(load)">刷新</button></div>
-    <CollocationProductionHistory :word-id="wordId" :sense-id="senseId" />
-    <section class="chunk-diagnostics" aria-label="搭配学习概况">
+    <CollocationProductionHistory v-if="!managementOnly" :word-id="wordId" :sense-id="senseId" />
+    <section v-if="!managementOnly" class="chunk-diagnostics" aria-label="搭配学习概况">
      <strong>学习概况</strong>
      <div class="chunk-metrics"><div><strong>{{report.summary.due}}</strong><span>已到期</span></div><div><strong>{{report.summary.newCount}}</strong><span>待学习</span></div><div><strong>{{report.summary.scheduled}}</strong><span>已安排</span></div><div><strong>{{report.summary.recallPracticed}} / {{report.summary.active}}</strong><span>已练回忆</span></div></div>
      <p class="sub">填空覆盖 {{report.summary.clozePracticed}} / {{report.summary.active}} · 辨析覆盖 {{report.summary.contrastPracticed}} / {{report.summary.active}} · 造句覆盖 {{report.summary.productionPracticed}} / {{report.summary.active}}；统计截至 {{dateLabel(report.asOf)}}，仅当前有效搭配计入概况。</p>
     </section>
     <article v-for="row in visible" :key="row.id" class="chunk">
      <span class="sub">{{kindLabel(row.kind)}}{{row.archivedAt?' · 已归档':''}}</span><strong>{{row.phrase}}</strong><span>{{row.meaning}}</span>
-     <div class="chunk-evidence">
+     <div v-if="!managementOnly" class="chunk-evidence">
       <p class="sub">{{statusLabel(row.diagnostic.status)}}<template v-if="row.reviewDueAt"> · {{row.diagnostic.status==='paused'?'原计划':'下次'}} {{dateLabel(row.reviewDueAt)}}</template></p>
       <div class="chunk-score"><span>语境填空</span><strong>{{scoreLabel(row.diagnostic.cloze)}}</strong></div>
       <progress v-if="row.diagnostic.cloze.attempts" :value="row.diagnostic.cloze.correct" :max="row.diagnostic.cloze.attempts" aria-label="语境填空正确率"/>
@@ -95,7 +98,7 @@ function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
      <details v-if="row.sourceText"><summary class="sub">例句出处{{row.sourceExample?.sourceLabel?' · '+row.sourceExample.sourceLabel:''}}{{row.sourceExample?.archivedAt?' · 来源已归档':''}}</summary><p>{{row.sourceText}}</p><p v-if="row.sourceExample?.sourceLocation" class="sub">{{row.sourceExample.sourceLocation}}</p></details>
      <span v-else-if="row.corpusEvidence" class="sub">OANC 参考：{{row.corpusEvidence.headword}} · {{row.corpusEvidence.partner}} · {{row.corpusEvidence.count}} 次（收藏时确认）</span>
      <span v-else class="sub">人工录入</span>
-     <label v-if="!archived&&!report.archived&&!row.archivedAt">搭配掌握度（自评，独立于 FSRS） <select :value="row.mastery" :disabled="busy" @change="setMastery(row,$event)"><option value="NEW">½ 星 · 待学</option><option value="PASSIVE">1 星 · 能理解</option><option value="LEARNING">2 星 · 正在运用</option><option value="ACTIVE">3 星 · 能主动使用</option></select></label>
+     <label v-if="!managementOnly&&!archived&&!report.archived&&!row.archivedAt">搭配掌握度（自评，独立于 FSRS） <select :value="row.mastery" :disabled="busy" @change="setMastery(row,$event)"><option value="NEW">½ 星 · 待学</option><option value="PASSIVE">1 星 · 能理解</option><option value="LEARNING">2 星 · 正在运用</option><option value="ACTIVE">3 星 · 能主动使用</option></select></label>
      <div v-if="!archived&&!report.archived" class="row"><button v-if="!row.archivedAt" class="quiet" type="button" :disabled="busy" @click="edit(row)">编辑</button><button class="quiet" type="button" :disabled="busy" @click="archive(row)">{{row.archivedAt?'恢复':'归档'}}</button></div>
     </article>
     <p v-if="!visible.length" class="sub">当前没有搭配记录。</p>

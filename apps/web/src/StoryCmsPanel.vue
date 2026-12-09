@@ -5,6 +5,7 @@ import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
 import SenseCurationPanel from './SenseCurationPanel.vue';
+import ContentStudioContexts from './ContentStudioContexts.vue';
 import { useVocabulary } from './vocabulary-state';
 import { recentStudioDrafts, studioSection as sectionForTab, type StudioLevel as Level, type StudioTab, type ChapterStatus } from './content-studio';
 import StoryIllustration from './StoryIllustration.vue';
@@ -37,6 +38,8 @@ const vocabulary=useVocabulary();
 const {banks:cardBanks,current:currentCardBank,loaded:cardBanksLoaded}=vocabulary;
 const cardBankId=ref<string|null>(null),cardPanel=ref<InstanceType<typeof SenseCurationPanel>|null>(null);
 const cardLocked=computed(()=>cardPanel.value?.isStudioLocked()??false);
+const contextBankId=ref<string|null>(null),contextPanel=ref<InstanceType<typeof ContentStudioContexts>|null>(null);
+const contextLocked=computed(()=>contextPanel.value?.isStudioLocked()??false);
 function refreshCardVocabulary(){void vocabulary.run(vocabulary.refresh)}
 const senseDraft=ref<{lexemeKey:string;text:string;meaning:string;cefr:string;evidence:string;source:string;confirmed:boolean}|null>(null);
 function beginSense(w:Dictionary,s?:Dictionary['senses'][number]){
@@ -103,7 +106,7 @@ const draftTasks=computed(()=>recentStudioDrafts(catalog.value?.chapters||[]));
 const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>c.latest&&!c.latest.publishedAt).length??0}));
 const isNew=computed(()=>detail.value?.latestId===null);
 const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt);
-function allowLeave(){return !busy.value&&!assistantBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
+function allowLeave(){return !busy.value&&!assistantBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&(!contextPanel.value||contextPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
 defineExpose({allowLeave});
 function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
@@ -175,8 +178,10 @@ function openBankDictionary(id:string){
  changeTab('dictionary');
 }
 function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
+function openBankContexts(id:string){contextBankId.value=id;changeTab('contexts')}
 function changeTab(value:typeof tab.value){
- if(assistantBusy.value||busy.value||cardLocked.value)return;
+ if(assistantBusy.value||busy.value||cardLocked.value||contextLocked.value)return;
+ if(tab.value==='contexts'&&value!=='contexts'&&contextPanel.value&&!contextPanel.value.allowStudioLeave())return;
  if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
  if(value==='cards'&&tab.value!=='cards'&&!cardBanksLoaded.value)refreshCardVocabulary();
  tab.value=value;
@@ -203,11 +208,11 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 </script>
 <template>
 <main class="cms">
- <header class="studio-header"><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理台</h1><p>组织学习资源、生产内容与审核发布版本。</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="run(refresh)">刷新目录</button></header>
+ <header class="studio-header"><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理台</h1><p>组织学习资源、生产内容与审核发布版本。</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked||contextLocked" @click="run(refresh)">刷新目录</button></header>
  <p v-if="error" class="notice error" role="alert">{{error}}</p><p v-if="message" class="notice" role="status">{{message}}</p>
  <section v-if="!connected" class="panel login"><p class="sub">{{busy?'正在打开内容工作台…':'工作台暂时无法连接，请检查本地服务。'}}</p><button v-if="!busy" class="quiet" @click="connect">重试</button></section>
  <template v-else>
- <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked" @navigate="changeTab"/>
+ <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked||contextLocked" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
  <ContentStudioAssistant v-show="tab==='assistant'" :disabled="busy" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab"/>
  <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy" :draft-tasks="draftTasks" @navigate="changeTab" @browse="browseChapters" @open-chapter="editQualityChapter"/>
@@ -229,7 +234,8 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
- <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary" @cards="openBankCards"/>
+ <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary" @cards="openBankCards" @contexts="openBankContexts"/>
+ <ContentStudioContexts v-else-if="tab==='contexts'" ref="contextPanel" :initial-bank-id="contextBankId" @saved="refreshCardVocabulary"/>
  <template v-else-if="tab==='cards'">
   <section v-if="!cardBanksLoaded" class="panel"><p class="sub" role="status">{{vocabulary.busy.value?'正在读取词库…':vocabulary.error.value||'词库尚未加载。'}}</p><button type="button" class="quiet" :disabled="vocabulary.busy.value" @click="refreshCardVocabulary">刷新词库</button></section>
   <section v-else-if="!cardBanks.length" class="panel"><h2>尚无可建卡的词库</h2><p class="sub">先导入目标词库，再从待建卡队列生成个人义项。</p><button type="button" class="quiet" @click="changeTab('banks')">进入词库管理</button></section>
