@@ -30,7 +30,7 @@ export function learnerDifficulty(text:string,words:LearnerWord[],tokens:MorphTo
   if(root&&root!==surface){const list=lemmas.get(root)||[];list.push(w);lemmas.set(root,list)}
  }
  const counts={recognized:0,newTokens:0,unassessed:0,unrecorded:0,inferredRecognized:0,inferredNew:0,conflicting:0};
- const review=new Map<string,{text:string;count:number;kind:ReviewKind;lemma:string|null}>();
+ const reviewMap=new Map<string,{text:string;count:number;kind:ReviewKind;lemma:string|null}>();
  for(const t of tokens){
   let matched:LearnerWord[]=[],isInferred=false;
   if(strict){
@@ -49,7 +49,7 @@ export function learnerDifficulty(text:string,words:LearnerWord[],tokens:MorphTo
   else if(statuses.has('NEW')){if(isInferred){counts.inferredNew++;kind='inferred-new'}else{counts.newTokens++;kind='new'}}
   else if(['PASSIVE','LEARNING','ACTIVE'].some(s=>statuses.has(s))){if(isInferred)counts.inferredRecognized++;else counts.recognized++}
   else{counts.unassessed++;kind='unassessed'}
-  if(kind){const key=JSON.stringify([t.text,kind,t.lemma]);const old=review.get(key);if(old)old.count++;else review.set(key,{text:t.text,count:1,kind,lemma:isInferred?t.lemma:null})}
+  if(kind){const key=JSON.stringify([t.text,kind,t.lemma]);const old=reviewMap.get(key);if(old)old.count++;else reviewMap.set(key,{text:t.text,count:1,kind,lemma:isInferred?t.lemma:null})}
  }
  const total=tokens.length,percent=(n:number)=>total?Math.round(1000*n/total)/10:0;
  const exactRecorded=counts.recognized+counts.newTokens;
@@ -64,7 +64,7 @@ export function learnerDifficulty(text:string,words:LearnerWord[],tokens:MorphTo
   if(!recommendations.length)recommendations.push('现有词汇记录显示可尝试阅读；仍需结合句法、语境和阅读理解自评。');
  }
  const reviewOrder:Record<ReviewKind,number>={new:0,'inferred-new':1,unassessed:2,conflicting:3,unrecorded:4};
- const review=[...review.values()].sort((a,b)=>reviewOrder[a.kind]-reviewOrder[b.kind]||b.count-a.count||a.text.localeCompare(b.text)).slice(0,20);
+ const review=[...reviewMap.values()].sort((a,b)=>reviewOrder[a.kind]-reviewOrder[b.kind]||b.count-a.count||a.text.localeCompare(b.text)).slice(0,20);
  return {total,...counts,recordedPercent:percent(exactRecorded),recognizedPercent:percent(counts.recognized),newPercent:percent(counts.newTokens),unassessedPercent:percent(counts.unassessed),unrecordedPercent:percent(counts.unrecorded),estimatedRecordedPercent:percent(estimatedRecorded),inferredPercent:percent(counts.inferredRecognized+counts.inferredNew),conflictingPercent:percent(counts.conflicting),review,recommendations,notice:strict?'精确词形优先；推断词形须有词性兼容的个人词条。空释义、未收录词与冲突记录分开统计，均不自动判为生词。认识记录不等于已理解当前语境义项。建议阈值是产品启发式，不是实测 i+1 或 CEFR 等级。':'按个人词级记录计算精确匹配与词形推断；认识记录不等于已理解当前语境义项。'};
 }
 export async function auditLearnerDifficulty(db:PrismaClient,text:string){
