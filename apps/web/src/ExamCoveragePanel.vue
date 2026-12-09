@@ -6,7 +6,7 @@ const emit=defineEmits<{open:[query:Record<string,string>] ;banks:[]}>();
 const coverage=computed(()=>examCoverage(props.banks,props.words));
 const expanded=ref(false);
 function percentText(value:number|null){return value===null?'—':value.toFixed(1)+'%'}
-const sourceLabels={source:'已识别原始来源',group:'派生词库',custom:'自定义考试词库'} as const;
+const sourceLabels={source:'名称匹配的来源词表',group:'派生词库',custom:'自定义考试词库'} as const;
 </script>
 <template>
  <section class="panel exam-coverage" aria-label="考试词库覆盖率">
@@ -31,7 +31,7 @@ const sourceLabels={source:'已识别原始来源',group:'派生词库',custom:'
      <button v-if="source.missingMeaning" class="exam-link" type="button" @click="emit('open',{source:source.key,readiness:'missing'})">待补释义 {{source.missingMeaning}} →</button>
     </article>
    </div>
-   <p class="sub exam-note">按当前已收录的来源及考试标签计算；共同词汇在各考试内分别计入，合计只计一次。覆盖率表示自评掌握度，不代表考试大纲完整度、真题频率或成绩。</p>
+   <p class="sub exam-note">按当前已收录的来源及考试标签计算；名称匹配不验证原始文件完整性。共同词汇在各考试内分别计入，合计只计一次。覆盖率表示自评掌握度，不代表考试大纲完整度、真题频率或成绩。</p>
   </template>
  </section>
 </template>
