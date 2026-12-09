@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
+import ErrorDrillPanel from './ErrorDrillPanel.vue';
 type Kind='grammar'|'collocation'|'meaning'|'register'|'spelling';
 type Issue={id:string;index:number;kind:Kind;quote:string;replacement:string;reason:string;start:number;end:number;status:'pending'|'accepted'|'dismissed';createdAt:string;reviewedAt:string|null};
 type Diagnosis={id:string;attemptId:string;provider:'api'|'codex';summary:string;revision:string;issues:Issue[];createdAt:string};
@@ -9,6 +10,8 @@ const props=defineProps<{attemptId?:string;original?:string}>();
 const emit=defineEmits<{back:[];busy:[value:boolean]}>();
 const labels:Record<Kind,string>={grammar:'语法',collocation:'搭配',meaning:'语义',register:'语域',spelling:'拼写'};
 const diagnosis=ref<Diagnosis|null>(null),archive=ref<Archive|null>(null),filter=ref<Kind|'all'>('all'),provider=ref<'api'|'codex'>('codex'),consent=ref(false),loading=ref(true),busy=ref(false),error=ref(''),notice=ref('');
+const drillsOpen=ref(false),drillBusy=ref(false);
+watch(drillBusy,value=>emit('busy',value),{flush:'sync'});
 const entries=computed(()=>archive.value?.entries.filter(x=>filter.value==='all'||x.kind===filter.value)||[]);
 let active=true,epoch=0;
 watch(busy,value=>emit('busy',value),{flush:'sync'});
@@ -36,7 +39,8 @@ async function review(issue:Issue,status:'accepted'|'dismissed'){
 onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',false)});
 </script>
 <template>
-<section class="diagnostic-panel" :aria-label="attemptId?'智能改写诊断':'个人表达错误档案'">
+<ErrorDrillPanel v-if="drillsOpen" @back="drillsOpen=false" @busy="drillBusy=$event"/>
+<section v-else class="diagnostic-panel" :aria-label="attemptId?'智能改写诊断':'个人表达错误档案'">
  <div class="row diagnostic-controls"><h3>{{attemptId?'智能改写诊断':'个人表达错误档案'}}</h3><button type="button" class="quiet" :disabled="busy" @click="emit('back')">返回</button><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p><p v-if="loading" role="status" class="sub">正在读取诊断记录…</p>
  <template v-if="attemptId">
@@ -60,6 +64,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',fal
   </template>
  </template>
  <template v-else-if="archive">
+  <button type="button" :disabled="busy||loading" @click="drillsOpen=true">个人错误专项训练</button>
   <p class="sub">仅统计用户确认的建议；AI 提议、待审核和忽略项分别保留。确认数量代表已记录的建议次数，不代表错误率。</p>
   <div class="archive-stats"><button type="button" class="quiet" :aria-pressed="filter==='all'" @click="filter='all'">全部类别</button><button v-for="count in archive.counts" :key="count.kind" type="button" class="quiet" :aria-pressed="filter===count.kind" @click="filter=count.kind"><strong>{{labels[count.kind]}}</strong><small>已确认 {{count.accepted}} · 待审核 {{count.pending}} · 忽略 {{count.dismissed}}</small></button></div>
   <p class="sub">最近 100 条已确认建议（当前类别筛选）</p><p v-if="!entries.length" class="sub">暂无符合条件的确认记录。</p>

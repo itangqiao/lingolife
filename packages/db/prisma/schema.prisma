@@ -942,6 +942,27 @@ model RewriteDiagnosticIssue {
  status String @default("pending")
  createdAt DateTime @default(now())
  reviewedAt DateTime?
+ drillAttempts ErrorDrillAttempt[]
  @@unique([diagnosticId,index])
  @@index([status,kind])
+}
+
+model ErrorDrillAttempt {
+ id String @id
+ issueId String
+ issue RewriteDiagnosticIssue @relation(fields:[issueId],references:[id],onDelete:Restrict)
+ kind String
+ mode String
+ questionId String
+ prompt String
+ options String[]
+ answer Int
+ explanation String
+ example String
+ selected Int?
+ correct Boolean?
+ createdAt DateTime @default(now())
+ answeredAt DateTime?
+ @@index([issueId,createdAt])
+ @@index([mode,questionId,answeredAt])
 }
