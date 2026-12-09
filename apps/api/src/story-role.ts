@@ -50,7 +50,7 @@ export async function createRoleSession(db:PrismaClient,level:PublishedLevel,inp
   if(!personal)throw new BadRequestException('指定个人义项不存在或已归档');
   const lexemeKey=personal.word.lexemeKey||normalizeStoryTerm(personal.word.text);
   const candidates=await db.storyRevisionTarget.findMany({where:{revisionId:revision.revisionId},select:{surface:true,senseId:true,sense:{select:{lexemeKey:true,meaning:true}}}});
-  const meaningKey=(value:string)=>value.normalize('NFKC').trim().replace(/\\s+/gu,' ').toLocaleLowerCase('en-US');
+  const meaningKey=(value:string)=>value.normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('en-US');
   const match=candidates.find(t=>t.sense.lexemeKey===lexemeKey&&meaningKey(t.sense.meaning)===meaningKey(personal.meaning));
   if(!match)throw new BadRequestException('该义项没有对应的本章目标词，无法创建精准角色练习');
   if(!targets.some(t=>t.senseId===match.senseId))targets.push({senseId:match.senseId,text:match.surface,meaning:match.sense.meaning});
