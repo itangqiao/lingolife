@@ -133,7 +133,7 @@ export class AppController {
   @Post('reading/:id/radar') async saveRadar(@Param('id') id:string,@Body() dto:RadarPlanDto){return saveReadingRadar(this.db,id,dto);}
   @Post('reading/:id/radar/:planId/meaning') async radarMeaning(@Param('id') id:string,@Param('planId') planId:string,@Body() dto:RadarMeaningDto){return fillRadarMeaning(this.db,id,planId,dto);}
   @Get('reading/:id/coverage') async documentCoverage(@Param('id') id:string){return readDocumentCoverage(this.db,id);}
-  @Get('reading') async readingList() { return this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true,generation:true},orderBy:{updatedAt:'desc'}}); }
+  @Get('reading') async readingList() { return this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true,generation:true,seriesKey:true,chapterIndex:true},orderBy:{updatedAt:'desc'}}); }
   @Get('reading/:id') async readingGet(@Param('id') id:string) { const document=await this.db.readingDocument.findUnique({where:{id}}); if(!document)throw new NotFoundException('阅读材料不存在'); return document; }
   @Post('reading') async readingCreate(@Body() dto:ReadingDto) { if(!dto.name.trim()||!dto.text.trim())throw new BadRequestException('材料名称和正文不能为空'); return this.db.readingDocument.create({data:{name:dto.name.trim(),text:dto.text.trim()}}); }
   @Post('reading/from-backup/:id') async readingFromBackup(@Param('id') id:string) {
