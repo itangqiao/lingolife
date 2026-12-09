@@ -40,13 +40,13 @@ function finish(){
 <template>
  <section class="panel personal-quiz" aria-label="义项辨析和语境填空">
   <h2>义项实战</h2>
-  <p class="sub">使用已维护的个人义项及例句生成客观题；独立判分，不改变星级和 FSRS。</p>
+  <p class="sub">使用主例句与有效辅助语境轮换生成客观题；独立判分，不改变星级和 FSRS。</p>
   <template v-if="!started">
    <div class="quiz-fields">
     <label>词库范围 <select v-model="scope" :disabled="busy||!!props.senseId"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
     <label>练习方式 <select v-model="mode" :disabled="busy"><option value="mixed">混合训练</option><option value="meaning">同词多义辨析</option><option value="blank">语境原形填空</option></select></label>
    </div>
-   <p v-if="props.senseId" class="sub">指定义项实战 · 同词其他义项仍可用于辨析选项。</p><p class="sub">每轮最多 {{props.limit??10}} 题；优先最近 500 条答题记录中该题型最后答错的义项，其次安排未见记录。个人例句和释义仍需人工核对。</p>
+   <p v-if="props.senseId" class="sub">指定义项实战 · 同词其他义项仍可用于辨析选项。</p><p class="sub">每轮最多 {{props.limit??10}} 题；优先最近 500 条答题记录中该题型最后答错的义项，其次安排未见记录。同一义项、题型优先选择近期未答过的语境，再选择最久未练习的语境。每轮每个义项最多一题。个人例句和释义仍需人工核对。</p>
    <button type="button" :disabled="busy" @click="start">开始实战</button>
   </template>
   <template v-else>

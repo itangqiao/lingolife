@@ -604,6 +604,8 @@ model WordSenseReview {
 model WordSenseQuiz {
   id String @id
   senseId String
+  exampleId String?
+  contextExample WordSenseExample? @relation(fields: [exampleId], references: [id], onDelete: Restrict)
   kind String
   wordText String
   part String
@@ -618,10 +620,12 @@ model WordSenseQuiz {
   answeredAt DateTime?
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   @@index([senseId, kind, answeredAt])
+  @@index([exampleId, answeredAt])
 }
 
 model WordSenseExample {
   id String @id @default(cuid())
+  quizItems WordSenseQuiz[]
   senseId String
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   senseFingerprint String
