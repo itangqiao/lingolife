@@ -10,6 +10,7 @@ import { ShadowingController } from './shadowing-controller';
 import { ConnectedSpeechController } from './connected-speech-controller';
 import { IntensiveListeningController } from './intensive-listening-controller';
 import { MediaVocabularyController } from './media-vocabulary-controller';
+import { WordFamilyController } from './word-family-controller';
 import { ChatSessions, ChatSessionsController } from './chat-sessions';
-@Module({ controllers: [AppController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController], providers: [Database, ChatSessions, StoryCmsGuard] })
+@Module({ controllers: [AppController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController], providers: [Database, ChatSessions, StoryCmsGuard] })
 export class AppModule {}

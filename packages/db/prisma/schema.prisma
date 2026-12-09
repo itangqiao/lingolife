@@ -778,3 +778,43 @@ model WordSenseCollocation {
   @@index([senseId, archivedAt])
   @@index([sourceExampleId])
 }
+
+model WordFamily {
+ id String @id @default(cuid())
+ root String
+ normalized String @unique
+ label String
+ source String
+ createdAt DateTime @default(now())
+ members WordFamilyMember[]
+}
+model WordFamilyMember {
+ id String @id @default(cuid())
+ familyId String
+ text String
+ normalized String
+ part String
+ meaning String
+ collocation String @default("")
+ example String
+ source String
+ createdAt DateTime @default(now())
+ family WordFamily @relation(fields:[familyId],references:[id],onDelete:Restrict)
+ attempts WordFamilyAttempt[]
+ @@unique([familyId,normalized])
+ @@index([normalized])
+}
+model WordFamilyAttempt {
+ id String @id
+ memberId String
+ familyId String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ createdAt DateTime @default(now())
+ member WordFamilyMember @relation(fields:[memberId],references:[id],onDelete:Restrict)
+ @@index([familyId,createdAt])
+ @@index([memberId,createdAt])
+}
