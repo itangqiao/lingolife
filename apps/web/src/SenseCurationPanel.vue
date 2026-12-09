@@ -2,6 +2,7 @@
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, selectedDraftRows, deselectDraftAt, type DraftEntry } from './curation-drafts';
 import SenseExampleQueue from './SenseExampleQueue.vue';
+import { filterQualityRows, qualityFilters, type QualityFilter } from './curation-quality-filter';
 import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut } from './curation-batch';
 type Bank={id:string;name:string;words:unknown[]};
 type Profile={headword:string;pos:string;cefr:string;sourceId:string;source:{title:string;version:string;sourceUrl:string;attribution:string}};
@@ -26,8 +27,9 @@ const reviewKey=(row:{wordId:string;index:number;draft:Draft})=>JSON.stringify([
 const previewOpen=ref(false),previewHeading=ref<HTMLElement|null>(null),savedBank=ref('');
 type QualityReport={rows:{index:number;wordId:string;issues:{code:string;message:string}[]}[];summary:{checked:number;flagged:number;existing:number;nearDuplicate:number;glossGroup:number;missingExample:number;exampleFormat:number}};
 const quality=ref<QualityReport|null>(null),qualityBusy=ref(false),qualityError=ref(''),qualityAccepted=ref(false);
+const qualityFilter=ref<QualityFilter>('all');
 let qualityVersion=0;
-function resetQuality(){qualityVersion++;quality.value=null;qualityBusy.value=false;qualityError.value='';qualityAccepted.value=false}
+function resetQuality(){qualityFilter.value='all';qualityVersion++;quality.value=null;qualityBusy.value=false;qualityError.value='';qualityAccepted.value=false}
 const cachedDrafts=ref<DraftEntry[]>([]),storageWarning=ref(''),renameWarning=ref('');
 const bankDrafts=computed(()=>cachedDrafts.value.filter(entry=>entry.bankId===bankId.value));
 const baseline=new Map<string,string>();
@@ -72,6 +74,11 @@ const reviewRemaining=computed(()=>reviewRows.value.filter(row=>!skipped.value.i
 const activeReview=computed(()=>reviewRemaining.value[0]??null);
 const reviewWord=computed(()=>result.value?.items.find(item=>item.word.id===activeReview.value?.wordId));
 const previewCounts=computed(()=>batchPreviewCounts(selectedItems.value));
+const qualityOptions=computed(()=>qualityFilters.map(option=>({...option,count:filterQualityRows(quality.value?.rows||[],option.value).length})));
+const visiblePreviewRows=computed(()=>{
+ const indices=quality.value?filterQualityRows(quality.value.rows,qualityFilter.value).map(row=>row.index):selectedItems.value.map((_,index)=>index);
+ return indices.flatMap(index=>{const item=selectedItems.value[index],row=selectedRows.value[index];return item&&row?[{index,item,row,issues:quality.value?.rows[index]?.issues||[]}]:[]});
+});
 async function startReview(){if(!canLeavePage())return;skipped.value=[];reviewOpen.value=true;await nextTick();reviewPanel.value?.focus()}
 function reviewAction(action:'approve'|'skip'){
  if(!canLeavePage()||!activeReview.value)return;
@@ -102,6 +109,15 @@ function deselectRow(row:ReturnType<typeof selectedDraftRows>[number]){
   if(!next){error.value='草稿已变化，请重新核对待提交清单。';return}
   if(onPage)drafts.value[entry.wordId]=next;
   else persistDraft({...entry,drafts:next});
+}
+async function excludePreviewRows(indices:readonly number[]){
+  if(!canLeavePage()||!previewOpen.value||!quality.value||qualityBusy.value||!indices.length)return;
+  const snapshot=selectedRows.value;
+  const targets=[...new Set(indices)].map(index=>snapshot[index]);
+  if(targets.some(row=>!row))return;
+  if(targets.length>1&&!window.confirm('取消这 '+targets.length+' 条草稿的勾选？内容保留，剩余草稿将重新预检。'))return;
+  for(const row of targets)deselectRow(row);
+  if(canSave.value)await openPreview();
 }
 function clearBankSelection(){if(!canLeavePage()||!window.confirm('取消当前词库所有跨页选择？草稿内容保留。'))return;clearSelection();for(const entry of [...bankDrafts.value])if(entry.drafts.some(d=>d.selected))persistDraft({...entry,drafts:entry.drafts.map(d=>({...d,selected:false}))});}
 async function runQuality(){
@@ -334,8 +350,16 @@ async function save(){
           <strong>质量预检 · 已检查 {{quality.summary.checked}} 条，{{quality.summary.flagged}} 条有提示</strong>
           <p class="sub">已有/归档重复 {{quality.summary.existing}} · 疑似重复 {{quality.summary.nearDuplicate}} · 多组释义 {{quality.summary.glossGroup}} · 待补例句 {{quality.summary.missingExample}} · 例句格式 {{quality.summary.exampleFormat}}</p>
           <p class="sub">规则仅提供核对线索；词义是否独立、例句是否符合具体释义与难度仍由你判断。</p>
+          <div class="row quality-filters" aria-label="按质量提示筛选">
+            <button v-for="option in qualityOptions" :key="option.value" type="button" class="quiet" :aria-pressed="qualityFilter===option.value" :disabled="saving||!option.count" @click="qualityFilter=option.value">{{option.label}} {{option.count}}</button>
+          </div>
+          <div class="row quality-filters"><span class="sub">当前显示 {{visiblePreviewRows.length}} / {{selectedItems.length}} 条；筛选仅影响显示。</span>
+            <button v-if="qualityFilter!=='all'&&qualityFilter!=='clean'&&visiblePreviewRows.length" type="button" class="quiet" :disabled="saving||exampleQueueOpen" @click="excludePreviewRows(visiblePreviewRows.map(row=>row.index))">取消当前筛选中的选择</button>
+          </div>
         </section>
-        <div class="curation-preview-list"><article v-for="(item,index) in selectedItems" :key="index" class="curation-preview-row"><strong>{{item.expectedText}} · {{item.part}}</strong><span>{{item.meaning}}</span><span class="sub">{{item.example||'待补例句'}}</span><span v-for="issue in quality?.rows[index]?.issues||[]" :key="issue.code" class="sub">{{issue.message}}</span></article></div>
+        <div class="curation-preview-list"><article v-for="entry in visiblePreviewRows" :key="entry.index" class="curation-preview-row"><strong>{{entry.item.expectedText}} · {{entry.item.part}}</strong><span>{{entry.item.meaning}}</span><span class="sub">{{entry.item.example||'待补例句'}}</span><span v-for="issue in entry.issues" :key="issue.code" class="sub">{{issue.message}}</span>
+          <div class="row" v-if="quality"><button type="button" class="quiet" :disabled="saving||exampleQueueOpen" @click="openCachedDraft(entry.row.entry)">搜索定位并修改</button><button type="button" class="quiet" :disabled="saving||exampleQueueOpen" @click="excludePreviewRows([entry.index])">取消此条选择</button></div>
+        </article></div>
         <p class="sub">需要排除个别草稿时，可返回上方跨页待提交清单取消选择，再次预检。</p>
         <label v-if="quality?.summary.flagged" class="curation-check"><input v-model="qualityAccepted" type="checkbox" :disabled="saving">已核对提示，确认按当前草稿提交</label>
         <div class="row"><button type="button" class="quiet" :disabled="saving" @click="closePreview">返回修改</button><button type="button" :disabled="!canConfirm" @click="save">{{saving?'正在保存…':'确认写入数据库'}}</button></div>
@@ -354,6 +378,7 @@ async function save(){
 .curation-cache-row span{flex:1;min-width:100px;overflow-wrap:anywhere}
 .curation-preview{border:1px solid #8884;border-radius:10px;padding:14px;margin-top:14px;min-width:0}
 .quick-review:focus-visible{outline:2px solid #5268d8;outline-offset:3px}.quick-review .row{justify-content:flex-start;align-items:center}.quick-review h3{margin:12px 0 6px}.quality-report{padding:12px;border:1px solid #8884;border-radius:8px;margin-top:12px;overflow-wrap:anywhere}.curation-preview-list{max-height:340px;overflow:auto;margin:12px 0}
+.quality-filters{margin-top:8px;justify-content:flex-start!important;align-items:center}.quality-filters button[aria-pressed="true"]{font-weight:700;outline:1px solid currentColor;outline-offset:1px}
 .curation-preview-row{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid #8883;overflow-wrap:anywhere}
 .curation-preview .row{justify-content:flex-end;flex-wrap:wrap}
 .curation-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
