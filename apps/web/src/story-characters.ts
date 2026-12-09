@@ -2,9 +2,10 @@ export type StoryLevel = 'A2' | 'B1' | 'B2';
 export type StoryMood = 'neutral' | 'happy' | 'focused' | 'concerned';
 export type StoryPose = 'standing' | 'wave' | 'thinking' | 'working';
 export type HairStyle = 'short' | 'bob' | 'wavy' | 'long' | 'curly';
+export type StoryCharacterId = 'learner' | 'mia' | 'alex' | 'ben' | 'sam' | 'eva' | 'tom' | 'leila' | 'leo' | 'nina' | 'daniel' | 'olivia';
 
 export type StoryCharacterProfile = {
-  id: string;
+  id: StoryCharacterId;
   name: string;
   role: string;
   skin: string;
@@ -77,9 +78,7 @@ export const storyCharacters = {
     skin: '#f0c9a7', hair: '#8b6547', hairStyle: 'long',
     clothing: '#6d9279', accent: '#a96854', mood: 'happy', pose: 'thinking'
   }
-} as const satisfies Record<string, StoryCharacterProfile>;
-
-export type StoryCharacterId = keyof typeof storyCharacters;
+} as const satisfies Record<StoryCharacterId, StoryCharacterProfile>;
 
 const castByLevel: Record<StoryLevel, StoryCharacterId[]> = {
   A2: ['learner', 'mia', 'alex', 'ben', 'sam', 'eva'],
