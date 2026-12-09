@@ -77,7 +77,7 @@ test('new vocabulary and information acquisition modules have direct links',asyn
     assert.equal(pageFromName(name),name);
   }
   assert.equal(routeViewKey('words','/vocabulary'),routeViewKey('sprint','/vocabulary/sprint'));
-  for(const name of ['words','sprint','reading-lab','story','cms'])assert.equal(requiresLeaveCheck(name),true);
+  for(const name of ['words','sprint','reading-lab','story','cms','chat'])assert.equal(requiresLeaveCheck(name),true);
   assert.equal(requiresLeaveCheck('growth'),false);
 });
 test('unrelated chapter parameters and malformed task limits are ignored',()=>{

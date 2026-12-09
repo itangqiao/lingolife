@@ -72,7 +72,7 @@ def run(browser):
         expect(page).to_have_title("页面未找到 · LingoLife")
         sidebar(page, "我的词汇").click()
         path_is(page, "/vocabulary")
-        heading(page, "我的词汇库")
+        heading(page, "我的词汇")
         expect(sidebar(page, "我的词汇")).to_have_attribute("aria-current", "location")
         print("PASS unknown route, lazy navigation, title, sidebar")
 
@@ -86,7 +86,7 @@ def run(browser):
         expect(page).to_have_title("万词速览 · LingoLife")
         expect(page.get_by_role("button", name="开始学习", exact=True)).to_be_enabled()
         sidebar(page, "我的词汇").click()
-        heading(page, "我的词汇库")
+        heading(page, "我的词汇")
         print("PASS legacy redirect, query preservation, reload, breadcrumb")
 
         page.get_by_role("button", name="＋ 添加词汇", exact=True).click()
@@ -135,7 +135,7 @@ def run(browser):
         assert parse_qs(urlsplit(page.url).query).get("q") == ["fixture"]
         page.go_forward()
         path_is(page, "/vocabulary")
-        heading(page, "我的词汇库")
+        heading(page, "我的词汇")
         print("PASS bank filters, reload, back and forward")
 
         page.goto(BASE + "/wordbooks#bank-management")

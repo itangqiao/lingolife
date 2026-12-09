@@ -1,51 +1,100 @@
 <script setup lang="ts">
-import BreadthGaps from './BreadthGaps.vue';
-import { readFrequencyTarget } from './frequency-route';
-import WordFamilyPanel from './WordFamilyPanel.vue';
 import MasteryRating from './MasteryRating.vue';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { readFrequencyTarget } from './frequency-route';
 import type { Page } from './route-state';
 import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { breadthShortcut } from './breadth-shortcuts';
 import { BREADTH_CHECKPOINT_KEY, parseCheckpoint, restoreRows, appendUnique, type Checkpoint } from './breadth-checkpoint';
 import { useWordSpeech } from './use-word-speech';
 import MediaCaptureHistory from './MediaCaptureHistory.vue';
+import WordFamilyPanel from './WordFamilyPanel.vue';
 import VocabularyTags from './VocabularyTags.vue';
 import CorpusCollocationReference from './CorpusCollocationReference.vue';
 import DictionaryReference from './DictionaryReference.vue';
 import KnownWordImport from './KnownWordImport.vue';
 import BreadthExpansion from './BreadthExpansion.vue';
+import BreadthGaps from './BreadthGaps.vue';
+import BreadthPool from './BreadthPool.vue';
 import { buildVocabularyTags, bankLabel, collectionPriority, hasMeaning, type VocabularyBank } from './vocabulary-tags';
 const props=defineProps<{banks:VocabularyBank[]}>();
-const route=useRoute();
 const {supported:audioSupported,locale,voiceLabel,playing,error:audioError,spokenText,play,stop}=useWordSpeech();
 function speakWord(text:string){if(playing.value&&spokenText.value===text)stop();else play(text)}
 const tagIndex=computed(()=>buildVocabularyTags(props.banks));
 const tagFilter=ref('all'),readiness=ref('all'),priority=ref(true),page=ref(1);
+const route=useRoute();
+const alphabetic=ref(false),detailId=ref<string|null>(null),selection=ref<string[]>([]),bulkNotice=ref('');
 type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';type Word={id:string;text:string;meaning:string;part:string;phonetic:string;example:string;mastery:Mastery};
 const emit=defineEmits<{review:[id:string];refresh:[]}>();
 const words=ref<Word[]>([]),query=ref(''),filter=ref('all'),editing=ref<Word|null>(null),adding=ref(false),busy=ref(false),error=ref('');const form=ref({text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW' as Mastery});
-const matching=computed(()=>words.value.filter(w=>(tagFilter.value==='all'||(tagFilter.value==='exam:both'?['exam:雅思','exam:考研'].every(key=>tagIndex.value.get(w.id)?.some(t=>t.key===key)):tagIndex.value.get(w.id)?.some(t=>t.key===tagFilter.value)))&&(filter.value==='all'||w.mastery===filter.value)&&`${w.text} ${w.meaning}`.toLowerCase().includes(query.value.toLowerCase())));
+const matching=computed(()=>words.value.filter(w=>(tagFilter.value==='all'||(tagFilter.value==='exam:both'?['exam:雅思','exam:考研'].every(key=>tagIndex.value.get(w.id)?.some(t=>t.key===key)):tagIndex.value.get(w.id)?.some(t=>t.key===tagFilter.value)))&&(filter.value==='all'||w.mastery===filter.value)&&`${w.text} ${w.meaning} ${w.part} ${w.phonetic}`.toLowerCase().includes(query.value.trim().toLowerCase())));
 const readyCount=computed(()=>matching.value.filter(hasMeaning).length);
 const visible=computed(()=>{
  const rows=matching.value.filter(w=>readiness.value==='all'||(readiness.value==='ready'?hasMeaning(w):!hasMeaning(w)));
- return priority.value?rows.sort((a,b)=>collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)):rows;
+ return priority.value?rows.sort((a,b)=>collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)||a.id.localeCompare(b.id)):alphabetic.value?rows.sort((a,b)=>a.text.localeCompare(b.text)||a.id.localeCompare(b.id)):rows;
 });
-const paged=computed(()=>visible.value.slice((page.value-1)*100,page.value*100));
-const pageCount=computed(()=>Math.max(1,Math.ceil(visible.value.length/100)));
-watch([query,filter,tagFilter,readiness,priority],()=>page.value=1);
+const pageSize=ref(50), wordsLoading=ref(false), editorPanel=ref<HTMLElement|null>(null);
+const masteryFilters=[{value:'all',label:'全部词汇',stars:''},{value:'NEW',label:'生词',stars:'☆☆☆'},{value:'PASSIVE',label:'能理解',stars:'★☆☆'},{value:'LEARNING',label:'正在运用',stars:'★★☆'},{value:'ACTIVE',label:'主动使用',stars:'★★★'}] as const;
+const masteryCounts=computed(()=>{const counts={all:words.value.length,NEW:0,PASSIVE:0,LEARNING:0,ACTIVE:0};for(const word of words.value)counts[word.mastery]++;return counts});
+const hasFilters=computed(()=>!!query.value||filter.value!=='all'||tagFilter.value!=='all'||readiness.value!=='all');
+const paged=computed(()=>visible.value.slice((page.value-1)*pageSize.value,page.value*pageSize.value));
+const pageCount=computed(()=>Math.max(1,Math.ceil(visible.value.length/pageSize.value)));
+const pageStart=computed(()=>visible.value.length?(page.value-1)*pageSize.value+1:0);
+const pageEnd=computed(()=>Math.min(page.value*pageSize.value,visible.value.length));
+watch([query,filter,tagFilter,readiness,priority,alphabetic,pageSize],()=>page.value=1);
+watch([query,filter,tagFilter,readiness,priority,alphabetic,pageSize,page],()=>{detailId.value=null;selection.value=[]});
+function applyLinkFilters(){
+ if(route.name!=='words')return;
+ const {mastery,source,readiness:state,q}=route.query;
+ filter.value=typeof mastery==='string'&&masteryFilters.some(item=>item.value===mastery)?mastery:'all';
+ tagFilter.value=typeof source==='string'&&(['exam:雅思','exam:考研','exam:both'].includes(source)||source.startsWith('bank:'))?source:'all';
+ readiness.value=state==='ready'||state==='missing'?state:'all';
+ query.value=typeof q==='string'?q.slice(0,200):'';
+}
+watch(()=>route.query,applyLinkFilters);
+const selectable=computed(()=>paged.value.filter(w=>w.mastery==='NEW'));
+const selectedWords=computed(()=>selectable.value.filter(w=>selection.value.includes(w.id)));
+const allSelected=computed(()=>selectable.value.length>0&&selectedWords.value.length===selectable.value.length);
+function toggleSelection(id:string,checked:boolean){if(busy.value)return;bulkNotice.value='';selection.value=checked?[...new Set([...selection.value,id])]:selection.value.filter(x=>x!==id)}
+function togglePageSelection(){if(busy.value)return;bulkNotice.value='';selection.value=allSelected.value?[]:selectable.value.map(w=>w.id)}
+function toggleWordDetail(id:string){detailId.value=detailId.value===id?null:id}
+function compactTags(id:string){const tags=tagIndex.value.get(id)??[];return tags.slice(0,3)}
+function jumpPage(event:Event){const input=event.target as HTMLInputElement;const requested=Number(input.value);if(Number.isFinite(requested))page.value=Math.max(1,Math.min(pageCount.value,Math.trunc(requested)));input.value=String(page.value)}
+async function bulkRecognize(){
+ const targets=selectedWords.value.slice();
+ if(busy.value||!targets.length||!window.confirm('将 '+targets.length+' 个已选生词标记为 1 星（能理解）？请确认你确实认识这些词。'))return;
+ busy.value=true;error.value='';bulkNotice.value='';
+ let saved=0,failed=0;
+ const unsuccessful:string[]=[];
+ try{
+  for(const word of targets){
+   try{await api('/words/'+encodeURIComponent(word.id)+'/mastery',{method:'PATCH',body:JSON.stringify({mastery:'PASSIVE'})});applyWordMastery(word.id,'PASSIVE');saved++}
+   catch{failed++;unsuccessful.push(word.id)}
+  }
+  selection.value=unsuccessful;
+  if(saved)emit('refresh');
+  bulkNotice.value='已标记 '+saved+' 词为能理解'+(failed?'；'+failed+' 词提交失败，请重新选择后重试。':'。');
+ }finally{busy.value=false}
+}
+function closeEditor(){if(busy.value||familyPanel.value&&!familyPanel.value.allowLeave())return;editing.value=null;adding.value=false}
+function resetFilters(){query.value='';filter.value='all';tagFilter.value='all';readiness.value='all'}
+function openEditor(word?:Word){if(busy.value||familyPanel.value&&!familyPanel.value.allowLeave())return;editing.value=word?{...word}:null;adding.value=!word;void nextTick(()=>{editorPanel.value?.scrollIntoView({block:'nearest'});editorPanel.value?.querySelector('input')?.focus({preventScroll:true})})}
+async function loadWords(){wordsLoading.value=true;error.value='';try{await refresh()}catch(e){error.value=e instanceof Error?e.message:'无法读取词汇，请检查本地服务。'}finally{wordsLoading.value=false}}
 watch(pageCount,n=>page.value=Math.min(page.value,n));
 async function api<T>(url:string,init?:RequestInit):Promise<T>{const r=await fetch('/api'+url,{...init,headers:{'Content-Type':'application/json'}});const body=await r.json();if(!r.ok)throw Error(Array.isArray(body.message)?body.message.join('；'):body.message||'请求失败');return body}
-async function refresh(){words.value=await api('/words')}
-async function change(w:Word,mastery:Mastery){busy.value=true;error.value='';try{await api('/words/'+w.id+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});w.mastery=mastery;emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
+let wordsRequest=0;
+async function refresh(){const request=++wordsRequest;const result=await api<Word[]>('/words');if(request===wordsRequest)words.value=result}
+function applyWordMastery(id:string,mastery:Mastery){wordsRequest++;const activeWord=words.value.find(w=>w.id===id);if(activeWord)activeWord.mastery=mastery}
+function familySaved(){emit('refresh');void refresh().catch(e=>error.value=e.message)}
+async function change(w:Word,mastery:Mastery){busy.value=true;error.value='';try{await api('/words/'+w.id+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});applyWordMastery(w.id,mastery);emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 async function save(){busy.value=true;error.value='';try{if(editing.value){const {id,meaning,part,phonetic,example}=editing.value;await api('/words/'+id,{method:'PATCH',body:JSON.stringify({meaning,part,phonetic,example})});editing.value=null}else{await api('/words',{method:'POST',body:JSON.stringify(form.value)});form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};adding.value=false}await refresh();emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 const breadth=computed(()=>route.name==='sprint'), size=ref(50), scope=ref('all'), mode=ref('continuous');
 const initializingBreadth=ref(false),crossBand=ref(false),initFailed=ref(false),checkpointError=ref(''),resumed=ref(false),skipped=ref<string[]>([]),batchIds=ref<string[]>([]);
 const revealMode=ref<'visible'|'recall'>('visible'), revealed=ref<Record<string,boolean>>({}), expanded=ref<Record<string,boolean>>({});
 const breadthPanel=ref<HTMLElement|null>(null);
-const expansionRef=ref<InstanceType<typeof BreadthExpansion>|null>(null);
 const gapsRef=ref<InstanceType<typeof BreadthGaps>|null>(null);
+const expansionRef=ref<InstanceType<typeof BreadthExpansion>|null>(null);
 let initialized=false;
 const expansionActive=computed(()=>expansionRef.value?.isActive()??false);
 function meaningVisible(id:string){return mode.value==='list'||revealMode.value==='visible'||!!revealed.value[id]}
@@ -110,7 +159,7 @@ function onBreadthKey(event:KeyboardEvent){
  else void assess(word,action==='known');
 }
 function syncBatch(){if(dirty.value){dirty.value=false;emit('refresh')}}
-async function startBatch(recommended=false){
+async function startBatch(recommended=false,personalPool=false){
  if(batchBusy.value||initializingBreadth.value||initFailed.value||hasPending.value||remaining.value.length||expansionActive.value)return;
  syncBatch();batchError.value='';batchBusy.value=true;
  try{
@@ -122,9 +171,9 @@ async function startBatch(recommended=false){
    if(target<1){batchError.value='今日建议预算已完成，可继续手动组批。';return}
    await refresh();
    const handled=new Set(status.value?.recommended.handledIds??[]);
-   next=words.value.filter(w=>w.mastery==='NEW'&&hasMeaning(w)&&priorityOf(w.id)!==2&&!handled.has(w.id)).sort((a,b)=>priorityOf(a.id)-priorityOf(b.id)||collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)||a.id.localeCompare(b.id)).slice(0,target);
+   if(personalPool){const pool=await api<{recommendedIds:string[]}>('/vocabulary/breadth/pool');const available=new Map(words.value.filter(w=>w.mastery==='NEW'&&hasMeaning(w)&&priorityOf(w.id)!==2&&!handled.has(w.id)).map(w=>[w.id,w]));next=pool.recommendedIds.flatMap(id=>{const row=available.get(id);return row?[row]:[]}).slice(0,target)}else next=words.value.filter(w=>w.mastery==='NEW'&&hasMeaning(w)&&priorityOf(w.id)!==2&&!handled.has(w.id)).sort((a,b)=>priorityOf(a.id)-priorityOf(b.id)||collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)||a.id.localeCompare(b.id)).slice(0,target);
    snapshotId.value='';scope.value='all';await nextTick();
-   if(!next.length){batchError.value='全词库暂无剩余可学词条，请补充释义或等待复现。';return}
+   if(!next.length){batchError.value=personalPool?'高价值词汇池暂无剩余可学词条，请刷新词汇池或使用普通批次。':'全词库暂无剩余可学词条，请补充释义或等待复现。';return}
   }else if(snapshotId.value){
    next=[];
    const last=crossBand.value?Math.min(10,bandsCount.value):band.value;
@@ -179,7 +228,6 @@ async function initializeBreadth(){
   else {const target=readFrequencyTarget(route.query,rows);if(target&&(snapshotId.value!==target.snapshotId||band.value!==target.band))batchError.value='已恢复当前批次，完成后可重新从万词地图进入目标梯度。';}
  }catch(e){initFailed.value=true;batchError.value=e instanceof Error?e.message:'学习状态读取失败，请重试'}finally{initializingBreadth.value=false;if(resumed.value)persistCheckpoint()}
 }
-function familySaved(){emit('refresh');void refresh().catch(e=>error.value=e.message)}
 const familyPanel=ref<InstanceType<typeof WordFamilyPanel>|null>(null);
 function allowLeave(next:Page|'not-found'){
  if(batchBusy.value||busy.value||initializingBreadth.value)return false;
@@ -214,7 +262,7 @@ async function assess(w:Word,known:boolean){
   const result=await api<{mastery:Mastery;decision:{dueAt:string|null}}>('/words/'+encodeURIComponent(w.id)+'/breadth-decision',{method:'POST',body:JSON.stringify(request)});
   delete pendingRequests.value[w.id];
   stop();
-  w.mastery=result.mastery;const local=words.value.find(x=>x.id===w.id);if(local)local.mastery=result.mastery;
+  w.mastery=result.mastery;applyWordMastery(w.id,result.mastery);
   if(known)dirty.value=true;
   decisions.value={...decisions.value,[w.id]:action};persistCheckpoint();
   await loadStatus();
@@ -224,13 +272,13 @@ async function assess(w:Word,known:boolean){
 }
 watch(breadth,active=>{
  if(active){if(!initialized)void initializeBreadth();else{void loadStatus();if(remaining.value.length)focusPanel();void applyFrequencyTarget()}}
- else{syncBatch();stop()}
+ else{syncBatch();stop();applyLinkFilters();void loadWords()}
 });
 watch(()=>[route.query.snapshot,route.query.band],()=>{if(breadth.value&&initialized&&!initializingBreadth.value)void applyFrequencyTarget()});
 onBeforeUnmount(()=>{syncBatch();stop()});
-onMounted(()=>{if(breadth.value)void initializeBreadth();else void refresh().catch(()=>error.value='无法读取词汇，请检查本地服务。')});
+onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters();void loadWords()}});
 </script>
-<template><main class="words-page"><header><div><RouteBreadcrumbs v-if="breadth"/><h1>{{breadth?'万词速览':'我的词汇库'}}</h1></div><div class="row"><RouterLink :to="{name:breadth?'words':'sprint'}" class="quiet">{{breadth?'返回词汇库':'万词速览'}}</RouterLink><button v-if="!breadth" @click="adding=true;editing=null">＋ 添加词汇</button></div></header><KnownWordImport v-if="!breadth" @imported="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/><template v-if="breadth"><section ref="breadthPanel" tabindex="-1" class="panel breadth-panel" aria-label="万词速览" @keydown="onBreadthKey">
+<template><main class="words-page" :class="{'vocabulary-workspace':!breadth}"><header><div><RouteBreadcrumbs v-if="breadth"/><h1>{{breadth?'万词速览':'我的词汇'}}</h1><p v-if="!breadth">管理个人词汇、释义和掌握进度</p></div><div class="row vocabulary-header-actions"><RouterLink :to="{name:breadth?'words':'sprint'}" class="quiet">{{breadth?'返回词汇库':'万词速览 →'}}</RouterLink><button v-if="!breadth" :disabled="busy" @click="openEditor()">＋ 添加词汇</button></div></header><template v-if="breadth"><section ref="breadthPanel" tabindex="-1" class="panel breadth-panel" aria-label="万词速览" @keydown="onBreadthKey">
 <h2>接受性词汇积累</h2><p v-if="initializingBreadth" class="sub" role="status">正在读取学习状态与语料来源…</p><p>连续浏览单词、释义和例句。确认能理解后保存为一星；暂缓保持原星级，并在 1、3、7 天后自动复现。</p>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
 <div v-if="status" class="breadth-daily" aria-live="polite"><span class="sub">{{status.date}} · 今日学习（UTC+8）</span><div class="row"><strong>已处理 {{status.today.words}} 词</strong><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">全部学习范围：{{status.due}} 个到期复现 · {{status.deferred}} 个暂缓中 · 今日 {{status.today.actions}} 次操作（含复现）</p><div class="row"><span class="sub">今日建议 {{status.recommended.budget}} 词条 · 剩余 {{status.recommended.left}} 条</span><button type="button" :disabled="!status.recommended.left||batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" @click="startBatch(true)">按今日预算组批（最多 100）</button></div><p class="sub">自动组批使用全个人词库，优先到期、排除今日已处理与冷却词条；手动组批可继续按语料选择。</p></div>
@@ -253,5 +301,68 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else void refresh().cat
 <div v-if="meaningVisible(word.id)" class="breadth-details" data-breadth-detail><button type="button" class="quiet" :aria-expanded="!!expanded[word.id]" @click="toggleDetails(word.id)">{{expanded[word.id]?'收起词典与搭配':'查看词典与搭配'}}</button><div v-if="expanded[word.id]"><DictionaryReference :key="'dictionary:'+word.id" :word-id="word.id"/><CorpusCollocationReference :key="'corpus:'+word.id" :word-id="word.id" :word-text="word.text"/></div></div></div>
 <div class="row"><template v-if="pendingRequests[word.id]"><button :disabled="batchBusy" @click="assess(word,pendingRequests[word.id].action==='known')">重试{{pendingRequests[word.id].action==='known'?'确认理解':'暂缓'}}</button><button class="quiet" :disabled="batchBusy" @click="abandonPending(word)">跳过未确认提交</button></template><template v-else><button class="quiet" :disabled="batchBusy" @click="assess(word,false)">暂缓</button><button :disabled="batchBusy||!meaningVisible(word.id)" @click="assess(word,true)">确认理解 · 1 星</button></template></div></article>
 <p v-if="audioError" class="notice error" role="alert">{{audioError}}</p>
-</section><BreadthExpansion ref="expansionRef" :blocked="batchBusy||initializingBreadth||!!remaining.length" :snapshots="snapshots" @refresh="refresh().then(()=>{void loadStatus();emit('refresh')}).catch(e=>error=String(e))"/><BreadthGaps ref="gapsRef" :snapshots="snapshots" @refresh="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/></template><template v-else><p class="sub">0 星生词 · 1 星认识 · 2 星正在运用 · 3 星能主动使用。点击星星设置熟练度，再点当前星级可清除。</p><div v-if="error" class="notice error" role="alert">{{error}}</div><div class="row search"><input v-model="query" aria-label="搜索词汇" placeholder="搜索单词或中文释义…"><select v-model="filter" aria-label="筛选词汇"><option value="all">全部词汇</option><option value="NEW">0 星 · 生词</option><option value="PASSIVE">1 星 · 认识</option><option value="LEARNING">2 星 · 正在运用</option><option value="ACTIVE">3 星 · 能主动使用</option></select><select v-model="tagFilter" aria-label="筛选词库来源"><option value="all">全部来源</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option value="exam:both">雅思 + 考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select><select v-model="readiness" aria-label="筛选释义状态"><option value="all">全部释义状态</option><option value="ready">已有释义</option><option value="missing">待补释义</option></select><label class="priority-toggle"><input v-model="priority" type="checkbox"> 多源核心优先</label></div><div v-if="audioSupported" class="row word-audio-settings"><label>单词朗读 <select v-model="locale" :disabled="playing" aria-label="单词朗读口音"><option value="en-US">美式英语</option><option value="en-GB">英式英语</option></select></label><span class="sub">{{voiceLabel}} · 合成语音</span></div><p v-if="audioError" class="notice error" role="alert">{{audioError}}</p><p class="sub">当前筛选范围 {{matching.length}} 词 · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}。释义状态与掌握度独立。</p><p class="sub">{{visible.length}} 词 · 第 {{page}} / {{pageCount}} 页</p><section class="panel"><p v-if="!visible.length" class="empty">没有找到匹配的词汇</p><div v-for="word in paged" :key="word.id" class="word"><div class="word-main"><strong>{{word.text}}</strong> <button v-if="audioSupported" type="button" class="quiet word-audio-button" :aria-label="(playing&&spokenText===word.text?'停止朗读 ':'朗读 ')+word.text" @click="speakWord(word.text)">{{playing&&spokenText===word.text?'停止':'朗读'}}</button> <span class="sub">{{word.phonetic}}</span><VocabularyTags :tags="tagIndex.get(word.id)"/><p class="sub"><b>{{word.part}}</b> {{word.meaning||'待补释义'}}</p><MasteryRating :word="word.text" :model-value="word.mastery" :disabled="busy" @update:model-value="change(word,$event)" /></div><button class="quiet" @click="editing={...word};adding=false">编辑</button><button class="quiet" :disabled="!hasMeaning(word)" :title="hasMeaning(word)?'':'先补充释义再复习'" @click="emit('review',word.id)">复习</button></div><div class="row" v-if="pageCount>1"><button class="quiet" :disabled="page===1" @click="page--">上一页</button><button class="quiet" :disabled="page===pageCount" @click="page++">下一页</button></div></section><section v-if="editing||adding" class="panel"><h2>{{editing?'编辑 '+editing.text:'添加一个词汇'}}</h2><form @submit.prevent="save"><label v-if="adding">单词或短语 <input v-model="form.text" maxlength="200" required></label><label>释义 <input v-model="(editing||form).meaning" maxlength="2000"></label><label>词性 <input v-model="(editing||form).part" maxlength="100" placeholder="n.、v. 等"></label><label>音标 <input v-model="(editing||form).phonetic" maxlength="200"></label><label>例句 <textarea v-model="(editing||form).example" maxlength="4000" rows="3"></textarea></label><div class="row"><button :disabled="busy">保存</button><button type="button" class="quiet" @click="editing=null;adding=false">取消</button></div></form><WordFamilyPanel ref="familyPanel" v-if="editing" :key="editing.id+'-family'" :word="editing.text" @saved="familySaved"/><MediaCaptureHistory v-if="editing" :key="editing.id" :word-id="editing.id"/></section></template></main></template>
-<style scoped>.breadth-panel:focus-visible{outline:2px solid #5268d8;outline-offset:3px}.breadth-compact.breadth-word{padding:8px 0;gap:8px}.breadth-compact .breadth-text{font-size:1rem}.breadth-compact p{margin:4px 0}.breadth-details{margin-top:6px}.breadth-details>button{font-size:.8rem;padding:4px 8px}.breadth-finish{display:grid;gap:6px;justify-items:start;padding:12px 0}.breadth-finish p{margin:0}.breadth-panel{display:grid;gap:14px}.breadth-controls{flex-wrap:wrap;align-items:center}.breadth-progress{display:grid;gap:6px}.breadth-progress progress{width:100%;accent-color:#5268d8}.breadth-word{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-top:1px solid #e5e8ef;padding:14px 0}.breadth-word>div:first-child{flex:1;min-width:200px}.breadth-text{font-size:1.35rem}.words-page{align-self:flex-start}.word-audio-settings{flex-wrap:wrap}.word-audio-settings label{display:flex!important;align-items:center;gap:8px}.word-audio-button{padding:3px 8px;font-size:.8rem;vertical-align:middle}.search{margin:20px 0;flex-wrap:wrap}.search .priority-toggle{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}.search .priority-toggle input{width:auto;margin:0}.word-main{flex:1}.words-page label{display:block;margin:12px 0}.words-page label input{display:block;width:100%;margin-top:5px}</style>
+</section><BreadthPool :blocked="batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" :revision="status?.asOf??''" @start="startBatch(true,true)"/><BreadthExpansion ref="expansionRef" :blocked="batchBusy||initializingBreadth||!!remaining.length" :snapshots="snapshots" @refresh="refresh().then(()=>{void loadStatus();emit('refresh')}).catch(e=>error=String(e))"/><BreadthGaps ref="gapsRef" :snapshots="snapshots" @refresh="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/></template>
+<template v-else>
+  <section class="vocabulary-mastery" aria-label="词汇掌握程度">
+    <button v-for="item in masteryFilters" :key="item.value" type="button" :disabled="busy" :class="{'selected':filter===item.value}" :aria-pressed="filter===item.value" @click="filter=item.value">
+      <span class="mastery-filter-label">{{item.label}} <span v-if="item.stars" class="mastery-filter-stars" aria-hidden="true">{{item.stars}}</span></span>
+      <strong v-if="!wordsLoading&&!error">{{masteryCounts[item.value].toLocaleString()}}</strong><span v-else class="sub">—</span>
+    </button>
+  </section>
+  <section class="panel vocabulary-tools" aria-label="词汇筛选">
+    <div class="vocabulary-search-row">
+      <input v-model="query" type="search" aria-label="搜索词汇" placeholder="搜索单词、释义、词性、音标…" :disabled="busy">
+      <select v-model="tagFilter" aria-label="筛选词库来源" :disabled="busy"><option value="all">全部来源</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option value="exam:both">雅思 + 考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select>
+      <select v-model="readiness" aria-label="筛选释义状态" :disabled="busy"><option value="all">全部释义状态</option><option value="ready">已有释义</option><option value="missing">待补释义</option></select>
+      <button v-if="hasFilters" type="button" class="quiet" :disabled="busy" @click="resetFilters">重置筛选</button>
+    </div>
+    <div class="vocabulary-tools-footer">
+      <div class="vocabulary-options"><label>排序 <select :value="priority?'core':alphabetic?'az':'original'" :disabled="busy" aria-label="词汇排序" @change="priority=($event.target as HTMLSelectElement).value==='core';alphabetic=($event.target as HTMLSelectElement).value==='az'"><option value="core">多源核心优先</option><option value="az">字母 A–Z</option><option value="original">原始顺序</option></select></label><label v-if="audioSupported">朗读 <select v-model="locale" :disabled="playing" aria-label="单词朗读口音"><option value="en-US">美式</option><option value="en-GB">英式</option></select></label></div>
+      <KnownWordImport @imported="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/>
+    </div>
+    <p v-if="audioError" class="notice error" role="alert">{{audioError}}</p>
+    <p v-if="audioSupported" class="sub audio-voice">{{voiceLabel}} · 合成语音</p>
+  </section>
+  <p v-if="error" class="notice error" role="alert">{{error}} <button type="button" class="quiet" :disabled="wordsLoading||busy" @click="loadWords">重新读取</button></p>
+  <section v-if="editing||adding" ref="editorPanel" class="panel vocabulary-editor">
+    <div class="section-title"><h2>{{editing?'编辑 '+editing.text:'添加词汇'}}</h2><button type="button" class="quiet" :disabled="busy" @click="closeEditor">关闭</button></div>
+    <form @submit.prevent="save">
+      <div class="vocabulary-editor-grid"><label v-if="adding">单词或短语 <input v-model="form.text" maxlength="200" required :disabled="busy"></label><label>释义 <input v-model="(editing||form).meaning" maxlength="2000" :disabled="busy"></label><label>词性 <input v-model="(editing||form).part" maxlength="100" placeholder="n.、v. 等" :disabled="busy"></label><label>音标 <input v-model="(editing||form).phonetic" maxlength="200" :disabled="busy"></label></div>
+      <label>例句 <textarea v-model="(editing||form).example" maxlength="4000" rows="3" :disabled="busy"></textarea></label>
+      <div class="row"><button :disabled="busy">{{busy?'保存中…':'保存'}}</button><button type="button" class="quiet" :disabled="busy" @click="closeEditor">取消</button></div>
+    </form>
+    <WordFamilyPanel ref="familyPanel" v-if="editing" :key="editing.id+'-family'" :word="editing.text" @saved="familySaved"/><MediaCaptureHistory v-if="editing" :key="editing.id" :word-id="editing.id"/>
+  </section>
+  <section class="panel vocabulary-list" :aria-busy="wordsLoading" aria-label="词汇列表">
+    <div class="vocabulary-list-heading"><div><h2>词汇列表 <span v-if="!wordsLoading" class="sub">{{visible.length.toLocaleString()}} 词</span></h2><p v-if="!wordsLoading" class="sub">筛选范围 {{matching.length}} · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}</p></div><label>每页 <select v-model.number="pageSize" aria-label="每页词汇数量" :disabled="busy"><option :value="25">25</option><option :value="50">50</option><option :value="100">100</option></select></label></div>
+    <p v-if="bulkNotice" class="notice" role="status">{{bulkNotice}}</p>
+    <p v-if="wordsLoading" class="empty" role="status">正在读取个人词汇…</p>
+    <template v-else-if="!visible.length"><p class="empty">{{error?'词汇暂时不可用':hasFilters?'没有匹配的词汇':'词汇库暂无词汇'}}</p><div class="vocabulary-empty-actions"><button v-if="hasFilters" class="quiet" @click="resetFilters">清除筛选</button><button v-else-if="!error" @click="openEditor()">添加词汇</button></div></template>
+    <template v-else>
+      <div class="vocabulary-batch-bar">
+        <label><input type="checkbox" :checked="allSelected" :indeterminate="selectedWords.length>0&&!allSelected" :disabled="busy||!selectable.length" @change="togglePageSelection"> 本页生词 {{selectable.length}} · 已选 {{selectedWords.length}}</label>
+        <button type="button" class="quiet" :disabled="busy||!selectedWords.length" @click="bulkRecognize">{{busy?'处理中…':'标记所选为认识（1 星）'}}</button>
+      </div>
+      <div class="vocabulary-list-columns" aria-hidden="true"><span></span><span>词汇 / 来源</span><span>词性与释义</span><span>掌握度</span><span>操作</span></div>
+      <article v-for="word in paged" :key="word.id" class="vocabulary-word" :class="{'editing-word':editing?.id===word.id}">
+        <div class="vocabulary-check"><input type="checkbox" :checked="selection.includes(word.id)" :disabled="busy||word.mastery!=='NEW'" :aria-label="'选择生词 '+word.text" @change="toggleSelection(word.id,($event.target as HTMLInputElement).checked)"></div>
+        <div class="vocabulary-word-main"><div class="vocabulary-word-title"><button type="button" class="word-detail-toggle" :aria-expanded="detailId===word.id" :aria-label="'查看 '+word.text+' 详情'" @click="toggleWordDetail(word.id)">{{word.text}} <span aria-hidden="true">{{detailId===word.id?'⌃':'⌄'}}</span></button><button v-if="audioSupported" type="button" class="quiet word-audio-button" :aria-label="(playing&&spokenText===word.text?'停止朗读 ':'朗读 ')+word.text" @click="speakWord(word.text)">{{playing&&spokenText===word.text?'停止':'朗读'}}</button></div><span v-if="word.phonetic" class="sub">{{word.phonetic}}</span><div class="compact-tags"><VocabularyTags :tags="compactTags(word.id)"/><span v-if="(tagIndex.get(word.id)?.length??0)>3" class="sub">+{{(tagIndex.get(word.id)?.length??0)-3}} 来源</span></div></div>
+        <div class="vocabulary-meaning"><span v-if="word.part" class="sub vocabulary-part">{{word.part}}</span><span>{{word.meaning||'待补释义'}}</span></div>
+        <div class="vocabulary-rating"><MasteryRating :word="word.text" :model-value="word.mastery" :disabled="busy" @update:model-value="change(word,$event)"/></div>
+        <div class="vocabulary-row-actions"><button type="button" class="quiet" :disabled="busy" @click="openEditor(word)">编辑</button><button type="button" class="quiet" :disabled="!hasMeaning(word)||busy" :title="hasMeaning(word)?'':'先补充释义再复习'" @click="emit('review',word.id)">复习</button></div>
+        <div v-if="detailId===word.id" class="vocabulary-inline-detail">
+          <div><h3>个人词条</h3><p class="sub">{{word.part||'词性待补'}} · {{word.phonetic||'音标待补'}}</p><p>{{word.meaning||'释义待补'}}</p><p v-if="word.example" class="word-example">{{word.example}}</p><p v-else class="sub">尚未添加个人例句</p><VocabularyTags :tags="tagIndex.get(word.id)"/></div>
+          <div><h3>扩展资料</h3><DictionaryReference :key="'inline-dictionary:'+word.id" :word-id="word.id"/><CorpusCollocationReference :key="'inline-corpus:'+word.id" :word-id="word.id" :word-text="word.text"/></div>
+        </div>
+      </article>
+      <footer class="vocabulary-pagination"><span>显示 {{pageStart}}–{{pageEnd}} / {{visible.length}} 词</span><div class="row"><button class="quiet" :disabled="busy||page===1" @click="page--">上一页</button><label class="page-jump">第 <input type="number" min="1" :max="pageCount" :value="page" :disabled="busy" aria-label="跳转页码" @change="jumpPage"> / {{pageCount}} 页</label><button class="quiet" :disabled="busy||page===pageCount" @click="page++">下一页</button></div></footer>
+    </template>
+  </section>
+</template></main></template>
+<style scoped>.breadth-panel:focus-visible{outline:2px solid #5268d8;outline-offset:3px}.breadth-compact.breadth-word{padding:8px 0;gap:8px}.breadth-compact .breadth-text{font-size:1rem}.breadth-compact p{margin:4px 0}.breadth-details{margin-top:6px}.breadth-details>button{font-size:.8rem;padding:4px 8px}.breadth-finish{display:grid;gap:6px;justify-items:start;padding:12px 0}.breadth-finish p{margin:0}.breadth-panel{display:grid;gap:14px}.breadth-controls{flex-wrap:wrap;align-items:center}.breadth-progress{display:grid;gap:6px}.breadth-progress progress{width:100%;accent-color:#5268d8}.breadth-word{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-top:1px solid #e5e8ef;padding:14px 0}.breadth-word>div:first-child{flex:1;min-width:200px}.breadth-text{font-size:1.35rem}.words-page{align-self:flex-start}.word-audio-settings{flex-wrap:wrap}.word-audio-settings label{display:flex!important;align-items:center;gap:8px}.word-audio-button{padding:3px 8px;font-size:.8rem;vertical-align:middle}.search{margin:20px 0;flex-wrap:wrap}.search .priority-toggle{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}.search .priority-toggle input{width:auto;margin:0}.word-main{flex:1}.words-page label{display:block;margin:12px 0}.words-page label input{display:block;width:100%;margin-top:5px}
+.vocabulary-workspace{container-type:inline-size;min-width:0}.vocabulary-header-actions a{text-decoration:none;white-space:nowrap}.vocabulary-mastery{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px}.vocabulary-mastery button{display:grid;gap:6px;text-align:left;background:white;color:#27344a;border:1px solid #e3e7ee;padding:12px 14px;min-width:0;border-radius:10px}.vocabulary-mastery button.selected{border-color:#788ae0;background:#edf0ff;color:#344dbb}.mastery-filter-label{font-size:12px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.mastery-filter-stars{color:#a86c16;white-space:nowrap;letter-spacing:1px}.vocabulary-mastery strong{font-size:21px;font-variant-numeric:tabular-nums}.vocabulary-tools{padding:14px;margin-bottom:12px}.vocabulary-search-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(120px,auto) minmax(120px,auto) auto;gap:8px;align-items:center}.vocabulary-tools-footer{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.vocabulary-options{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.vocabulary-options label,.vocabulary-list-heading label{display:flex;align-items:center;gap:6px;font-size:12px;margin:0}.vocabulary-options label input{display:inline-block;width:auto;margin:0}.vocabulary-options select,.vocabulary-list-heading select{padding:5px 8px}.vocabulary-tools-footer :deep(.known-import){padding:8px 0;max-width:100%}.vocabulary-tools-footer :deep(.known-import:has([aria-expanded="true"])){flex-basis:100%}.audio-voice{font-size:12px}.vocabulary-editor{scroll-margin:12px}.vocabulary-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.vocabulary-editor label{font-size:13px}.vocabulary-editor textarea{margin-top:5px}.vocabulary-list{padding:0 16px;overflow:hidden}.vocabulary-list-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 0}.vocabulary-list-heading h2 .sub{font-weight:400;margin-left:6px}.vocabulary-list-columns,.vocabulary-word{display:grid;grid-template-columns:minmax(140px,1.1fr) minmax(150px,1.5fr) 92px 112px;gap:12px;align-items:center}.vocabulary-list-columns{background:#f5f6f9;color:#59677a;padding:8px 6px;font-size:12px;font-weight:600;border-radius:6px}.vocabulary-word{padding:10px 6px;border-bottom:1px solid #edf0f3;min-width:0}.vocabulary-word.editing-word{background:#f4f5ff}.vocabulary-word-main,.vocabulary-meaning{min-width:0;overflow-wrap:anywhere}.vocabulary-word-title{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.vocabulary-word-title strong{font-size:15px}.vocabulary-word-main .sub{font-size:12px}.vocabulary-meaning{display:grid;gap:2px;font-size:13px;line-height:1.5}.vocabulary-part{margin:0}.vocabulary-row-actions{display:flex;gap:4px;justify-content:flex-end}.vocabulary-row-actions button{padding:6px 8px;font-size:12px;white-space:nowrap}.vocabulary-pagination{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 0;flex-wrap:wrap}.vocabulary-pagination button{padding:6px 10px}.vocabulary-empty-actions{display:flex;justify-content:center;padding-bottom:20px}@container(max-width:740px){.vocabulary-mastery{grid-template-columns:repeat(3,minmax(0,1fr))}.vocabulary-search-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.vocabulary-search-row input{grid-column:1/-1}.vocabulary-list-columns{display:none}.vocabulary-word{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px}.vocabulary-row-actions{justify-content:flex-end}.vocabulary-rating{grid-row:2;grid-column:1}.vocabulary-row-actions{grid-row:2;grid-column:2}}@container(max-width:420px){.vocabulary-mastery{grid-template-columns:repeat(2,minmax(0,1fr))}.vocabulary-editor-grid{grid-template-columns:1fr}.vocabulary-list{padding:0 10px}.vocabulary-word{grid-template-columns:minmax(0,1fr) auto}.vocabulary-meaning{grid-column:1/-1;grid-row:2}.vocabulary-rating{grid-column:1;grid-row:3}.vocabulary-row-actions{grid-column:2;grid-row:3}.vocabulary-list-heading{flex-wrap:wrap}.vocabulary-search-row{grid-template-columns:1fr}.vocabulary-search-row input{grid-column:auto}}
+
+.vocabulary-batch-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0 12px}.vocabulary-batch-bar label{display:flex;align-items:center;gap:7px;margin:0;font-size:12px;color:#59677a}.vocabulary-batch-bar label input{display:inline-block;width:auto;margin:0;accent-color:#5268d8}.vocabulary-batch-bar button{padding:6px 9px;font-size:12px}.vocabulary-word,.vocabulary-list-columns{grid-template-columns:20px minmax(120px,1.1fr) minmax(140px,1.5fr) 92px 112px;gap:10px}.vocabulary-check input{width:16px;height:16px;accent-color:#5268d8;margin:0;cursor:pointer}.word-detail-toggle{background:transparent;color:#27344a;padding:3px 0;text-align:left;font-size:15px;overflow-wrap:anywhere;min-width:0;max-width:100%}.word-detail-toggle:hover,.word-detail-toggle[aria-expanded="true"]{color:#344dbb}.word-detail-toggle span{font-size:12px;color:#59677a}.compact-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.vocabulary-inline-detail{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;background:#f7f8fb;border:1px solid #e3e7ee;border-radius:9px;padding:14px;overflow-wrap:anywhere}.vocabulary-inline-detail h3{font-size:14px;margin:0 0 8px}.vocabulary-inline-detail p{margin:6px 0}.word-example{font-size:14px;line-height:1.6;white-space:pre-wrap}.page-jump{display:flex!important;gap:5px;align-items:center;margin:0!important;font-size:12px}.page-jump input{width:64px!important;min-width:0!important;margin:0!important;padding:5px 6px!important}
+@container(max-width:740px){.vocabulary-word{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr)}.vocabulary-check{grid-column:1;grid-row:1}.vocabulary-word-main{grid-column:2;grid-row:1}.vocabulary-meaning{grid-column:3;grid-row:1}.vocabulary-rating{grid-column:2;grid-row:2}.vocabulary-row-actions{grid-column:3;grid-row:2}.vocabulary-inline-detail{grid-row:3;grid-template-columns:1fr}}
+@container(max-width:420px){.vocabulary-word{grid-template-columns:20px minmax(0,1fr) auto}.vocabulary-word-main{grid-column:2/-1}.vocabulary-meaning{grid-column:2/-1;grid-row:2}.vocabulary-rating{grid-column:2;grid-row:3}.vocabulary-row-actions{grid-column:3;grid-row:3}.vocabulary-inline-detail{grid-row:4}.vocabulary-batch-bar{align-items:flex-start;flex-direction:column}}
+</style>

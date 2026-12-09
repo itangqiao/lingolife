@@ -37,7 +37,7 @@ export const pageMetadata:Record<Page,PageMetadata>={
   practice:{title:'练习中心',group:'词汇与训练',icon:'practice',guard:true,shared:true},
   reading:{title:'故事阅读',group:'沉浸学习',icon:'book',guard:true,shared:true},
   'reading-lab':{title:'信息获取训练',group:'沉浸学习',icon:'practice',breadcrumbParent:'reading',guard:true},
-  chat:{title:'英语对话',group:'沉浸学习',icon:'chat'},
+  chat:{title:'英语对话',group:'沉浸学习',icon:'chat',guard:true},
   spatial:{title:'闯关挑战',group:'沉浸学习',icon:'compass'},
   life:{title:'人生模拟',group:'沉浸学习',icon:'life'},
   events:{title:'人生事件',group:'沉浸学习',icon:'compass'},
