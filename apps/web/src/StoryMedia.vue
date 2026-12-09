@@ -34,7 +34,7 @@ onUnmounted(() => motionQuery?.removeEventListener?.('change', syncMotionPrefere
     </video>
     <img
       v-else
-      :src="media.type === 'image' ? media.src : (media.poster || media.src)"
+      :src="media.type === 'image' || (media.type === 'gif' && !reducedMotion) ? media.src : (media.poster || media.src)"
       :alt="media.alt"
       loading="lazy"
       decoding="async"
