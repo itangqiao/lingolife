@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import VocabularyTags from './VocabularyTags.vue';
+import { useRouter } from 'vue-router';
+import { storyLocation } from './route-state';
 import { buildVocabularyTags, type VocabularyBank } from './vocabulary-tags';
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue';
 import { readReaderPreferences,writeReaderPreferences,readReaderPosition,writeReaderPosition,clearReaderPosition,type ReaderPosition } from './story-reader-state';
@@ -16,7 +18,7 @@ import StoryMissionPanel from './StoryMissionPanel.vue';
 import DailyRoutePanel from './DailyRoutePanel.vue';
 import StoryListeningPanel from './StoryListeningPanel.vue';
 import TopicVocabularyPanel from './TopicVocabularyPanel.vue';
-import { storyNavigationGroups,storyNavigationGroup,storyGroupDestinations,type StoryNavigationGroup,type StoryDestination,type StoryLevel } from './story-dashboard';
+import { storyNavigationGroups,storyNavigationGroup,storyGroupDestinations,lastStoryDestinations,type StoryNavigationGroup,type StoryDestination,type StoryLevel } from './story-dashboard';
 import LearnerEvidencePanel from './LearnerEvidencePanel.vue';
 import { adaptiveLabels, type AdaptivePlan } from './story-adaptive';
 import type { LearnerEvidence } from './learner-evidence';
@@ -33,6 +35,7 @@ const board=ref<Board|null>(null),chapter=ref<Chapter|null>(null),activeWord=ref
 const senseQueue=ref<SenseQueue|null>(null),senseQueueError=ref('');
 const levels:Level[]=['A2','B1','B2'];
 const props=defineProps<{initialDestination?:StoryDestination;initialChapterId?:string|null;initialLevel?:StoryLevel|null;initialSenseId?:string|null;banks:VocabularyBank[]}>();
+const router=useRouter();
 const level=ref<Level>(props.initialLevel??'A2');
 const focusedChapterId=ref<string|null>(null);
 const emit=defineEmits<{saved:[]}>();
@@ -40,13 +43,13 @@ const tagIndex=computed(()=>buildVocabularyTags(props.banks));
 const destination=ref<StoryDestination>(props.initialDestination??'overview');
 const activeGroup=computed(()=>storyNavigationGroup(destination.value));
 const secondaryDestinations=computed(()=>storyGroupDestinations(activeGroup.value));
-const lastDestinations:Partial<Record<StoryNavigationGroup['id'],StoryDestination>>={};
+const lastDestinations=lastStoryDestinations;
 function selectGroup(group:StoryNavigationGroup){if(activeGroup.value.id!==group.id)goDestination(lastDestinations[group.id]??group.items[0])}
 function changeLevel(event:Event){const select=event.target as HTMLSelectElement;switchLevel(select.value);select.value=level.value}
-function resumeChapter(chapterId:string){if(!allowLeave())return;const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
+function resumeChapter(chapterId:string){const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
 const modulePanel=ref<{allowLeave:()=>boolean}|null>(null);
 function allowLeave(){if(busy.value||recallSaving.value||wordSaving.value)return false;if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))return window.confirm('离开本章？未提交的答案不会保存。');return modulePanel.value?.allowLeave()??true}
-function goDestination(d:StoryDestination){if(d===destination.value||!allowLeave())return;lastDestinations[storyNavigationGroup(destination.value).id]=destination.value;destination.value=d;lastDestinations[storyNavigationGroup(d).id]=d;window.scrollTo({top:0,behavior:'auto'});if(d==='reading'||d==='review')void run(loadBoard)}
+function goDestination(d:StoryDestination){if(d===destination.value)return;void router.push(storyLocation(d,{level:level.value})).catch(()=>{})}
 defineExpose({allowLeave});
 let audioToken=0;
 function readerStorage(){try{return window.localStorage}catch{return null}}
@@ -109,7 +112,7 @@ async function recordWord(w:Target,kind:'story_lookup'|'story_understood'){const
 function selectWord(w:Target,fromBody=false){activeWord.value=w;showReadingTools.value=true;wordFeedback.value='';wordFromBody.value=fromBody;void nextTick(()=>{if(vocabularyPanel.value)vocabularyPanel.value.scrollTop=0});if(fromBody)void recordWord(w,'story_lookup')}
 
 const current=computed(()=>board.value?.chapters.find(c=>c.status==='ready'));
-function openLibraryChapter(id:string){const item=board.value?.chapters.find(c=>c.id===id);if(item&&item.status!=='locked'&&allowLeave())open(item)}
+function openLibraryChapter(id:string){const item=board.value?.chapters.find(c=>c.id===id);if(item&&item.status!=='locked')open(item)}
 const volumes=computed(()=>(board.value?.volumes||[]).map(v=>({...v,chapters:board.value?.chapters.filter(c=>c.volume===v.id)||[]})));
 const nextChapter=computed(()=>{const list=board.value?.chapters||[];const index=list.findIndex(c=>c.id===chapter.value?.id);const next=list[index+1];return index>=0&&next&&next.status!=='locked'?next:undefined});
 const matched=computed(()=>chapter.value?.targets.filter(t=>t.wordId).length??0);
@@ -117,11 +120,12 @@ const focusTargets=computed(()=>{const c=chapter.value;return c?c.focus.flatMap(
 async function api<T>(path:string,body?:unknown):Promise<T>{const r=await fetch('/api/story'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const b=await r.json();if(!r.ok)throw Error(Array.isArray(b.message)?b.message.join('；'):b.message||'请求失败');return b}
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
 async function loadBoard(){board.value=await api<Board>('?level='+level.value);senseQueue.value=null;senseQueueError.value='';if(destination.value==='review')try{senseQueue.value=await api<SenseQueue>('/senses?level='+level.value)}catch(e){senseQueueError.value=e instanceof Error?e.message:'义项反馈暂不可用'}}
-function switchLevel(next:string){if(!levels.includes(next as Level)||next===level.value||!allowLeave())return;stop();level.value=next as Level;destination.value='overview';board.value=null;chapter.value=null;activeWord.value=null;try{localStorage.setItem('lingolife-story-level',next)}catch{}void run(loadBoard)}
+function switchLevel(next:string){if(!levels.includes(next as Level)||next===level.value)return;void router.push(storyLocation('overview',{level:next as Level})).catch(()=>{})}
 function stop(){audioToken++;playing.value=false;if('speechSynthesis' in window)window.speechSynthesis.cancel()}
 function speak(text:string){stop();speechError.value='';if(!('speechSynthesis' in window)){speechError.value='浏览器不支持朗读';return}const token=audioToken;const u=new SpeechSynthesisUtterance(text);u.lang='en-NZ';u.rate=chapter.value?.rate??.83;u.onstart=()=>{if(token===audioToken)playing.value=true};u.onend=()=>{if(token===audioToken)playing.value=false};u.onerror=()=>{if(token===audioToken){playing.value=false;speechError.value='朗读未完成'}};speechSynthesis.speak(u)}
-function open(c:ChapterCard){if(c.status==='locked'||recallSaving.value||wordSaving.value)return;void run(async()=>{captureReaderPosition();stop();recallMode.value=false;chapter.value=await api<Chapter>('/'+encodeURIComponent(c.id));saved.value=chapter.value.saved;answerIndex.value=null;choice.value=saved.value?.choice??null;answer.value=saved.value?.answer??'';difficulty.value=(saved.value?.difficulty as typeof difficulty.value)||'right';id.value=crypto.randomUUID();activeWord.value=null;wordFromBody.value=false;wordFeedback.value='';showGlossary.value=false;showReadingTools.value=readerPreferences.value.tools;await restoreReaderPosition(chapter.value)})}
-function back(){if(busy.value||recallSaving.value||wordSaving.value)return;if(recallMode.value){closeRecall();return;}if(!saved.value&&chapter.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null)&&!window.confirm('离开本章？未提交的答案不会保存。'))return;captureReaderPosition();stop();chapter.value=null;activeWord.value=null;destination.value='reading';void run(loadBoard)}
+function open(c:ChapterCard){if(c.status==='locked'||recallSaving.value||wordSaving.value)return;void router.push(storyLocation('reading',{level:level.value,chapter:c.id})).catch(()=>{})}
+function loadChapter(c:ChapterCard){if(c.status==='locked')return;void run(async()=>{captureReaderPosition();stop();recallMode.value=false;chapter.value=await api<Chapter>('/'+encodeURIComponent(c.id));saved.value=chapter.value.saved;answerIndex.value=null;choice.value=saved.value?.choice??null;answer.value=saved.value?.answer??'';difficulty.value=(saved.value?.difficulty as typeof difficulty.value)||'right';id.value=crypto.randomUUID();activeWord.value=null;wordFromBody.value=false;wordFeedback.value='';showGlossary.value=false;showReadingTools.value=readerPreferences.value.tools;await restoreReaderPosition(chapter.value)})}
+function back(){if(busy.value||recallSaving.value||wordSaving.value)return;if(recallMode.value){closeRecall();return;}void router.push(storyLocation('reading',{level:level.value})).catch(()=>{})}
 function complete(){if(!chapter.value||choice.value===null||answerIndex.value===null||!answer.value.trim())return;const cid=chapter.value.id;void run(async()=>{saved.value=await api<Saved>('/'+encodeURIComponent(cid)+'/complete',{id:id.value,revisionId:chapter.value!.revisionId,choice:choice.value,answerIndex:answerIndex.value,answer:answer.value,difficulty:difficulty.value});try{await loadBoard()}catch{error.value='本章已保存；目录暂时无法刷新'}})}
 function escapeRegex(s:string){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function pieces(text:string){const targets=chapter.value?.targets||[];if(!targets.length)return [{text,target:null as Target|null}];const pattern=new RegExp('(^|[^A-Za-z0-9_])('+[...new Set(targets.flatMap(t=>t.forms))].map(t=>escapeRegex(t)).sort((a,b)=>b.length-a.length).join('|')+')(?=$|[^A-Za-z0-9_])','gi');const out:{text:string;target:Target|null}[]=[];let last=0;for(const m of text.matchAll(pattern)){const start=(m.index??0)+m[1].length;const target=targets.find(t=>t.text.toLowerCase()===m[2].toLowerCase())||targets.find(t=>t.forms.includes(m[2].toLowerCase()))||null;if(start>last)out.push({text:text.slice(last,start),target:null});out.push({text:m[2],target});last=start+m[2].length}if(last<text.length)out.push({text:text.slice(last),target:null});return out}
@@ -139,9 +143,10 @@ async function openInitialChapter(){
     document.getElementById('story-chapter-'+id)?.scrollIntoView({block:'center'});
     return;
   }
-  open(target);
+  destination.value='reading';
+  loadChapter(target);
 }
-onMounted(()=>{if(!props.initialLevel){try{const stored=localStorage.getItem('lingolife-story-level');if(levels.includes(stored as Level))level.value=stored as Level}catch{}}void openInitialChapter();window.addEventListener('scroll',scheduleReaderPosition,{passive:true});window.addEventListener('pagehide',captureReaderPosition)});
+onMounted(()=>{try{if(!props.initialLevel){const stored=localStorage.getItem('lingolife-story-level');if(levels.includes(stored as Level))level.value=stored as Level}else localStorage.setItem('lingolife-story-level',level.value)}catch{}lastDestinations[storyNavigationGroup(destination.value).id]=destination.value;void openInitialChapter();window.addEventListener('scroll',scheduleReaderPosition,{passive:true});window.addEventListener('pagehide',captureReaderPosition)});
 onBeforeUnmount(()=>{captureReaderPosition();window.removeEventListener('scroll',scheduleReaderPosition);window.removeEventListener('pagehide',captureReaderPosition);if(positionFrame)cancelAnimationFrame(positionFrame)});onUnmounted(stop);
 </script>
 <template>

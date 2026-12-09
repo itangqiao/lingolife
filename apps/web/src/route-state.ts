@@ -24,15 +24,22 @@ export function pageFromName(name: unknown): Page | 'not-found' {
 }
 type Query = Record<string, unknown>;
 const text = (value:unknown) => typeof value==='string'&&value.length>0?value:null;
-const destinations: readonly StoryDestination[]=['overview','reading','review','listening','topics','usage','role','world','missions'];
+export const storyRouteDestinations: readonly StoryDestination[]=['overview','reading','review','listening','topics','usage','role','world','missions'];
 const levels: readonly StoryLevel[]=['A2','B1','B2'];
-export function readStoryContext(query: Query) {
-  const destination=text(query.destination), level=text(query.level);
+export function readStoryContext(query: Query, pathDestination?:unknown) {
+  const destination=text(pathDestination)??text(query.destination), level=text(query.level);
   return {
-    destination: destinations.includes(destination as StoryDestination)?destination as StoryDestination:'overview' as const,
+    destination: storyRouteDestinations.includes(destination as StoryDestination)?destination as StoryDestination:!destination&&text(query.chapter)?'reading' as const:'overview' as const,
     level: levels.includes(level as StoryLevel)?level as StoryLevel:null,
     chapterId: text(query.chapter),
     senseId: text(query.sense),
+  };
+}
+export function storyLocation(destination:StoryDestination='overview', context:{level?:StoryLevel|null;chapter?:string|null;sense?:string|null}={}){
+  return {
+    name:'story' as const,
+    params:{destination:destination==='overview'?'':destination},
+    query:{level:context.level??undefined,chapter:context.chapter??undefined,sense:context.sense??undefined},
   };
 }
 export function practiceTaskQuery(task: PersonalTask) {
@@ -52,7 +59,10 @@ export function readPracticeTask(query: Query): PersonalTask | null {
 export function buildRouteRecords<T>(components:Record<Page|'not-found',T>){
   return [
     {path:'/',redirect:(to:{query:LocationQuery;hash:string})=>({name:'home',query:to.query,hash:to.hash})},
-    ...Object.entries(pagePaths).map(([name,path])=>({name,path,component:components[name as Page]})),
+    ...Object.entries(pagePaths).filter(([name])=>name!=='story').map(([name,path])=>({name,path,component:components[name as Page]})),
+    {path:pagePaths.story,children:[
+      {path:':destination('+storyRouteDestinations.join('|')+')?',name:'story',component:components.story},
+    ]},
     {path:'/:pathMatch(.*)*',name:'not-found',component:components['not-found']},
   ];
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
+import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
+import { bankFilterKeys, bankFilterQuery, readBankFilters } from './bank-filter-route';
 import { api, useVocabulary, type Bank, type Word, type Mastery } from './vocabulary-state';
 import { ProgressIndicator, ProgressRoot } from 'reka-ui';
 import WordSensesPanel from './WordSensesPanel.vue';
@@ -11,7 +12,7 @@ import VocabularyTags from './VocabularyTags.vue';
 import { buildVocabularyTags, bankLabel } from './vocabulary-tags';
 import { overviewWords, masteryCounts, filterOverview, qualityCounts, qualityByBank, missingQualityFields, qualityFields, filterQuality, vocabularyReviewExport, posFacets, posCounts, filterPos, type PosFacet, type QualityField, type QualityFilter } from './bank-overview';
 defineOptions({name:'BanksPanel'});
-const route=useRoute();
+const route=useRoute(),router=useRouter();
 const {banks,current,allWords,busy,error,message,loaded,refresh:refreshVocabulary,run}=useVocabulary();
 type Entry = { text:string; meaning?:string; part?:string; phonetic?:string; example?:string };
 const name=ref(''),source=ref(''),format=ref('txt'),preview=ref<Entry[]>([]),search=ref('');
@@ -46,8 +47,10 @@ const visible=computed(()=>filterQuality(filterPos(filterOverview(overview.value
 const bankPage=ref(1);
 const bankPageCount=computed(()=>Math.max(1,Math.ceil(visible.value.length/100)));
 const bankPaged=computed(()=>visible.value.slice((bankPage.value-1)*100,bankPage.value*100));
-watch([browseScope,masteryFilter,search,partFilter,missingPart,qualityFilter,posFilter],()=>bankPage.value=1);
-watch(bankPageCount,n=>bankPage.value=Math.min(bankPage.value,n));
+let hydratingFilters=false;
+const filterRefs=[browseScope,masteryFilter,search,partFilter,missingPart,qualityFilter,posFilter] as const;
+watch(filterRefs,()=>{if(!hydratingFilters)bankPage.value=1},{flush:'sync'});
+watch(bankPageCount,n=>{if(loaded.value)bankPage.value=Math.min(bankPage.value,n)});
 const counts=computed(()=>{const words=selected.value?.words||[];return {total:words.length,unknown:words.filter(w=>w.mastery==='NEW').length,known:words.filter(w=>w.mastery!=='NEW').length,active:words.filter(w=>w.mastery==='ACTIVE').length}});
 const editing=ref<Word|null>(null), addBankId=ref(''), memberBankId=ref('');
 const editingBanks=computed(()=>editing.value?banks.value.filter(b=>b.words.some(w=>w.id===editing.value?.id)):[]);
@@ -79,7 +82,43 @@ function restoreHistory(id:string){if(!window.confirm('恢复这份备份的学�
 async function prepareLegacy(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];legacy.value=null;legacyPreview.value=null;if(!file)return;await run(async()=>{if(file.size>12*1024*1024)throw new Error('备份文件超过 12 MB，请先保留原始备份并联系开发者');const payload:unknown=JSON.parse(await file.text());const result=await api<NonNullable<typeof legacyPreview.value>>('/legacy/preview',{method:'POST',body:JSON.stringify(payload)});legacy.value=payload;legacyPreview.value=result});input.value=''}
 function importLegacy(){void run(async()=>{if(!legacy.value||!legacyPreview.value||legacyPreview.value.alreadyImported)throw new Error('请先预览未导入的备份');const result=await api<{createdWords:number;createdBanks:number;addedLinks:number}>('/legacy/import',{method:'POST',body:JSON.stringify(legacy.value)});legacy.value=null;legacyPreview.value=null;await Promise.all([refresh(),refreshArchives()]);message.value=`迁移完成：新增 ${result.createdWords} 词、${result.createdBanks} 个词库，建立 ${result.addedLinks} 条关联；原始备份已保存。`})}
 function managePersonalGaps(){browseScope.value=current.value?'bank:'+current.value:'all';masteryFilter.value='all';search.value='';partFilter.value='';missingPart.value=false;qualityFilter.value='all';posFilter.value='all';bankPage.value=1;editing.value=null}
-watch(()=>[route.name,route.query.gaps,loaded.value],()=>{if(route.name==='banks'&&route.query.gaps==='1'&&loaded.value)managePersonalGaps()},{immediate:true});
+function syncFilters(){
+  if(route.name!=='banks'||!loaded.value)return;
+  const query:LocationQueryRaw={...route.query};
+  for(const key of bankFilterKeys)delete query[key];
+  delete query.gaps;
+  Object.assign(query,bankFilterQuery({
+    scope:browseScope.value,mastery:masteryFilter.value,search:search.value,
+    part:partFilter.value,missing:missingPart.value,pos:posFilter.value,
+    quality:qualityFilter.value,page:bankPage.value,
+  }));
+  const target={name:'banks',query,hash:route.hash};
+  if(router.resolve(target).fullPath!==route.fullPath)void router.replace(target).catch(()=>{});
+}
+function hydrateFilters(){
+  if(route.name!=='banks')return;
+  hydratingFilters=true;
+  try{
+    if(route.query.gaps==='1'&&loaded.value){managePersonalGaps()}
+    else {
+      const f=readBankFilters(route.query);
+      browseScope.value=f.scope;masteryFilter.value=f.mastery;search.value=f.search;
+      partFilter.value=f.part;missingPart.value=f.missing;posFilter.value=f.pos;qualityFilter.value=f.quality;
+      bankPage.value=f.page;
+    }
+    if(loaded.value){
+      if(browseScope.value.startsWith('bank:')&&!banks.value.some(b=>'bank:'+b.id===browseScope.value))browseScope.value='all';
+      bankPage.value=Math.min(bankPage.value,bankPageCount.value);
+    }
+  }finally{hydratingFilters=false}
+  void nextTick(syncFilters);
+}
+watch(()=>[route.name,route.query],hydrateFilters,{immediate:true,flush:'sync'});
+watch(loaded,()=>{if(!loaded.value||route.name!=='banks')return;if(route.query.gaps==='1')hydrateFilters();else{
+  if(browseScope.value.startsWith('bank:')&&!banks.value.some(b=>'bank:'+b.id===browseScope.value))browseScope.value='all';
+  bankPage.value=Math.min(bankPage.value,bankPageCount.value);void nextTick(syncFilters);
+}});
+watch([...filterRefs,bankPage],syncFilters,{flush:'post'});
 onMounted(()=>void run(refreshArchives));
 function fillPronunciation(value:string){if(editing.value)editing.value.phonetic=value}
 </script>

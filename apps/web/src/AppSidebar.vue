@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import type { Page } from './route-state';
+import { storyLocation, type Page } from './route-state';
 const props=defineProps<{active:Page|'not-found'}>();
 const open=ref(false);
 const groups=[
@@ -17,7 +17,7 @@ const paths:Record<string,string[]>={home:['M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-
 <svg viewBox="0 0 48 48" width="36" height="36" fill="none" aria-hidden="true"><rect x="1" y="1" width="46" height="46" rx="14" fill="#5268D8"/><path d="M10 13.5c5-1.6 10 .3 14 4.8 4-4.5 9-6.4 14-4.8V31c-5.6-.8-10.3 1-14 5-3.7-4-8.4-5.8-14-5V13.5Z" fill="#fff"/><path d="M24 19v16M15 20c3 .4 5 1.7 6 3M15 25c3 .4 5 1.7 6 3" stroke="#5268D8" stroke-width="1.6" stroke-linecap="round"/><path d="M28 10h9a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4h-4l-4 3v-3h-1a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4Z" fill="#F6C47D" stroke="#5268D8" stroke-width="1.5"/><path d="M29 16h7m-3.5-3v6" stroke="#384B9B" stroke-width="1.7" stroke-linecap="round"/></svg>
 <span class="brand-word">Lingo<span>Life</span></span></RouterLink>
 <button type="button" class="mobile-menu quiet" aria-label="切换导航菜单" :aria-expanded="open" aria-controls="app-navigation" @click="open=!open"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path :d="open?'M5 5l14 14M19 5 5 19':'M4 6h16M4 12h16M4 18h16'"/></svg></button></div>
-<nav id="app-navigation" class="sidebar-content" :class="{open}" aria-label="主要导航"><section v-for="group in groups" :key="group.title" class="nav-group"><h2 class="nav-heading">{{group.title}}</h2><RouterLink v-for="item in group.items" :key="item.page" :to="{name:item.page}" class="nav-link" :class="{active:props.active===item.page||(item.page==='home'&&props.active==='mission')}" @click="open=false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path v-for="path in paths[item.icon]" :key="path" :d="path"/></svg><span>{{item.label}}</span></RouterLink></section></nav></aside>
+<nav id="app-navigation" class="sidebar-content" :class="{open}" aria-label="主要导航"><section v-for="group in groups" :key="group.title" class="nav-group"><h2 class="nav-heading">{{group.title}}</h2><RouterLink v-for="item in group.items" :key="item.page" :to="item.page==='story'?storyLocation():{name:item.page}" class="nav-link" :class="{active:props.active===item.page||(item.page==='home'&&props.active==='mission')}" @click="open=false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path v-for="path in paths[item.icon]" :key="path" :d="path"/></svg><span>{{item.label}}</span></RouterLink></section></nav></aside>
 </template>
 <style scoped>
 .app-sidebar{width:210px;padding:23px 14px;gap:0;min-height:100vh;position:sticky;top:0;align-self:flex-start;height:100vh;overflow:auto;border-right:1px solid #e5e8ef;background:#fff;display:flex;flex-direction:column}

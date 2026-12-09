@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { buildRouteRecords, type Page } from './route-state';
+import { navigationError, reportNavigationError } from './navigation-error';
 
 const loaders={
   home:()=>import('./HomePanel.vue'),
@@ -25,6 +26,7 @@ export const router=createRouter({
   routes,
   scrollBehavior(to,from,savedPosition){
     if(savedPosition)return savedPosition;
+    if(to.name==='banks'&&from.name==='banks'&&to.hash===from.hash)return;
     if(to.hash){
       const el=document.getElementById(to.hash.slice(1));
       if(el)return {el};
@@ -32,3 +34,6 @@ export const router=createRouter({
     if(to.fullPath!==from.fullPath)return {top:0};
   },
 });
+
+router.onError(reportNavigationError);
+router.afterEach((_to,_from,failure)=>{if(!failure)navigationError.value=''});

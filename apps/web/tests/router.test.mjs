@@ -1,7 +1,8 @@
 import { test } from 'node:test';
+import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey } from '../src/route-state.ts';
+import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
@@ -35,4 +36,32 @@ test('route keys preserve bank filters and distinguish practice/story contexts',
   assert.equal(routeViewKey('banks','/wordbooks#bank-management'),'banks');
   assert.equal(routeViewKey('story','/story?chapter=1#reader'),'/story?chapter=1');
   assert.notEqual(routeViewKey('practice','/practice?word=a'),routeViewKey('practice','/practice?word=b'));
+});
+
+test('story children resolve and reject unknown destinations',async()=>{
+  const component={render:()=>null};
+  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,component]));
+  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+  for(const destination of ['reading','review','listening','topics','usage','role','world','missions']){
+    const location=storyLocation(destination,{level:'B2',chapter:'ch-2',sense:'s-1'});
+    await router.push(location);
+    assert.equal(router.currentRoute.value.path,'/story/'+destination);
+    assert.equal(router.currentRoute.value.name,'story');
+    assert.deepEqual(readStoryContext(router.currentRoute.value.query,router.currentRoute.value.params.destination),{destination,level:'B2',chapterId:'ch-2',senseId:'s-1'});
+  }
+  await router.push(storyLocation());
+  assert.equal(router.currentRoute.value.path,'/story');
+  assert.equal(router.resolve('/story/invalid').name,'not-found');
+  assert.equal(readStoryContext({destination:'review'}).destination,'review');
+  assert.equal(readStoryContext({destination:'review'},'reading').destination,'reading');
+  assert.equal(readStoryContext({chapter:'ch-1'}).destination,'reading');
+});
+test('bank filter query round trips and rejects malformed values',()=>{
+  const filters=readBankFilters({scope:'exam:雅思',mastery:'NEW',q:'take off',part:'v.',missing:'1',pos:'verb',quality:'meaning',page:'3'});
+  assert.deepEqual(filters,{scope:'exam:雅思',mastery:'NEW',search:'take off',part:'v.',missing:true,pos:'verb',quality:'meaning',page:3});
+  assert.deepEqual(readBankFilters(bankFilterQuery(filters)),filters);
+  assert.deepEqual(readBankFilters({scope:'unknown',mastery:['NEW'],q:['a','b'],pos:'x',quality:'x',page:'-1'}),readBankFilters({}));
+  assert.deepEqual(Object.values(bankFilterQuery(readBankFilters({}))),Array(8).fill(undefined));
+  assert.equal(readBankFilters({scope:'bank:abc',page:'2'}).scope,'bank:abc');
+  assert.equal(readBankFilters({page:'999999999999999999'}).page,1);
 });
