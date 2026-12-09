@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import {computed,ref} from 'vue';
+import {buildBatchPlan,levels,modes,canRunTask,canRecoverTask,type Level,type Mode,type TaskState} from './studio-batch-rules';
+import {batchAssetId,type BatchResult} from './studio-batch-archive';
+import {chatRequestId} from './chat-compose';
+type Task={id:string;ordinal:number;title:string;level:Level;prompt:string;status:TaskState;attempts:number;result:string|null;error:string|null;startedAt:string|null;completedAt:string|null};
+type Plan={id:string;title:string;provider:'codex'|'api';mode:Mode;createdAt:string;tasks:Task[]};
+type Summary=Omit<Plan,'tasks'>&{tasks:{status:TaskState}[]};
+const props=defineProps<{disabled:boolean;assetIds:string[];archive:(result:BatchResult)=>boolean}>();
+const emit=defineEmits<{busy:[value:boolean];openAsset:[id:string]}>();
+const title=ref(''),provider=ref<'codex'|'api'>('codex'),mode=ref<Mode>('reading'),selectedLevels=ref<Level[]>(['A2','B1']),topics=ref(''),requirements=ref('优先真实生活场景，词汇与搭配自然复现。阅读篇幅充足，理解题侧重主旨和信息定位。');
+const plan=ref<Plan|null>(null),plans=ref<Summary[]>([]),busy=ref(false),paused=ref(false),error=ref(''),notice=ref(''),opened=ref(false),createId=ref<string|null>(null),createFingerprint=ref('');
+const names:Record<Mode,string>={cards:'词卡',reading:'阅读',exercise:'练习',story:'故事策划'};
+const statusNames:Record<TaskState,string>={pending:'待生成',running:'生成中',failed:'失败 / 中断',succeeded:'已生成'};
+const input=computed(()=>({title:title.value,provider:provider.value,mode:mode.value,levels:selectedLevels.value,topics:topics.value.split(/\r?\n/u).map(t=>t.trim()).filter(Boolean),requirements:requirements.value}));
+const count=computed(()=>input.value.levels.length*input.value.topics.length);
+const done=computed(()=>plan.value?.tasks.filter(t=>t.status==='succeeded').length??0);
+const pending=computed(()=>plan.value?.tasks.filter(t=>t.status==='pending').length??0);
+const locked=computed(()=>props.disabled||busy.value);
+async function api<T>(path:string,body?:unknown):Promise<T>{
+ const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const data=await r.json().catch(()=>null);if(!r.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'生产任务请求失败');return data;
+}
+async function run(fn:()=>Promise<void>){if(locked.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false;emit('busy',false)}}
+async function loadPlans(){plans.value=await api<Summary[]>('/batch-plans')}
+function refresh(){void run(async()=>{await loadPlans();if(plan.value)plan.value=await api<Plan>('/batch-plans/'+encodeURIComponent(plan.value.id))})}
+function show(){opened.value=!opened.value;if(opened.value&&!plans.value.length)refresh()}
+function open(id:string){void run(async()=>{plan.value=await api<Plan>('/batch-plans/'+encodeURIComponent(id))})}
+function create(){
+ if(locked.value)return;
+ void run(async()=>{
+  const fingerprint=JSON.stringify(input.value);
+  if(createFingerprint.value!==fingerprint||!createId.value){createId.value=chatRequestId();createFingerprint.value=fingerprint}
+  const raw={id:createId.value,...input.value};buildBatchPlan(raw);
+  plan.value=await api<Plan>('/batch-plans',raw);createId.value=null;createFingerprint.value='';notice.value='计划已保存，尚未调用模型。';await loadPlans()
+ });
+}
+function update(task:Task){if(plan.value)plan.value={...plan.value,tasks:plan.value.tasks.map(t=>t.id===task.id?task:t)}}
+function archive(task:Task){
+ const p=plan.value;
+ if(!p||task.status!=='succeeded'||!task.result||!task.completedAt)return false;
+ return props.archive({id:task.id,title:task.title,prompt:task.prompt,result:task.result,mode:p.mode,level:task.level,provider:p.provider,completedAt:task.completedAt});
+}
+function archiveOnly(task:Task){if(locked.value)return;error.value='';notice.value='';if(archive(task))notice.value='候选已归档（已有修订保留）。';else error.value='归档失败，原生成结果仍在数据库，可整理资料库后重试。'}
+async function execute(task:Task){
+ const result=await api<Task>('/batch-tasks/'+encodeURIComponent(task.id)+'/run',{consent:true,expectedAttempts:task.attempts});
+ update(result);
+ if(result.status!=='succeeded'){error.value=result.error||'生成失败，队列暂停';return false}
+ if(!archive(result)){error.value='已生成并保存数据库，候选归档失败；请先整理资料库并重试归档。';return false}
+ return true;
+}
+function start(task?:Task){
+ if(locked.value||!plan.value)return;
+ const tasks=task?[task]:plan.value.tasks.filter(t=>t.status==='pending');
+ if(!tasks.length||tasks.some(t=>!canRunTask(t.status,t.attempts)))return;
+ if(!window.confirm('确认调用 '+plan.value.provider+' 模型，最多 '+tasks.length+' 次？失败时暂停；已开始的一次调用可能消耗额度。'))return;
+ paused.value=false;
+ void run(async()=>{
+  try{for(const item of tasks){if(paused.value)break;if(!await execute(item))break}}
+  finally{const id=plan.value?.id;if(id)try{plan.value=await api<Plan>('/batch-plans/'+encodeURIComponent(id));await loadPlans()}catch{if(!error.value)error.value='任务状态刷新失败，请重新读取，避免重复调用'}}
+  if(!error.value)notice.value=paused.value?'已暂停，完成结果保留。':'本次运行已结束。';
+ });
+}
+function recover(task:Task){
+ if(locked.value||!canRecoverTask(task.status,task.startedAt,Date.now())||!window.confirm('标记中断任务为失败？原模型调用可能已经消耗额度。恢复不会自动重试。'))return;
+ void run(async()=>{update(await api<Task>('/batch-tasks/'+encodeURIComponent(task.id)+'/recover',{confirmed:true,expectedAttempts:task.attempts}));notice.value='任务已标记为中断，可手动重试。'});
+}
+</script>
+<template>
+<section class="batch-production">
+<div class="section-title"><div><strong>AI 批量生产计划</strong><p class="sub">按主题 × CEFR 等级拆分独立任务，生成后保存数据库并归档待审核候选。</p></div><button type="button" class="quiet" :disabled="locked" @click="show">{{opened?'收起':'打开生产计划'}}</button></div>
+<template v-if="opened">
+<div class="row"><button type="button" class="quiet" :disabled="locked" @click="refresh">刷新计划与任务状态</button><label>最近计划<select :disabled="locked" :value="plan?.id||''" @change="open(($event.target as HTMLSelectElement).value)"><option value="" disabled>选择计划</option><option v-for="p in plans" :key="p.id" :value="p.id">{{p.title}} · {{p.tasks.filter(t=>t.status==='succeeded').length}}/{{p.tasks.length}}</option></select></label></div>
+<details><summary>新建分级生产计划</summary><div class="batch-fields"><label>计划名称<input v-model="title" maxlength="120" :disabled="locked"></label><label>内容类型<select v-model="mode" :disabled="locked"><option v-for="m in modes" :key="m" :value="m">{{names[m]}}</option></select></label><label>模型<select v-model="provider" :disabled="locked"><option value="codex">本机 Codex</option><option value="api">第三方 API</option></select></label></div>
+<fieldset :disabled="locked"><legend>目标等级</legend><label v-for="l in levels" :key="l" class="batch-level"><input v-model="selectedLevels" type="checkbox" :value="l">{{l}}</label></fieldset>
+<label>主题（每行一个）<textarea v-model="topics" :disabled="locked" rows="4" maxlength="2000" placeholder="求职面试&#10;租房沟通&#10;旅行计划"></textarea></label><label>共同创作要求<textarea v-model="requirements" :disabled="locked" rows="3" maxlength="1800"></textarea></label><p class="sub">{{count}} / 12 个任务；创建计划不调用模型。</p><button type="button" :disabled="locked||!title.trim()||count<1||count>12" @click="create">保存生产计划</button></details>
+<p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="sub" role="status">{{notice}}</p>
+<template v-if="plan"><h3>{{plan.title}} · {{names[plan.mode]}}</h3><p class="sub">{{done}} / {{plan.tasks.length}} 已生成 · {{pending}} 待生成</p><progress :value="done" :max="plan.tasks.length"></progress><div class="row"><button type="button" :disabled="locked||!pending" @click="start()">串行运行待生成任务</button><button v-if="busy" type="button" class="quiet" :disabled="paused" @click="paused=true">{{paused?'等待当前任务结束':'暂停后续任务'}}</button></div>
+<article v-for="task in plan.tasks" :key="task.id" class="batch-task"><div><strong>{{task.title}}</strong><p class="sub">{{statusNames[task.status]}} · 尝试 {{task.attempts}}/5<span v-if="assetIds.includes(batchAssetId(task.id))"> · 已归档</span></p><p v-if="task.error" class="sub">{{task.error}}</p></div><div class="row"><button v-if="canRunTask(task.status,task.attempts)" type="button" class="quiet" :disabled="locked" @click="start(task)">{{task.status==='failed'?'重试生成':'生成此项'}}</button><button v-if="task.status==='running'" type="button" class="quiet" :disabled="locked||!canRecoverTask(task.status,task.startedAt,Date.now())" @click="recover(task)">恢复中断任务</button><button v-if="task.status==='succeeded'&&!assetIds.includes(batchAssetId(task.id))" type="button" class="quiet" :disabled="locked" @click="archiveOnly(task)">归档候选</button><button v-if="assetIds.includes(batchAssetId(task.id))" type="button" class="quiet" :disabled="locked" @click="emit('openAsset',batchAssetId(task.id))">编辑候选</button></div><details v-if="task.result"><summary>原始生成结果</summary><pre>{{task.result}}</pre></details></article>
+</template><p class="sub">最近30个计划；任务仅在本页面显式运行时提交。暂停在当前请求结束后生效。失败不自动重试，运行中超过10分钟可人工恢复；生成成果未自动发布。</p>
+</template>
+</section>
+</template>
+<style scoped>.batch-production{border:1px solid #9994;border-radius:9px;margin:12px 0;padding:12px}.batch-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.batch-production label{display:grid;gap:4px;margin:6px 0}.batch-production .batch-level{display:inline-flex;align-items:center;gap:4px;margin-right:12px}.batch-level input{width:auto!important}.batch-production fieldset{border:1px solid #9994;margin:8px 0}.batch-production textarea,.batch-production progress{width:100%;box-sizing:border-box}.batch-production .row{flex-wrap:wrap}.batch-task{border-top:1px solid #9994;padding:10px 0}.batch-task pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;font:inherit}.batch-task p{margin:4px 0}</style>

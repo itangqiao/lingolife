@@ -1,3 +1,4 @@
+import {listBatchPlans,getBatchPlan,createBatchPlan,runBatchTask,recoverBatchTask} from './studio-batch';
 import {lookupReviews,reviewHistory,saveReview} from './studio-review';
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { timingSafeEqual, createHash } from 'node:crypto';
@@ -157,6 +158,11 @@ export class StoryCmsController{
  @Get('exercise/:assetId/revisions') async exerciseRevisions(@Param('assetId') assetId:string){return exerciseRevisions(this.db,assetId)}
  @Post('exercise/revisions') async saveExercise(@Body() raw:unknown){return saveExerciseRevision(this.db,raw)}
  @Post('exercise/:assetId/publish') async publishExercise(@Param('assetId') assetId:string,@Body() raw:unknown){return publishExerciseRevision(this.db,assetId,raw)}
+ @Get('batch-plans') async batchPlans(){return listBatchPlans(this.db)}
+ @Get('batch-plans/:id') async batchPlan(@Param('id') id:string){return getBatchPlan(this.db,id)}
+ @Post('batch-plans') async createPlan(@Body() raw:unknown){return createBatchPlan(this.db,raw)}
+ @Post('batch-tasks/:id/run') async runTask(@Param('id') id:string,@Body() raw:unknown){return runBatchTask(this.db,id,raw)}
+ @Post('batch-tasks/:id/recover') async recoverTask(@Param('id') id:string,@Body() raw:unknown){return recoverBatchTask(this.db,id,raw)}
  @Post('assistant') async assistant(@Body() raw:unknown){
   let input;try{input=parseStudioRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'创作请求无效')}
   const instruction=studioInstruction(input);

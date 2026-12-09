@@ -1463,3 +1463,30 @@ model StudioContentReviewEvent {
  createdAt DateTime @default(now())
  @@id([targetKey,version])
 }
+
+model StudioBatchPlan {
+ id String @id
+ title String
+ provider String
+ mode String
+ digest String
+ createdAt DateTime @default(now())
+ tasks StudioBatchTask[]
+ @@index([createdAt])
+}
+model StudioBatchTask {
+ id String @id @default(cuid())
+ planId String
+ plan StudioBatchPlan @relation(fields:[planId],references:[id],onDelete:Restrict)
+ ordinal Int
+ level String
+ title String
+ prompt String
+ status String @default("pending")
+ attempts Int @default(0)
+ result String?
+ error String?
+ startedAt DateTime?
+ completedAt DateTime?
+ @@unique([planId,ordinal])
+}

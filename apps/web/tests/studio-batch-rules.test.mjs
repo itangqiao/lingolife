@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildBatchPlan,canRunTask,canRecoverTask} from '../src/studio-batch-rules.ts';
+const plan={id:'12345678-1234-4123-8123-123456789abc',title:'Daily reading',provider:'codex',mode:'reading',levels:['A2','B1'],topics:['Work','Travel'],requirements:'Coherent reading'};
+test('plan builds exact level-topic matrix and rejects duplicates or excessive work',()=>{
+ const {tasks}=buildBatchPlan(plan);
+ assert.deepEqual(tasks.map(t=>[t.ordinal,t.level,t.title]),[[0,'A2','A2 · Work'],[1,'A2','A2 · Travel'],[2,'B1','B1 · Work'],[3,'B1','B1 · Travel']]);
+ assert.throws(()=>buildBatchPlan({...plan,topics:['Work',' work ']}));
+ assert.throws(()=>buildBatchPlan({...plan,topics:Array.from({length:7},(_,i)=>'Topic '+i)}));
+ assert.throws(()=>buildBatchPlan({...plan,levels:['A2','A2']}));
+});
+test('retries are bounded and only stale running tasks can be recovered',()=>{
+ assert.equal(canRunTask('pending',0),true);assert.equal(canRunTask('failed',4),true);
+ assert.equal(canRunTask('failed',5),false);assert.equal(canRunTask('running',1),false);assert.equal(canRunTask('succeeded',1),false);
+ const time='2026-12-10T00:00:00Z',now=Date.parse(time);
+ assert.equal(canRecoverTask('running',time,now+599999),false);assert.equal(canRecoverTask('running',time,now+600000),true);
+ assert.equal(canRecoverTask('succeeded',time,now+600000),false);
+});

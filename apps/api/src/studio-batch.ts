@@ -1,0 +1,54 @@
+import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
+import {Prisma} from '@prisma/client';
+import type {Database} from './routes';
+import {buildBatchPlan,canRunTask,canRecoverTask,staleAfterMs} from './studio-batch-rules';
+import {parseStudioRequest,studioInstruction,validateStudioReply} from './studio-assistant';
+import {codexReply,apiReply} from './chat';
+import {createHash} from 'node:crypto';
+const taskSelect={id:true,ordinal:true,title:true,level:true,prompt:true,status:true,attempts:true,result:true,error:true,startedAt:true,completedAt:true} satisfies Prisma.StudioBatchTaskSelect;
+const planSelect={id:true,title:true,provider:true,mode:true,createdAt:true,tasks:{orderBy:{ordinal:'asc'},select:taskSelect}} satisfies Prisma.StudioBatchPlanSelect;
+export async function listBatchPlans(db:Database){
+ return db.studioBatchPlan.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:30,select:{id:true,title:true,provider:true,mode:true,createdAt:true,tasks:{select:{status:true}}}});
+}
+export async function getBatchPlan(db:Database,id:string){
+ const row=await db.studioBatchPlan.findUnique({where:{id},select:planSelect});
+ if(!row)throw new NotFoundException('生产计划不存在');return row;
+}
+export async function createBatchPlan(db:Database,raw:unknown){
+ let input;try{input=buildBatchPlan(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'计划无效')}
+ const {plan,tasks}=input,digest=createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+ const existing=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});
+ if(existing){if(existing.digest!==digest)throw new ConflictException('计划标识已用于不同内容');return getBatchPlan(db,plan.id)}
+ try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,tasks:{create:tasks}}})}
+ catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){const prior=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});if(prior?.digest===digest)return getBatchPlan(db,plan.id)}throw e}
+ return getBatchPlan(db,plan.id);
+}
+export async function runBatchTask(db:Database,id:string,raw:unknown){
+ if(!raw||typeof raw!=='object'||(raw as {consent?:unknown}).consent!==true)throw new BadRequestException('需要确认模型调用');
+ const row=await db.studioBatchTask.findUnique({where:{id},include:{plan:{select:{mode:true,provider:true}}}});
+ if(!row)throw new NotFoundException('生成任务不存在');
+ if(row.status==='succeeded')return db.studioBatchTask.findUniqueOrThrow({where:{id},select:taskSelect});
+ const expected=(raw as {expectedAttempts?:unknown}).expectedAttempts;
+ if(expected!==row.attempts||!canRunTask(row.status,row.attempts))throw new ConflictException('任务状态已变化或达到重试上限，请刷新');
+ const input=parseStudioRequest({provider:row.plan.provider,mode:row.plan.mode,level:row.level,messages:[{role:'user',content:row.prompt}],consent:true});
+ const claimed=await db.studioBatchTask.updateMany({where:{id,status:row.status,attempts:row.attempts},data:{status:'running',attempts:{increment:1},startedAt:new Date(),completedAt:null,error:null}});
+ if(claimed.count!==1)throw new ConflictException('任务已由其他请求领取，请刷新');
+ const attempt=row.attempts+1;
+ let result:string|null=null,error:string|null=null;
+ try{
+  const instruction=studioInstruction(input);
+  result=validateStudioReply(input.provider==='codex'?await codexReply(input.messages,undefined,instruction):await apiReply(input.messages,undefined,undefined,instruction));
+ }catch(e){error=(e instanceof Error?e.message:'模型调用失败').slice(0,1000)}
+ const updated=await db.studioBatchTask.updateMany({where:{id,status:'running',attempts:attempt},data:{status:result!==null?'succeeded':'failed',result,error,completedAt:new Date()}});
+ if(updated.count!==1)throw new ConflictException('任务已被恢复或状态变化，未覆盖新状态；模型可能已产生费用');
+ return db.studioBatchTask.findUniqueOrThrow({where:{id},select:taskSelect});
+}
+export async function recoverBatchTask(db:Database,id:string,raw:unknown){
+ if(!raw||typeof raw!=='object'||(raw as {confirmed?:unknown}).confirmed!==true)throw new BadRequestException('需要确认中断恢复');
+ const row=await db.studioBatchTask.findUnique({where:{id},select:taskSelect});
+ if(!row)throw new NotFoundException('任务不存在');
+ if((raw as {expectedAttempts?:unknown}).expectedAttempts!==row.attempts||!canRecoverTask(row.status,row.startedAt,Date.now()))throw new ConflictException('仅可恢复超过10分钟的运行任务');
+ const changed=await db.studioBatchTask.updateMany({where:{id,status:'running',attempts:row.attempts,startedAt:{lte:new Date(Date.now()-staleAfterMs)}},data:{status:'failed',completedAt:new Date(),error:'人工恢复中断任务；原模型调用可能已经消耗额度。'}});
+ if(changed.count!==1)throw new ConflictException('任务状态已变化，请刷新');
+ return db.studioBatchTask.findUniqueOrThrow({where:{id},select:taskSelect});
+}
