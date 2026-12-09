@@ -1083,3 +1083,275 @@ model VocabularyDailySnapshot {
   headwordEstimate Int
   knownPhrases Int
 }
+
+model WordFamily {
+ id String @id @default(cuid())
+ root String
+ normalized String @unique
+ label String
+ source String
+ createdAt DateTime @default(now())
+ members WordFamilyMember[]
+ relationReviews WordFamilyRelationReview[]
+}
+model WordFamilyMember {
+ id String @id @default(cuid())
+ familyId String
+ text String
+ normalized String
+ part String
+ meaning String
+ collocation String @default("")
+ example String
+ source String
+ createdAt DateTime @default(now())
+ family WordFamily @relation(fields:[familyId],references:[id],onDelete:Restrict)
+ attempts WordFamilyAttempt[]
+ @@unique([familyId,normalized])
+ @@index([normalized])
+}
+model WordFamilyAttempt {
+ id String @id
+ memberId String
+ familyId String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ createdAt DateTime @default(now())
+ member WordFamilyMember @relation(fields:[memberId],references:[id],onDelete:Restrict)
+ @@index([familyId,createdAt])
+ @@index([memberId,createdAt])
+}
+
+model WordFormationAttempt {
+ id String @id
+ questionId String
+ kind String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ base String
+ derived String
+ breakdown String
+ note String
+ example String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([kind,createdAt])
+ @@index([questionId,createdAt])
+}
+
+model WordFormationTransferAttempt {
+ id String @id
+ questionId String
+ lessonId String
+ kind String
+ firstExposure Boolean
+ base String
+ expected String
+ part String
+ prompt String
+ hint String
+ note String
+ example String
+ translation String
+ issuedAt DateTime @default(now())
+ answeredAt DateTime?
+ response String?
+ correct Boolean?
+ @@index([questionId,issuedAt])
+ @@index([firstExposure,answeredAt])
+}
+
+model WordFamilyRelationReview {
+ id String @id
+ lessonId String
+ base String
+ derived String
+ baseWordId String
+ derivedWordId String
+ fingerprint String
+ status String
+ familyId String?
+ family WordFamily? @relation(fields:[familyId],references:[id],onDelete:Restrict)
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([lessonId,base,derived])
+ @@index([status])
+}
+
+model SemanticContrastAttempt {
+ id String @id
+ questionId String
+ groupId String
+ prompt String
+ hint String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ expected String
+ explanation String
+ example String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([groupId,createdAt])
+ @@index([questionId,createdAt])
+}
+
+model RegisterRewriteAttempt {
+ id String @id
+ taskId String
+ kind String
+ level String
+ title String
+ source String
+ instruction String
+ criteria String[]
+ references String[]
+ note String
+ response String
+ rating String?
+ createdAt DateTime @default(now())
+ ratedAt DateTime?
+ diagnostic RewriteDiagnostic?
+ @@index([taskId,createdAt])
+ @@index([kind,createdAt])
+}
+
+model RewriteDiagnostic {
+ id String @id @default(cuid())
+ attemptId String @unique
+ attempt RegisterRewriteAttempt @relation(fields:[attemptId],references:[id],onDelete:Restrict)
+ provider String
+ summary String
+ revision String
+ createdAt DateTime @default(now())
+ issues RewriteDiagnosticIssue[]
+}
+model RewriteDiagnosticIssue {
+ id String @id @default(cuid())
+ diagnosticId String
+ diagnostic RewriteDiagnostic @relation(fields:[diagnosticId],references:[id],onDelete:Restrict)
+ index Int
+ kind String
+ quote String
+ replacement String
+ reason String
+ start Int
+ end Int
+ status String @default("pending")
+ createdAt DateTime @default(now())
+ reviewedAt DateTime?
+ drillAttempts ErrorDrillAttempt[]
+ @@unique([diagnosticId,index])
+ @@index([status,kind])
+}
+
+model ErrorDrillAttempt {
+ id String @id
+ issueId String
+ issue RewriteDiagnosticIssue @relation(fields:[issueId],references:[id],onDelete:Restrict)
+ kind String
+ mode String
+ questionId String
+ prompt String
+ options String[]
+ answer Int
+ explanation String
+ example String
+ selected Int?
+ correct Boolean?
+ createdAt DateTime @default(now())
+ answeredAt DateTime?
+ @@index([issueId,createdAt])
+ @@index([mode,questionId,answeredAt])
+}
+
+model ErrorRetentionAttempt {
+ id String @id
+ topicId String
+ questionId String @unique
+ stage Int
+ prompt String
+ options String[]
+ answer Int
+ explanation String
+ example String
+ selected Int?
+ correct Boolean?
+ createdAt DateTime @default(now())
+ answeredAt DateTime?
+ @@unique([topicId,stage])
+}
+
+model GrammarPathAttempt {
+ id String @id
+ courseId String
+ questionId String
+ level String
+ prompt String
+ options String[]
+ answer Int
+ selected Int
+ correct Boolean
+ explanation String
+ createdAt DateTime @default(now())
+ @@index([questionId,createdAt])
+ @@index([courseId,createdAt])
+}
+
+model SentenceStructureAttempt {
+ id String @id
+ lessonId String
+ level String
+ questionId String
+ sentence String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ explanation String
+ createdAt DateTime @default(now())
+ @@index([questionId,createdAt])
+ @@index([lessonId,createdAt])
+ durationMs Int?
+}
+
+model PersonalSentence {
+ id String @id @default(cuid())
+ key String @unique
+ sentence String
+ title String @default("")
+ source String @default("")
+ version Int @default(0)
+ archivedAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ analyses PersonalSentenceAnalysis[]
+ @@index([archivedAt,updatedAt])
+}
+model PersonalSentenceAnalysis {
+ id String @id @default(cuid())
+ sentenceId String
+ sentence PersonalSentence @relation(fields:[sentenceId],references:[id],onDelete:Restrict)
+ version Int
+ data Json
+ createdAt DateTime @default(now())
+ readingAttempts PersonalSentenceReadingAttempt[]
+ @@unique([sentenceId,version])
+}
+model PersonalSentenceReadingAttempt {
+ id String @id
+ analysisId String
+ analysis PersonalSentenceAnalysis @relation(fields:[analysisId],references:[id],onDelete:Restrict)
+ rating String
+ focus String
+ createdAt DateTime @default(now())
+ @@index([analysisId,createdAt])
+}
