@@ -44,6 +44,7 @@ async function answer(selected:number){
 function next(){if(busy.value||!result.value)return;stop();index.value++;setup()}
 function back(){if(busy.value)return;stop();kind.value=null;queue.value=[];setup()}
 function changeLocale(){stop();heard.value=false}
+function restart(){if(kind.value)void start(kind.value)}
 onMounted(()=>void refreshStats());
 </script>
 <template>
@@ -65,7 +66,7 @@ onMounted(()=>void refreshStats());
     <div class="phonetics-options"><button v-for="(option,i) in current.options" :key="i" type="button" class="quiet" :disabled="!heard||playing||busy||!!result||(chosen!==null&&chosen!==i)" :class="{correct:result&&result.answer===i,incorrect:result&&chosen===i&&!result.correct}" @click="answer(i)">{{option}}</button></div>
     <template v-if="result"><p role="status"><strong>{{result.correct?'答对了':'正确答案：'+current.options[result.answer]}}</strong> · {{result.explanation}}</p><div v-if="current.kind==='minimal-pair'" class="row"><button v-for="option in current.options" :key="option" type="button" class="quiet" :disabled="busy" @click="compare(option)">复听 {{option}}</button></div><button type="button" :disabled="busy" @click="next">{{index+1===queue.length?'查看结果':'下一题'}}</button></template>
   </template>
-  <template v-else><h3>本轮完成</h3><p>答对 {{correct}} / {{queue.length}} 题，已保存实际作答。</p><button type="button" :disabled="busy" @click="start(kind)">再练一轮</button></template>
+  <template v-else><h3>本轮完成</h3><p>答对 {{correct}} / {{queue.length}} 题，已保存实际作答。</p><button type="button" :disabled="busy" @click="restart">再练一轮</button></template>
   <p class="sub">训练仅衡量辨音和语音知识；合成音色、实际口音和单词读法可能因地区及设备而异。</p>
 </section>
 </template>
