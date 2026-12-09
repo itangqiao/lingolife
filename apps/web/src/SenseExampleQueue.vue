@@ -1,0 +1,70 @@
+<script setup lang="ts">
+import { ref, computed } from 'vue';
+const props=defineProps<{bankId:string;senseId?:string}>();
+const emit=defineEmits<{saved:[]}>();
+type Item={id:string;wordId:string;part:string;meaning:string;reviewVersion:number;text:string;referenceExample:string};
+type Queue={total:number;items:Item[]};
+const opened=ref(false),busy=ref(false),error=ref(''),queue=ref<Queue|null>(null),active=ref<Item|null>(null),example=ref('');
+const dirty=computed(()=>!!example.value.trim());
+async function api<T>(path:string,init?:RequestInit):Promise<T>{
+ const r=await fetch('/api'+path,{...init,headers:{'Content-Type':'application/json'}});
+ const data=await r.json().catch(()=>null);
+ if(!r.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'请求失败');
+ return data;
+}
+async function load(){
+ if(busy.value)return;
+ if(dirty.value&&!window.confirm('刷新队列将清除当前例句草稿，继续？'))return;
+ busy.value=true;error.value='';
+ try{
+  const query=new URLSearchParams();
+  if(props.bankId)query.set('bankId',props.bankId);
+  if(props.senseId)query.set('senseId',props.senseId);
+  queue.value=await api<Queue>('/practice/personal-sense-examples?'+query);
+  active.value=queue.value.items[0]??null;example.value='';
+ }catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}
+}
+function toggle(){opened.value=!opened.value;if(opened.value&&!queue.value)void load()}
+function choose(item:Item){
+ if(busy.value||item.id===active.value?.id)return;
+ if(dirty.value&&!window.confirm('切换义项将清除当前例句草稿，继续？'))return;
+ active.value=item;example.value='';error.value='';
+}
+async function save(){
+ const item=active.value;
+ if(!item||busy.value||!dirty.value)return;
+ busy.value=true;error.value='';
+ try{
+  await api('/words/'+encodeURIComponent(item.wordId)+'/senses/'+encodeURIComponent(item.id)+'/example',{method:'PATCH',body:JSON.stringify({example:example.value,version:item.reviewVersion,text:item.text})});
+  example.value='';active.value=null;emit('saved');
+ }catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{busy.value=false}
+}
+</script>
+<template>
+ <section class="example-queue" aria-label="个人义项例句维护">
+  <div class="row"><strong>待补语境例句</strong><button type="button" class="quiet" :aria-expanded="opened" :disabled="busy" @click="toggle">{{opened?'收起':'打开维护队列'}}</button></div>
+  <template v-if="opened">
+   <p class="sub">每次读取最早建立的 10 个有效缺例句义项。填写自然、体现具体释义的语境，目标词原形恰好出现一次。系统校验词形，语义和难度由你核对。</p>
+   <div class="row"><span v-if="queue" aria-live="polite">当前共 {{queue.total}} 条待补例句</span><button type="button" class="quiet" :disabled="busy" @click="load">刷新</button></div>
+   <p v-if="busy" class="sub" aria-live="polite">正在处理…</p><p v-if="error" role="alert">{{error}}</p>
+   <div v-if="queue?.items.length" class="example-choices"><button v-for="item in queue.items" :key="item.id" type="button" class="quiet" :aria-pressed="active?.id===item.id" :disabled="busy" @click="choose(item)">{{item.text}} · {{item.part}} {{item.meaning}}</button></div>
+   <form v-if="active" @submit.prevent="save">
+    <h3>{{active.text}} <small>{{active.part}}</small></h3><p>{{active.meaning}}</p>
+    <div v-if="active.referenceExample" class="example-reference"><p class="sub">原词条例句（仅作参考，请确认对应具体义项）</p><p>{{active.referenceExample}}</p><button type="button" class="quiet" :disabled="busy||dirty" @click="example=active.referenceExample">填入待核对草稿</button></div>
+    <label>语境例句<textarea v-model="example" :disabled="busy" rows="3" maxlength="4000" required placeholder="填写包含一次目标词原形的自然例句"></textarea></label>
+    <p class="sub">确认后写入个人义项；保留原有星级、FSRS 日程和历史记录。新卡或已到期卡将进入复习队列。</p>
+    <button type="submit" :disabled="busy||!dirty">保存例句并刷新复习队列</button>
+   </form>
+   <p v-if="queue&&!queue.items.length" class="sub">当前范围暂无待补例句义项。</p>
+  </template>
+ </section>
+</template>
+<style scoped>
+.example-queue{margin:14px 0;padding:14px;border:1px solid #8884;border-radius:10px;min-width:0}
+.example-queue .row{flex-wrap:wrap;justify-content:space-between}
+.example-choices{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.example-choices button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.example-queue form,.example-queue label{display:grid;gap:8px}
+.example-queue textarea{width:100%;box-sizing:border-box;resize:vertical}
+.example-reference{padding:10px;background:var(--surface-secondary,#8881);border-radius:8px;overflow-wrap:anywhere}
+</style>
