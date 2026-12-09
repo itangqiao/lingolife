@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import {computed,onUnmounted,ref,watch} from 'vue';
+import {DialogRoot,DialogPortal,DialogOverlay,DialogContent,DialogTitle,DialogDescription,DialogClose,ProgressRoot,ProgressIndicator} from 'reka-ui';
+import {scenes,loadNight,chooseNight,relationship,ending} from './exploration-night';
+const props=defineProps<{banks:{id:string;words:{id:string;text:string;meaning:string}[]}[];current:string|null}>();
+const emit=defineEmits<{review:[id:string]}>();
+const key='lingolife:greyhaven-night:v1';
+const storageError=ref(false);
+function read(){try{return loadNight(localStorage.getItem(key))}catch{storageError.value=true;return loadNight(null)}}
+const state=ref(read()), step=ref(Math.min(state.value.choices.length,scenes.length-1));
+const consent=ref(false), notice=ref(true), translation=ref(false), showEnding=ref(false), speechError=ref('');
+const scene=computed(()=>scenes[step.value]!);
+const selected=computed(()=>state.value.choices[step.value]);
+const reaction=computed(()=>selected.value===undefined?undefined:scene.value.choices[selected.value]);
+const stats=computed(()=>relationship(state.value));
+const result=computed(()=>ending(state.value));
+const word=computed(()=>{const b=props.banks.find(x=>x.id===props.current);return (b?[b]:props.banks).flatMap(x=>x.words).find(w=>w.text.trim().toLowerCase()===scene.value.word)});
+const canSpeak=typeof window!=='undefined'&&'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined';
+function stop(){if(canSpeak)window.speechSynthesis.cancel()}
+function speak(text:string){if(!canSpeak)return;stop();speechError.value='';const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.92;u.onerror=e=>{if(e.error!=='canceled'&&e.error!=='interrupted')speechError.value='当前语音播放失败，可继续阅读原文。'};window.speechSynthesis.speak(u)}
+watch(state,s=>{try{localStorage.setItem(key,JSON.stringify(s));storageError.value=false}catch{storageError.value=true}},{flush:'sync'});
+watch(step,()=>{stop();translation.value=false;speechError.value=''});
+onUnmounted(stop);
+function choose(i:number){if(!consent.value||selected.value!==undefined||step.value!==state.value.choices.length)return;state.value=chooseNight(state.value,i)}
+function next(){if(!reaction.value)return;stop();if(step.value===scenes.length-1)showEnding.value=true;else step.value++}
+function reset(){if(!window.confirm('重新体验本章？仅重置灰港夜话的选择记录。'))return;stop();state.value={choices:[]};step.value=0;showEnding.value=false;translation.value=false}
+const expressions={guarded:'警觉 · 克制',soft:'放松 · 微笑',angry:'恼怒 · 紧绷'};
+</script>
+<template>
+<main class="night">
+ <header class="hero"><div><p class="kicker">GREYHAVEN / NIGHT CHRONICLES</p><h1>灰港 · 夜话</h1><p>一夜之间，交易、背叛和私人关系迫使你作出选择。</p></div><button class="ghost" @click="reset">重新体验</button></header>
+ <DialogRoot v-model:open="notice">
+  <DialogPortal><DialogOverlay class="night-overlay"/><DialogContent class="night-dialog">
+   <DialogTitle>成人向剧情提示</DialogTitle><DialogDescription>本章面向成年玩家，包含酒馆、粗俗语言、威胁、背叛、浪漫张力和人际边界。角色均为成年人。可随时退出。</DialogDescription>
+   <div class="dialog-actions"><DialogClose as-child><button type="button" @click="consent=true">进入夜话</button></DialogClose><DialogClose as-child><button type="button" class="quiet">暂不进入</button></DialogClose></div>
+  </DialogContent></DialogPortal>
+ </DialogRoot>
+ <p v-if="storageError" role="alert">浏览器存储不可用，本次选择可能无法保存。</p>
+ <section v-if="!consent" class="chapter"><h2>午夜之前</h2><p>阅读内容提示后进入剧情。</p><button @click="notice=true">查看内容提示</button></section>
+ <template v-else>
+  <div class="status"><div><span>章节进度 · {{state.choices.length}} / {{scenes.length}}</span><ProgressRoot class="track" :model-value="state.choices.length" :max="scenes.length" aria-label="剧情进度"><ProgressIndicator class="fill" :style="{width:state.choices.length/scenes.length*100+'%'}"/></ProgressRoot></div><div>Vesper 信任 <b>{{stats.vesper}}</b></div><div>Silas 信任 <b>{{stats.silas}}</b></div><div>立场 <b>{{stats.resolve}}</b></div></div>
+  <section v-if="!showEnding" class="chapter">
+   <div class="stage" :class="'place-'+step">
+    <svg viewBox="0 0 700 260" role="img" :aria-label="scene.place+'风格化场景与角色剪影'">
+      <rect width="700" height="260" fill="#192831"/>
+      <g v-if="step===0" fill="#453039" stroke="#b59562" stroke-width="2"><path d="M34 216V50Q34 28 56 28H176Q198 28 198 50V216ZM220 216V50Q220 28 242 28H362Q384 28 384 50V216Z"/><path d="M0 200H460V260H0Z" fill="#352726"/><path d="M60 110H172M60 150H172M246 110H358M246 150H358"/></g>
+      <g v-else-if="step===1" stroke="#53656a"><path d="M0 0H230L180 260H0ZM700 0H490L540 260H700Z" fill="#233b42"/><path d="M235 0 190 260M295 0 270 260M365 0 350 260M435 0 420 260" stroke="#a5bbc0" stroke-opacity=".22"/><path d="M0 260 350 170 700 260" fill="#253139"/></g>
+      <g v-else fill="#223f4a" stroke="#9e865f" stroke-width="2"><path d="M35 220V42Q35 17 60 17H400Q425 17 425 42V220Z"/><path d="M230 17V220M35 120H425"/><path d="M48 197 85 145 125 197 160 105 205 197 250 165 300 197 340 120 410 197" fill="#172b36"/></g>
+      <g v-if="step!==1" transform="translate(510 20)">
+       <path d="M-68 239Q-61 156-30 136L-26 103H26L31 136Q65 156 72 239Z" fill="#293940" stroke="#a58b69" stroke-width="2"/>
+       <path d="M-43 80Q-49 17 0 13Q48 13 48 82L36 120-36 120Z" fill="#c4c8c5"/>
+       <path d="M-28 48Q0 19 29 48L32 83Q28 120 0 128Q-29 117-32 83Z" fill="#cdb7a2"/>
+       <path d="M-46 68Q-50 12 0 13Q39 14 48 50L17 30-12 56-40 90Z" fill="#d5d9d4"/>
+       <path d="M-31 140 0 162 31 140M0 162V239" stroke="#ac9874" stroke-width="2" fill="none"/>
+       <path :d="reaction?.expression==='angry'?'M-23 70l14 4M9 74l14 -4':'M-23 70h14M9 70h14'" stroke="#54413b" stroke-width="2"/>
+       <path :d="reaction?.expression==='soft'?'M-9 105Q0 111 9 105':'M-9 106H9'" fill="none" stroke="#875f59" stroke-width="2"/>
+      </g>
+      <g v-else transform="translate(510 20)"><path d="M-80 239Q-75 155-33 140L-28 100H28L33 140Q75 155 80 239Z" fill="#26343b" stroke="#8d7b61" stroke-width="2"/><path d="M-36 47Q0 19 36 47L32 108 15 130H-15L-32 108Z" fill="#b39880"/><path d="M-38 61Q-43 16 1 17Q39 17 39 54L18 41-36 64Z" fill="#39332e"/><path d="M-24 75l14 2m20 0 14-2" stroke="#40332d" stroke-width="3"/><path d="M-12 108H12M-33 140 0 173 33 140" stroke="#5f4a3b" stroke-width="2" fill="none"/></g>
+      <rect x="7" y="7" width="686" height="246" fill="none" stroke="#bda778" stroke-opacity=".55"/>
+    </svg>
+    <div class="location"><span class="kicker">{{scene.time}} / {{scene.theme}}</span><h2>{{scene.place}}</h2><strong>{{scene.name}} · {{scene.age}} 岁</strong><p>{{scene.role}} · {{reaction?expressions[reaction.expression]:'观察中'}}</p></div>
+   </div>
+   <div class="dialogue">
+    <p class="direction" lang="en">{{scene.action}}</p><p v-if="translation" class="translation">{{scene.actionZh}}</p>
+    <p v-if="step===2" class="direction">{{stats.silas>0?'Silas agreed to talk. Vesper seems relieved.':'Vesper has heard about your refusal to get involved.'}}</p>
+    <p class="line" lang="en">“{{scene.dialogue}}”</p><p v-if="translation" class="translation">{{scene.zh}}</p>
+    <div class="tools"><button class="ghost" @click="translation=!translation">{{translation?'隐藏中文':'显示中文'}}</button><button v-if="canSpeak" class="ghost" @click="speak(scene.dialogue)">听角色台词</button><button v-if="canSpeak" class="ghost" @click="stop">停止</button></div>
+    <p v-if="speechError" role="status">{{speechError}}</p>
+    <div class="choices" aria-label="选择你的回应"><button v-for="(c,i) in scene.choices" :key="c.line" :disabled="selected!==undefined" :class="{chosen:selected===i}" @click="choose(i)"><span lang="en">{{c.line}}</span><small v-if="translation">{{c.zh}}</small></button></div>
+    <div v-if="reaction" class="reaction" role="status"><p class="kicker">{{scene.name}} · {{expressions[reaction.expression]}}</p><p lang="en">{{reaction.reaction}}</p><p v-if="translation" class="translation">{{reaction.zhReaction}}</p><button v-if="canSpeak" class="ghost" @click="speak(reaction.reaction)">听角色反应</button><button @click="next">{{step===scenes.length-1?'查看结局':'继续剧情'}}</button></div>
+    <div class="phrase"><strong lang="en">{{scene.word}}</strong> · {{scene.meaning}} <button v-if="word" class="ghost" @click="emit('review',word.id)">进入个人词汇复习</button></div>
+   </div>
+  </section>
+  <section v-else class="chapter ending"><p class="kicker">END OF THE NIGHT</p><h2>{{result}}</h2><p>你的选择已保存。角色关系与立场仅反映本章剧情结果。</p><button @click="reset">体验另一条路线</button></section>
+ </template>
+ <footer>原创成人向剧情实验 · B1–B2 目标难度，未独立审核。存档仅在当前浏览器；剧情指标独立于真实学习能力和词汇星级。</footer>
+</main>
+</template>
+<style scoped>
+.night{width:100%;max-width:1100px;min-width:0;box-sizing:border-box;background:#17272d;color:#f0e4d3;padding:clamp(16px,3vw,32px);border-radius:12px;align-self:flex-start;margin:0 auto}.night h1,.night h2{font-family:Georgia,'Noto Serif SC',serif;color:#f6deb0}.night h1{font-size:clamp(30px,4vw,45px);margin:7px 0}.night p{color:#e3d7c5;line-height:1.75}.night .kicker{color:#d1b27c;font-size:11px;letter-spacing:.12em}.hero{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap;margin-bottom:18px}.night button{background:#cfb078;color:#17272d;padding:10px 15px;border:1px solid #b29b73;border-radius:4px}.night .ghost{background:#263b40;color:#efddbd}.status{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px;font-size:13px;border-block:1px solid #786b54;padding:14px 0;margin:16px 0}.status b{color:#f0d49e}.track{height:5px;background:#3b4b4a;margin-top:8px;overflow:hidden;border-radius:6px}.fill{height:100%;background:#cfb078}.chapter{border:1px solid #82715a;border-radius:6px;overflow:hidden;background:#21363b}.stage{position:relative;background:#14242a;overflow:hidden}.stage svg{width:100%;display:block;max-height:360px}.location{position:absolute;left:5%;bottom:8%;max-width:52%;padding:10px 14px;background:#12232be8;border-left:2px solid #cfb078}.location h2{margin:4px 0}.location p{font-size:12px;margin:4px 0}.dialogue,.ending{padding:clamp(14px,3vw,26px)}.direction{font-size:14px;font-style:italic;color:#b7c3bc!important}.line{font-family:Georgia,serif;font-size:clamp(19px,2.4vw,25px);max-width:70ch}.translation{font-size:14px;color:#c8c6b8!important}.tools{display:flex;gap:8px;flex-wrap:wrap}.choices{display:grid;gap:8px;margin:18px 0}.choices button{background:#293e45;color:#f3e3c8;border-color:#7e8173;text-align:left}.choices button small{display:block;font-weight:400;color:#c4c9bb;margin-top:4px}.choices button:disabled{opacity:.55}.choices button.chosen{opacity:1;background:#465b50;border-color:#d7c18d}.reaction{padding:16px;background:#182c30;border-left:3px solid #d1b27c}.reaction button{margin-right:8px}.phrase{margin-top:16px;border-top:1px solid #6c6d59;padding-top:14px}.phrase button{margin-left:8px}.night footer{font-size:12px;color:#bbc1b3;text-align:left;margin-top:16px}.night button:focus-visible{outline:2px solid #efcf8c;outline-offset:2px}@media(max-width:650px){.status{grid-template-columns:1fr 1fr}.location{padding:5px 8px}.location h2{font-size:18px}.location p{font-size:11px}.location .kicker{font-size:9px}}
+</style>
+<style>
+.night-overlay{position:fixed;inset:0;background:#101b21bb;z-index:1000}.night-dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,440px);box-sizing:border-box;background:#21363b;color:#f5e3c4;padding:24px;border:1px solid #b29b73;border-radius:8px;z-index:1001}.night-dialog h2{color:#f5e3c4}.night-dialog p{color:#e1d5c0;line-height:1.7}.night-dialog .dialog-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.night-dialog button{background:#d1b27c;color:#17272d}.night-dialog button.quiet{background:transparent;color:#f5e3c4;border:1px solid #b29b73}
+</style>
