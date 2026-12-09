@@ -9,6 +9,7 @@ import { applyDictionary, selectDictionaryEntries } from './ecdict-import';
 import { applyKnownWords, previewKnownWords } from './known-word-import';
 import { recordBreadthDecision, readBreadthStatus } from './breadth-learning';
 import { readFrequencyQueue } from './frequency-queue';
+import { captureVocabularySnapshot } from './vocabulary-milestones';
 import { expansionQueue, confirmExpansion } from './breadth-expansion';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
@@ -138,6 +139,16 @@ async function verify(){
   assert.equal((await db.wordSenseCollocation.findUniqueOrThrow({where:{id:chunk.id}})).reviewVersion,chunk.reviewVersion);
   await db.wordSense.update({where:{id:s1.id},data:{archivedAt:new Date()}});
   await assert.rejects(()=>confirmExpansion(db,'collocation',chunk.id,c));
+  const snapshotTime=new Date('2026-12-09T02:00:00Z');
+  await captureVocabularySnapshot(db,snapshotTime);
+  const snap=await db.vocabularyDailySnapshot.findUniqueOrThrow({where:{date:'2026-12-09'}});
+  await db.word.update({where:{id:original.id},data:{mastery:'NEW'}});
+  await captureVocabularySnapshot(db,new Date(snapshotTime.getTime()+60000));
+  const decreased=await db.vocabularyDailySnapshot.findUniqueOrThrow({where:{date:'2026-12-09'}});
+  assert.equal(decreased.knownForms,snap.knownForms-1);
+  assert.equal(await db.vocabularyDailySnapshot.count({where:{date:'2026-12-09'}}),1);
+  await captureVocabularySnapshot(db,snapshotTime);
+  assert.equal((await db.vocabularyDailySnapshot.findUniqueOrThrow({where:{date:'2026-12-09'}})).capturedAt.getTime(),decreased.capturedAt.getTime());
   console.log('Verified synthetic written/spoken frequency, dictionary protection, corpus re-import, breadth decisions, known-word import and reading radar on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }

@@ -1073,3 +1073,13 @@ model ReadingRadarPlan {
   @@index([documentId, createdAt])
   @@index([bankId])
 }
+
+model VocabularyDailySnapshot {
+  date String @id
+  capturedAt DateTime
+  method String
+  recorded Int
+  knownForms Int
+  headwordEstimate Int
+  knownPhrases Int
+}
