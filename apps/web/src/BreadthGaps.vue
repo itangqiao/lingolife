@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed,ref,watch} from 'vue';
+import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue';
+import {decodeGapDrafts,gapDraftKey,gapIdentity,upsertGapDraft,type BatchItem} from './gap-draft-cache';
 type Snapshot={id:string;unit:string;_count:{entries:number}};
 type Gloss={part:string;meaning:string;snapshotId:string;sourceLine:string};
 type Association={snapshotId:string;headword:string;pos:string;relation:string;partner:string;count:number;logDice:number};
@@ -10,9 +11,32 @@ const emit=defineEmits<{refresh:[]}>();
 const open=ref(false),snapshotId=ref(''),band=ref(1),filter=ref('all'),sort=ref('rank'),minimum=ref(10),page=ref(1),busy=ref(false),error=ref(''),notice=ref(''),result=ref<Result|null>(null);
 const lemmas=computed(()=>props.snapshots.filter(s=>s.unit==='lemma'));
 const bands=computed(()=>Math.min(10,Math.max(1,Math.ceil((lemmas.value.find(s=>s.id===snapshotId.value)?._count.entries??1000)/1000))));
-type BatchItem={kind:'sense'|'collocation';wordId:string;expectedText:string;snapshotId:string;part?:string;meaning:string;example?:string;sourceLine?:string;pos?:string;relation?:string;partner?:string;senseId?:string;senseFingerprint?:string;phrase?:string;};
-const staged=ref<BatchItem[]>([]),review=ref(false);
-const key=(i:BatchItem)=>JSON.stringify([i.kind,i.wordId,i.kind==='sense'?i.sourceLine:[i.pos,i.relation,i.partner,i.senseId]]);
+const staged=ref<BatchItem[]>([]),review=ref(false),cacheError=ref(''),cacheBlocked=ref(false);
+const key=gapIdentity;
+let lastRaw:string|null=null;
+function restoreCache(){
+ try{const raw=localStorage.getItem(gapDraftKey);const rows=decodeGapDrafts(raw);staged.value=rows;lastRaw=raw;cacheBlocked.value=false;cacheError.value='';review.value=false;if(rows.length)open.value=true}
+ catch{cacheBlocked.value=true;cacheError.value='审核清单读取失败，原缓存保留。可重试读取或明确清除后继续。';open.value=true}
+}
+function persistCache(rows:BatchItem[]){
+ if(cacheBlocked.value)return false;
+ try{
+  if(localStorage.getItem(gapDraftKey)!==lastRaw){cacheBlocked.value=true;cacheError.value='另一页面已修改审核清单。请重新读取；当前未保存清单保留在本页。';return false}
+  const raw=rows.length?JSON.stringify({version:1,items:rows}):null;
+  if(raw===null)localStorage.removeItem(gapDraftKey);else localStorage.setItem(gapDraftKey,raw);
+  lastRaw=raw;cacheError.value='';return true;
+ }catch{cacheError.value='浏览器存储不可用；当前清单仍在本页，离开可能丢失。';return false}
+}
+function updateStaged(rows:BatchItem[]){if(cacheBlocked.value)return;staged.value=rows;persistCache(rows);review.value=false}
+function removeStaged(index:number){updateStaged(staged.value.filter((_,i)=>i!==index))}
+function reloadCache(){if(busy.value||!window.confirm('重新读取浏览器缓存？当前页面的未保存修改可能丢失。'))return;restoreCache()}
+function clearCache(){
+ if(busy.value||!window.confirm('清除本机审核清单？已经保存到数据库的资料保留。'))return;
+ try{localStorage.removeItem(gapDraftKey);lastRaw=null;cacheBlocked.value=false;cacheError.value='';staged.value=[];review.value=false}catch{cacheError.value='无法清除浏览器缓存。'}
+}
+function onStorage(e:StorageEvent){if(e.key===gapDraftKey||e.key===null){cacheBlocked.value=true;cacheError.value='另一页面已修改审核清单，请重新读取。';open.value=true}}
+onMounted(()=>{restoreCache();window.addEventListener('storage',onStorage)});
+onBeforeUnmount(()=>window.removeEventListener('storage',onStorage));
 const draft=ref<{row:Row;gloss?:Gloss;association?:Association;part:string;meaning:string;example:string;senseId:string;phrase:string}|null>(null);
 async function api<T>(path:string,body?:unknown):Promise<T>{const r=await fetch('/api'+path,body===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(Array.isArray(data.message)?data.message.join('；'):data.message||'请求失败');return data}
 async function load(next=1){
@@ -24,18 +48,18 @@ watch([snapshotId,band,filter,minimum,sort],()=>{result.value=null;page.value=1}
 function chooseGloss(row:Row,gloss:Gloss){draft.value={row,gloss,part:gloss.part,meaning:gloss.meaning,example:'',senseId:'',phrase:''};notice.value='';error.value=''}
 function chooseAssociation(row:Row,association:Association){draft.value={row,association,part:'',meaning:'',example:'',senseId:row.activeSenses.length===1?row.activeSenses[0].id:'',phrase:''};notice.value='';error.value=''}
 function stage(){
- const d=draft.value;if(!d||!d.meaning.trim()||staged.value.length>=50)return;
+ const d=draft.value;if(!d||!d.meaning.trim()||cacheBlocked.value)return;
  let item:BatchItem;
  if(d.gloss&&d.part.trim())item={kind:'sense',wordId:d.row.id,expectedText:d.row.text,snapshotId:d.gloss.snapshotId,sourceLine:d.gloss.sourceLine,part:d.part,meaning:d.meaning,example:d.example};
  else if(d.association&&d.phrase.trim()&&d.meaning.length<=1000){const s=d.row.activeSenses.find(x=>x.id===d.senseId);if(!s)return;item={kind:'collocation',wordId:d.row.id,expectedText:d.row.text,snapshotId:d.association.snapshotId,pos:d.association.pos,relation:d.association.relation,partner:d.association.partner,senseId:s.id,senseFingerprint:s.fingerprint,phrase:d.phrase,meaning:d.meaning}}
  else return;
- const i=staged.value.findIndex(x=>key(x)===key(item));if(i>=0)staged.value.splice(i,1,item);else staged.value.push(item);
- draft.value=null;review.value=false;notice.value='已加入待确认清单。';
+ try{updateStaged(upsertGapDraft(staged.value,item));draft.value=null;notice.value='已加入待确认清单。'}catch(e){error.value=e instanceof Error?e.message:'资料无效'}
 }
 async function saveBatch(){
- if(busy.value||draft.value||!staged.value.length||!review.value)return;
+ if(busy.value||draft.value||!staged.value.length||!review.value||cacheBlocked.value)return;
+ if(!persistCache(staged.value))return;
  busy.value=true;error.value='';
- try{const result=await api<{senses:number;collocations:number;duplicates:number}>('/vocabulary/breadth/gaps/batch',{items:staged.value});staged.value=[];review.value=false;notice.value='新增义项 '+result.senses+' · 新增搭配 '+result.collocations+' · 重复跳过 '+result.duplicates;emit('refresh')}catch(e){error.value=e instanceof Error?e.message:'批量保存失败，清单保留'}finally{busy.value=false}
+ try{const result=await api<{senses:number;collocations:number;duplicates:number}>('/vocabulary/breadth/gaps/batch',{items:staged.value});staged.value=[];review.value=false;persistCache([]);notice.value='新增义项 '+result.senses+' · 新增搭配 '+result.collocations+' · 重复跳过 '+result.duplicates;emit('refresh')}catch(e){error.value=e instanceof Error?e.message:'批量保存失败，清单保留'}finally{busy.value=false}
  if(!staged.value.length)await load(1);
 }
 async function save(){
@@ -48,7 +72,7 @@ async function save(){
  }catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{busy.value=false}
  if(!draft.value)await load(1);
 }
-defineExpose({allowLeave:()=>!busy.value&&(!draft.value&&!staged.value.length||window.confirm('离开缺口审核？未保存草稿与清单将丢失。'))});
+defineExpose({allowLeave:()=>!busy.value&&(!draft.value&&!cacheError.value||window.confirm('离开缺口审核？未加入清单的编辑或未保存缓存可能丢失。'))});
 </script>
 <template><section class="panel gap-panel" data-breadth-detail>
 <div class="row"><h2>高频词汇缺口发现</h2><button class="quiet" :disabled="busy" @click="toggle">{{open?'收起':'展开缺口分析'}}</button></div>
@@ -57,13 +81,13 @@ defineExpose({allowLeave:()=>!busy.value&&(!draft.value&&!staged.value.length||w
 <p v-if="!lemmas.length" class="sub">请先导入 OANC 书面词头数据。</p>
 <div v-else class="row gap-controls"><label>词频来源 <select v-model="snapshotId" :disabled="busy||!!draft" @change="band=1"><option v-for="s in lemmas" :key="s.id" :value="s.id">OANC · {{s.id.slice(-8)}}</option></select></label><label>词头梯度 <select v-model.number="band" :disabled="busy||!!draft"><option v-for="n in bands" :key="n" :value="n">{{(n-1)*1000+1}}–{{n*1000}}</option></select></label><label>缺口类型 <select v-model="filter" :disabled="busy||!!draft"><option value="all">全部</option><option value="sense">词典释义候选</option><option value="collocation">语料关联候选</option><option value="unbuilt">未建个人义项</option></select></label><label>最少共现 <select v-model.number="minimum" :disabled="busy||!!draft"><option v-for="n in [3,10,20]" :key="n" :value="n">{{n}} 次</option></select></label><label>排序 <select v-model="sort" :disabled="busy||!!draft"><option value="rank">高频词头优先</option><option value="reading">近30日阅读查词优先</option></select></label><button :disabled="busy||!!draft||!snapshotId" @click="load(1)">分析</button></div>
 <p v-if="busy" role="status">读取或保存中…</p><p v-if="error" role="alert" class="notice error">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
-<div v-if="staged.length" class="gap-draft"><div class="row"><strong>跨页审核清单 · {{staged.length}} / 50 项</strong><button type="button" :disabled="busy||!!draft" @click="review=!review">{{review?'收起确认清单':'预览并确认'}}</button></div><template v-if="review"><p class="sub">逐条核对已填写的释义、搭配与来源。整批事务保存；内容重复跳过，词条或来源失效时整批退回。</p><div v-for="(i,index) in staged" :key="key(i)" class="row candidate"><span>{{i.expectedText}} · {{i.part||i.phrase}} · {{i.meaning}} <small class="sub">来源 {{i.snapshotId.slice(-8)}}<template v-if="i.example"> · {{i.example}}</template><template v-if="i.sourceLine"> · {{i.sourceLine}}</template><template v-if="i.partner"> · {{i.pos}} / {{i.relation}} / {{i.partner}}</template></small></span><button class="quiet" :disabled="busy" @click="staged.splice(index,1)">移除</button></div><button :disabled="busy||!!draft" @click="saveBatch">确认保存全部 {{staged.length}} 项</button></template></div>
+<div v-if="cacheError" class="notice error" role="alert">{{cacheError}} <button class="quiet" :disabled="busy" @click="reloadCache">重新读取</button><button class="quiet" :disabled="busy" @click="clearCache">清除缓存</button><button v-if="!cacheBlocked" class="quiet" :disabled="busy" @click="persistCache(staged)">重试保存</button></div><div v-if="staged.length" class="gap-draft"><div class="row"><strong>跨页审核清单 · {{staged.length}} / 50 项</strong><span class="sub">本机自动保存 · 提交前重新核对</span><button type="button" :disabled="busy||!!draft" @click="review=!review">{{review?'收起确认清单':'预览并确认'}}</button></div><template v-if="review"><p class="sub">逐条核对已填写的释义、搭配与来源。本机缓存可在刷新后恢复；整批事务保存，精确重复跳过，词条或来源失效时整批退回。</p><div v-for="(i,index) in staged" :key="key(i)" class="row candidate"><span>{{i.expectedText}} · {{i.part||i.phrase}} · {{i.meaning}} <small class="sub">来源 {{i.snapshotId.slice(-8)}}<template v-if="i.example"> · {{i.example}}</template><template v-if="i.sourceLine"> · {{i.sourceLine}}</template><template v-if="i.partner"> · {{i.pos}} / {{i.relation}} / {{i.partner}}</template></small></span><button class="quiet" :disabled="busy||cacheBlocked" @click="removeStaged(index)">移除</button></div><button :disabled="busy||!!draft||cacheBlocked" @click="saveBatch">确认保存全部 {{staged.length}} 项</button></template></div>
 <template v-if="result"><div class="gap-metrics"><span>已认识 {{result.summary.known}} / {{result.summary.ranked}}</span><span>未建义项 {{result.summary.unbuilt}}</span><span>有释义候选 {{result.summary.withGlossGaps}}</span><span>有搭配候选 {{result.summary.withAssociationGaps}}</span><span>缺词典证据 {{result.summary.withoutDictionary}}</span><span>缺语料证据 {{result.summary.withoutCorpus}}</span><span>已建待学义项 {{result.summary.unlearnedSenses}}</span></div>
 <p v-if="!result.total" class="sub">此范围暂无匹配缺口。</p>
 <article v-for="row in result.items" :key="row.id" class="gap-row"><strong>#{{row.rank}} · {{row.text}}</strong><p class="sub">{{row.meaning||'词头未填释义'}} · 已建 {{row.activeSenses.length}} 个义项 · 待学 {{row.unlearnedSenses}} 个 · 近30日阅读查词 {{row.readingLookups}} 次</p><details v-if="row.activeSenses.length"><summary>已建义项</summary><p v-for="s in row.activeSenses" :key="s.id">{{s.part}} {{s.meaning}}</p></details>
 <div v-if="row.glosses.length"><p class="sub">ECDICT 释义组候选 {{row.missingGlosses}} 项</p><div v-for="g in row.glosses" :key="g.part+g.meaning" class="row candidate"><span>{{g.part}} {{g.meaning}} <small class="sub">· {{g.snapshotId.slice(-8)}}</small></span><button class="quiet" :disabled="busy||!!draft" @click="chooseGloss(row,g)">审核建卡</button></div></div>
 <div v-if="row.associations.length"><p class="sub">OANC 关联候选 {{row.missingAssociations}} 项 · 展示共现次数最高的 3 项</p><div v-for="a in row.associations" :key="a.pos+a.relation+a.partner" class="row candidate"><span>{{a.headword}} · {{a.partner}} <small class="sub">{{a.pos}} / {{a.relation}} · {{a.count}} 次 · logDice {{a.logDice.toFixed(2)}}</small></span><button class="quiet" :disabled="busy||!!draft||!row.activeSenses.length" @click="chooseAssociation(row,a)">审核收藏</button></div><p v-if="!row.activeSenses.length" class="sub">先创建具体个人义项，再收藏相关搭配。</p></div>
-<form v-if="draft?.row.id===row.id" class="gap-draft" @submit.prevent="save"><strong>人工确认 {{row.text}} 的学习资料</strong><p v-if="draft.gloss" class="sub">{{draft.gloss.sourceLine}} · 保留或手动调整释义组</p><template v-if="draft.gloss"><label>词性 <input v-model="draft.part" maxlength="100" required></label><label>例句（可稍后补充） <textarea v-model="draft.example" maxlength="4000"></textarea></label></template><template v-else><p class="sub">语料关联仅为参考，请自行输入实际搭配、词形及冠词。</p><label>所属义项 <select v-model="draft.senseId" required><option value="">请选择</option><option v-for="s in row.activeSenses" :key="s.id" :value="s.id">{{s.part}} {{s.meaning}}</option></select></label><label>真实搭配 <input v-model="draft.phrase" maxlength="200" required></label></template><label>中文释义 <textarea v-model="draft.meaning" :maxlength="draft.gloss?2000:1000" required></textarea></label><div class="row"><button type="button" :disabled="busy||staged.length>=50||!draft.meaning.trim()||(draft.gloss?!draft.part.trim():!draft.senseId||!draft.phrase.trim())" @click="stage">加入批量清单</button><button :disabled="busy">单项确认保存</button><button type="button" class="quiet" :disabled="busy" @click="draft=null">取消</button></div></form></article>
+<form v-if="draft?.row.id===row.id" class="gap-draft" @submit.prevent="save"><strong>人工确认 {{row.text}} 的学习资料</strong><p v-if="draft.gloss" class="sub">{{draft.gloss.sourceLine}} · 保留或手动调整释义组</p><template v-if="draft.gloss"><label>词性 <input v-model="draft.part" maxlength="100" required></label><label>例句（可稍后补充） <textarea v-model="draft.example" maxlength="4000"></textarea></label></template><template v-else><p class="sub">语料关联仅为参考，请自行输入实际搭配、词形及冠词。</p><label>所属义项 <select v-model="draft.senseId" required><option value="">请选择</option><option v-for="s in row.activeSenses" :key="s.id" :value="s.id">{{s.part}} {{s.meaning}}</option></select></label><label>真实搭配 <input v-model="draft.phrase" maxlength="200" required></label></template><label>中文释义 <textarea v-model="draft.meaning" :maxlength="draft.gloss?2000:1000" required></textarea></label><div class="row"><button type="button" :disabled="busy||cacheBlocked||!draft.meaning.trim()||(draft.gloss?!draft.part.trim():!draft.senseId||!draft.phrase.trim())" @click="stage">加入批量清单</button><button :disabled="busy">单项确认保存</button><button type="button" class="quiet" :disabled="busy" @click="draft=null">取消</button></div></form></article>
 <div v-if="result.total>20" class="row"><button :disabled="busy||!!draft||page<=1" @click="load(page-1)">上一页</button><span>{{page}} / {{Math.ceil(result.total/20)}}</span><button :disabled="busy||!!draft||page*20>=result.total" @click="load(page+1)">下一页</button></div></template>
 <p class="sub"><a href="https://github.com/skywind3000/ECDICT" target="_blank" rel="noopener noreferrer">ECDICT</a> · <a href="https://lingevo.com/resources/" target="_blank" rel="noopener noreferrer">Lingevo / OANC</a>。候选只反映资料缺口，不推断真实未知义项或自动升星。</p>
 </template></section></template>
