@@ -58,3 +58,50 @@ export function vocabularyReviewExport(words:readonly QualityWord[],scope:string
     missing:qualityFields.filter(f=>missingQuality(w,f))
   }))};
 }
+
+/** Read-only POS facets. Raw imported/user-authored labels remain untouched. */
+export const posFacets = [
+  {id:'noun',label:'名词 n.'},{id:'verb',label:'动词 v.'},
+  {id:'adjective',label:'形容词 adj.'},{id:'adverb',label:'副词 adv.'},
+  {id:'pronoun',label:'代词 pron.'},{id:'preposition',label:'介词 prep.'},
+  {id:'conjunction',label:'连词 conj.'},{id:'determiner',label:'限定词 det.'},
+  {id:'numeral',label:'数词 num.'},{id:'interjection',label:'感叹词 interj.'},
+  {id:'phrase',label:'短语'},{id:'other',label:'其他 / 待核对'},{id:'missing',label:'缺失词性'}
+] as const;
+export type PosFacet = typeof posFacets[number]['id'];
+const posAliases:Record<string,PosFacet>={
+  n:'noun',noun:'noun',nouns:'noun','名词':'noun',
+  v:'verb',vt:'verb',vi:'verb',verb:'verb',verbs:'verb','transitive verb':'verb','intransitive verb':'verb','auxiliary verb':'verb','modal verb':'verb','动词':'verb','及物动词':'verb','不及物动词':'verb','助动词':'verb','情态动词':'verb',
+  adj:'adjective',a:'adjective',adjective:'adjective','形容词':'adjective',
+  adv:'adverb',adverb:'adverb','副词':'adverb',
+  pron:'pronoun',pronoun:'pronoun','代词':'pronoun',
+  prep:'preposition',preposition:'preposition','介词':'preposition',
+  conj:'conjunction',conjunction:'conjunction','连词':'conjunction',
+  det:'determiner',determiner:'determiner',art:'determiner',article:'determiner','限定词':'determiner','冠词':'determiner',
+  num:'numeral',numeral:'numeral',number:'numeral','数词':'numeral',
+  int:'interjection',interj:'interjection',interjection:'interjection','感叹词':'interjection',
+  phr:'phrase',phrase:'phrase',idiom:'phrase','phrasal verb':'phrase','短语':'phrase','习语':'phrase','动词短语':'phrase'
+};
+export function classifyPart(raw:string):PosFacet[]{
+  if(!raw.trim())return ['missing'];
+  const found=new Set<PosFacet>();
+  const segments=raw.normalize('NFKC').toLowerCase().split(/[;,/|、+&]+/u).map(s=>s.trim()).filter(Boolean);
+  for(const segment of segments){
+    const clean=segment.replace(/\.+$/u,'').replace(/\s+/gu,' ').trim();
+    if(Object.hasOwn(posAliases,clean)){found.add(posAliases[clean]);continue}
+    // Abbreviations separated by spaces or periods, e.g. "n. v." or "n.v.".
+    const tokens=clean.split(/[.\s]+/u).filter(Boolean);
+    if(tokens.length>1&&tokens.every(t=>Object.hasOwn(posAliases,t))){
+      for(const token of tokens)found.add(posAliases[token]);
+    }else found.add('other');
+  }
+  return found.size?[...found]:['other'];
+}
+export function posCounts(words:readonly {part:string}[]){
+  const counts=Object.fromEntries(posFacets.map(p=>[p.id,0])) as Record<PosFacet,number>;
+  for(const word of words)for(const facet of classifyPart(word.part))counts[facet]++;
+  return counts;
+}
+export function filterPos<W extends {part:string}>(words:W[],facet:PosFacet|'all'):W[]{
+  return facet==='all'?words:words.filter(w=>classifyPart(w.part).includes(facet));
+}
