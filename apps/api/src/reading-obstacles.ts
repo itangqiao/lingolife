@@ -4,7 +4,7 @@ import type {PrismaClient} from '@prisma/client';
 export type SentenceInput={id:string;text:string};
 type Word={id?:string;text:string;mastery:string;lexemeKey?:string|null;meaning?:string;part?:string};
 export const MAX_SENTENCES=150,MAX_CHARS=24000;
-function validRange(id:string){const m=/^(\\d+):(\\d+)$/.exec(id);if(!m)return false;const start=Number(m[1]),end=Number(m[2]);return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end>start;}
+function validRange(id:string){const parts=id.split(':');if(parts.length!==2||!parts.every(v=>/^[0-9]+$/.test(v)))return false;const start=Number(parts[0]),end=Number(parts[1]);return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&end>start;}
 export function validSentenceBatch(items:readonly SentenceInput[]){
  return items.length>0&&items.length<=MAX_SENTENCES&&new Set(items.map(x=>x.id)).size===items.length&&items.every(x=>typeof x.id==='string'&&/^\d+:\d+$/.test(x.id)&&x.id.length<=50&&validRange(x.id)&&typeof x.text==='string'&&x.text.trim()===x.text&&x.text.length>0&&x.text.length<=2000&&/[A-Za-z]/.test(x.text)&&!x.text.includes('\0'))&&items.reduce((n,x)=>n+x.text.length,0)<=MAX_CHARS;
 }
