@@ -24,7 +24,7 @@ watch([query,kind,state,level,queue],()=>page.value=1);
 watch(pages,n=>page.value=Math.min(page.value,n));
 function readDrafts(){try{drafts.value=decodeDraftCache(window.localStorage.getItem(draftCacheKey));localError.value=''}catch{drafts.value=[];localError.value='本机建卡草稿无法读取，计数不可用；原缓存保留。'}}
 function storageChanged(event:StorageEvent){if(event.key===draftCacheKey||event.key===null)readDrafts()}
-onMounted(()=>{readDrafts();window.addEventListener('storage',storageChanged);void refresh()});
+onMounted(()=>{readDrafts();window.addEventListener('storage',storageChanged);void run(load)});
 onBeforeUnmount(()=>window.removeEventListener('storage',storageChanged));
 async function request<T>(path:string,body?:unknown):Promise<T>{
  const res=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -34,7 +34,7 @@ async function request<T>(path:string,body?:unknown):Promise<T>{
 }
 async function run(fn:()=>Promise<void>){if(locked.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false;emit('busy',false)}}
 async function load(){remote.value=await request<CatalogRemote>('/content-catalog')}
-async function refresh(){readDrafts();await run(load)}
+async function refresh(){if(locked.value)return;readDrafts();await run(load);emit('refresh')}
 function open(row:CatalogRow){
  if(locked.value)return;
  if(row.action==='candidate'){emit('candidate',row.id);return}
@@ -56,7 +56,7 @@ function publish(){
 <section class="panel content-catalog">
  <div class="section-title"><div><h2>内容资产与审核队列</h2><p class="sub">统一查看本机候选、词卡草稿和真实数据库版本；发布仍由各自审核流程控制。</p></div><button type="button" class="quiet" :disabled="locked" @click="refresh">刷新资产</button></div>
  <p v-if="localIssue" class="error" role="alert">{{localIssue}}</p><p v-if="localError" class="error" role="alert">{{localError}}</p><p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="sub" role="status">{{notice}}</p>
- <p v-if="!remote" class="sub">数据库目录尚未读取成功；当前仅显示可用的本机资料和章节目录。</p><p v-else-if="remote.limited" class="sub">每类数据库记录最多显示 {{remote.limit}} 条，计数为当前加载范围。</p>
+ <p v-if="!remote" class="sub">数据库目录尚未读取成功；当前仅显示可用的本机资料和章节目录。</p><p v-else class="sub">每类数据库记录最多显示 {{remote.limit}} 条，计数为当前加载范围。{{remote.limited?'部分记录超过加载上限。':''}}{{error?' 目录可能为上次成功读取的缓存。':''}}</p>
  <div class="catalog-metrics"><div><small>本机候选</small><strong>{{candidates}}</strong></div><div><small>待审核草稿</small><strong>{{pending}}</strong></div><div><small>已发布版本</small><strong>{{published}}</strong></div></div>
  <div class="row"><button type="button" class="quiet" :class="{active:queue}" @click="queue=true;state='all'">审核队列</button><button type="button" class="quiet" :class="{active:!queue}" @click="queue=false;state='all'">全部资产</button><span class="sub">共 {{visible.length}} 项</span></div>
  <div class="catalog-filters"><label>搜索<input v-model="query" placeholder="标题、词库、章节或 ID"></label><label>类型<select v-model="kind"><option value="all">全部</option><option v-for="(label,value) in kindLabels" :key="value" :value="value">{{label}}</option></select></label><label>状态<select v-model="state"><option value="all">全部</option><option value="candidate">本机候选</option><option value="draft">待审核草稿</option><template v-if="!queue"><option value="published">已发布</option><option value="saved">已保存批次</option><option value="undone">已撤销批次</option></template></select></label><label>等级<select v-model="level"><option value="">全部</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l" :value="l">{{l}}</option></select></label></div>

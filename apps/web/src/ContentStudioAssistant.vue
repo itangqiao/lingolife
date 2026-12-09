@@ -24,8 +24,9 @@ const turns=ref<Turn[]>([]),draft=ref(''),pending=ref(''),busy=ref(false),error=
 const handoff=ref<string|null>(null),handoffBusy=ref(false),backupBusy=ref(false);
 const library=ref(emptyStudioLibrary()),libraryError=ref(''),libraryNotice=ref(''),historyOpen=ref(false),libraryQuery=ref(''),libraryMode=ref<CreationMode|'all'>('all'),libraryLevel=ref<CreationLevel|'all'>('all'),libraryView=ref<'sessions'|'assets'>('sessions');
 const currentSessionId=ref<string|null>(null),editingAsset=ref<CreationAsset|null>(null),assetSnapshot=ref(''),structuredFormDirty=ref(false);
-let libraryRaw:string|null=null,libraryReadable=true;
-try{libraryRaw=window.localStorage.getItem(studioLibraryKey);library.value=decodeStudioLibrary(libraryRaw)}catch(e){libraryReadable=false;libraryError.value=e instanceof Error?e.message:'创作资料库无法读取'}
+let libraryRaw:string|null=null;
+const libraryReadable=ref(true),catalogCacheWarning=ref('');
+try{libraryRaw=window.localStorage.getItem(studioLibraryKey);library.value=decodeStudioLibrary(libraryRaw)}catch(e){libraryReadable.value=false;libraryError.value=e instanceof Error?e.message:'创作资料库无法读取'}
 const filteredLibrary=computed(()=>filterStudioLibrary(library.value,libraryQuery.value,libraryMode.value,libraryLevel.value));
 const modeLabel=(value:Mode)=>modes.find(m=>m.value===value)?.label||value;
 const currentContent=()=>({mode:mode.value,level:level.value,provider:provider.value,turns:turns.value.map(t=>({...t})),draft:draft.value});
@@ -34,12 +35,12 @@ const assetDirty=computed(()=>!!editingAsset.value&&(JSON.stringify(editingAsset
 watch(()=>editingAsset.value?.id,()=>{structuredFormDirty.value=false},{flush:'sync'});
 function reloadLibrary(){
  if(locked.value)return;
- try{const raw=window.localStorage.getItem(studioLibraryKey),next=decodeStudioLibrary(raw);libraryRaw=raw;library.value=next;libraryReadable=true;libraryError.value='';libraryNotice.value='已重新读取本机资料库。';changed()}
- catch(e){libraryReadable=false;libraryError.value=e instanceof Error?e.message:'资料库读取失败'}
+ try{const raw=window.localStorage.getItem(studioLibraryKey),next=decodeStudioLibrary(raw);libraryRaw=raw;library.value=next;libraryReadable.value=true;libraryError.value='';libraryNotice.value='已重新读取本机资料库。';changed()}
+ catch(e){libraryReadable.value=false;libraryError.value=e instanceof Error?e.message:'资料库读取失败'}
 }
 function persistLibrary(next:ReturnType<typeof emptyStudioLibrary>){
  try{
-  if(!libraryReadable||window.localStorage.getItem(studioLibraryKey)!==libraryRaw)throw Error('资料库已被其他页面修改或无法读取，请重新读取后再保存');
+  if(!libraryReadable.value||window.localStorage.getItem(studioLibraryKey)!==libraryRaw)throw Error('资料库已被其他页面修改或无法读取，请重新读取后再保存');
   const raw=encodeStudioLibrary(next);window.localStorage.setItem(studioLibraryKey,raw);libraryRaw=raw;library.value=next;libraryError.value='';return true;
  }catch(e){libraryError.value=e instanceof Error?e.message:'资料库保存失败，请保留当前内容';return false}
 }
@@ -67,14 +68,27 @@ function openAsset(asset:CreationAsset,confirmed=false){
  if(locked.value||editingAsset.value?.id===asset.id&&structuredFormDirty.value||!confirmed&&assetDirty.value&&!window.confirm('放弃当前尚未保存的候选编辑？'))return;
  editingAsset.value={...asset};assetSnapshot.value=JSON.stringify(editingAsset.value);libraryView.value='assets';historyOpen.value=true;changed()
 }
+function refreshCatalogAssets(){
+ if(locked.value)return false;
+ try{
+  const raw=window.localStorage.getItem(studioLibraryKey);
+  if(raw===libraryRaw&&libraryReadable.value){catalogCacheWarning.value='';return true}
+  if(assetDirty.value||hasContent()&&!sessionSaved.value||handoff.value){catalogCacheWarning.value='其他页面已修改本机候选资料；请先保存或处理当前编辑，再刷新。当前展示旧缓存。';return false}
+  // Do not reuse a stale editor/session ID when reading an external change.
+  const next=decodeStudioLibrary(raw);
+  currentSessionId.value=null;editingAsset.value=null;assetSnapshot.value='';
+  libraryRaw=raw;library.value=next;libraryReadable.value=true;catalogCacheWarning.value='';changed();return true;
+ }catch(e){catalogCacheWarning.value=e instanceof Error?e.message:'本机候选读取失败';return false}
+}
 function openCatalogAsset(id:string){
+ if(!refreshCatalogAssets())return false;
  const asset=library.value.assets.find(a=>a.id===id);
  if(!asset||locked.value)return false;
  if(editingAsset.value?.id===id){historyOpen.value=true;libraryView.value='assets';return true}
  if(assetDirty.value&&!window.confirm('放弃当前未保存的候选编辑？'))return false;
  openAsset(asset,true);return true;
 }
-defineExpose({openCatalogAsset,catalogAssets:computed(()=>library.value.assets),catalogIssue:computed(()=>libraryReadable?'':libraryError.value||'本机资料库不可读')});
+defineExpose({openCatalogAsset,refreshCatalogAssets,catalogAssets:computed(()=>library.value.assets),catalogIssue:computed(()=>catalogCacheWarning.value||(!libraryReadable.value?libraryError.value||'本机资料库不可读':''))});
 function collectAsset(index:number){
  if(locked.value||turns.value[index]?.role!=='assistant')return;
  if(assetDirty.value&&!window.confirm('放弃当前尚未保存的候选编辑？'))return;
