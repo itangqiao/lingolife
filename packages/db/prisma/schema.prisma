@@ -646,3 +646,23 @@ model ShadowingAttempt {
   @@index([level,createdAt])
   @@index([lessonId])
 }
+
+model ConnectedSpeechAttempt {
+ id String @id
+ questionId String
+ kind String
+ level String
+ speech String
+ prompt String
+ options String[]
+ selected Int
+ answer Int
+ correct Boolean
+ locale String
+ cue String
+ note String
+ translation String
+ createdAt DateTime @default(now())
+ @@index([kind,createdAt])
+ @@index([questionId,createdAt])
+}
