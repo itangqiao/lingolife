@@ -144,4 +144,13 @@ test('scene media accepts local typed assets and requires a static poster for mo
  const wrongExtension=structuredClone(valid);
  wrongExtension.chapters.find(c=>c.id==='a2-01')!.scenes[0].media!.src='/media/story/a2/a2-01/scene.mp4';
  assert.throws(()=>validateBundle(wrongExtension));
+ const traversal=structuredClone(valid);
+ traversal.chapters.find(c=>c.id==='a2-01')!.scenes[0].media!.src='/media/story/a2/../private/scene.gif';
+ assert.throws(()=>validateBundle(traversal));
+ const backslash=structuredClone(valid);
+ backslash.chapters.find(c=>c.id==='a2-01')!.scenes[0].media!.src='/media/story/a2\\\\private/scene.gif';
+ assert.throws(()=>validateBundle(backslash));
+ const video=structuredClone(bundle);
+ video.chapters.find(c=>c.id==='a2-01')!.scenes[0].media={type:'video',src:'/media/story/a2/a2-01/arrival.webm',poster:'/media/story/a2/a2-01/arrival-poster.webp',alt:'The bus arrives at the rainy stop.'};
+ assert.doesNotThrow(()=>validateBundle(video));
 });
