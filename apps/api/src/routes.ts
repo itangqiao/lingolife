@@ -27,7 +27,7 @@ class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsStri
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
 class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string; @IsEnum(Mastery) mastery!:Mastery; }
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
-class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
+class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsBoolean() novelContext?:boolean; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; @IsOptional() @IsString() @MaxLength(200) exampleId?:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
 class ManageSenseExampleDto { @IsIn(['primary','archive','restore','replace']) action!:ExampleAction; @IsInt() @Min(0) version!:number; @IsOptional() @IsString() @MaxLength(4000) replacement?:string; }
@@ -146,7 +146,7 @@ export class AppController {
     return {part,meaning,example,fingerprint};
   }
   @Post('practice/personal-sense-quiz') async personalQuiz(@Body() dto:PersonalQuizDto){
-    return issuePersonalQuiz(this.db,dto.mode,dto.bankId,dto.limit,dto.senseId);
+    return issuePersonalQuiz(this.db,dto.mode,dto.bankId,dto.limit,dto.senseId,dto.novelContext??false);
   }
   @Post('practice/personal-sense-quiz/:id/answer') async personalQuizAnswer(@Param('id') id:string,@Body() dto:PersonalQuizAnswerDto){
     return answerPersonalQuiz(this.db,id,dto.answer);

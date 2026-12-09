@@ -603,6 +603,7 @@ model WordSenseReview {
 
 model WordSenseQuiz {
   id String @id
+  novelContext Boolean @default(false)
   senseId String
   exampleId String?
   contextExample WordSenseExample? @relation(fields: [exampleId], references: [id], onDelete: Restrict)

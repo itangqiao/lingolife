@@ -1,0 +1,1 @@
+ALTER TABLE "WordSenseQuiz" ADD COLUMN "novelContext" BOOLEAN NOT NULL DEFAULT false;
