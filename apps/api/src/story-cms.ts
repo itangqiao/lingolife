@@ -1,6 +1,7 @@
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { reviewStudioCandidate, readingCandidateIssues, readingWordCount } from './studio-reading-candidate';
+import { exerciseRevisions, saveExerciseRevision, publishExerciseRevision } from './studio-exercise';
 import { parseSnapshotRequest, decodeStudioLibrary, assertSnapshotVersion } from './studio-library-snapshot';
 import { Prisma } from '@prisma/client';
 import { Database } from './routes';
@@ -132,6 +133,9 @@ export class StoryCmsController{
    throw e;
   }
  }
+ @Get('exercise/:assetId/revisions') async exerciseRevisions(@Param('assetId') assetId:string){return exerciseRevisions(this.db,assetId)}
+ @Post('exercise/revisions') async saveExercise(@Body() raw:unknown){return saveExerciseRevision(this.db,raw)}
+ @Post('exercise/:assetId/publish') async publishExercise(@Param('assetId') assetId:string,@Body() raw:unknown){return publishExerciseRevision(this.db,assetId,raw)}
  @Post('assistant') async assistant(@Body() raw:unknown){
   let input;try{input=parseStudioRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'创作请求无效')}
   const instruction=studioInstruction(input);

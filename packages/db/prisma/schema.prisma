@@ -1412,3 +1412,18 @@ model StudioReadingPublication {
   createdAt DateTime @default(now())
   @@unique([assetId,digest])
 }
+
+ // Immutable candidate snapshots; only publishedAt may change during publication.
+model StudioExerciseRevision {
+  id String @id @default(cuid())
+  assetId String
+  version Int
+  digest String
+  title String
+  level String
+  candidate Json
+  createdAt DateTime @default(now())
+  publishedAt DateTime?
+  @@unique([assetId,version])
+  @@index([publishedAt])
+}
