@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { maskHeadword } from './personal-sense-quiz';
+import { readExampleCandidates } from './sense-example-candidates';
 
 export function validateQueueExample(example:string,text:string){
   const value=example.trim();
@@ -18,9 +19,10 @@ export async function missingExampleQueue(db:PrismaClient,bankId?:string,senseId
     const where=missingExampleWhere(bankId,senseId);
     const [total,items]=await Promise.all([
       tx.wordSense.count({where}),
-      tx.wordSense.findMany({where,take:10,orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,wordId:true,part:true,meaning:true,reviewVersion:true,word:{select:{text:true,example:true}}}})
+      tx.wordSense.findMany({where,take:10,orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,wordId:true,part:true,meaning:true,reviewVersion:true,word:{select:{text:true,example:true,lexemeKey:true,personalSenses:{where:{archivedAt:null},select:{id:true,meaning:true}}}}}})
     ]);
-    return {total,items:items.map(({word,...item})=>({...item,text:word.text,referenceExample:word.example}))};
+    const {bySense,limited}=await readExampleCandidates(tx,items);
+    return {total,candidateScanLimited:limited,items:items.map(({word,...item})=>({...item,text:word.text,referenceExample:word.example,candidates:bySense.get(item.id)||[]}))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 export async function fillSenseExample(db:PrismaClient,wordId:string,senseId:string,input:{example:string;version:number;text:string}){

@@ -2,8 +2,9 @@
 import { ref, computed } from 'vue';
 const props=defineProps<{bankId:string;senseId?:string}>();
 const emit=defineEmits<{saved:[];'open-change':[boolean]}>();
-type Item={id:string;wordId:string;part:string;meaning:string;reviewVersion:number;text:string;referenceExample:string};
-type Queue={total:number;items:Item[]};
+type Candidate={source:'story'|'reading';sourceId:string;label:string;level:string;location:string;example:string};
+type Item={id:string;wordId:string;part:string;meaning:string;reviewVersion:number;text:string;referenceExample:string;candidates:Candidate[]};
+type Queue={total:number;items:Item[];candidateScanLimited:boolean};
 const opened=ref(false),busy=ref(false),error=ref(''),notice=ref(''),queue=ref<Queue|null>(null),active=ref<Item|null>(null),example=ref('');
 const dirty=computed(()=>!!example.value.trim());
 async function api<T>(path:string,init?:RequestInit):Promise<T>{
@@ -57,6 +58,7 @@ async function save(){
    <form v-if="active" @submit.prevent="save">
     <h3>{{active.text}} <small>{{active.part}}</small></h3><p>{{active.meaning}}</p>
     <div v-if="active.referenceExample" class="example-reference"><p class="sub">原词条例句（仅作参考，请确认对应具体义项）</p><p>{{active.referenceExample}}</p><button type="button" class="quiet" :disabled="busy||dirty" @click="example=active.referenceExample">填入待核对草稿</button></div>
+    <section class="example-reference" aria-label="语境候选"><strong>已有语料候选（{{active.candidates.length}}）</strong><p class="sub">依据词头和具体释义匹配，段落仍须人工核对；可包含尚未阅读的已发布故事。来源等级为材料等级。</p><p v-if="!active.candidates.length" class="sub">暂无匹配候选，可手动填写。</p><p v-if="queue?.candidateScanLimited" class="sub">本批只扫描最近 50 个匹配故事版本及 100 条阅读收藏。</p><article v-for="candidate in active.candidates" :key="candidate.sourceId+candidate.location" class="example-candidate"><p class="sub">{{candidate.source==='story'?'故事':'阅读收藏'}} · {{candidate.level}} · {{candidate.label}} · {{candidate.location}}</p><p>{{candidate.example}}</p><button type="button" class="quiet" :disabled="busy||dirty" @click="example=candidate.example">填入待核对草稿</button></article></section>
     <label>语境例句<textarea v-model="example" :disabled="busy" rows="3" maxlength="4000" required placeholder="填写包含一次目标词原形的自然例句"></textarea></label>
     <p class="sub">确认后写入个人义项；保留原有星级、FSRS 日程和历史记录。新卡或已到期卡将进入复习队列。</p>
     <button type="submit" :disabled="busy||!dirty">保存例句并刷新复习队列</button>
@@ -72,5 +74,6 @@ async function save(){
 .example-choices button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .example-queue form,.example-queue label{display:grid;gap:8px}
 .example-queue textarea{width:100%;box-sizing:border-box;resize:vertical}
+.example-candidate{border-top:1px solid #8884;padding:10px 0}
 .example-reference{padding:10px;background:var(--surface-secondary,#8881);border-radius:8px;overflow-wrap:anywhere}
 </style>
