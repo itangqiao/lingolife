@@ -1,5 +1,6 @@
 import {analyzeMorphology,morphologyKeys,type MorphToken} from './english-morphology';
 import {learnerDifficulty} from './learner-difficulty';
+import {readingStructureCues} from './reading-structure-cues';
 import type {PrismaClient} from '@prisma/client';
 export type SentenceInput={id:string;text:string};
 type Word={id?:string;text:string;mastery:string;lexemeKey?:string|null;meaning?:string;part?:string};
@@ -10,7 +11,7 @@ export function validSentenceBatch(items:readonly SentenceInput[]){
 }
 export function sentenceEvidence(item:SentenceInput,words:Word[],tokens:MorphToken[]){
  const d=learnerDifficulty(item.text,words,tokens,{strictEvidence:true});
- return {id:item.id,total:d.total,recognized:d.recognized,newTokens:d.newTokens,inferredNew:d.inferredNew,inferredRecognized:d.inferredRecognized,unassessed:d.unassessed,unrecorded:d.unrecorded,conflicting:d.conflicting,review:d.review.slice(0,8),long:d.total>=25};
+ return {id:item.id,total:d.total,recognized:d.recognized,newTokens:d.newTokens,inferredNew:d.inferredNew,inferredRecognized:d.inferredRecognized,unassessed:d.unassessed,unrecorded:d.unrecorded,conflicting:d.conflicting,review:d.review.slice(0,8),long:d.total>=25,structure:readingStructureCues(item.text,tokens)};
 }
 export type Evidence=ReturnType<typeof sentenceEvidence>;
 export function prioritizeSentences(rows:readonly Evidence[]){

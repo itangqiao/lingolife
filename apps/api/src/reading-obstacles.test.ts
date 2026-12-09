@@ -30,3 +30,11 @@ test('blank definitions and missing words are distinct, and inferred forms requi
  assert.equal(right.inferredNew,1);
  assert.equal(right.review[0].lemma,'run');
 });
+
+test('reading evidence includes structure cues without affecting vocabulary totals',()=>{
+ const item={id:'0:31',text:'Although it rained, we stayed.'};
+ const row=sentenceEvidence(item,[],[token('although'),token('it'),token('rained'),token('we'),token('stayed')]);
+ assert.equal(row.total,5);assert.equal(row.unrecorded,5);
+ assert.deepEqual(row.structure.kinds,['connector']);
+ assert.equal(row.structure.cues[0].text,'Although');
+});
