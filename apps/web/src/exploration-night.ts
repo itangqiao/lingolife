@@ -1,3 +1,4 @@
+import { Compiler, Story } from 'inkjs/full';
 export type Choice={line:string;zh:string;reaction:string;zhReaction:string;trust:number;resolve:number;expression:'guarded'|'soft'|'angry'};
 export type Scene={place:string;time:string;name:string;age:number;role:string;theme:string;action:string;actionZh:string;dialogue:string;zh:string;word:string;meaning:string;choices:Choice[]};
 export const scenes:Scene[]=[
@@ -18,6 +19,63 @@ export type NightSave={choices:number[]};
 export function loadNight(raw:string|null):NightSave{
  try{const p=JSON.parse(raw??'null');if(!Array.isArray(p?.choices))return {choices:[]};const choices:number[]=[];for(const [i,v] of p.choices.entries()){if(!scenes[i]||!Number.isInteger(v)||v<0||v>=scenes[i].choices.length)break;choices.push(v)}return {choices}}catch{return {choices:[]}}
 }
-export function chooseNight(s:NightSave,index:number):NightSave{const scene=scenes[s.choices.length];if(!scene||!Number.isInteger(index)||index<0||index>=scene.choices.length)return s;return {choices:[...s.choices,index]}}
-export function relationship(s:NightSave){return s.choices.reduce((a,c,i)=>{const v=scenes[i]?.choices[c];if(v){a.resolve+=v.resolve;if(scenes[i].name==='Vesper')a.vesper+=v.trust;else a.silas+=v.trust}return a},{vesper:0,silas:0,resolve:0})}
-export function ending(s:NightSave){if(s.choices.length!==scenes.length)return null;return ['临时同盟：两人决定再相处一段时间。','保留距离：两人约定给彼此时间。','各自的道路：你选择留在灰港。'][s.choices[2]]}
+// Ink owns branching, character variables and the narrative cursor. The compact
+// choice history remains the stable save format, so existing v1 saves can replay.
+const contexts = [
+  ['Vesper folds the agreement and puts it away. “Trust, then. Let’s see what that costs.”','Vesper writes the terms on a napkin. “I respect a hard bargain.”','Vesper keeps the money on her side of the table. “Independence has a price.”'],
+  ['Silas told you his side of the story. Vesper seems relieved.','Vesper heard that you refused to get involved. She respects the distance.','Silas reported the argument. Vesper watches you more carefully now.']
+];
+const endingLabels=['临时同盟：两人决定再相处一段时间。','保留距离：两人约定给彼此时间。','各自的道路：你选择留在灰港。'];
+const endingDetails=[
+ 'Vesper opens the balcony door. The city keeps its secrets, but tonight you have earned a little honesty.',
+ 'The clock strikes one. Vesper leaves a note with her number and walks down the stairs alone.',
+ 'You watch the lights across the harbor. Tomorrow you will decide what kind of life to build here.'
+];
+// Content is trusted, versioned source (not user input). A stable choice order
+// is part of the v1 save contract.
+export function nightInkSource():string{
+ const lines=['VAR vesper = 0','VAR silas = 0','VAR resolve = 0','VAR last_pick = -1','VAR outcome = -1','-> episode_0'];
+ for(const [i,scene] of scenes.entries()){
+  lines.push('=== episode_'+i+' ===');
+  if(i>0)for(const [j,context] of contexts[i-1].entries())lines.push('{last_pick == '+j+': '+context+'}');
+  for(const [j,choice] of scene.choices.entries()){
+   const actor=scene.name==='Vesper'?'vesper':'silas';
+   lines.push('* ['+choice.line+']','  ~ '+actor+' += '+choice.trust,'  ~ resolve += '+choice.resolve,'  ~ last_pick = '+j);
+   if(i===scenes.length-1)lines.push('  ~ outcome = '+j,'  -> ending_'+j);
+   else lines.push('  -> episode_'+(i+1));
+  }
+ }
+ for(const [i,detail] of endingDetails.entries())lines.push('=== ending_'+i+' ===',detail,'-> END');
+ return lines.join('\n');
+}
+let compiled:string|undefined;
+function newStory():Story{
+ if(!compiled){
+  const json=new Compiler(nightInkSource()).Compile().ToJson();
+  if(typeof json!=='string')throw new Error('Ink compilation did not produce JSON');
+  compiled=json;
+ }
+ return new Story(compiled);
+}
+function replay(s:NightSave){
+ const story=newStory();
+ let context=story.ContinueMaximally().trim();
+ for(const choice of s.choices){
+  if(!Number.isInteger(choice)||choice<0||choice>=story.currentChoices.length)break;
+  story.ChooseChoiceIndex(choice);context=story.ContinueMaximally().trim();
+ }
+ return {story,context};
+}
+export function availableNightChoices(s:NightSave):string[]{return replay(s).story.currentChoices.map(c=>c.text.trim())}
+export function nightContext(s:NightSave):string{return replay(s).context}
+export function chooseNight(s:NightSave,index:number):NightSave{
+ const {story}=replay(s);
+ if(!Number.isInteger(index)||index<0||index>=story.currentChoices.length)return s;
+ story.ChooseChoiceIndex(index);story.ContinueMaximally();
+ return {choices:[...s.choices,index]};
+}
+export function relationship(s:NightSave){
+ const v=replay(s).story.variablesState;
+ return {vesper:Number(v.$('vesper')),silas:Number(v.$('silas')),resolve:Number(v.$('resolve'))};
+}
+export function ending(s:NightSave){if(s.choices.length!==scenes.length)return null;const outcome=Number(replay(s).story.variablesState.$('outcome'));return endingLabels[outcome]??null}
