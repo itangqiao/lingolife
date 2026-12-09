@@ -59,3 +59,8 @@
 - 新增一次性滚动请求测试；本地 GitHub DNS 仍失败，完整 Vue 构建及浏览器验收尚未执行。
 
 - 本轮实测：独立复制 router-scroll.ts 及 router-scroll.test.mjs（Git blob SHA 分别 c2695b035b603a923fb7fcbfda9748e34997b202、22cca7eac6b8462b8263469f59c0eed3ecac3fe6，与候选提交一致）。Node 22.16.0 执行 7/7 通过；TypeScript 5.8.3 对纯逻辑文件执行 --noEmit --strict --target ES2022 通过。该结果不覆盖 Vue 组件、真实浏览器或完整项目依赖。
+
+## 生命周期质量检查（十）
+- 主分支仍为 5d89441a，当前分支已包含其全部祖先。#88 尚开放，核对 head 953fa03d：专项续学新增恢复期、暂缓复现、缺口审核和数据库迁移；其 WordsPanel 与本分支存在同文件整合点。待其合并后保留 `sprint` 路由、词头断点及现有表单守卫；复用专项子组件 allowLeave，在刷新/关闭时区分已持久化断点和未保存草稿，缺口审核也需聚合 hasUnsavedWork。当前不提前合并 #88，保持 API/数据库相对 main 无差异。
+- 新增 Playwright 本地浏览器烟测（Python，可选安装，不改 npm lock 或 CI）。使用独立浏览器上下文、模拟词库/API，拦截所有非读取请求及外部网络；检查未知路由、懒加载、旧地址、标题、面包屑、取消/接受离开、移动菜单、词库筛选及历史。真实构建环境未取得，浏览器脚本尚未运行完整测试。
+- 本轮实际重跑独立滚动测试 7/7、并发请求门闩测试 2/2（源码和测试 blob SHA 分别为 fdb0ba6d68afd0694c44ce151842ad4f04592542、369e31f58bd789bc003c0c4ed3abc2fa1ba192b7，与当前分支一致）；两个纯 TypeScript 模块 strict 检查通过。GitHub DNS 解析仍失败，完整 Vue Router 测试及构建待执行。
