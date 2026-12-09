@@ -1363,3 +1363,21 @@ model PersonalSentenceReadingAttempt {
  createdAt DateTime @default(now())
  @@index([analysisId,createdAt])
 }
+
+ // Historical snapshots intentionally survive bank and sense changes.
+model SenseCurationBatch {
+  id String @id @default(cuid())
+  bankId String
+  bankName String
+  submitted Int
+  created Int
+  duplicates Int
+  updatedWords Int
+  items Json
+  partChanges Json
+  undoneAt DateTime?
+  undoneSenseIds Json?
+  createdAt DateTime @default(now())
+  @@index([bankId, createdAt, id])
+  @@index([createdAt, id])
+}

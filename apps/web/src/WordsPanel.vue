@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MasteryRating from './MasteryRating.vue';
 import { useRoute } from 'vue-router';
+import { focusQueue, focusShortcut, masteryDistribution } from './vocabulary-focus';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { breadthShortcut } from './breadth-shortcuts';
 import { BREADTH_CHECKPOINT_KEY, parseCheckpoint, restoreRows, appendUnique, type Checkpoint } from './breadth-checkpoint';
@@ -33,12 +34,57 @@ const visible=computed(()=>{
 });
 const pageSize=ref(50), wordsLoading=ref(false), editorPanel=ref<HTMLElement|null>(null);
 const masteryFilters=[{value:'all',label:'全部词汇',stars:''},{value:'NEW',label:'生词',stars:'☆☆☆'},{value:'PASSIVE',label:'能理解',stars:'★☆☆'},{value:'LEARNING',label:'正在运用',stars:'★★☆'},{value:'ACTIVE',label:'主动使用',stars:'★★★'}] as const;
-const masteryCounts=computed(()=>{const counts={all:words.value.length,NEW:0,PASSIVE:0,LEARNING:0,ACTIVE:0};for(const word of words.value)counts[word.mastery]++;return counts});
+const masteryCounts=computed(()=>({all:words.value.length,...masteryDistribution(words.value)}));
 const hasFilters=computed(()=>!!query.value||filter.value!=='all'||tagFilter.value!=='all'||readiness.value!=='all');
 const paged=computed(()=>visible.value.slice((page.value-1)*pageSize.value,page.value*pageSize.value));
 const pageCount=computed(()=>Math.max(1,Math.ceil(visible.value.length/pageSize.value)));
 const pageStart=computed(()=>visible.value.length?(page.value-1)*pageSize.value+1:0);
 const pageEnd=computed(()=>Math.min(page.value*pageSize.value,visible.value.length));
+const focusIds=ref<string[]>([]),focusIndex=ref(0),focusHidden=ref(false),focusRevealed=ref(false),focusPromoted=ref<string[]>([]);
+const focusRegion=ref<HTMLElement|null>(null),focusStartButton=ref<HTMLButtonElement|null>(null),focusSearchInput=ref<HTMLInputElement|null>(null);
+const focusActive=computed(()=>focusIds.value.length>0);
+const focusWordMap=computed(()=>new Map(words.value.map(w=>[w.id,w])));
+const focusWord=computed(()=>focusWordMap.value.get(focusIds.value[focusIndex.value]));
+const focusFinished=computed(()=>focusActive.value&&focusIndex.value>=focusIds.value.length);
+const focusMeaningVisible=computed(()=>!focusHidden.value||focusRevealed.value);
+const focusCanRecognize=computed(()=>!!focusWord.value&&focusWord.value.mastery==='NEW'&&hasMeaning(focusWord.value));
+const focusMasteryLabel=computed(()=>masteryFilters.find(item=>item.value===focusWord.value?.mastery)?.label??'—');
+function focusRegionNow(scroll=false){void nextTick(()=>{if(scroll)focusRegion.value?.scrollIntoView({block:'start'});focusRegion.value?.focus({preventScroll:true})})}
+function startFocus(){
+ if(busy.value||wordsLoading.value||editing.value||adding.value||!paged.value.length)return;
+ focusIds.value=focusQueue(paged.value);focusIndex.value=0;focusRevealed.value=false;focusPromoted.value=[];error.value='';stop();focusRegionNow(true);
+}
+function closeFocus(restoreFocus=true){
+ if(busy.value)return;
+ stop();focusIds.value=[];focusIndex.value=0;focusRevealed.value=false;focusPromoted.value=[];
+ if(restoreFocus)void nextTick(()=>{const start=focusStartButton.value;const target=start&&!start.disabled?start:focusSearchInput.value;target?.scrollIntoView({block:'nearest'});target?.focus({preventScroll:true})});
+}
+function moveFocus(delta:number){
+ if(busy.value||!focusActive.value)return;
+ const next=Math.min(focusIds.value.length,Math.max(0,focusIndex.value+delta));
+ if(next===focusIndex.value)return;
+ stop();focusIndex.value=next;focusRevealed.value=false;error.value='';focusRegionNow();
+}
+function revealFocus(){focusRevealed.value=true;focusRegionNow()}
+async function recognizeFocus(){
+ const word=focusWord.value;
+ if(busy.value||!word||!focusCanRecognize.value||!focusMeaningVisible.value)return;
+ if(await change(word,'PASSIVE')){
+  focusPromoted.value=[...new Set([...focusPromoted.value,word.id])];moveFocus(1);
+ }else focusRegionNow();
+}
+function onFocusKey(event:KeyboardEvent){
+ const target=event.target;
+ const blocked=target instanceof Element&&!!target.closest('input,textarea,select,button,a,summary,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[role="combobox"],[data-focus-reference]');
+ const action=focusShortcut({key:event.key,repeat:event.repeat,modified:event.altKey||event.ctrlKey||event.metaKey||event.shiftKey,composing:event.isComposing,blocked,visible:focusMeaningVisible.value,audio:!!focusWord.value&&audioSupported,canRecognize:focusCanRecognize.value,busy:busy.value});
+ if(!action)return;event.preventDefault();
+ if(action==='close')closeFocus();
+ else if(action==='previous')moveFocus(-1);
+ else if(action==='next')moveFocus(1);
+ else if(action==='reveal'&&focusWord.value)revealFocus();
+ else if(action==='audio'&&focusWord.value)speakWord(focusWord.value.text);
+ else if(action==='recognize')void recognizeFocus();
+}
 watch([query,filter,tagFilter,readiness,priority,alphabetic,pageSize],()=>page.value=1);
 watch([query,filter,tagFilter,readiness,priority,alphabetic,pageSize,page],()=>{detailId.value=null;selection.value=[]});
 function applyLinkFilters(){
@@ -49,7 +95,7 @@ function applyLinkFilters(){
  readiness.value=state==='ready'||state==='missing'?state:'all';
  query.value=typeof q==='string'?q.slice(0,200):'';
 }
-watch(()=>route.query,applyLinkFilters);
+watch(()=>route.query,()=>{if(focusActive.value)closeFocus(false);applyLinkFilters()});
 const selectable=computed(()=>paged.value.filter(w=>w.mastery==='NEW'));
 const selectedWords=computed(()=>selectable.value.filter(w=>selection.value.includes(w.id)));
 const allSelected=computed(()=>selectable.value.length>0&&selectedWords.value.length===selectable.value.length);
@@ -83,7 +129,7 @@ let wordsRequest=0;
 async function refresh(){const request=++wordsRequest;const result=await api<Word[]>('/words');if(request===wordsRequest)words.value=result}
 function applyWordMastery(id:string,mastery:Mastery){wordsRequest++;const activeWord=words.value.find(w=>w.id===id);if(activeWord)activeWord.mastery=mastery}
 function familySaved(){emit('refresh');void refresh().catch(e=>error.value=e.message)}
-async function change(w:Word,mastery:Mastery){busy.value=true;error.value='';try{await api('/words/'+w.id+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});applyWordMastery(w.id,mastery);emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
+async function change(w:Word,mastery:Mastery){if(busy.value)return false;busy.value=true;error.value='';try{await api('/words/'+encodeURIComponent(w.id)+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});applyWordMastery(w.id,mastery);emit('refresh');return true}catch(e){error.value=e instanceof Error?e.message:'掌握度保存失败';return false}finally{busy.value=false}}
 async function save(){busy.value=true;error.value='';try{if(editing.value){const {id,meaning,part,phonetic,example}=editing.value;await api('/words/'+id,{method:'PATCH',body:JSON.stringify({meaning,part,phonetic,example})});editing.value=null}else{await api('/words',{method:'POST',body:JSON.stringify(form.value)});form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};adding.value=false}await refresh();emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 const breadth=computed(()=>!!props.initialBreadth), size=ref(50), scope=ref('all'), mode=ref('continuous');
 const initializingBreadth=ref(false),crossBand=ref(false),initFailed=ref(false),checkpointError=ref(''),resumed=ref(false),skipped=ref<string[]>([]),batchIds=ref<string[]>([]);
@@ -241,7 +287,36 @@ async function assess(w:Word,known:boolean){
 onBeforeUnmount(()=>{syncBatch();stop()});
 onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters();void loadWords()}});
 </script>
-<template><main class="words-page" :class="{'vocabulary-workspace':!breadth}"><header><div><h1>{{breadth?'万词速览':'我的词汇'}}</h1><p v-if="!breadth">管理个人词汇、释义和掌握进度</p></div><div class="row vocabulary-header-actions"><RouterLink :to="{name:breadth?'words':'breadth'}" class="quiet">{{breadth?'返回词汇库':'万词速览 →'}}</RouterLink><button v-if="!breadth" :disabled="busy" @click="openEditor()">＋ 添加词汇</button></div></header><template v-if="breadth"><section ref="breadthPanel" tabindex="-1" class="panel breadth-panel" aria-label="万词速览" @keydown="onBreadthKey">
+<template><main class="words-page" :class="{'vocabulary-workspace':!breadth}"><header><div><h1>{{breadth?'万词速览':'我的词汇'}}</h1><p v-if="!breadth">管理个人词汇、释义和掌握进度</p></div><div class="row vocabulary-header-actions"><RouterLink :to="{name:breadth?'words':'breadth'}" class="quiet">{{breadth?'返回词汇库':'万词速览 →'}}</RouterLink><button v-if="!breadth&&!focusActive" :disabled="busy" @click="openEditor()">＋ 添加词汇</button></div></header>
+<template v-if="!breadth&&focusActive">
+ <section ref="focusRegion" class="panel vocabulary-focus" tabindex="-1" aria-label="词汇专注浏览" @keydown="onFocusKey">
+  <div class="focus-top"><div><p class="sub">本页筛选快照 · {{focusIds.length}} 词</p><h2>专注浏览</h2></div><button class="quiet" type="button" :disabled="busy" @click="closeFocus()">退出专注 · Esc</button></div>
+  <div class="focus-progress"><progress :value="Math.min(focusIndex+1,focusIds.length)" :max="focusIds.length" aria-label="当前浏览位置"></progress><span class="sub">{{focusFinished?'已到批次末尾':(focusIndex+1)+' / '+focusIds.length}} · 本轮升星 {{focusPromoted.length}} 词</span></div>
+  <p v-if="error" class="notice error" role="alert">{{error}}。当前词条已保留，可重试。</p>
+  <p v-if="audioError" class="notice error" role="alert">{{audioError}}</p>
+  <template v-if="focusFinished">
+   <div class="focus-completion"><h3>已到达本页末尾</h3><p>本轮实际保存了 {{focusPromoted.length}} 个一星词汇。</p><p class="sub">浏览位置与掌握度自评分别计算。返回词汇库可切换下一页或调整筛选。</p><button type="button" @click="closeFocus()">返回词汇列表</button><button type="button" class="quiet" @click="moveFocus(-1)">返回最后一词</button></div>
+  </template>
+  <template v-else>
+   <div class="focus-preferences"><label><input v-model="focusHidden" type="checkbox" :disabled="busy" @change="focusRevealed=false"> 先看单词，再揭晓释义</label><span class="sub">默认为直接浏览</span></div>
+   <article v-if="focusWord" :key="focusWord.id" class="focus-card">
+    <div class="focus-word-meta"><span>{{focusMasteryLabel}}</span><span v-if="focusWord.phonetic" lang="en">{{focusWord.phonetic}}</span></div>
+    <h3 lang="en">{{focusWord.text}}</h3>
+    <button v-if="audioSupported" type="button" class="quiet focus-audio" @click="speakWord(focusWord.text)">{{playing&&spokenText===focusWord.text?'停止朗读':'朗读 · 4'}}</button>
+    <VocabularyTags :tags="tagIndex.get(focusWord.id)"/>
+    <div v-if="focusMeaningVisible" class="focus-answer">
+     <span v-if="focusWord.part" class="sub">{{focusWord.part}}</span><p class="focus-meaning">{{focusWord.meaning||'待补释义'}}</p>
+     <p v-if="focusWord.example" class="focus-example" lang="en">{{focusWord.example}}</p>
+     <details data-focus-reference><summary>词典与搭配参考</summary><DictionaryReference :key="'focus-dictionary:'+focusWord.id" :word-id="focusWord.id"/><CorpusCollocationReference :key="'focus-corpus:'+focusWord.id" :word-id="focusWord.id" :word-text="focusWord.text"/></details>
+    </div>
+    <button v-else type="button" class="quiet" @click="revealFocus">揭晓释义 · 3</button>
+   </article>
+   <p v-else class="empty">此词条已不在当前词库中，可继续浏览下一词。</p>
+   <div class="focus-controls"><button type="button" class="quiet" :disabled="busy||focusIndex===0" @click="moveFocus(-1)">← 上一词</button><button type="button" class="quiet" :disabled="busy" @click="moveFocus(1)">下一词 · 2 / →</button><button type="button" :disabled="busy||!focusCanRecognize||!focusMeaningVisible" @click="recognizeFocus">{{busy?'保存中…':'认识 · 1 星 · 下一词（1）'}}</button></div>
+   <p class="sub focus-hint">快捷键在浏览区获得焦点时生效。直接跳转仅移动浏览位置；升星只用于有释义的生词，成功保存后才前进。</p>
+  </template>
+ </section>
+</template><template v-else-if="breadth"><section ref="breadthPanel" tabindex="-1" class="panel breadth-panel" aria-label="万词速览" @keydown="onBreadthKey">
 <h2>接受性词汇积累</h2><p v-if="initializingBreadth" class="sub" role="status">正在读取学习状态与语料来源…</p><p>连续浏览单词、释义和例句。确认能理解后保存为一星；暂缓保持原星级，并在 1、3、7 天后自动复现。</p>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
 <div v-if="status" class="breadth-daily" aria-live="polite"><span class="sub">{{status.date}} · 今日学习（UTC+8）</span><div class="row"><strong>已处理 {{status.today.words}} 词</strong><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">全部学习范围：{{status.due}} 个到期复现 · {{status.deferred}} 个暂缓中 · 今日 {{status.today.actions}} 次操作（含复现）</p><div class="row"><span class="sub">今日建议 {{status.recommended.budget}} 词条 · 剩余 {{status.recommended.left}} 条</span><button type="button" :disabled="!status.recommended.left||batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" @click="startBatch(true)">按今日预算组批（最多 100）</button></div><p class="sub">自动组批使用全个人词库，优先到期、排除今日已处理与冷却词条；手动组批可继续按语料选择。</p></div>
@@ -274,7 +349,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
   </section>
   <section class="panel vocabulary-tools" aria-label="词汇筛选">
     <div class="vocabulary-search-row">
-      <input v-model="query" type="search" aria-label="搜索词汇" placeholder="搜索单词、释义、词性、音标…" :disabled="busy">
+      <input ref="focusSearchInput" v-model="query" type="search" aria-label="搜索词汇" placeholder="搜索单词、释义、词性、音标…" :disabled="busy">
       <select v-model="tagFilter" aria-label="筛选词库来源" :disabled="busy"><option value="all">全部来源</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option value="exam:both">雅思 + 考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select>
       <select v-model="readiness" aria-label="筛选释义状态" :disabled="busy"><option value="all">全部释义状态</option><option value="ready">已有释义</option><option value="missing">待补释义</option></select>
       <button v-if="hasFilters" type="button" class="quiet" :disabled="busy" @click="resetFilters">重置筛选</button>
@@ -297,7 +372,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
     <WordFamilyPanel v-if="editing" :key="editing.id+'-family'" :word="editing.text" @saved="familySaved"/><MediaCaptureHistory v-if="editing" :key="editing.id" :word-id="editing.id"/>
   </section>
   <section class="panel vocabulary-list" :aria-busy="wordsLoading" aria-label="词汇列表">
-    <div class="vocabulary-list-heading"><div><h2>词汇列表 <span v-if="!wordsLoading" class="sub">{{visible.length.toLocaleString()}} 词</span></h2><p v-if="!wordsLoading" class="sub">筛选范围 {{matching.length}} · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}</p></div><label>每页 <select v-model.number="pageSize" aria-label="每页词汇数量" :disabled="busy"><option :value="25">25</option><option :value="50">50</option><option :value="100">100</option></select></label></div>
+    <div class="vocabulary-list-heading"><div><h2>词汇列表 <span v-if="!wordsLoading" class="sub">{{visible.length.toLocaleString()}} 词</span></h2><p v-if="!wordsLoading" class="sub">筛选范围 {{matching.length}} · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}</p></div><div class="row list-view-actions"><label>每页 <select v-model.number="pageSize" aria-label="每页词汇数量" :disabled="busy"><option :value="25">25</option><option :value="50">50</option><option :value="100">100</option></select></label><button ref="focusStartButton" type="button" :disabled="busy||wordsLoading||!paged.length||!!editing||adding" @click="startFocus">专注浏览本页 →</button></div></div>
     <p v-if="bulkNotice" class="notice" role="status">{{bulkNotice}}</p>
     <p v-if="wordsLoading" class="empty" role="status">正在读取个人词汇…</p>
     <template v-else-if="!visible.length"><p class="empty">{{error?'词汇暂时不可用':hasFilters?'没有匹配的词汇':'词汇库暂无词汇'}}</p><div class="vocabulary-empty-actions"><button v-if="hasFilters" class="quiet" @click="resetFilters">清除筛选</button><button v-else-if="!error" @click="openEditor()">添加词汇</button></div></template>
@@ -328,4 +403,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
 .vocabulary-batch-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0 12px}.vocabulary-batch-bar label{display:flex;align-items:center;gap:7px;margin:0;font-size:12px;color:#59677a}.vocabulary-batch-bar label input{display:inline-block;width:auto;margin:0;accent-color:#5268d8}.vocabulary-batch-bar button{padding:6px 9px;font-size:12px}.vocabulary-word,.vocabulary-list-columns{grid-template-columns:20px minmax(120px,1.1fr) minmax(140px,1.5fr) 92px 112px;gap:10px}.vocabulary-check input{width:16px;height:16px;accent-color:#5268d8;margin:0;cursor:pointer}.word-detail-toggle{background:transparent;color:#27344a;padding:3px 0;text-align:left;font-size:15px;overflow-wrap:anywhere;min-width:0;max-width:100%}.word-detail-toggle:hover,.word-detail-toggle[aria-expanded="true"]{color:#344dbb}.word-detail-toggle span{font-size:12px;color:#59677a}.compact-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.vocabulary-inline-detail{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;background:#f7f8fb;border:1px solid #e3e7ee;border-radius:9px;padding:14px;overflow-wrap:anywhere}.vocabulary-inline-detail h3{font-size:14px;margin:0 0 8px}.vocabulary-inline-detail p{margin:6px 0}.word-example{font-size:14px;line-height:1.6;white-space:pre-wrap}.page-jump{display:flex!important;gap:5px;align-items:center;margin:0!important;font-size:12px}.page-jump input{width:64px!important;min-width:0!important;margin:0!important;padding:5px 6px!important}
 @container(max-width:740px){.vocabulary-word{grid-template-columns:20px minmax(0,1fr) minmax(0,1fr)}.vocabulary-check{grid-column:1;grid-row:1}.vocabulary-word-main{grid-column:2;grid-row:1}.vocabulary-meaning{grid-column:3;grid-row:1}.vocabulary-rating{grid-column:2;grid-row:2}.vocabulary-row-actions{grid-column:3;grid-row:2}.vocabulary-inline-detail{grid-row:3;grid-template-columns:1fr}}
 @container(max-width:420px){.vocabulary-word{grid-template-columns:20px minmax(0,1fr) auto}.vocabulary-word-main{grid-column:2/-1}.vocabulary-meaning{grid-column:2/-1;grid-row:2}.vocabulary-rating{grid-column:2;grid-row:3}.vocabulary-row-actions{grid-column:3;grid-row:3}.vocabulary-inline-detail{grid-row:4}.vocabulary-batch-bar{align-items:flex-start;flex-direction:column}}
+
+.list-view-actions{justify-content:flex-end;gap:8px}.list-view-actions>button{padding:7px 10px;font-size:13px;white-space:nowrap}.vocabulary-focus{display:grid;gap:16px;max-width:900px;margin:0 auto;padding:22px;outline:none}.vocabulary-focus:focus-visible{outline:2px solid #8593ef;outline-offset:3px}.focus-top,.focus-progress,.focus-preferences{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.focus-top h2{font-size:20px}.focus-progress progress{flex:1;min-width:120px;height:8px;accent-color:#5268d8}.focus-preferences label{display:flex!important;align-items:center;gap:7px;margin:0;font-size:13px}.focus-preferences input{width:auto!important;display:inline-block!important;margin:0!important;accent-color:#5268d8}.focus-card{background:#f7f8fc;border:1px solid #e3e7ee;padding:clamp(16px,4cqw,34px);border-radius:12px;min-width:0;overflow-wrap:anywhere}.focus-word-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:#59677a}.focus-card h3{font-size:clamp(28px,5cqw,48px);line-height:1.15;letter-spacing:-.025em;margin:9px 0 12px}.focus-audio{padding:6px 10px;font-size:13px}.focus-answer{margin-top:16px;padding-top:16px;border-top:1px solid #e3e7ee}.focus-meaning{font-size:19px;line-height:1.6;margin:4px 0 12px;white-space:pre-wrap}.focus-example{font-size:16px;line-height:1.7;margin:10px 0 14px;white-space:pre-wrap}.focus-answer details{margin-top:16px;font-size:13px}.focus-answer summary{cursor:pointer;color:#344dbb;font-weight:600}.focus-controls{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}.focus-controls button{min-height:44px}.focus-controls button:last-child{margin-left:auto}.focus-hint{margin:0}.focus-completion{text-align:center;padding:24px 10px}.focus-completion h3{font-size:22px}.focus-completion button{margin:5px}
+@container(max-width:480px){.vocabulary-focus{padding:14px;gap:12px}.focus-controls button{flex:1;font-size:13px;padding:9px}.focus-controls button:last-child{flex-basis:100%;margin:0}.focus-progress{align-items:flex-start;flex-direction:column}.focus-progress progress{width:100%}.list-view-actions{justify-content:flex-start}}
 </style>
