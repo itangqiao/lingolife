@@ -28,6 +28,26 @@ function setMastery(s:Sense,event:Event){
 const senses=ref<Sense[]>([]),busy=ref(false),error=ref(''),loaded=ref(false),showArchived=ref(false);
 const editing=ref<string|null>(null);
 const draft=ref({part:'',meaning:'',example:''});
+type Reference={summary:{part:string;meaning:string;example:string};profiles:{headword:string;pos:string;cefr:string;sourceId:string}[];senses:{id:string;meaning:string;cefr:string|null;source:string|null;evidence:string|null;reviewed:boolean}[];sources:{id:string;title:string;version:string;sourceUrl:string;attribution:string}[]};
+const reference=ref<Reference|null>(null),referenceBusy=ref(false),referenceError=ref(''),referenceOpen=ref(false);
+async function loadReference(){
+  referenceOpen.value=!referenceOpen.value;
+  if(!referenceOpen.value||reference.value||referenceBusy.value)return;
+  referenceBusy.value=true;referenceError.value='';
+  try{
+    const response=await fetch('/api/words/'+encodeURIComponent(props.wordId)+'/sense-reference');
+    if(!response.ok)throw Error('无法读取参考词典');
+    reference.value=await response.json() as Reference;
+  }catch(e){referenceError.value=e instanceof Error?e.message:'读取失败'}finally{referenceBusy.value=false}
+}
+function sourceLabel(id:string){const s=reference.value?.sources.find(x=>x.id===id);return s?s.title+' '+s.version:id}
+function safeSource(url:string|null){if(!url)return '';try{const parsed=new URL(url);return parsed.protocol==='https:'&&!parsed.username&&!parsed.password?parsed.href:''}catch{return ''}}
+function fillReference(field:'part'|'meaning'|'example',value:string){
+  if(editing.value)return;
+  if(draft.value[field].trim()&&draft.value[field]!==value&&!window.confirm('替换当前草稿中的内容？'))return;
+  draft.value[field]=value;
+}
+
 const visible=computed(()=>senses.value.filter(s=>showArchived.value||!s.archivedAt));
 const base='/api/words/'+encodeURIComponent(props.wordId)+'/senses';
 async function request<T>(path='',init?:RequestInit):Promise<T>{
@@ -75,6 +95,33 @@ onMounted(()=>void run(load));
         </template>
         <div class="row"><button v-if="!s.archivedAt" type="button" class="quiet" :disabled="busy" @click="edit(s)">编辑义项</button><button type="button" class="quiet" :disabled="busy" @click="archive(s)">{{s.archivedAt?'恢复':'归档'}}</button></div>
       </article>
+      <div class="sense-reference">
+        <div class="row"><strong>数据库参考资料</strong><button type="button" class="quiet" :aria-expanded="referenceOpen" @click="loadReference">{{referenceOpen?'收起':'查看词性与义项参考'}}</button></div>
+        <template v-if="referenceOpen">
+          <p class="sub">词性、等级属于来源词表记录；具体义项须独立核对。点击填入仅修改新增草稿，保存后才写入个人义项。编辑已有义项时仅供查阅。</p>
+          <p v-if="referenceBusy" class="sub">读取中…</p><p v-if="referenceError" role="alert">{{referenceError}}（收起后重新打开可重试）</p>
+          <template v-if="reference">
+            <h4>当前词条摘要</h4>
+            <div v-for="field in (['part','meaning','example'] as const)" :key="field" class="row">
+              <span>{{({part:'词性',meaning:'释义',example:'例句'})[field]}}：{{reference.summary[field]||'待补充'}}</span>
+              <button v-if="reference.summary[field]" type="button" class="quiet" :disabled="!!editing||busy" @click="fillReference(field,reference.summary[field])">填入草稿</button>
+            </div>
+            <h4>参考词表 · 精确词头匹配</h4>
+            <p v-if="!reference.profiles.length" class="sub">暂无已入库的精确词性参考。</p>
+            <div v-for="p in reference.profiles" :key="JSON.stringify([p.sourceId,p.pos,p.cefr])" class="row">
+              <strong>{{p.pos}}</strong><span>{{p.cefr}}</span><span class="sub">{{sourceLabel(p.sourceId)}}</span><button type="button" class="quiet" :disabled="!!editing||busy" @click="fillReference('part',p.pos)">填入词性</button>
+            </div>
+            <div v-for="s in reference.sources" :key="s.id" class="sub"><a v-if="safeSource(s.sourceUrl)" :href="safeSource(s.sourceUrl)" target="_blank" rel="noopener noreferrer">{{s.title}} {{s.version}}</a><span v-else>{{s.title}} {{s.version}}</span> · {{s.attribution}}</div>
+            <h4>共享词典 · 具体义项</h4>
+            <p v-if="!reference.senses.length" class="sub">暂无共享义项，需手动填写。</p>
+            <article v-for="s in reference.senses" :key="s.id" class="sense-entry">
+              <div><strong>{{s.meaning}}</strong><span class="sub"> · {{s.reviewed?'已审核':'待核实'}}<template v-if="s.cefr"> · {{s.cefr}}</template></span></div>
+              <p v-if="s.evidence" class="sub">{{s.evidence}}</p>
+              <div class="row"><a v-if="safeSource(s.source)" :href="safeSource(s.source)" target="_blank" rel="noopener noreferrer">查看出处</a><span v-else-if="s.source" class="sub">{{s.source}}</span><button type="button" class="quiet" :disabled="!!editing||busy" @click="fillReference('meaning',s.meaning)">填入释义</button></div>
+            </article>
+          </template>
+        </template>
+      </div>
       <form @submit.prevent="save">
         <h4>{{editing?'修改义项':'新增义项'}}</h4>
         <label>词性 <input v-model="draft.part" required maxlength="100" placeholder="n. / v. / adj."></label>
@@ -104,6 +151,9 @@ onMounted(()=>void run(load));
 
 <style scoped>
 .sense-panel{border-top:1px solid #8884;margin-top:16px;padding-top:16px}
+.sense-reference{border:1px solid #8884;border-radius:10px;padding:12px;margin-top:14px;overflow-wrap:anywhere}
+.sense-reference h4{margin:14px 0 6px}
+.sense-reference .row{margin:6px 0}
 .sense-entry{border-bottom:1px solid #8884;padding:12px 0}
 .sense-panel form{display:grid;gap:10px;margin-top:12px}
 .sense-panel form label{display:grid;gap:4px}
