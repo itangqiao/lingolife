@@ -15,8 +15,8 @@ const offset=ref(0),limit=50,query=ref(''),appliedQuery=ref('');
 const loading=ref(false),saving=ref(false),error=ref(''),notice=ref('');
 const pageCount=computed(()=>Math.max(1,Math.ceil((result.value?.total||0)/limit)));
 const page=computed(()=>Math.floor(offset.value/limit)+1);
-const selectedItems=computed(()=>result.value?.items.flatMap(item=>{const d=drafts.value[item.word.id];return d?.selected?[{wordId:item.word.id,part:d.part.trim(),meaning:d.meaning.trim(),example:d.example.trim()}]:[]})||[]);
-const invalidCount=computed(()=>selectedItems.value.filter(x=>!x.part||!x.meaning).length);
+const selectedItems=computed(()=>result.value?.items.flatMap(item=>(drafts.value[item.word.id]||[]).filter(d=>d.selected).map(d=>({wordId:item.word.id,part:d.part.trim(),meaning:d.meaning.trim(),example:d.example.trim()})))||[]);
+const invalidCount=computed(()=>result.value?.items.reduce((count,item)=>(drafts.value[item.word.id]||[]).reduce((n,d,index)=>n+(d.selected&&(!d.part.trim()||!d.meaning.trim()||isDuplicate(item,d,index))?1:0),count),0)||0);
 watch(()=>props.currentBankId,value=>{if(!userPickedBank.value&&value&&value!==bankId.value){bankId.value=value;if(expanded.value)void load()}});
 
 async function request<T>(path:string,init?:RequestInit):Promise<T>{
@@ -30,7 +30,7 @@ function profileChoices(item:Candidate){
   return [...map.values()].sort((a,b)=>a.pos.localeCompare(b.pos));
 }
 function sourceUrl(value:string|null){if(!value)return '';try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:''}catch{return ''}}
-function isDuplicate(item:Candidate,draft:Draft){const part=draft.part.trim(),meaning=draft.meaning.trim();return !!part&&!!meaning&&item.existingSenses.some(s=>s.part.trim()===part&&s.meaning.trim()===meaning)}
+function isDuplicate(item:Candidate,draft:Draft,index:number){const part=draft.part.trim(),meaning=draft.meaning.trim();if(!part||!meaning)return false;return item.existingSenses.some(s=>s.part.trim()===part&&s.meaning.trim()===meaning)||(drafts.value[item.word.id]||[]).some((other,i)=>i!==index&&other.selected&&other.part.trim()===part&&other.meaning.trim()===meaning)}
 function initDrafts(items:Candidate[]){
   const next:Record<string,Draft>={};
   for(const item of items){
@@ -39,7 +39,7 @@ function initDrafts(items:Candidate[]){
     const part=parts.length===1?parts[0]:summaryParts.length===1?summaryParts[0]:'';
     const meanings=[...new Set(item.senses.map(s=>s.meaning.trim()).filter(Boolean))];
     const meaning=meanings.length===1?meanings[0]:'';
-    next[item.word.id]={part,meaning,example:'',selected:false};
+    next[item.word.id]=[{part,meaning,example:'',selected:false}];
   }
   drafts.value=next;
 }
@@ -60,6 +60,8 @@ async function toggle(){
 function changeBank(value:string){bankId.value=value;userPickedBank.value=true;offset.value=0;result.value=null;drafts.value={};if(expanded.value)void load()}
 function search(){appliedQuery.value=query.value.trim();offset.value=0;void load()}
 function changePage(value:number){offset.value=(value-1)*limit;void load()}
+function addDraft(item:Candidate){drafts.value[item.word.id].push({part:'',meaning:'',example:'',selected:false})}
+function removeDraft(item:Candidate,index:number){if(drafts.value[item.word.id].length>1)drafts.value[item.word.id].splice(index,1)}
 async function save(){
   if(!selectedItems.value.length||invalidCount.value||saving.value)return;
   if(!window.confirm('将 '+selectedItems.value.length+' 条个人义项写入数据库？已有同词性、同释义记录会自动跳过。'))return;
@@ -104,29 +106,33 @@ async function save(){
       <article v-for="item in result?.items||[]" :key="item.word.id" class="curation-word">
         <div class="curation-word-heading">
           <div><strong>{{item.word.text}}</strong><span class="sub"> · {{item.existingSenses.filter(s=>!s.archivedAt).length}} 条有效个人义项</span><p class="sub">{{item.word.part||'待补词性'}} · {{item.word.meaning||'待补释义'}} · {{item.word.phonetic||'待补音标'}}</p></div>
-          <label class="curation-check"><input v-model="drafts[item.word.id].selected" type="checkbox" :disabled="isDuplicate(item,drafts[item.word.id])">加入本次批量保存</label>
+          <button type="button" class="quiet" :disabled="saving" @click="addDraft(item)">＋ 增加一个义项</button>
         </div>
         <div v-if="item.existingSenses.length" class="existing-senses">
           <span v-for="sense in item.existingSenses" :key="sense.id">{{sense.part}} {{sense.meaning}}{{sense.archivedAt?'（已归档）':''}}</span>
         </div>
-        <div class="curation-grid">
-          <label>个人义项词性
-            <select v-model="drafts[item.word.id].part">
-              <option value="">选择参考词性或手动输入</option>
-              <option v-for="p in profileChoices(item)" :key="p.pos" :value="p.pos">{{p.pos}} · {{p.details.join(' / ')}}</option>
-            </select>
-            <input v-model="drafts[item.word.id].part" maxlength="100" placeholder="手动输入词性，例如 n. / v.">
-          </label>
-          <label>具体释义
-            <select v-model="drafts[item.word.id].meaning">
-              <option value="">选择共享词典义项或手动输入</option>
-              <option v-for="sense in item.senses" :key="sense.id" :value="sense.meaning">{{sense.meaning}} · {{sense.reviewed?'已审核':'待核实'}}{{sense.cefr?' · '+sense.cefr:''}}</option>
-            </select>
-            <textarea v-model="drafts[item.word.id].meaning" rows="2" maxlength="2000" placeholder="填写一个具体释义"></textarea>
-          </label>
-          <label class="curation-example">语境例句（可稍后补充）
-            <textarea v-model="drafts[item.word.id].example" rows="2" maxlength="4000" placeholder="输入能体现该义项的真实语境例句"></textarea>
-          </label>
+        <div v-for="(draft,index) in drafts[item.word.id]" :key="index" class="curation-draft">
+          <div class="curation-draft-heading"><strong>个人义项 {{index+1}}</strong><div class="row"><label class="curation-check"><input v-model="draft.selected" type="checkbox" :disabled="isDuplicate(item,draft,index)">加入本次批量保存</label><button v-if="drafts[item.word.id].length>1" type="button" class="quiet" :disabled="saving" @click="removeDraft(item,index)">移除此草稿</button></div></div>
+          <div class="curation-grid">
+            <label>个人义项词性
+              <select v-model="draft.part">
+                <option value="">选择参考词性或手动输入</option>
+                <option v-for="p in profileChoices(item)" :key="p.pos" :value="p.pos">{{p.pos}} · {{p.details.join(' / ')}}</option>
+              </select>
+              <input v-model="draft.part" maxlength="100" placeholder="手动输入词性，例如 n. / v.">
+            </label>
+            <label>具体释义
+              <select v-model="draft.meaning">
+                <option value="">选择共享词典义项或手动输入</option>
+                <option v-for="sense in item.senses" :key="sense.id" :value="sense.meaning">{{sense.meaning}} · {{sense.reviewed?'已审核':'待核实'}}{{sense.cefr?' · '+sense.cefr:''}}</option>
+              </select>
+              <textarea v-model="draft.meaning" rows="2" maxlength="2000" placeholder="填写一个具体释义"></textarea>
+            </label>
+            <label class="curation-example">语境例句（可稍后补充）
+              <textarea v-model="draft.example" rows="2" maxlength="4000" placeholder="输入能体现该义项的真实语境例句"></textarea>
+            </label>
+          </div>
+          <p v-if="isDuplicate(item,draft,index)" class="sub">该词性与释义已存在，重复记录会跳过。</p>
         </div>
         <div v-if="item.profiles.length" class="reference-line">
           <strong>词性来源：</strong><span v-for="p in item.profiles" :key="p.sourceId+p.pos+p.cefr">{{p.pos}} · {{p.cefr}} · {{p.source.title}} {{p.source.version}}；</span>
@@ -135,7 +141,6 @@ async function save(){
           <strong>义项来源：</strong><span v-for="sense in item.senses" :key="sense.id">{{sense.meaning}}（{{sense.reviewed?'已审核':'待核实'}}<template v-if="sense.cefr"> · {{sense.cefr}}</template>）</span>
           <a v-for="sense in item.senses.filter(s=>sourceUrl(s.source))" :key="sense.id+'-source'" :href="sourceUrl(sense.source)" target="_blank" rel="noopener noreferrer">查看出处</a>
         </div>
-        <p v-if="isDuplicate(item,drafts[item.word.id])" class="sub">该词性与释义已存在，重复记录会跳过。</p>
       </article>
       <div v-if="result&&result.total" class="curation-footer">
         <div class="row"><button class="quiet" type="button" :disabled="loading||page===1" @click="changePage(page-1)">上一页</button><span class="sub">第 {{page}} / {{pageCount}} 页 · 每页 {{limit}} 词</span><button class="quiet" type="button" :disabled="loading||page===pageCount" @click="changePage(page+1)">下一页</button></div>
@@ -158,6 +163,8 @@ async function save(){
 .curation-metrics strong{font-size:1.3rem;font-variant-numeric:tabular-nums}
 .curation-gaps{padding:10px 12px;background:var(--surface-secondary,#8881);border-radius:8px}
 .curation-word{border-top:1px solid #8884;padding:16px 0}
+.curation-draft{border:1px solid #8884;border-radius:9px;padding:12px;margin:10px 0}
+.curation-draft-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .curation-word-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .curation-check{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:.84rem}
 .existing-senses{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
