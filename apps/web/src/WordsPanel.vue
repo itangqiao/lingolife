@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MasteryRating from './MasteryRating.vue';
 import { useRoute } from 'vue-router';
+import { classifyPart, posFacets, type PosFacet } from './bank-overview';
 import { focusQueue, focusShortcut, masteryDistribution } from './vocabulary-focus';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { breadthShortcut } from './breadth-shortcuts';
@@ -23,12 +24,13 @@ const {supported:audioSupported,locale,voiceLabel,playing,error:audioError,spoke
 function speakWord(text:string){if(playing.value&&spokenText.value===text)stop();else play(text)}
 const tagIndex=computed(()=>buildVocabularyTags(props.banks));
 const tagFilter=ref('all'),readiness=ref('all'),priority=ref(true),page=ref(1);
+const posFilter=ref<PosFacet|'all'>('all');
 const route=useRoute();
 const alphabetic=ref(false),detailId=ref<string|null>(null),selection=ref<string[]>([]),bulkNotice=ref('');
 type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';type Word={id:string;text:string;meaning:string;part:string;phonetic:string;example:string;mastery:Mastery};
 const emit=defineEmits<{review:[id:string];refresh:[]}>();
 const words=ref<Word[]>([]),query=ref(''),filter=ref('all'),editing=ref<Word|null>(null),adding=ref(false),busy=ref(false),error=ref('');const form=ref({text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW' as Mastery});
-const matching=computed(()=>words.value.filter(w=>(tagFilter.value==='all'||(tagFilter.value==='exam:both'?['exam:雅思','exam:考研'].every(key=>tagIndex.value.get(w.id)?.some(t=>t.key===key)):tagIndex.value.get(w.id)?.some(t=>t.key===tagFilter.value)))&&(filter.value==='all'||w.mastery===filter.value)&&`${w.text} ${w.meaning} ${w.part} ${w.phonetic}`.toLowerCase().includes(query.value.trim().toLowerCase())));
+const matching=computed(()=>words.value.filter(w=>(tagFilter.value==='all'||(tagFilter.value==='exam:both'?['exam:雅思','exam:考研'].every(key=>tagIndex.value.get(w.id)?.some(t=>t.key===key)):tagIndex.value.get(w.id)?.some(t=>t.key===tagFilter.value)))&&(filter.value==='all'||w.mastery===filter.value)&&(posFilter.value==='all'||classifyPart(w.part).includes(posFilter.value))&&`${w.text} ${w.meaning} ${w.part} ${w.phonetic}`.toLowerCase().includes(query.value.trim().toLowerCase())));
 const readyCount=computed(()=>matching.value.filter(hasMeaning).length);
 const visible=computed(()=>{
  const rows=matching.value.filter(w=>readiness.value==='all'||(readiness.value==='ready'?hasMeaning(w):!hasMeaning(w)));
@@ -37,7 +39,7 @@ const visible=computed(()=>{
 const pageSize=ref(50), wordsLoading=ref(false), editorPanel=ref<HTMLElement|null>(null);
 const masteryFilters=[{value:'all',label:'全部词汇',stars:''},{value:'NEW',label:'生词',stars:'☆☆☆'},{value:'PASSIVE',label:'能理解',stars:'★☆☆'},{value:'LEARNING',label:'正在运用',stars:'★★☆'},{value:'ACTIVE',label:'主动使用',stars:'★★★'}] as const;
 const masteryCounts=computed(()=>({all:words.value.length,...masteryDistribution(words.value)}));
-const hasFilters=computed(()=>!!query.value||filter.value!=='all'||tagFilter.value!=='all'||readiness.value!=='all');
+const hasFilters=computed(()=>!!query.value||filter.value!=='all'||tagFilter.value!=='all'||readiness.value!=='all'||posFilter.value!=='all');
 const paged=computed(()=>visible.value.slice((page.value-1)*pageSize.value,page.value*pageSize.value));
 const pageCount=computed(()=>Math.max(1,Math.ceil(visible.value.length/pageSize.value)));
 const pageStart=computed(()=>visible.value.length?(page.value-1)*pageSize.value+1:0);
@@ -87,11 +89,12 @@ function onFocusKey(event:KeyboardEvent){
  else if(action==='audio'&&focusWord.value)speakWord(focusWord.value.text);
  else if(action==='recognize')void recognizeFocus();
 }
-watch([query,filter,tagFilter,readiness,priority,alphabetic,pageSize],()=>page.value=1);
-watch([query,filter,tagFilter,readiness,priority,alphabetic,pageSize,page],()=>{detailId.value=null;selection.value=[]});
+watch([query,filter,tagFilter,readiness,posFilter,priority,alphabetic,pageSize],()=>page.value=1);
+watch([query,filter,tagFilter,readiness,posFilter,priority,alphabetic,pageSize,page],()=>{detailId.value=null;selection.value=[]});
 function applyLinkFilters(){
  if(route.name!=='words')return;
- const {mastery,source,readiness:state,q}=route.query;
+ const {mastery,source,readiness:state,q,pos}=route.query;
+ posFilter.value=typeof pos==='string'&&posFacets.some(f=>f.id===pos)?pos as PosFacet:'all';
  filter.value=typeof mastery==='string'&&masteryFilters.some(item=>item.value===mastery)?mastery:'all';
  tagFilter.value=typeof source==='string'&&(['exam:雅思','exam:考研','exam:both'].includes(source)||source.startsWith('bank:'))?source:'all';
  readiness.value=state==='ready'||state==='missing'?state:'all';
@@ -122,7 +125,7 @@ async function bulkRecognize(){
   bulkNotice.value='已标记 '+saved+' 词为能理解'+(failed?'；'+failed+' 词提交失败，请重新选择后重试。':'。');
  }finally{busy.value=false}
 }
-function resetFilters(){query.value='';filter.value='all';tagFilter.value='all';readiness.value='all'}
+function resetFilters(){query.value='';filter.value='all';tagFilter.value='all';readiness.value='all';posFilter.value='all'}
 function openEditor(word?:Word){if(busy.value)return;editing.value=word?{...word}:null;adding.value=!word;void nextTick(()=>{editorPanel.value?.scrollIntoView({block:'nearest'});editorPanel.value?.querySelector('input')?.focus({preventScroll:true})})}
 async function loadWords(){wordsLoading.value=true;error.value='';try{await refresh()}catch(e){error.value=e instanceof Error?e.message:'无法读取词汇，请检查本地服务。'}finally{wordsLoading.value=false}}
 watch(pageCount,n=>page.value=Math.min(page.value,n));
@@ -359,7 +362,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
       <button v-if="hasFilters" type="button" class="quiet" :disabled="busy" @click="resetFilters">重置筛选</button>
     </div>
     <div class="vocabulary-tools-footer">
-      <div class="vocabulary-options"><label>排序 <select :value="priority?'core':alphabetic?'az':'original'" :disabled="busy" aria-label="词汇排序" @change="priority=($event.target as HTMLSelectElement).value==='core';alphabetic=($event.target as HTMLSelectElement).value==='az'"><option value="core">多源核心优先</option><option value="az">字母 A–Z</option><option value="original">原始顺序</option></select></label><label v-if="audioSupported">朗读 <select v-model="locale" :disabled="playing" aria-label="单词朗读口音"><option value="en-US">美式</option><option value="en-GB">英式</option></select></label></div>
+      <div class="vocabulary-options"><label>词性 <select v-model="posFilter" aria-label="词性分类" :disabled="busy"><option value="all">全部词性</option><option v-for="facet in posFacets" :key="facet.id" :value="facet.id">{{facet.label}}</option></select></label><label>排序 <select :value="priority?'core':alphabetic?'az':'original'" :disabled="busy" aria-label="词汇排序" @change="priority=($event.target as HTMLSelectElement).value==='core';alphabetic=($event.target as HTMLSelectElement).value==='az'"><option value="core">多源核心优先</option><option value="az">字母 A–Z</option><option value="original">原始顺序</option></select></label><label v-if="audioSupported">朗读 <select v-model="locale" :disabled="playing" aria-label="单词朗读口音"><option value="en-US">美式</option><option value="en-GB">英式</option></select></label></div>
       <KnownWordImport @imported="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/>
     </div>
     <p v-if="audioError" class="notice error" role="alert">{{audioError}}</p>
