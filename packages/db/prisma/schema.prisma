@@ -618,3 +618,31 @@ model WordSenseQuiz {
   sense WordSense @relation(fields: [senseId], references: [id], onDelete: Restrict)
   @@index([senseId, kind, answeredAt])
 }
+
+model PhoneticsAttempt {
+  id String @id
+  questionId String
+  kind String
+  word String
+  options String[]
+  selected Int
+  answer Int
+  correct Boolean
+  explanation String
+  locale String
+  createdAt DateTime @default(now())
+  @@index([kind,createdAt])
+}
+
+model ShadowingAttempt {
+  id String @id
+  lessonId String
+  level String
+  text String
+  locale String
+  durationMs Int
+  rating String
+  createdAt DateTime @default(now())
+  @@index([level,createdAt])
+  @@index([lessonId])
+}
