@@ -52,7 +52,7 @@ export function nightInkSource():string{
   for(const [j,choice] of scene.choices.entries()){
    const actor=scene.name==='Vesper'?'vesper':scene.name==='Dahlia'?'dahlia':'silas';
    lines.push('* ['+choice.line+']','  ~ '+actor+' += '+choice.trust,'  ~ resolve += '+choice.resolve,'  ~ last_pick = '+j);
-   if(i===scenes.length-1){if(j===0)lines.push('  ~ outcome = 0','  {dahlia >= 2: -> ending_0}','  -> ending_1');else if(j===1)lines.push('  ~ outcome = 2','  -> ending_2');else lines.push('  ~ outcome = 3','  -> ending_3');}
+   if(i===scenes.length-1){if(j===0)lines.push('  ~ outcome = 0','  {dahlia >= 2: -> ending_0}','  ~ outcome = 1','  -> ending_1');else if(j===1)lines.push('  ~ outcome = 2','  -> ending_2');else lines.push('  ~ outcome = 3','  -> ending_3');}
    else lines.push('  -> episode_'+(i+1));
   }
  }
