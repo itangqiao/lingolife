@@ -32,11 +32,13 @@ export function loadNight(raw:string|null):NightSave{
 // choice history remains the stable save format, so existing v1 saves can replay.
 const contexts = [
   ['Vesper folds the agreement and puts it away. “Trust, then. Let’s see what that costs.”','Vesper writes the terms on a napkin. “I respect a hard bargain.”','Vesper keeps the money on her side of the table. “Independence has a price.”'],
-  ['Silas told you his side of the story. Vesper seems relieved.','Vesper heard that you refused to get involved. She respects the distance.','Silas reported the argument. Vesper watches you more carefully now.']
+  ['Silas told you his side of the story. Vesper seems relieved.','Vesper heard that you refused to get involved. She respects the distance.','Silas reported the argument. Vesper watches you more carefully now.'],
+  ['Dahlia expects you to ask Vesper about the debt.','Dahlia is willing to wait while you hear both sides.','Dahlia has made it clear that she expects a price.']
 ];
 const endingLabels=['坦诚后的同行：Vesper 与你决定一起离开灰港。','未解的旧债：你选择靠近 Vesper，但 Dahlia 的事仍悬而未决。','克制的约定：你们决定给彼此时间。','各自的道路：你选择建立自己的生活。'];
 const endingDetails=[
- 'Vesper opens the balcony door. The city keeps its secrets, but tonight you have earned a little honesty.',
+ 'Vesper opens the balcony door. Dahlia has agreed to settle the old debt. For the first time, leaving Greyhaven feels possible.',
+ 'Vesper takes your hand, but the old debt remains between the two women. Tomorrow will demand another conversation.',
  'The clock strikes one. Vesper leaves a note with her number and walks down the stairs alone.',
  'You watch the lights across the harbor. Tomorrow you will decide what kind of life to build here.'
 ];
