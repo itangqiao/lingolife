@@ -7,6 +7,8 @@ import { importStoryBundle, validateBundle } from './story-import';
 import { isPublishedLevel } from './story-seasons';
 import { generateStoryChapter } from './story-generate';
 import { rewriteStoryChapter } from './story-rewrite';
+import { apiReply, codexReply } from './chat';
+import { parseStudioRequest, studioInstruction, validateStudioReply } from './studio-assistant';
 import { dictionaryCatalog, reviewDictionarySense } from './shared-lexicon';
 import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
@@ -61,6 +63,12 @@ export class StoryCmsController{
   const selected=await this.db.storyRevision.findFirst({where:{chapterId:id,id:revision||latest.id},include:revisionInclude});
   if(!selected)throw new NotFoundException('版本不存在');
   return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
+ }
+ @Post('assistant') async assistant(@Body() raw:unknown){
+  let input;try{input=parseStudioRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'创作请求无效')}
+  const instruction=studioInstruction(input);
+  const reply=input.provider==='codex'?await codexReply(input.messages,undefined,instruction):await apiReply(input.messages,undefined,undefined,instruction);
+  try{return {reply:validateStudioReply(reply),mode:input.mode,level:input.level}}catch(e){throw new BadRequestException(e instanceof Error?e.message:'候选内容无效')}
  }
  @Post('generate') async generate(@Body() raw:unknown){return generateStoryChapter(this.db,raw)}
  @Post('rewrite') async rewrite(@Body() raw:unknown){return rewriteStoryChapter(this.db,raw)}
