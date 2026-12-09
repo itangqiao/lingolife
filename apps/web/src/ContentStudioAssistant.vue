@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import StudioCardHandoff from './StudioCardHandoff.vue';
-import { shouldSendOnEnter } from './chat-compose';
+import { shouldSendOnEnter, chatRequestId } from './chat-compose';
+import { studioLibraryKey, emptyStudioLibrary, decodeStudioLibrary, encodeStudioLibrary, upsertStudioSession, upsertStudioAsset, filterStudioLibrary, studioSessionTitle, sessionContentKey, type CreationSession, type CreationAsset, type CreationMode, type CreationLevel } from './studio-library';
 type Mode='cards'|'reading'|'exercise'|'story';
 type Level='A1'|'A2'|'B1'|'B2'|'C1'|'C2';
 type Turn={role:'user'|'assistant';content:string};
@@ -16,6 +17,75 @@ const modes:{value:Mode;label:string;prompt:string}[]=[
 const provider=ref<'codex'|'api'>('codex'),mode=ref<Mode>('cards'),level=ref<Level>('B1');
 const turns=ref<Turn[]>([]),draft=ref(''),pending=ref(''),busy=ref(false),error=ref(''),copied=ref(''),list=ref<HTMLElement|null>(null),input=ref<HTMLTextAreaElement|null>(null);
 const handoff=ref<string|null>(null),handoffBusy=ref(false);
+const library=ref(emptyStudioLibrary()),libraryError=ref(''),libraryNotice=ref(''),historyOpen=ref(false),libraryQuery=ref(''),libraryMode=ref<CreationMode|'all'>('all'),libraryLevel=ref<CreationLevel|'all'>('all'),libraryView=ref<'sessions'|'assets'>('sessions');
+const currentSessionId=ref<string|null>(null),editingAsset=ref<CreationAsset|null>(null),assetSnapshot=ref('');
+let libraryRaw:string|null=null,libraryReadable=true;
+try{libraryRaw=window.localStorage.getItem(studioLibraryKey);library.value=decodeStudioLibrary(libraryRaw)}catch(e){libraryReadable=false;libraryError.value=e instanceof Error?e.message:'创作资料库无法读取'}
+const filteredLibrary=computed(()=>filterStudioLibrary(library.value,libraryQuery.value,libraryMode.value,libraryLevel.value));
+const modeLabel=(value:Mode)=>modes.find(m=>m.value===value)?.label||value;
+const currentContent=()=>({mode:mode.value,level:level.value,provider:provider.value,turns:turns.value.map(t=>({...t})),draft:draft.value});
+const sessionSaved=computed(()=>{const saved=library.value.sessions.find(s=>s.id===currentSessionId.value);return !!saved&&sessionContentKey(saved)===sessionContentKey(currentContent())});
+const assetDirty=computed(()=>!!editingAsset.value&&JSON.stringify(editingAsset.value)!==assetSnapshot.value);
+function reloadLibrary(){
+ if(locked.value)return;
+ try{const raw=window.localStorage.getItem(studioLibraryKey),next=decodeStudioLibrary(raw);libraryRaw=raw;library.value=next;libraryReadable=true;libraryError.value='';libraryNotice.value='已重新读取本机资料库。';changed()}
+ catch(e){libraryReadable=false;libraryError.value=e instanceof Error?e.message:'资料库读取失败'}
+}
+function persistLibrary(next:ReturnType<typeof emptyStudioLibrary>){
+ try{
+  if(!libraryReadable||window.localStorage.getItem(studioLibraryKey)!==libraryRaw)throw Error('资料库已被其他页面修改或无法读取，请重新读取后再保存');
+  const raw=encodeStudioLibrary(next);window.localStorage.setItem(studioLibraryKey,raw);libraryRaw=raw;library.value=next;libraryError.value='';return true;
+ }catch(e){libraryError.value=e instanceof Error?e.message:'资料库保存失败，请保留当前内容';return false}
+}
+function saveSession(){
+ if(!turns.value.length&&!draft.value.trim())return false;
+ try{
+  const id=currentSessionId.value||chatRequestId();
+  const session:CreationSession={id,...currentContent(),updatedAt:new Date().toISOString()};
+  if(!persistLibrary(upsertStudioSession(library.value,session)))return false;
+  currentSessionId.value=id;libraryNotice.value='创作会话已保存至本机';changed();return true;
+ }catch(e){libraryError.value=e instanceof Error?e.message:'创作保存失败';return false}
+}
+function discardCurrent(){
+ return (!hasContent()||sessionSaved.value&&!handoff.value)&&!assetDirty.value||window.confirm('当前有未保存创作、候选编辑或词卡审核内容，放弃并继续？');
+}
+function restoreSession(session:CreationSession){
+ if(locked.value||!discardCurrent())return;
+ currentSessionId.value=session.id;mode.value=session.mode;level.value=session.level;provider.value=session.provider;turns.value=session.turns.map(t=>({...t}));draft.value=session.draft;handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';libraryNotice.value='已恢复创作会话';changed();void bottom()
+}
+function removeSession(session:CreationSession){
+ if(locked.value||!window.confirm('删除这份本机创作历史？已收藏的候选、建卡草稿和正式内容保留。'))return;
+ if(persistLibrary({...library.value,sessions:library.value.sessions.filter(s=>s.id!==session.id)})){if(currentSessionId.value===session.id)currentSessionId.value=null;libraryNotice.value='已删除历史记录';changed()}
+}
+function openAsset(asset:CreationAsset){
+ if(locked.value||assetDirty.value&&!window.confirm('放弃当前尚未保存的候选编辑？'))return;
+ editingAsset.value={...asset};assetSnapshot.value=JSON.stringify(editingAsset.value);libraryView.value='assets';historyOpen.value=true;changed()
+}
+function collectAsset(index:number){
+ if(locked.value||turns.value[index]?.role!=='assistant')return;
+ if(!sessionSaved.value&&!saveSession())return;
+ const id=currentSessionId.value;if(!id)return;
+ const existing=library.value.assets.find(a=>a.sessionId===id&&a.turnIndex===index);
+ if(existing){openAsset(existing);return}
+ try{
+  const asset:CreationAsset={id:chatRequestId(),sessionId:id,turnIndex:index,mode:mode.value,level:level.value,title:(turns.value[index-1]?.content||'AI 候选').trim().replace(/\s+/gu,' ').slice(0,120),content:turns.value[index].content,updatedAt:new Date().toISOString()};
+  if(persistLibrary(upsertStudioAsset(library.value,asset))){libraryNotice.value='候选已收藏';openAsset(asset)}
+ }catch(e){libraryError.value=e instanceof Error?e.message:'收藏失败'}
+}
+function saveAsset(){
+ if(locked.value||!editingAsset.value)return;
+ try{const asset={...editingAsset.value,title:editingAsset.value.title.trim(),content:editingAsset.value.content.trim(),updatedAt:new Date().toISOString()};if(persistLibrary(upsertStudioAsset(library.value,asset))){editingAsset.value=asset;assetSnapshot.value=JSON.stringify(asset);libraryNotice.value='候选修订已保存';changed()}}
+ catch(e){libraryError.value=e instanceof Error?e.message:'候选保存失败'}
+}
+function closeAsset(){if(locked.value||assetDirty.value&&!window.confirm('放弃未保存的候选编辑？'))return;editingAsset.value=null;assetSnapshot.value='';changed()}
+function removeAsset(asset:CreationAsset){
+ if(locked.value||!window.confirm('删除这份候选资产？原始模型对话和正式学习内容保留。'))return;
+ if(persistLibrary({...library.value,assets:library.value.assets.filter(a=>a.id!==asset.id)})){if(editingAsset.value?.id===asset.id){editingAsset.value=null;assetSnapshot.value=''}libraryNotice.value='已删除候选资产';changed()}
+}
+function exportLibrary(){
+ const raw=JSON.stringify(library.value,null,2),url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='lingolife-studio-library.json';document.body.appendChild(a);try{a.click()}finally{a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}
+}
+
 const locked=computed(()=>props.disabled||busy.value||handoffBusy.value);
 function handoffStatus(value:boolean){handoffBusy.value=value;emit('busy',value)}
 function startHandoff(text:string){if(locked.value)return;if(handoff.value!==null&&!window.confirm('替换正在审核的词卡候选？'))return;handoff.value=text}
@@ -23,8 +93,9 @@ function finishHandoff(bankId:string,count:number){handoff.value=null;emit('card
 const contextSize=computed(()=>turns.value.reduce((n,t)=>n+t.content.length,0)+draft.value.trim().length);
 const canSend=computed(()=>!locked.value&&!!draft.value.trim()&&draft.value.length<=3000&&turns.value.length<10&&contextSize.value<=30000);
 const hasContent=()=>!!(draft.value.trim()||turns.value.length||pending.value);
-function changed(){emit('dirty',hasContent())}
-function reset(){if(locked.value||(hasContent()&&!window.confirm('清空本次创作对话及候选？请先复制需要保留的内容。')))return;turns.value=[];draft.value='';handoff.value=null;error.value='';copied.value='';changed()}
+function changed(){emit('dirty',!!pending.value||!!handoff.value||assetDirty.value||hasContent()&&!sessionSaved.value)}
+watch([sessionSaved,assetDirty,handoff,pending],changed,{flush:'post'});
+function reset(){if(locked.value||!discardCurrent())return;currentSessionId.value=null;turns.value=[];draft.value='';handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';copied.value='';changed()}
 function fillPrompt(){if(locked.value)return;if(draft.value.trim()&&!window.confirm('替换当前未发送指令？'))return;draft.value=modes.find(m=>m.value===mode.value)?.prompt||'';changed();void nextTick(()=>input.value?.focus())}
 async function bottom(){await nextTick();if(list.value)list.value.scrollTop=list.value.scrollHeight}
 async function send(){
@@ -39,7 +110,7 @@ async function send(){
   const body=await res.json();
   if(!res.ok)throw Error(Array.isArray(body.message)?body.message.join('；'):body.message||'模型调用失败');
   if(body.mode!==requestedMode||body.level!==requestedLevel||typeof body.reply!=='string'||!body.reply.trim()||body.reply.length>12000)throw Error('模型响应与当前创作请求不匹配');
-  turns.value=[...messages,{role:'assistant',content:body.reply}];draft.value='';
+  turns.value=[...messages,{role:'assistant',content:body.reply}];draft.value='';saveSession();
  }catch(e){error.value=e instanceof Error?e.message:'生成失败，指令已保留'}finally{pending.value='';busy.value=false;emit('busy',false);changed();void bottom();void nextTick(()=>input.value?.focus())}
 }
 function onKey(event:KeyboardEvent){if(shouldSendOnEnter(event)){event.preventDefault();void send()}}
@@ -50,6 +121,23 @@ async function copyCandidate(text:string){
 <template>
 <section class="panel studio-assistant" aria-label="AI 内容创作助手">
  <div class="section-title"><div><h2>AI 内容创作助手</h2><p class="sub">独立创作对话 · 候选内容需人工审核</p></div><button type="button" class="quiet" :disabled="locked" @click="reset">新创作</button></div>
+ <section class="creation-library" aria-label="创作资料库">
+  <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession">保存创作</button><button type="button" class="quiet" @click="historyOpen=!historyOpen" :aria-expanded="historyOpen">{{historyOpen?'收起资料库':'打开资料库'}}</button></div></div>
+  <p v-if="libraryError" class="error" role="alert">{{libraryError}}</p><p v-if="libraryNotice" class="sub" role="status">{{libraryNotice}}</p>
+  <template v-if="historyOpen">
+   <div class="row"><button type="button" class="quiet" :class="{active:libraryView==='sessions'}" @click="libraryView='sessions'">创作历史</button><button type="button" class="quiet" :class="{active:libraryView==='assets'}" @click="libraryView='assets'">候选资产</button><button type="button" class="quiet" :disabled="locked" @click="reloadLibrary">重新读取</button><button type="button" class="quiet" @click="exportLibrary">导出 JSON</button></div>
+   <div class="assistant-controls"><label>搜索<input v-model="libraryQuery" placeholder="标题、指令或正文"></label><label>类型<select v-model="libraryMode"><option value="all">全部类型</option><option v-for="m in modes" :key="m.value" :value="m.value">{{m.label}}</option></select></label><label>等级<select v-model="libraryLevel"><option value="all">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l" :value="l">{{l}}</option></select></label></div>
+   <div v-if="libraryView==='sessions'" class="library-list">
+    <p v-if="!filteredLibrary.sessions.length" class="sub">没有匹配的创作记录。</p>
+    <article v-for="session in filteredLibrary.sessions" :key="session.id" class="library-item"><div><strong>{{studioSessionTitle(session)}}</strong><p class="sub">{{modeLabel(session.mode)}} · {{session.level}} · {{session.turns.length/2}} 轮 · {{new Date(session.updatedAt).toLocaleString('zh-CN')}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked" @click="restoreSession(session)">恢复</button><button type="button" class="quiet" :disabled="locked" @click="removeSession(session)">删除</button></div></article>
+   </div>
+   <div v-else class="library-list">
+    <p v-if="!filteredLibrary.assets.length" class="sub">还没有匹配的候选资产。在模型回复中点击收藏候选。</p>
+    <article v-for="asset in filteredLibrary.assets" :key="asset.id" class="library-item"><div><strong>{{asset.title}}</strong><p class="sub">{{modeLabel(asset.mode)}} · {{asset.level}} · {{new Date(asset.updatedAt).toLocaleString('zh-CN')}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked" @click="openAsset(asset)">编辑</button><button type="button" class="quiet" :disabled="locked" @click="removeAsset(asset)">删除</button></div></article>
+   </div>
+   <div v-if="editingAsset" class="library-editor"><div class="section-title"><strong>候选资产编辑 · {{modeLabel(editingAsset.mode)}} · {{editingAsset.level}}</strong><button type="button" class="quiet" :disabled="locked" @click="closeAsset">关闭</button></div><label>标题<input v-model="editingAsset.title" maxlength="120" :disabled="locked"></label><label>候选正文<textarea v-model="editingAsset.content" rows="8" maxlength="12000" :disabled="locked"></textarea></label><div class="row"><button type="button" :disabled="locked||!editingAsset.title.trim()||!editingAsset.content.trim()" @click="saveAsset">保存修订</button><button type="button" class="quiet" @click="copyCandidate(editingAsset.content)">复制正文</button><button v-if="editingAsset.mode==='cards'" type="button" class="quiet" :disabled="locked||!editingAsset.content.trim()" @click="startHandoff(editingAsset.content)">匹配并加入建卡</button></div><p class="sub">修订只改变候选资产，原始创作回复保留。</p></div>
+  </template>
+ </section>
  <div class="assistant-controls">
   <label>创作类型<select v-model="mode" :disabled="locked||!!turns.length"><option v-for="m in modes" :key="m.value" :value="m.value">{{m.label}}</option></select></label>
   <label>目标等级<select v-model="level" :disabled="locked||!!turns.length"><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l" :value="l">{{l}}</option></select></label>
@@ -58,7 +146,7 @@ async function copyCandidate(text:string){
  <p class="sub">仅发送本次创作对话；不自动附加个人词库、历史学习记录或当前章节。生成内容未经来源及难度验证。每次最多 5 轮，切换类型或等级请开始新创作。</p>
  <div ref="list" class="assistant-messages" role="log" aria-live="polite" :aria-busy="busy">
   <div v-if="!turns.length&&!pending" class="assistant-empty"><strong>从一条创作指令开始</strong><p class="sub">可进一步要求调整难度、内容长度、词汇覆盖或题型。</p><button type="button" class="quiet" :disabled="locked" @click="fillPrompt">使用 {{modes.find(m=>m.value===mode)?.label}} 示例指令</button></div>
-  <article v-for="(turn,i) in turns" :key="i" class="assistant-turn" :class="turn.role"><small>{{turn.role==='user'?'你':'AI · 待审核候选'}}</small><div>{{turn.content}}</div><button v-if="turn.role==='assistant'" type="button" class="quiet" @click="copyCandidate(turn.content)">复制候选</button><button v-if="turn.role==='assistant'&&mode==='cards'" type="button" class="quiet" :disabled="locked" @click="startHandoff(turn.content)">匹配并加入建卡</button></article>
+  <article v-for="(turn,i) in turns" :key="i" class="assistant-turn" :class="turn.role"><small>{{turn.role==='user'?'你':'AI · 待审核候选'}}</small><div>{{turn.content}}</div><button v-if="turn.role==='assistant'" type="button" class="quiet" @click="copyCandidate(turn.content)">复制候选</button><button v-if="turn.role==='assistant'&&mode==='cards'" type="button" class="quiet" :disabled="locked" @click="startHandoff(turn.content)">匹配并加入建卡</button><button v-if="turn.role==='assistant'" type="button" class="quiet" :disabled="locked" @click="collectAsset(i)">收藏候选</button></article>
   <article v-if="pending" class="assistant-turn user"><small>你 · 发送中</small><div>{{pending}}</div></article><p v-if="busy" class="sub">正在生成候选内容…</p>
  </div>
  <StudioCardHandoff v-if="handoff!==null" :key="handoff" :raw="handoff" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy" @busy="handoffStatus" @cancel="handoff=null" @staged="finishHandoff"/>
@@ -67,9 +155,10 @@ async function copyCandidate(text:string){
  <form class="assistant-compose" @submit.prevent="send"><textarea ref="input" v-model="draft" aria-label="创作指令" placeholder="输入生成要求或修改意见…" maxlength="3000" rows="4" :disabled="locked" @input="changed" @keydown="onKey"></textarea><div class="row"><span class="sub">Enter 发送 · Shift+Enter 换行 · {{draft.length}} / 3000</span><button type="submit" :disabled="!canSend">{{busy?'生成中…':'发送'}}</button></div></form>
  <p v-if="turns.length>=10||contextSize>30000" class="sub">达到本次对话上限，请复制候选后新建创作。</p>
  <div class="row"><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','banks')">进入词库管理</button><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','edit')">进入正式章节编辑</button></div>
- <p class="sub">本次对话保留在当前管理台内存中；复制候选后可进入对应编辑或导入工具。故事策划与正式章节生成各自独立。</p>
+ <p class="sub">模型回复后自动保存创作历史；未发送指令可点击保存创作。收藏候选支持独立修订与复用。本机资料库最多 50 个会话、100 份候选，支持 JSON 导出；清除浏览器数据会丢失本机记录。</p>
 </section>
 </template>
 <style scoped>
 .assistant-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.assistant-controls label{display:grid;gap:6px;font-size:13px}.assistant-controls select{width:100%;min-width:0}.assistant-messages{min-height:220px;max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:14px 0;border-block:1px solid #9994}.assistant-empty{padding:16px;text-align:center}.assistant-turn{max-width:92%;padding:12px;border:1px solid #9994;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}.assistant-turn small{display:block;margin-bottom:6px;color:inherit;opacity:.7}.assistant-turn.user{align-self:flex-end;background:#5268d811}.assistant-turn.assistant{align-self:flex-start}.assistant-turn button{margin-top:8px}.assistant-compose textarea{width:100%;box-sizing:border-box;resize:vertical;margin:10px 0}.assistant-compose .row{justify-content:space-between;flex-wrap:wrap;gap:8px}.assistant-compose button{min-width:100px}.studio-assistant .section-title{flex-wrap:wrap}@media(max-width:600px){.assistant-controls{grid-template-columns:1fr}}
+.creation-library{border:1px solid #9994;border-radius:10px;padding:12px;margin:12px 0}.creation-library .row{flex-wrap:wrap;gap:6px}.library-list{max-height:300px;overflow:auto;margin-top:10px}.library-item{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #9993;padding:10px 0}.library-item>div:first-child{min-width:0;overflow-wrap:anywhere}.library-item p{margin:4px 0}.library-editor{border-top:1px solid #9994;margin-top:12px;padding-top:12px}.library-editor textarea,.library-editor input,.creation-library input{width:100%;box-sizing:border-box;min-width:0}.creation-library .active{background:#5268d8;color:white}@media(max-width:600px){.library-item{align-items:flex-start;flex-direction:column}}
 </style>

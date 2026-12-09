@@ -39,6 +39,13 @@ async function load(){
   rows.value=result.items.slice(0,size.value);total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();
  }catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}
 }
+async function startPlanned(target:'sense'|'collocation'){
+ if(busy.value||props.blocked||restoring.value||rows.value.length||checkpointError.value)return;
+ busy.value=true;error.value='';open.value=true;stop();
+ try{const q=new URLSearchParams({kind:target,multiOnly:'false',scheduled:'true'});const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
+ kind.value=target;category.value='all';multiOnly.value=false;snapshotId.value='';band.value=1;rows.value=result.items;total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();if(!rows.value.length)error.value='当前专项建议已完成或暂无可学项目。';
+ }catch(e){error.value=e instanceof Error?e.message:'计划读取失败'}finally{busy.value=false}
+}
 function toggle(){open.value=!open.value;if(open.value&&!loaded.value&&!snapshotId.value)snapshotId.value=lemmas.value[0]?.id??'';if(!open.value)stop()}
 async function confirm(item:Item,action:'known'|'later'='known'){
  if(busy.value||props.blocked||!rows.value.some(x=>x.id===item.id))return;
@@ -54,7 +61,7 @@ async function confirm(item:Item,action:'known'|'later'='known'){
   requests.delete(item.id);rows.value=rows.value.filter(x=>x.id!==item.id);if(action==='known')confirmed.value++;else deferred.value++;persist();stop();emit('refresh');
  }catch(e){error.value=e instanceof Error?e.message:'保存失败，请重试或跳过'}finally{busy.value=false}
 }
-defineExpose({isActive:()=>restoring.value||busy.value||rows.value.length>0,allowLeave:()=>!restoring.value&&!busy.value&&(!rows.value.length||!checkpointError.value||window.confirm('专项断点可能无法保存，仍要离开？'))});
+defineExpose({startPlanned,isActive:()=>restoring.value||busy.value||rows.value.length>0||!!checkpointError.value,allowLeave:()=>!restoring.value&&!busy.value&&(!rows.value.length||!checkpointError.value||window.confirm('专项断点可能无法保存，仍要离开？'))});
 function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('跳过未确认提交？已成功的数据库操作仍保留。'))return;requests.delete(item.id);rows.value=rows.value.filter(x=>x.id!==item.id);skipped.value++;persist();stop()}
 </script>
 <template>

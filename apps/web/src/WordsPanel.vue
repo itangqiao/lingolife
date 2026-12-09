@@ -15,6 +15,8 @@ import KnownWordImport from './KnownWordImport.vue';
 import BreadthExpansion from './BreadthExpansion.vue';
 import BreadthGaps from './BreadthGaps.vue';
 import BreadthPool from './BreadthPool.vue';
+import BreadthSchedule from './BreadthSchedule.vue';
+import BreadthFill from './BreadthFill.vue';
 import { buildVocabularyTags, bankLabel, collectionPriority, hasMeaning, type VocabularyBank } from './vocabulary-tags';
 const props=defineProps<{banks:VocabularyBank[];initialBreadth?:boolean}>();
 const {supported:audioSupported,locale,voiceLabel,playing,error:audioError,spokenText,play,stop}=useWordSpeech();
@@ -136,7 +138,8 @@ const initializingBreadth=ref(false),crossBand=ref(false),initFailed=ref(false),
 const revealMode=ref<'visible'|'recall'>('visible'), revealed=ref<Record<string,boolean>>({}), expanded=ref<Record<string,boolean>>({});
 const breadthPanel=ref<HTMLElement|null>(null);
 const gapsRef=ref<{allowLeave:()=>boolean}|null>(null);
-const expansionRef=ref<{isActive:()=>boolean;allowLeave:()=>boolean}|null>(null);
+const fillRef=ref<{allowLeave:()=>boolean}|null>(null);
+const expansionRef=ref<{isActive:()=>boolean;allowLeave:()=>boolean;startPlanned:(kind:'sense'|'collocation')=>Promise<void>}|null>(null);
 const expansionActive=computed(()=>expansionRef.value?.isActive()??false);
 function meaningVisible(id:string){return mode.value==='list'||revealMode.value==='visible'||!!revealed.value[id]}
 function revealWord(id:string){revealed.value={...revealed.value,[id]:true}}
@@ -257,6 +260,7 @@ async function initializeBreadth(){
 }
 function allowLeave(){
  if(batchBusy.value||busy.value)return false;
+ if(fillRef.value&&!fillRef.value.allowLeave())return false;
  if(gapsRef.value&&!gapsRef.value.allowLeave())return false;
  if(expansionRef.value&&!expansionRef.value.allowLeave())return false;
  if(breadth.value&&remaining.value.length){persistCheckpoint();if(checkpointError.value&&!window.confirm('浏览器断点保存失败，仍要离开？'))return false;}
@@ -339,7 +343,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
 <div v-if="meaningVisible(word.id)" class="breadth-details" data-breadth-detail><button type="button" class="quiet" :aria-expanded="!!expanded[word.id]" @click="toggleDetails(word.id)">{{expanded[word.id]?'收起词典与搭配':'查看词典与搭配'}}</button><div v-if="expanded[word.id]"><DictionaryReference :key="'dictionary:'+word.id" :word-id="word.id"/><CorpusCollocationReference :key="'corpus:'+word.id" :word-id="word.id" :word-text="word.text"/></div></div></div>
 <div class="row"><template v-if="pendingRequests[word.id]"><button :disabled="batchBusy" @click="assess(word,pendingRequests[word.id].action==='known')">重试{{pendingRequests[word.id].action==='known'?'确认理解':'暂缓'}}</button><button class="quiet" :disabled="batchBusy" @click="abandonPending(word)">跳过未确认提交</button></template><template v-else><button class="quiet" :disabled="batchBusy" @click="assess(word,false)">暂缓</button><button :disabled="batchBusy||!meaningVisible(word.id)" @click="assess(word,true)">确认理解 · 1 星</button></template></div></article>
 <p v-if="audioError" class="notice error" role="alert">{{audioError}}</p>
-</section><BreadthPool :blocked="batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" :revision="status?.asOf??''" @start="startBatch(true,true)"/><BreadthExpansion ref="expansionRef" :blocked="batchBusy||initializingBreadth||!!remaining.length" :snapshots="snapshots" @refresh="refresh().then(()=>{void loadStatus();emit('refresh')}).catch(e=>error=String(e))"/><BreadthGaps ref="gapsRef" :snapshots="snapshots" @refresh="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/></template>
+</section><BreadthSchedule :blocked="batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" @word="startBatch(true,true)" @specialty="kind=>expansionRef?.startPlanned(kind)"/><BreadthPool :blocked="batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" :revision="status?.asOf??''" @start="startBatch(true,true)"/><BreadthFill ref="fillRef" @refresh="refresh().then(()=>{void loadStatus();emit('refresh')}).catch(e=>error=String(e))"/><BreadthExpansion ref="expansionRef" :blocked="batchBusy||initializingBreadth||!!remaining.length" :snapshots="snapshots" @refresh="refresh().then(()=>{void loadStatus();emit('refresh')}).catch(e=>error=String(e))"/><BreadthGaps ref="gapsRef" :snapshots="snapshots" @refresh="refresh().then(()=>emit('refresh')).catch(e=>error=String(e))"/></template>
 <template v-else>
   <section class="vocabulary-mastery" aria-label="词汇掌握程度">
     <button v-for="item in masteryFilters" :key="item.value" type="button" :disabled="busy" :class="{'selected':filter===item.value}" :aria-pressed="filter===item.value" @click="filter=item.value">
