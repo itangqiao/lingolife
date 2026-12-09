@@ -9,6 +9,7 @@ import { applyDictionary, selectDictionaryEntries } from './ecdict-import';
 import { applyKnownWords, previewKnownWords } from './known-word-import';
 import { recordBreadthDecision, readBreadthStatus } from './breadth-learning';
 import { readFrequencyQueue } from './frequency-queue';
+import { expansionQueue, confirmExpansion } from './breadth-expansion';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
 const [alpha,beta,gamma,delta]=keys;
@@ -111,6 +112,32 @@ async function verify(){
   assert.equal(learned.plans[0].deltaPercent,40);
   assert.equal((await saveReadingRadar(db,document.id,{digest:before.digest,tokens:[radarNew]})).replayed,true);
   assert.equal(await db.readingRadarPlan.count({where:{documentId:document.id}}),1);
+  // Isolated personal units: independent mastery, stale content and archive checks.
+  const s1=await db.wordSense.create({data:{wordId:original.id,part:'n.',meaning:'测试义项一',fingerprint:hash('sense-one')}});
+  const s2=await db.wordSense.create({data:{wordId:original.id,part:'v.',meaning:'测试义项二',fingerprint:hash('sense-two'),mastery:'ACTIVE'}});
+  const single=await db.wordSense.create({data:{wordId:b.id,part:'n.',meaning:'独立义项',fingerprint:hash('sense-single')}});
+  const chunk=await db.wordSenseCollocation.create({data:{senseId:s1.id,senseFingerprint:s1.fingerprint,phrase:alpha+' test',meaning:'测试搭配',kind:'fixed',fingerprint:hash('chunk')}});
+  const range={snapshotId:first.snapshotId,band:'1'};
+  const multi=await expansionQueue(db,{kind:'sense',...range});
+  assert.equal(multi.items.some(x=>x.id===s1.id),true);assert.equal(multi.items.some(x=>x.id===single.id),false);
+  assert.equal((await expansionQueue(db,{kind:'sense',multiOnly:'false',...range})).items.some(x=>x.id===single.id),true);
+  assert.equal((await expansionQueue(db,{kind:'collocation',category:'fixed',...range})).items.find(x=>x.id===chunk.id)?.fingerprint,chunk.fingerprint);
+  const a={senseId:s1.id,senseFingerprint:s1.fingerprint};
+  await assert.rejects(()=>confirmExpansion(db,'sense',s1.id,{...a,senseFingerprint:'stale'}));
+  assert.equal((await confirmExpansion(db,'sense',s1.id,a)).promoted,true);
+  assert.equal((await confirmExpansion(db,'sense',s1.id,a)).promoted,false);
+  assert.equal((await confirmExpansion(db,'sense',s2.id,{senseId:s2.id,senseFingerprint:s2.fingerprint})).promoted,false);
+  const c={...a,fingerprint:chunk.fingerprint,version:chunk.version};
+  await assert.rejects(()=>confirmExpansion(db,'collocation',chunk.id,{...c,fingerprint:'stale'}));
+  await assert.rejects(()=>confirmExpansion(db,'collocation',chunk.id,{...c,version:chunk.version+1}));
+  assert.equal((await confirmExpansion(db,'collocation',chunk.id,c)).promoted,true);
+  assert.equal((await confirmExpansion(db,'collocation',chunk.id,c)).promoted,false);
+  assert.equal((await db.wordSense.findUniqueOrThrow({where:{id:s2.id}})).mastery,'ACTIVE');
+  assert.equal((await db.word.findUniqueOrThrow({where:{id:original.id}})).mastery,'ACTIVE');
+  assert.equal((await db.wordSense.findUniqueOrThrow({where:{id:s1.id}})).reviewVersion,s1.reviewVersion);
+  assert.equal((await db.wordSenseCollocation.findUniqueOrThrow({where:{id:chunk.id}})).reviewVersion,chunk.reviewVersion);
+  await db.wordSense.update({where:{id:s1.id},data:{archivedAt:new Date()}});
+  await assert.rejects(()=>confirmExpansion(db,'collocation',chunk.id,c));
   console.log('Verified synthetic written/spoken frequency, dictionary protection, corpus re-import, breadth decisions, known-word import and reading radar on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }
