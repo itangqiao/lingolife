@@ -16,7 +16,8 @@ export function maskCollocation(text:string,phrase:string){
 export const correctCollocation=(answer:string,response:string)=>norm(answer)===norm(response);
 type Candidate={id:string;phrase:string;meaning:string;version:number;fingerprint:string;senseFingerprint:string;sourceExampleId:string|null;sense:{fingerprint:string;example:string;part:string;examples:{id:string;text:string;senseFingerprint:string}[]}};
 export type CollocationQuizMode='cloze'|'recall';
-export function makeCollocationQuestion(row:Candidate,mode:CollocationQuizMode='cloze'){
+type ContextHistory={example:string;answeredAt:Date|null;collocationVersion:number;collocationFingerprint:string;senseFingerprint:string};
+export function makeCollocationQuestion(row:Candidate,mode:CollocationQuizMode='cloze',history:readonly ContextHistory[]=[]){
   if(row.senseFingerprint!==row.sense.fingerprint||!row.meaning.trim())return null;
   const examples=row.sense.examples.filter(e=>e.senseFingerprint===row.senseFingerprint);
   const preferred=examples.find(e=>e.id===row.sourceExampleId);
@@ -26,20 +27,35 @@ export function makeCollocationQuestion(row:Candidate,mode:CollocationQuizMode='
     const context=choices.find(c=>maskCollocation(c.text,row.phrase));
     return {...base,exampleId:context?.id??null,example:context?.text??'',prompt:row.meaning};
   }
-  for(const context of choices){
-    const prompt=maskCollocation(context.text,row.phrase);
-    if(prompt)return {...base,exampleId:context.id,example:context.text,prompt};
+  // Rotate current-version cloze contexts: unseen first, then least recently answered.
+  // Normalized identical sentences share evidence even when stored under different IDs.
+  const recent=new Map<string,number>();
+  for(const attempt of history){
+    if(!attempt.answeredAt||attempt.collocationVersion!==row.version||attempt.collocationFingerprint!==row.fingerprint||attempt.senseFingerprint!==row.senseFingerprint)continue;
+    const key=norm(attempt.example),time=attempt.answeredAt.getTime();
+    recent.set(key,Math.max(recent.get(key)??Number.NEGATIVE_INFINITY,time));
   }
-  return null;
+  const candidates=choices.flatMap(context=>{
+    const prompt=maskCollocation(context.text,row.phrase);
+    return prompt?[{...context,prompt}]:[];
+  });
+  candidates.sort((a,b)=>{
+    const aTime=recent.get(norm(a.text)),bTime=recent.get(norm(b.text));
+    if(aTime===undefined)return bTime===undefined?0:-1;
+    if(bTime===undefined)return 1;
+    return aTime-bTime;
+  });
+  const selected=candidates[0];
+  return selected?{...base,exampleId:selected.id,example:selected.text,prompt:selected.prompt}:null;
 }
 export async function issueCollocationQuiz(db:PrismaClient,bankId?:string,limit=10,senseId?:string,mode:CollocationQuizMode='cloze'){
   if(!['cloze','recall'].includes(mode))throw new BadRequestException('无效搭配训练模式');
   return db.$transaction(async tx=>{
     if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
     const scope:Prisma.WordSenseCollocationWhereInput={archivedAt:null,sense:{archivedAt:null,...(senseId?{id:senseId}:{}),...(bankId?{word:{banks:{some:{bankId}}}}:{})}};
-    const rows=await tx.wordSenseCollocation.findMany({where:scope,orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,phrase:true,meaning:true,version:true,fingerprint:true,senseFingerprint:true,sourceExampleId:true,sense:{select:{fingerprint:true,example:true,part:true,examples:{where:{archivedAt:null},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,text:true,senseFingerprint:true}}}},quizItems:{where:{answeredAt:{not:null},mode},orderBy:[{answeredAt:'desc'},{id:'desc'}],take:1,select:{correct:true,collocationVersion:true,answeredAt:true}}}});
+    const rows=await tx.wordSenseCollocation.findMany({where:scope,orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,phrase:true,meaning:true,version:true,fingerprint:true,senseFingerprint:true,sourceExampleId:true,sense:{select:{fingerprint:true,example:true,part:true,examples:{where:{archivedAt:null},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,text:true,senseFingerprint:true}}}},quizItems:{where:{answeredAt:{not:null},mode},orderBy:[{answeredAt:'desc'},{id:'desc'}],take:mode==='cloze'?100:1,select:{correct:true,collocationVersion:true,collocationFingerprint:true,senseFingerprint:true,example:true,answeredAt:true}}}});
     const rank=(r:typeof rows[number])=>{const latest=r.quizItems[0];return !latest||latest.collocationVersion!==r.version?1:latest.correct===false?0:2};
-    const questions=rows.sort((a,b)=>rank(a)-rank(b)||(a.quizItems[0]?.answeredAt?.getTime()??0)-(b.quizItems[0]?.answeredAt?.getTime()??0)).map(row=>makeCollocationQuestion(row,mode)).filter(q=>q!==null).slice(0,limit).map(q=>({...q,id:randomUUID()}));
+    const questions=rows.sort((a,b)=>rank(a)-rank(b)||(a.quizItems[0]?.answeredAt?.getTime()??0)-(b.quizItems[0]?.answeredAt?.getTime()??0)).map(row=>makeCollocationQuestion(row,mode,row.quizItems)).filter(q=>q!==null).slice(0,limit).map(q=>({...q,id:randomUUID()}));
     if(questions.length)await tx.wordSenseCollocationQuiz.createMany({data:questions});
     return {items:questions.map(({id,prompt,meaning,part,mode})=>({id,kind:'blank',mode,prompt,options:[],clue:meaning,part}))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
