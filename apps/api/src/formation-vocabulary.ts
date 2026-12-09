@@ -1,6 +1,6 @@
 import { formationLessons } from './word-formation';
 import { transferItems } from './formation-transfer';
-export type AnalysisWord={id:string;text:string;normalized:string;part:string;meaning:string;mastery:string};
+export type AnalysisWord={id:string;text:string;normalized:string;part:string;meaning:string;mastery:string;example?:string};
 type Rule=typeof formationLessons[number];
 type Pair={base:string;derived:string;lessonId:string;source:'course'|'transfer'|'candidate'};
 type Practice={questionId:string;correct:boolean};

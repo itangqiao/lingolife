@@ -787,6 +787,7 @@ model WordFamily {
  source String
  createdAt DateTime @default(now())
  members WordFamilyMember[]
+ relationReviews WordFamilyRelationReview[]
 }
 model WordFamilyMember {
  id String @id @default(cuid())
@@ -859,4 +860,21 @@ model WordFormationTransferAttempt {
  correct Boolean?
  @@index([questionId,issuedAt])
  @@index([firstExposure,answeredAt])
+}
+
+model WordFamilyRelationReview {
+ id String @id
+ lessonId String
+ base String
+ derived String
+ baseWordId String
+ derivedWordId String
+ fingerprint String
+ status String
+ familyId String?
+ family WordFamily? @relation(fields:[familyId],references:[id],onDelete:Restrict)
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([lessonId,base,derived])
+ @@index([status])
 }
