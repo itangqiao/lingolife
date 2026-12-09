@@ -1060,6 +1060,7 @@ model ReadingLabSession {
   passageId String
   level String
   strategy String @default("full")
+  assessment Boolean @default(false)
   passageDigest String
   tokenCount Int
   exactKnown Int
