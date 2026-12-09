@@ -350,7 +350,8 @@ export class AppController {
       const wordIds=[...new Set(items.map(x=>x.wordId))];
       const members=await tx.bankWord.findMany({where:{bankId:id,wordId:{in:wordIds}},select:{wordId:true}});
       if(members.length!==wordIds.length)throw new BadRequestException('部分词条不属于当前词库，请刷新后重试');
-      const created=await tx.wordSense.createMany({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true});
+      const created=await tx.wordSense.createManyAndReturn({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true,select:{id:true,fingerprint:true,example:true}});
+      for(const sense of created)await recordSenseExample(tx,sense.id,sense.fingerprint,sense.example,{sourceKind:'manual'});
       let updatedWords=0;
       for(const [wordId,parts] of groupCurationParts(items)){
         const current=await tx.word.findUnique({where:{id:wordId},select:{part:true}});
@@ -361,7 +362,7 @@ export class AppController {
         if(updated.count!==1)throw new ConflictException('词条词性已被修改，本批义项未保存，请刷新后重试');
         updatedWords++;
       }
-      return {created:created.count,duplicates:items.length-created.count,updatedWords};
+      return {created:created.length,duplicates:items.length-created.length,updatedWords};
     },{timeout:60000});
   }
   @Post('banks/:id/words') async importWords(@Param('id') id:string,@Body() dto:ImportDto) {
