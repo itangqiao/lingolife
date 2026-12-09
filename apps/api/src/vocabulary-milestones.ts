@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { normalizeStoryTerm } from './story-forms';
 import { topicUnits } from './topic-vocabulary-content';
 import { dayWindow, summarizeBreadth } from './breadth-learning';
+import { paceSummary } from './breadth-analytics';
 export const singleWord=(text:string)=>/^[a-z]+(?:[-'][a-z]+)*$/.test(text);
 export const tokenize=(text:string)=>(text.match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*/g)||[]).map(normalizeStoryTerm);
 type WordEvidence={normalized:string;mastery:string;meaning:string};
@@ -119,6 +120,6 @@ export async function readVocabularyMilestones(db:PrismaClient,now=new Date()){
    return {band:i+1,total:rows.length,known:rows.filter(r=>known.has(r.lexemeKey)).length,mapped:s.unit==='lemma'?rows.filter(r=>!known.has(r.lexemeKey)&&headwords.has(r.lexemeKey)).length:0};
   })}));
   const days=Array.from({length:30},(_,i)=>{const date=dayWindow(new Date(now.getTime()-(29-i)*86400000)).date;return {date,...summarizeBreadth(decisions.filter(d=>dayWindow(d.createdAt).date===date))}});
-  return {recorded:words.length,knownForms:known.size,knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length,headwordEstimate:headwords.size,ambiguousForms:ambiguous.size,families:countFamilies(known),themes:themeCoverage(evidence),senses:{total:senses.length,known:senses.filter(s=>s.mastery!=='NEW').length},collocations:{total:valid.length,known:valid.filter(s=>s.mastery!=='NEW').length},milestones:[2000,3000,5000,8000,10000].map(goal=>({goal,known:Math.min(goal,headwords.size)})),bands,days,imports,notice:'归并词头是有来源的近似口径：仅使用共享词形与 ECDICT 明确屈折关系；歧义/链式映射保持分开。词族覆盖使用现有编辑词族的固定成员快照，逐词确认，不代表所有英语词族。熟词由用户自评，具体义项、搭配和文章理解独立统计。'};
+  return {recorded:words.length,knownForms:known.size,knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length,headwordEstimate:headwords.size,ambiguousForms:ambiguous.size,families:countFamilies(known),themes:themeCoverage(evidence),senses:{total:senses.length,known:senses.filter(s=>s.mastery!=='NEW').length},collocations:{total:valid.length,known:valid.filter(s=>s.mastery!=='NEW').length},milestones:[2000,3000,5000,8000,10000].map(goal=>({goal,known:Math.min(goal,headwords.size)})),bands,days,pace:[7,30].map(n=>paceSummary(decisions,now,n)),imports,notice:'归并词头是有来源的近似口径：仅使用共享词形与 ECDICT 明确屈折关系；歧义/链式映射保持分开。词族覆盖使用现有编辑词族的固定成员快照，逐词确认，不代表所有英语词族。熟词由用户自评，具体义项、搭配和文章理解独立统计。'};
  },{isolationLevel:'RepeatableRead',timeout:30000});
 }
