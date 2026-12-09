@@ -17,7 +17,7 @@ import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode }
 import { readProductionFeedback, reviewProduction, recheckProductionRevision, type FeedbackProvider } from './collocation-production-feedback';
 import { saveProductionRevision, readProductionRevision, readProductionHistory, productionCategories, type ProductionCategory } from './collocation-production-history';
 import { issueErrorTransfer, answerErrorTransfer, readErrorTransferReport } from './collocation-error-transfer';
-import { issueComposition, answerComposition, readCompositions, compositionSupports, type CompositionSupport } from './collocation-composition';
+import { issueComposition, answerComposition, readCompositions, readCompositionRecommendation, compositionSupports, type CompositionSupport } from './collocation-composition';
 import { reviewComposition, readCompositionFeedback } from './collocation-composition-feedback';
 import { compositionModes, type CompositionMode } from './collocation-exam-composition-content';
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
@@ -190,6 +190,10 @@ export class AppController {
   @Get('words/:id/senses/:senseId/collocations/production-history') async collocationProductionHistory(@Param('id') id:string,@Param('senseId') senseId:string,@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string){
     const query=this.productionHistoryQuery(rawPage,category,pending);
     return readProductionHistory(this.db,id,senseId,query.page,query.filter);
+  }
+  @Get('practice/collocation-composition/recommendation') async compositionRecommendation(@Query('bankId') bankId?:string,@Query('level') level?:string,@Query('mode') mode:CompositionMode='general',@Query('support') support:CompositionSupport='full'){
+    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    return readCompositionRecommendation(this.db,bankId,level,mode,support);
   }
   @Post('practice/collocation-composition') async composition(@Body() dto:CompositionDto){
     return issueComposition(this.db,dto.bankId,dto.level,dto.mode,dto.support);
