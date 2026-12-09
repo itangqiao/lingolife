@@ -33,3 +33,10 @@ export function compareSpeech(reference:string,transcript:string){
   const matches=count('match'),missing=count('missing'),extra=count('extra'),substitutions=count('substitution');
   return {alignment,matches,missing,extra,substitutions,expectedCount:n,actualCount:m,wordErrorRate:(missing+extra+substitutions)/n};
 }
+
+export function gradeLocalDictation(reference:string,response:string){
+ const expected=speechTokens(reference),actual=speechTokens(response);
+ if(!expected.length||expected.length>200||actual.length>200||response.length>4000)return null;
+ if(!actual.length)return {alignment:expected.map(word=>({kind:'missing' as const,expected:word})),matches:0,missing:expected.length,extra:0,substitutions:0,expectedCount:expected.length,actualCount:0,wordErrorRate:1};
+ return compareSpeech(reference,response);
+}
