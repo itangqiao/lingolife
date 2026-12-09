@@ -10,7 +10,7 @@ export type Scene={art:string;caption:string;paragraphs:string[];media?:StorySce
 const mediaExtensions:Record<StoryMediaType,string[]>={image:['webp','avif','png','jpg','jpeg'],gif:['gif'],video:['webm','mp4']};
 export function isValidStoryMediaPath(path:unknown,type:unknown):path is string {
  if(typeof path!=='string'||!['image','gif','video'].includes(String(type)))return false;
- if(path.length>300||!path.startsWith('/media/story/')||path.includes('..')||path.includes('\\\\')||path.includes('//')||/[?#%]/.test(path))return false;
+ if(path.length>300||!path.startsWith('/media/story/')||path.includes('..')||path.includes(String.fromCharCode(92))||path.includes('//')||/[?#%]/.test(path))return false;
  const extension=path.slice(path.lastIndexOf('.')+1).toLowerCase();
  return mediaExtensions[type as StoryMediaType].includes(extension);
 }
