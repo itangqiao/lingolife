@@ -9,7 +9,7 @@ import { ratePersonalSense, personalSenseQueue } from './personal-sense-srs';
 import { personalSenseDiagnostics } from './personal-sense-diagnostics';
 import { personalSenseDaily } from './personal-sense-daily';
 import { missingExampleQueue, fillSenseExample } from './personal-sense-examples';
-import { listSenseExamples, saveSenseExample, recordSenseExample } from './sense-example-library';
+import { listSenseExamples, saveSenseExample, recordSenseExample, manageSenseExample, type ExampleAction } from './sense-example-library';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
@@ -29,6 +29,7 @@ class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxL
 class PersonalQuizDto { @IsIn(['meaning','blank','mixed']) mode!:QuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
 class PersonalQuizAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
 class PersonalSenseRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
+class ManageSenseExampleDto { @IsIn(['primary','archive','restore','replace']) action!:ExampleAction; @IsInt() @Min(0) version!:number; @IsOptional() @IsString() @MaxLength(4000) replacement?:string; }
 class FillSenseExampleDto { @IsString() @MaxLength(4000) example!:string; @IsInt() @Min(0) version!:number; @IsString() @MaxLength(200) text!:string; @IsOptional() @IsString() @MaxLength(200) sourceId?:string; @IsOptional() @IsString() @MaxLength(500) sourceLocation?:string; }
 class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
@@ -168,6 +169,9 @@ export class AppController {
   }
   @Post('words/:id/senses/:senseId/examples') async addSenseExample(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:FillSenseExampleDto){
     return saveSenseExample(this.db,id,senseId,dto,false);
+  }
+  @Patch('words/:id/senses/:senseId/examples/:exampleId') async manageExample(@Param('id') id:string,@Param('senseId') senseId:string,@Param('exampleId') exampleId:string,@Body() dto:ManageSenseExampleDto){
+    return manageSenseExample(this.db,id,senseId,exampleId,dto);
   }
   @Patch('words/:id/senses/:senseId/example') async fillPersonalExample(@Param('id') id:string,@Param('senseId') senseId:string,@Body() dto:FillSenseExampleDto){
     return fillSenseExample(this.db,id,senseId,dto);

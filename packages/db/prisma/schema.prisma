@@ -632,6 +632,7 @@ model WordSenseExample {
   sourceLabel String?
   sourceLocation String?
   sourceLevel String?
+  archivedAt DateTime?
   createdAt DateTime @default(now())
   @@unique([senseId, senseFingerprint, textHash])
   @@index([senseId, createdAt])
