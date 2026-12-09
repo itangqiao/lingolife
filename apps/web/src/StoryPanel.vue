@@ -63,7 +63,7 @@ function captureReaderPosition(){
  const readingLine=Math.min(160,window.innerHeight/3);
  let anchor='story-text';
  if(bounds.top<readingLine){
-  for(const paragraph of article.querySelectorAll<HTMLElement>('[data-reading-anchor]')){
+  for(const paragraph of Array.from(article.querySelectorAll<HTMLElement>('[data-reading-anchor]'))){
    if(paragraph.getBoundingClientRect().top>readingLine)break;
    anchor=paragraph.id;
   }
