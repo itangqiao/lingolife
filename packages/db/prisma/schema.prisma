@@ -890,3 +890,12 @@ model WordBreadthDecision {
   @@index([createdAt])
   @@index([wordId, createdAt])
 }
+
+model KnownVocabularyImport {
+  id String @id
+  words String[]
+  createdCount Int
+  promotedCount Int
+  preservedCount Int
+  createdAt DateTime @default(now())
+}

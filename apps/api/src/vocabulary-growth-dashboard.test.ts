@@ -1,0 +1,6 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseKnownExport,explicitLemmaMap,summarizeGrowth,coverage} from './vocabulary-growth-dashboard';
+test('known import deduplicates and canonicalizes order',()=>{const a=parseKnownExport('Work\nwork\nbook\n中文\nmake a decision','txt');const b=parseKnownExport('单词,备注\nbook,ok\nwork,ok','csv');assert.deepEqual(a.words,['book','work']);assert.equal(a.duplicates,1);assert.equal(a.rejected,2);assert.equal(a.digest,b.digest);assert.throws(()=>parseKnownExport('wrong,header\nword,one','csv'))});
+test('only reciprocal same-snapshot inflections merge',()=>{const refs=[{normalized:'work',exchange:'p:worked/i:working',snapshotId:'one'},{normalized:'worked',exchange:'0:work',snapshotId:'one'},{normalized:'working',exchange:'0:work',snapshotId:'two'}];assert.deepEqual([...explicitLemmaMap(refs)],[['worked','work']]);assert.equal(summarizeGrowth(['work','worked','working','worker'].map(normalized=>({normalized,mastery:'PASSIVE',meaning:''})),refs).estimatedLemmaGroups,3)});
+test('coverage separates known tokens from new and unassessed',()=>{const r=coverage('Work work book sky',[{normalized:'work',mastery:'PASSIVE',meaning:''},{normalized:'book',mastery:'NEW',meaning:'书'}]);assert.equal(r.tokens,4);assert.equal(r.knownPercent,50);assert.equal(r.newTokens,1);assert.equal(r.unassessedTokens,1)});
