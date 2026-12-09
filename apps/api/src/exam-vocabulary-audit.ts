@@ -23,7 +23,7 @@ const aliases:Record<string,string>={
  art:'article',article:'article','冠词':'article',aux:'auxiliary',auxiliary:'auxiliary',modal:'modal'
 };
 export function explicitPosGroups(labels:readonly string[]){
- return new Set(labels.flatMap(s=>s.toLowerCase().split(/[\s;,/、，；|]+/u).map(x=>aliases[x.replace(/\.$/u,'')]).filter(Boolean)));
+ return new Set(labels.flatMap(s=>s.toLowerCase().split(/[\s;,/、，；|]+/u).map(x=>x.replace(/\.$/u,'')).filter(x=>Object.prototype.hasOwnProperty.call(aliases,x)).map(x=>aliases[x])));
 }
 export function auditExamVocabulary(banks:readonly AuditBank[],snapshots:readonly DictionarySnapshot[],refs:readonly DictionaryRef[],details=false){
  const references=new Map<string,DictionaryRef[]>();
