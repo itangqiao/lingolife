@@ -43,7 +43,6 @@ export function summarizePersonalDiagnostics(senses:Sense[],recent:Answer[],coun
   let due=0,fresh=0,upcoming=0,missingExample=0,forgotten=0,reviewed=0;
   const memoryRows=senses.flatMap(s=>{const snapshot=senseMemorySnapshot(s.reviewCard??null,now);return snapshot?[{id:s.id,text:s.word.text,part:s.part,meaning:s.meaning,...snapshot,dueAt:s.reviewDueAt??snapshot.dueAt}]:[]});
   const memory=summarizeMemoryEvidence(memoryRows,senses.length,now);
-  const recurrence=await readPersonalSenseRecurrence(db,senses.map(s=>({id:s.id,wordId:s.wordId,part:s.part,meaning:s.meaning,word:s.word})));
   const priorities=senses.flatMap(s=>{
     if(Object.hasOwn(mastery,s.mastery))mastery[s.mastery as keyof typeof mastery]++;
     const reasons:string[]=[];
@@ -75,6 +74,8 @@ export async function personalSenseDiagnostics(db:PrismaClient,bankId?:string,no
       tx.word.count({where:wordScope}),
       tx.word.count({where:{...wordScope,personalSenses:{none:{archivedAt:null}}}})
     ]);
-    return summarizePersonalDiagnostics(senses,recent,counts,reviewCount,words,wordsWithoutSenses,now);
+    const report=summarizePersonalDiagnostics(senses,recent,counts,reviewCount,words,wordsWithoutSenses,now);
+    const recurrence=await readPersonalSenseRecurrence(tx,senses.map(s=>({id:s.id,wordId:s.wordId,part:s.part,meaning:s.meaning,word:s.word})));
+    return {...report,recurrence};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }
