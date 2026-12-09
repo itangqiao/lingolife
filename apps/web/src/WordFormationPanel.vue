@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue';
+import FormationTransferPanel from './FormationTransferPanel.vue';
 type Kind='prefix'|'suffix';
 type Lesson={id:string;affix:string;kind:Kind;from:string;to:string;rule:string;base:string;derived:string;breakdown:string;note:string;example:string;translation:string};
 type Question={id:string;kind:Kind;prompt:string;options:string[];base:string;to:string};
 type Feedback={correct:boolean;answer:number;base:string;derived:string;breakdown:string;note:string;example:string;translation:string};
 type Stat={kind:Kind;total:number;correct:number};
 const emit=defineEmits<{back:[]}>();
+const transferOpen=ref(false);
 const lessons=ref<Lesson[]>([]),stats=ref<Stat[]>([]),kind=ref<'all'|Kind>('all'),selected=ref(''),loading=ref(true),busy=ref(false),error=ref(''),statsError=ref(''),mode=ref<'study'|'quiz'>('study');
 const queue=ref<Question[]>([]),index=ref(0),choice=ref<number|null>(null),feedback=ref<Feedback|null>(null),attemptId=ref(''),answered=ref(0),correct=ref(0);
 const labels={prefix:'前缀',suffix:'后缀'};
@@ -39,11 +41,12 @@ function back(){if(canLeave())emit('back')}
 onMounted(()=>void load());onUnmounted(()=>active=false);
 </script>
 <template>
-<section class="formation" aria-label="构词法专项">
+<FormationTransferPanel v-if="transferOpen" @back="transferOpen=false"/>
+<section v-else class="formation" aria-label="构词法专项">
  <div class="section-title"><div><h2>构词法专项</h2><p class="sub">词基、前缀、后缀与词性转换</p></div><button type="button" class="quiet" :disabled="busy" @click="back">返回词族工作台</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p>
  <template v-if="mode==='study'">
-  <div class="row controls"><label>学习类别 <select v-model="kind" :disabled="busy||loading"><option value="all">全部</option><option value="prefix">前缀</option><option value="suffix">后缀</option></select></label><button type="button" :disabled="busy||loading||!filtered.length" @click="start">开始专项练习</button><button type="button" class="quiet" :disabled="loading||busy" @click="load">刷新</button></div>
+  <div class="row controls"><label>学习类别 <select v-model="kind" :disabled="busy||loading"><option value="all">全部</option><option value="prefix">前缀</option><option value="suffix">后缀</option></select></label><button type="button" :disabled="busy||loading||!filtered.length" @click="start">开始专项练习</button><button type="button" class="quiet" :disabled="busy||loading" @click="transferOpen=true">构词迁移测试</button><button type="button" class="quiet" :disabled="loading||busy" @click="load">刷新</button></div>
   <p v-if="loading" class="sub">正在读取课程…</p><p v-if="statsError" class="sub">{{statsError}}</p>
   <div class="row controls"><span v-for="stat in stats" :key="stat.kind" class="sub">{{labels[stat.kind]}} · 历史 {{stat.correct}} / {{stat.total}} 正确</span></div>
   <div class="formation-layout"><div class="affixes"><button v-for="lesson in filtered" :key="lesson.id" type="button" class="quiet" :aria-pressed="current?.id===lesson.id" :disabled="busy" @click="selected=lesson.id"><strong>{{lesson.affix}}</strong><small>{{lesson.base}} → {{lesson.derived}}</small></button></div>

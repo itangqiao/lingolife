@@ -838,3 +838,25 @@ model WordFormationAttempt {
  @@index([kind,createdAt])
  @@index([questionId,createdAt])
 }
+
+model WordFormationTransferAttempt {
+ id String @id
+ questionId String
+ lessonId String
+ kind String
+ firstExposure Boolean
+ base String
+ expected String
+ part String
+ prompt String
+ hint String
+ note String
+ example String
+ translation String
+ issuedAt DateTime @default(now())
+ answeredAt DateTime?
+ response String?
+ correct Boolean?
+ @@index([questionId,issuedAt])
+ @@index([firstExposure,answeredAt])
+}
