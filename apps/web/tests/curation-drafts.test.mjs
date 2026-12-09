@@ -35,3 +35,19 @@ test('cross-page selection includes only the current bank and preserves cached w
  assert.equal(countInvalidSelection(selected),0);
  assert.equal(countInvalidSelection([...selected,selected[0],{...selected[1],meaning:''}]),2);
 });
+
+import { selectedDraftRows, deselectDraftAt } from '../src/curation-drafts.ts';
+test('selection manager lists individual selected rows across pages without mixing banks',()=>{
+  const rows=[entry('a','w1',[draft('书',true),draft('记录'),draft('档案',true)],'book'),entry('b','w1',[draft('其他',true)]),entry('a','w2',[draft('唱片',true)])];
+  assert.deepEqual(selectedDraftRows(rows,'a').map(row=>[row.entry.wordId,row.index,row.draft.meaning]),[['w1',0,'书'],['w1',2,'档案'],['w2',0,'唱片']]);
+});
+test('individual deselection preserves other drafts and refuses stale rows',()=>{
+  const rows=[draft('记录',true),draft('唱片',true),draft('档案')];
+  const next=deselectDraftAt(rows,1,rows[1]);
+  assert.deepEqual(next,[draft('记录',true),draft('唱片'),draft('档案')]);
+  assert.equal(rows[1].selected,true);
+  assert.equal(deselectDraftAt(rows,0,rows[1]),null);
+  assert.equal(deselectDraftAt(rows,1,{...rows[1],example:'old'}),null);
+  assert.equal(deselectDraftAt(next,1,rows[1]),null);
+  assert.equal(deselectDraftAt(rows,99,rows[0]),null);
+});

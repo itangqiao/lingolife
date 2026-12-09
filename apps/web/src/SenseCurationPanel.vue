@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
-import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, type DraftEntry } from './curation-drafts';
+import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, selectedDraftRows, deselectDraftAt, type DraftEntry } from './curation-drafts';
 import SenseExampleQueue from './SenseExampleQueue.vue';
 import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut } from './curation-batch';
 type Bank={id:string;name:string;words:unknown[]};
@@ -63,6 +63,7 @@ clearPage();
 const pageCount=computed(()=>Math.max(1,Math.ceil((result.value?.matchedTotal||0)/limit)));
 const page=computed(()=>Math.floor(offset.value/limit)+1);
 const selectedItems=computed(()=>selectedBankDrafts(cachedDrafts.value,bankId.value));
+const selectedRows=computed(()=>selectedDraftRows(cachedDrafts.value,bankId.value));
 const pageSelected=computed(()=>Object.values(drafts.value).reduce((n,rows)=>n+rows.filter(d=>d.selected).length,0));
 const invalidCount=computed(()=>countInvalidSelection(selectedItems.value)+(result.value?.items.reduce((count,item)=>(drafts.value[item.word.id]||[]).reduce((n,d,index)=>n+(d.selected&&item.existingSenses.some(s=>s.part.trim()===d.part.trim()&&s.meaning.trim()===d.meaning.trim())?1:0),count),0)||0));
 const selectable=computed(()=>planBatchSelection((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses})),Math.max(0,batchLimit-selectedItems.value.length+pageSelected.value)));
@@ -91,6 +92,17 @@ const canSave=computed(()=>!!selectedItems.value.length&&selectedItems.value.len
 watch(()=>JSON.stringify(selectedItems.value),()=>{resetQuality();previewOpen.value=false},{flush:'sync'});
 function selectComplete(){if(!canLeavePage())return;for(const pick of selectable.value){drafts.value[pick.wordId][pick.index].selected=true}}
 function clearSelection(){if(!canLeavePage())return;for(const rows of Object.values(drafts.value))for(const draft of rows)draft.selected=false;previewOpen.value=false}
+function deselectRow(row:ReturnType<typeof selectedDraftRows>[number]){
+  if(!canLeavePage()||row.entry.bankId!==bankId.value)return;
+  const entry=bankDrafts.value.find(e=>e.wordId===row.entry.wordId);
+  if(!entry||entry.text!==row.entry.text)return;
+  const onPage=result.value?.items.some(item=>item.word.id===entry.wordId);
+  const current=onPage?drafts.value[entry.wordId]:entry.drafts;
+  const next=current?deselectDraftAt(current,row.index,row.draft):null;
+  if(!next){error.value='草稿已变化，请重新核对待提交清单。';return}
+  if(onPage)drafts.value[entry.wordId]=next;
+  else persistDraft({...entry,drafts:next});
+}
 function clearBankSelection(){if(!canLeavePage()||!window.confirm('取消当前词库所有跨页选择？草稿内容保留。'))return;clearSelection();for(const entry of [...bankDrafts.value])if(entry.drafts.some(d=>d.selected))persistDraft({...entry,drafts:entry.drafts.map(d=>({...d,selected:false}))});}
 async function runQuality(){
  if(!previewOpen.value||!canSave.value||qualityBusy.value)return;
@@ -238,10 +250,24 @@ async function save(){
       <details class="curation-cache"><summary>本机未保存草稿（{{bankDrafts.length}} 个词条）</summary><p class="sub">当前词库的编辑和勾选自动保存在此浏览器。可跨页、搜索和刷新恢复；正式义项仍需确认写入数据库。</p><div v-if="!bankDrafts.length" class="sub">暂无缓存草稿。</div><div v-for="entry in bankDrafts" :key="entry.wordId" class="row curation-cache-row"><span><strong>{{entry.text}}</strong> · {{entry.drafts.length}} 条草稿</span><button type="button" class="quiet" :disabled="loading||saving" @click="openCachedDraft(entry)">搜索定位</button><button type="button" class="quiet" :disabled="loading||saving" @click="discardCachedDraft(entry)">清除草稿</button></div></details>
       <p v-if="error" class="error" role="alert">{{error}}</p>
       <p v-if="notice" class="success" role="status">{{notice}}</p><div v-if="notice&&savedBank===bankId" class="row"><RouterLink :to="{name:'practice',query:{kind:'quiz',limit:'10',bank:savedBank,mode:'meaning'}}">进入该词库义项练习</RouterLink><RouterLink :to="{name:'practice',query:{kind:'review',limit:'10',bank:savedBank}}">进入该词库义项复习</RouterLink></div>
+      <details v-if="selectedRows.length" class="curation-cache">
+        <summary>跨页待提交清单（{{selectedRows.length}} / {{batchLimit}} 条）</summary>
+        <p class="sub">可直接取消任意草稿的勾选，保留编辑内容。搜索定位可返回对应词条。修改选择后须重新质量预检。</p>
+        <div class="curation-preview-list">
+          <article v-for="row in selectedRows" :key="row.entry.wordId+':'+row.index" class="curation-preview-row">
+            <strong>{{row.entry.text}} · {{row.draft.part||'待补词性'}}</strong>
+            <span>{{row.draft.meaning||'待补释义'}}</span><span class="sub">{{row.draft.example||'待补例句'}}</span>
+            <div class="row">
+              <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen" @click="openCachedDraft(row.entry)">搜索定位</button>
+              <button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen" @click="deselectRow(row)">取消此条选择</button>
+            </div>
+          </article>
+        </div>
+      </details>
       <p v-if="loading" class="sub" aria-live="polite">正在读取词库资料…</p>
       <p v-if="result" class="sub" aria-live="polite">当前队列：{{filterOptions.find(option=>option.value===filter)?.label}} · 匹配 {{result.matchedTotal}} / {{result.total}} 词。原词条资料与个人义项分别维护，原词条释义、音标和例句可在全量词汇列表中编辑。</p>
       <div v-if="result&&!loading&&!result.items.length" class="empty">当前筛选范围没有待整理词条。</div>
-      <div v-if="result?.items.length" class="row curation-batch-actions"><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||!reviewRows.length" @click="startReview">逐条快捷审核（{{reviewRows.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!result.items.some(i=>i.dictionaryCandidates?.length)" @click="stagePageDictionary">本页词典候选加入草稿</button><button type="button" class="quiet" :disabled="loading||saving||!selectable.length" @click="selectComplete">选中本页可用草稿（{{selectable.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!selectedItems.length" @click="clearSelection">取消本页选择</button><span class="sub">仅检查字段和重复记录；词性与释义是否对应仍需核对。</span></div>
+      <div v-if="result?.items.length" class="row curation-batch-actions"><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||!reviewRows.length" @click="startReview">逐条快捷审核（{{reviewRows.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!result.items.some(i=>i.dictionaryCandidates?.length)" @click="stagePageDictionary">本页词典候选加入草稿</button><button type="button" class="quiet" :disabled="loading||saving||!selectable.length" @click="selectComplete">选中本页可用草稿（{{selectable.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!pageSelected" @click="clearSelection">取消本页选择</button><span class="sub">仅检查字段和重复记录；词性与释义是否对应仍需核对。</span></div>
       <section v-if="reviewOpen" ref="reviewPanel" tabindex="-1" class="curation-preview quick-review" aria-label="逐条审核" @keydown="reviewKeydown">
         <div class="row"><strong>逐条审核</strong><span class="sub">本页剩余 {{reviewRemaining.length}} · 暂跳 {{skipped.length}} · 全词库已选 {{selectedItems.length}} / {{batchLimit}}</span><button type="button" class="quiet" @click="reviewOpen=false">关闭</button></div>
         <template v-if="activeReview&&reviewWord">
@@ -264,7 +290,7 @@ async function save(){
         </div>
         <details v-if="item.dictionaryCandidates?.length" class="curation-cache"><summary>ECDICT 词性释义候选（{{item.dictionaryCandidates.length}}）</summary><p class="sub">按词典原始行的明确词性标注提取，保留该行释义组合。请审核后再勾选保存。</p><div v-for="(candidate,i) in item.dictionaryCandidates" :key="i" class="row curation-cache-row"><span><strong>{{candidate.part}}</strong> {{candidate.meaning}}<small class="sub"> · 快照 {{candidate.snapshotId.slice(-12)}}</small></span><button type="button" class="quiet" @click="stageDictionary(item,[candidate])">加入草稿</button></div><a href="https://github.com/skywind3000/ECDICT" target="_blank" rel="noopener noreferrer">ECDICT 来源</a><button type="button" class="quiet" @click="stageDictionary(item)">加入本词全部候选</button></details>
         <div v-for="(draft,index) in drafts[item.word.id]" :key="index" class="curation-draft">
-          <div class="curation-draft-heading"><strong>个人义项 {{index+1}}</strong><div class="row"><label class="curation-check"><input v-model="draft.selected" type="checkbox" :disabled="!draft.selected&&isDuplicate(item,draft,index)">加入本次批量保存</label><button v-if="drafts[item.word.id].length>1" type="button" class="quiet" :disabled="saving" @click="removeDraft(item,index)">移除此草稿</button></div></div>
+          <div class="curation-draft-heading"><strong>个人义项 {{index+1}}</strong><div class="row"><label class="curation-check"><input v-model="draft.selected" type="checkbox" :disabled="!draft.selected&&(selectedItems.length>=batchLimit||isDuplicate(item,draft,index))">加入本次批量保存</label><button v-if="drafts[item.word.id].length>1" type="button" class="quiet" :disabled="saving" @click="removeDraft(item,index)">移除此草稿</button></div></div>
           <div class="curation-grid">
             <label>个人义项词性
               <select v-model="draft.part">
@@ -310,6 +336,7 @@ async function save(){
           <p class="sub">规则仅提供核对线索；词义是否独立、例句是否符合具体释义与难度仍由你判断。</p>
         </section>
         <div class="curation-preview-list"><article v-for="(item,index) in selectedItems" :key="index" class="curation-preview-row"><strong>{{item.expectedText}} · {{item.part}}</strong><span>{{item.meaning}}</span><span class="sub">{{item.example||'待补例句'}}</span><span v-for="issue in quality?.rows[index]?.issues||[]" :key="issue.code" class="sub">{{issue.message}}</span></article></div>
+        <p class="sub">需要排除个别草稿时，可返回上方跨页待提交清单取消选择，再次预检。</p>
         <label v-if="quality?.summary.flagged" class="curation-check"><input v-model="qualityAccepted" type="checkbox" :disabled="saving">已核对提示，确认按当前草稿提交</label>
         <div class="row"><button type="button" class="quiet" :disabled="saving" @click="closePreview">返回修改</button><button type="button" :disabled="!canConfirm" @click="save">{{saving?'正在保存…':'确认写入数据库'}}</button></div>
       </section>

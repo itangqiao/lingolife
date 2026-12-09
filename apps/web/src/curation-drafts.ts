@@ -37,3 +37,14 @@ export function countInvalidSelection(items:ReturnType<typeof selectedBankDrafts
   }
   return invalid;
 }
+
+export function selectedDraftRows(entries:readonly DraftEntry[],bankId:string){
+  return entries.filter(entry=>entry.bankId===bankId).flatMap(entry=>entry.drafts.flatMap((draft,index)=>draft.selected?[{entry,index,draft}]:[]));
+}
+
+// A stale UI row must never deselect a different draft after a list edit.
+export function deselectDraftAt(drafts:readonly CurationDraft[],index:number,expected:CurationDraft):CurationDraft[]|null{
+  const current=drafts[index];
+  if(!current?.selected||!expected.selected||current.part!==expected.part||current.meaning!==expected.meaning||current.example!==expected.example)return null;
+  return drafts.map((draft,i)=>i===index?{...draft,selected:false}:{...draft});
+}
