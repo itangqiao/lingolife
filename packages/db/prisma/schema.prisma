@@ -27,6 +27,9 @@ model Word {
   attempts PracticeAttempt[]
   missionAnswer MissionAnswer?
   encounters VocabularyEncounter[]
+  breadthState WordBreadthState?
+  breadthDecisions WordBreadthDecision[]
+  knownImportEntries KnownVocabularyImportEntry[]
   readingCaptures CoreReadingCapture[]
   mediaCaptures MediaVocabularyCapture[]
   personalSenses WordSense[]
@@ -40,6 +43,7 @@ model Bank {
   nameKey   String    @unique
   createdAt DateTime  @default(now())
   words     BankWord[]
+  readingRadarPlans ReadingRadarPlan[]
 }
 model BankWord {
   bankId String
@@ -68,6 +72,7 @@ model ReadingDocument {
   position  Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  radarPlans ReadingRadarPlan[]
 }
 
 enum ChatProvider {
@@ -248,6 +253,8 @@ model Lexeme {
   words Word[]
   profiles LexemeProfile[]
   pronunciations LexemePronunciation[]
+  frequencies LexemeFrequency[]
+  corpusCollocations LexemeCorpusCollocation[]
 }
 
 model LexemeSense {
@@ -772,6 +779,8 @@ model WordSenseCollocation {
   meaning String
   kind String
   fingerprint String
+  mastery Mastery @default(NEW)
+  corpusEvidence Json?
   sourceExampleId String?
   sourceExample WordSenseExample? @relation(fields: [sourceExampleId], references: [id], onDelete: Restrict)
   sourceText String?
@@ -901,4 +910,176 @@ model WordSenseCompositionFeedback {
   provider String
   feedback Json
   createdAt DateTime @default(now())
+}
+
+model VocabularyFrequencySnapshot {
+  id String @id
+  sourceKey String
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  unit String
+  methodVersion String
+  sourceRows Int
+  importedAt DateTime @default(now())
+  entries LexemeFrequency[]
+  @@index([sourceKey, importedAt])
+}
+
+model LexemeFrequency {
+  snapshotId String
+  lexemeKey String
+  rank Int
+  count Int
+  perMillion Float
+  details Json
+  snapshot VocabularyFrequencySnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([snapshotId, lexemeKey])
+  @@unique([snapshotId, rank])
+  @@index([lexemeKey])
+}
+
+model CorpusCollocationSnapshot {
+  id String @id
+  sourceKey String
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  methodVersion String
+  meta Json
+  headwordCount Int
+  groupCount Int
+  pairCount Int
+  importedAt DateTime @default(now())
+  groups LexemeCorpusCollocation[]
+  @@index([sourceKey, importedAt])
+}
+
+model LexemeCorpusCollocation {
+  snapshotId String
+  lexemeKey String
+  pos String
+  headword String
+  frequency Int
+  partners Json
+  digest String
+  snapshot CorpusCollocationSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  lexeme Lexeme @relation(fields: [lexemeKey], references: [normalized], onDelete: Restrict)
+  @@id([snapshotId, lexemeKey, pos])
+  @@index([lexemeKey])
+}
+
+model DictionaryImportSnapshot {
+  id String @id
+  sourceUrl String
+  license String
+  attribution String
+  sourceSha256 String
+  importedAt DateTime @default(now())
+  entries DictionaryEntryReference[]
+}
+model DictionaryEntryReference {
+  snapshotId String
+  normalized String
+  headword String
+  translation String
+  definition String
+  phonetic String
+  part String
+  exchange String
+  sourcePos String
+  filledFields String[] @default([])
+  snapshot DictionaryImportSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  @@id([snapshotId, normalized])
+  @@index([normalized])
+}
+
+model WordBreadthState {
+  wordId String @id
+  deferCount Int @default(0)
+  dueAt DateTime?
+  updatedAt DateTime @updatedAt
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@index([dueAt])
+}
+model WordBreadthDecision {
+  id String @id
+  wordId String
+  action String
+  before Mastery
+  after Mastery
+  dueAt DateTime?
+  createdAt DateTime @default(now())
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@index([createdAt])
+  @@index([wordId, createdAt])
+}
+
+model KnownVocabularyImport {
+  id String @id
+  sourceName String
+  itemCount Int
+  createdAt DateTime @default(now())
+  entries KnownVocabularyImportEntry[]
+}
+model KnownVocabularyImportEntry {
+  importId String
+  wordId String
+  normalized String
+  before Mastery?
+  after Mastery
+  batch KnownVocabularyImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+  word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
+  @@id([importId, wordId])
+  @@index([wordId])
+}
+model ReadingLabSession {
+  id String @id
+  passageId String
+  level String
+  strategy String @default("full")
+  passageDigest String
+  tokenCount Int
+  exactKnown Int
+  mappedKnown Int
+  startedAt DateTime @default(now())
+  finishedAt DateTime?
+  readingSeconds Int?
+  answers Json?
+  correct Int?
+  total Int?
+  lookups String[] @default([])
+  captures String[] @default([])
+  @@index([startedAt])
+  @@index([passageId, finishedAt])
+}
+
+model ReadingRadarPlan {
+  id String @id
+  documentId String
+  bankId String
+  contentSha256 String
+  targets String[]
+  tokenCount Int
+  baselineExactKnown Int
+  baselineMappedKnown Int
+  projectedGain Int
+  createdAt DateTime @default(now())
+  document ReadingDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  bank Bank @relation(fields: [bankId], references: [id], onDelete: Restrict)
+  @@index([documentId, createdAt])
+  @@index([bankId])
+}
+
+model VocabularyDailySnapshot {
+  date String @id
+  capturedAt DateTime
+  method String
+  recorded Int
+  knownForms Int
+  headwordEstimate Int
+  knownPhrases Int
 }

@@ -5,6 +5,7 @@ import type { StoryDestination, StoryLevel } from './story-dashboard';
 export const pagePaths = {
   home: '/dashboard',
   words: '/vocabulary',
+  breadth: '/vocabulary/breadth',
   banks: '/wordbooks',
   practice: '/practice',
   story: '/story',

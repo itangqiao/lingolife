@@ -4,6 +4,7 @@ import { buildRouteRecords, type Page } from './route-state';
 const loaders={
   home:()=>import('./HomePanel.vue'),
   words:()=>import('./WordsPanel.vue'),
+  breadth:()=>import('./WordsPanel.vue'),
   banks:()=>import('./BanksPanel.vue'),
   practice:()=>import('./PracticePanel.vue'),
   story:()=>import('./StoryPanel.vue'),

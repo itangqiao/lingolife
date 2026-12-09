@@ -18,7 +18,7 @@ const contextKey=computed(()=>routeViewKey(route.name,route.fullPath));
 
 const removeGuard=router.beforeEach((to,from)=>{
   if(to.path===from.path&&JSON.stringify(to.query)===JSON.stringify(from.query))return true;
-  if(from.name==='story'||from.name==='cms')return activePanel.value?.allowLeave?.()??true;
+  if(from.name==='story'||from.name==='cms'||from.name==='breadth'||from.name==='words')return activePanel.value?.allowLeave?.()??true;
   return true;
 });
 onUnmounted(removeGuard);
@@ -37,7 +37,7 @@ const panelProps=computed<Record<string,unknown>>(()=>{
   const bankProps={banks:banks.value,current:current.value};
   switch(view.value){
     case 'home':case 'mission':case 'reading':case 'progress':case 'explore':return bankProps;
-    case 'words':return {banks:banks.value};
+    case 'words':case 'breadth':return {banks:banks.value,initialBreadth:view.value==='breadth'};
     case 'practice':return {...bankProps,reviewWordId:reviewWordId.value,initialSenseTask:personalTask.value};
     case 'story':return {banks:banks.value,initialDestination:storyContext.value.destination,initialChapterId:storyContext.value.chapterId,initialLevel:storyContext.value.level,initialSenseId:storyContext.value.senseId};
     case 'life':return {page:'life'};
@@ -47,7 +47,7 @@ const panelProps=computed<Record<string,unknown>>(()=>{
 const panelEvents=computed<Record<string,Function>>(():Record<string,Function>=>{
   switch(view.value){
     case 'home':return {go:navigate,storyGo:openStory,personalTask:openPersonalTask,personalManage:managePersonalGaps};
-    case 'words':return {refresh:refreshSafely,review:openWordReview};
+    case 'words':case 'breadth':return {refresh:refreshSafely,review:openWordReview};
     case 'mission':return {back:()=>navigate('home'),refresh};
     case 'practice':return {refresh:refreshSafely};
     case 'reading':return {refresh};
