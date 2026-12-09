@@ -787,6 +787,11 @@ model WordSenseCollocation {
 model WordSenseCollocationQuiz {
   id String @id
   mode String @default("cloze")
+  options Json @default("[]")
+  explanation String?
+  referenceId String?
+  referenceLabel String?
+  referenceLevel String?
   collocationId String
   collocation WordSenseCollocation @relation(fields: [collocationId], references: [id], onDelete: Restrict)
   collocationVersion Int
