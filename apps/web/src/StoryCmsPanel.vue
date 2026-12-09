@@ -4,6 +4,8 @@ import ContentStudioAssistant from './ContentStudioAssistant.vue';
 import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
+import SenseCurationPanel from './SenseCurationPanel.vue';
+import { useVocabulary } from './vocabulary-state';
 import { recentStudioDrafts, studioSection as sectionForTab, type StudioLevel as Level, type StudioTab, type ChapterStatus } from './content-studio';
 import StoryIllustration from './StoryIllustration.vue';
 import StoryMedia from './StoryMedia.vue';
@@ -31,6 +33,11 @@ type DictionaryPage={total:number;page:number;pageSize:number;banks:{id:string;n
 const connected=ref(false),busy=ref(false),error=ref(''),message=ref(''),catalog=ref<Catalog|null>(null),detail=ref<Detail|null>(null),chapter=ref<Chapter|null>(null),snapshot=ref(''),level=ref<Level>('A2'),search=ref(''),tab=ref<StudioTab>('overview'),importText=ref(''),dictionary=ref<Dictionary[]>([]),dictSearch=ref('');
 const dictionaryPage=ref(1),dictionaryTotal=ref(0),dictionaryPageSize=ref(50),dictionaryBanks=ref<{id:string;name:string}[]>([]),dictBank=ref(''),dictLevel=ref(''),dictStatus=ref(''),dictProfileLevel=ref(''),profileSources=ref<ProfileSource[]>([]),profileAudit=ref<ProfileAudit|null>(null),profileSnapshot=ref(''),learnerAudit=ref<LearnerEvidence|null>(null);
 const assistantBusy=ref(false),assistantDirty=ref(false);
+const vocabulary=useVocabulary();
+const {banks:cardBanks,current:currentCardBank,loaded:cardBanksLoaded}=vocabulary;
+const cardBankId=ref<string|null>(null),cardPanel=ref<InstanceType<typeof SenseCurationPanel>|null>(null);
+const cardLocked=computed(()=>cardPanel.value?.isStudioLocked()??false);
+function refreshCardVocabulary(){void vocabulary.run(vocabulary.refresh)}
 const senseDraft=ref<{lexemeKey:string;text:string;meaning:string;cefr:string;evidence:string;source:string;confirmed:boolean}|null>(null);
 function beginSense(w:Dictionary,s?:Dictionary['senses'][number]){
  if(senseDraft.value&&!window.confirm('放弃当前尚未保存的义项审核？'))return;
@@ -96,7 +103,7 @@ const draftTasks=computed(()=>recentStudioDrafts(catalog.value?.chapters||[]));
 const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>c.latest&&!c.latest.publishedAt).length??0}));
 const isNew=computed(()=>detail.value?.latestId===null);
 const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt);
-function allowLeave(){return !busy.value&&!assistantBusy.value&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
+function allowLeave(){return !busy.value&&!assistantBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
 defineExpose({allowLeave});
 function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
@@ -167,7 +174,15 @@ function openBankDictionary(id:string){
  dictBank.value=id;dictSearch.value='';dictLevel.value='';dictProfileLevel.value='';dictStatus.value='';
  changeTab('dictionary');
 }
-function changeTab(value:typeof tab.value){if(assistantBusy.value)return;tab.value=value;if(value==='dictionary')loadDictionary();if(value==='quality')loadQuality()}
+function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
+function changeTab(value:typeof tab.value){
+ if(assistantBusy.value||busy.value||cardLocked.value)return;
+ if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
+ if(value==='cards'&&tab.value!=='cards'&&!cardBanksLoaded.value)refreshCardVocabulary();
+ tab.value=value;
+ if(value==='dictionary')loadDictionary();
+ if(value==='quality')loadQuality();
+}
 async function fetchDictionary(){
  const query=new URLSearchParams({q:dictSearch.value,bankId:dictBank.value,level:dictLevel.value,profileLevel:dictProfileLevel.value,status:dictStatus.value,page:String(dictionaryPage.value)});
  const result=await api<DictionaryPage>('/dictionary?'+query.toString());
@@ -188,11 +203,11 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 </script>
 <template>
 <main class="cms">
- <header class="studio-header"><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理台</h1><p>组织学习资源、生产内容与审核发布版本。</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy" @click="run(refresh)">刷新目录</button></header>
+ <header class="studio-header"><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理台</h1><p>组织学习资源、生产内容与审核发布版本。</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="run(refresh)">刷新目录</button></header>
  <p v-if="error" class="notice error" role="alert">{{error}}</p><p v-if="message" class="notice" role="status">{{message}}</p>
  <section v-if="!connected" class="panel login"><p class="sub">{{busy?'正在打开内容工作台…':'工作台暂时无法连接，请检查本地服务。'}}</p><button v-if="!busy" class="quiet" @click="connect">重试</button></section>
  <template v-else>
- <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy" @navigate="changeTab"/>
+ <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
  <ContentStudioAssistant v-show="tab==='assistant'" :disabled="busy" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab"/>
  <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy" :draft-tasks="draftTasks" @navigate="changeTab" @browse="browseChapters" @open-chapter="editQualityChapter"/>
@@ -214,7 +229,12 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
- <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary"/>
+ <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary" @cards="openBankCards"/>
+ <template v-else-if="tab==='cards'">
+  <section v-if="!cardBanksLoaded" class="panel"><p class="sub" role="status">{{vocabulary.busy.value?'正在读取词库…':vocabulary.error.value||'词库尚未加载。'}}</p><button type="button" class="quiet" :disabled="vocabulary.busy.value" @click="refreshCardVocabulary">刷新词库</button></section>
+  <section v-else-if="!cardBanks.length" class="panel"><h2>尚无可建卡的词库</h2><p class="sub">先导入目标词库，再从待建卡队列生成个人义项。</p><button type="button" class="quiet" @click="changeTab('banks')">进入词库管理</button></section>
+  <SenseCurationPanel v-else ref="cardPanel" :banks="cardBanks" :current-bank-id="currentCardBank" :initial-bank-id="cardBankId" standalone @saved="refreshCardVocabulary"/>
+ </template>
  <section v-else-if="tab==='dictionary'" class="panel"><h2>统一词汇义项工作台</h2><p class="sub">雅思、考研和其他个人词库按共享词条关联。个人释义、掌握星级与词典义项分开管理；按具体语境审核等级，未核对来源的词不会自动标记 CEFR。</p>
 <form class="row dictionary-filters" @submit.prevent="loadDictionary()"><input v-model="dictSearch" placeholder="英文词汇或中文释义" aria-label="搜索词汇"><select v-model="dictBank" :disabled="busy" aria-label="目标词库" @change="loadDictionary()"><option value="">全部词库及故事词</option><option v-for="b in dictionaryBanks" :key="b.id" :value="b.id">{{b.name}}</option></select><select v-model="dictStatus" :disabled="busy" aria-label="审核状态" @change="loadDictionary()"><option value="">所有审核状态</option><option value="ungraded">待分级</option><option value="source-provided">已有来源待确认</option><option value="reviewed">人工确认来源</option></select><select v-model="dictProfileLevel" :disabled="busy" aria-label="词表等级" @change="loadDictionary()"><option value="">全部词表等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select><select v-model="dictLevel" :disabled="busy" aria-label="义项等级" @change="loadDictionary()"><option value="">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select><button :disabled="busy">搜索</button></form>
 <p class="sub">共 {{dictionaryTotal}} 个匹配词条 · 第 {{dictionaryPage}} 页；词表等级和已审核义项等级分别筛选。</p><details class="edit-block"><summary>外部分级数据及许可</summary><p v-if="!profileSources.length" class="sub">尚未导入外部词表，运行 npm run profile:import。</p><div v-for="source in profileSources" :key="source.id"><p><a :href="source.sourceUrl" target="_blank" rel="noopener noreferrer">{{source.title}} v{{source.version}}</a> · {{source._count?.entries}} 条</p><p class="sub">{{source.license}}</p><p class="sub">{{source.attribution}}</p></div></details>

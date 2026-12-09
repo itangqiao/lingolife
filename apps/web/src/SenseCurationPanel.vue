@@ -12,13 +12,13 @@ type Candidate={dictionaryCandidates?:DictionaryCandidate[];word:{id:string;text
 type CurationFilter='all'|'unbuilt'|'built'|'part'|'meaning'|'phonetic'|'example';
 type Result={bankId:string;offset:number;limit:number;filter:CurationFilter;total:number;matchedTotal:number;wordsWithSenses:number;wordsWithoutSenses:number;activeSenses:number;missingSenseExamples:number;missing:{part:number;meaning:number;phonetic:number;example:number};items:Candidate[]};
 type Draft={part:string;meaning:string;example:string;selected:boolean};
-const props=defineProps<{banks:Bank[];currentBankId:string|null}>();
+const props=defineProps<{banks:Bank[];currentBankId:string|null;standalone?:boolean;initialBankId?:string|null}>();
 const emit=defineEmits<{saved:[]}>();
-const expanded=ref(false),bankId=ref(props.currentBankId||props.banks[0]?.id||''),userPickedBank=ref(false);
+const expanded=ref(!!props.standalone),bankId=ref(props.banks.some(b=>b.id===props.initialBankId)?props.initialBankId!:props.currentBankId||props.banks[0]?.id||''),userPickedBank=ref(!!props.initialBankId&&props.banks.some(b=>b.id===props.initialBankId));
 const result=ref<Result|null>(null),drafts=ref<Record<string,Draft[]>>({});
 const offset=ref(0),limit=50,query=ref(''),appliedQuery=ref('');
 const loading=ref(false),saving=ref(false),error=ref(''),notice=ref('');
-const filter=ref<CurationFilter>('all');
+const filter=ref<CurationFilter>(props.standalone?'unbuilt':'all');
 const filterOptions:{value:CurationFilter;label:string}[]=[{value:'all',label:'全部词条'},{value:'unbuilt',label:'待建卡（无有效个人义项）'},{value:'built',label:'已有有效个人义项'},{value:'part',label:'原词条缺词性'},{value:'meaning',label:'原词条缺释义'},{value:'phonetic',label:'原词条缺音标'},{value:'example',label:'原词条缺例句'}];
 const batchLimit=100;
 const reviewOpen=ref(false),reviewPanel=ref<HTMLElement|null>(null),skipped=ref<string[]>([]),exampleQueueOpen=ref(false);
@@ -44,11 +44,14 @@ function persistDraft(entry:DraftEntry){
     cachedDrafts.value=next;storageWarning.value='';unsynced=false;
   }catch{unsynced=true;storageWarning.value='本机草稿写入失败，当前修改仅保留在工作台内存中，请先保存正式义项或避免关闭页面。';storageReadable=false}
 }
-function guardUnload(event:BeforeUnloadEvent){if(unsynced){event.preventDefault();event.returnValue=''}}
-onMounted(()=>window.addEventListener('beforeunload',guardUnload));
+function guardUnload(event:BeforeUnloadEvent){if(unsynced||saving.value||qualityBusy.value){event.preventDefault();event.returnValue=''}}
+onMounted(()=>{window.addEventListener('beforeunload',guardUnload);if(props.standalone)void load()});
 onBeforeUnmount(()=>window.removeEventListener('beforeunload',guardUnload));
 function clearPage(){resetQuality();hydrating=true;reviewOpen.value=false;skipped.value=[];previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
 function canLeavePage(){return !loading.value&&!saving.value&&!exampleQueueOpen.value}
+function isStudioLocked(){return !canLeavePage()||qualityBusy.value}
+function allowStudioLeave(){return !isStudioLocked()&&(!unsynced||window.confirm('部分建卡草稿仅保存在内存中，离开将丢失这些修改。继续？'))}
+defineExpose({isStudioLocked,allowStudioLeave});
 function storeChangedDrafts(){
   if(hydrating||!result.value)return;
   for(const item of result.value.items){
@@ -205,7 +208,7 @@ async function save(){
   <section class="panel curation-panel" aria-label="批量义项建卡">
     <div class="section-title">
       <div><h2>批量义项建卡</h2><p class="sub">从已入库词典提取精确词头的词性与义项参考，逐条核对后批量保存个人义项。</p></div>
-      <button type="button" class="quiet" :aria-expanded="expanded" :disabled="loading||saving||exampleQueueOpen" @click="toggle">{{expanded?'收起工作台':'打开工作台'}}</button>
+      <button v-if="!standalone" type="button" class="quiet" :aria-expanded="expanded" :disabled="loading||saving||exampleQueueOpen" @click="toggle">{{expanded?'收起工作台':'打开工作台'}}</button>
     </div>
     <template v-if="expanded">
       <div class="curation-controls">
