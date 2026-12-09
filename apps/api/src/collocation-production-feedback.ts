@@ -57,3 +57,19 @@ export async function readProductionFeedback(db:PrismaClient,id:string){
   const row=await db.wordSenseCollocationFeedback.findUnique({where:{quizId:id},select:{provider:true,feedback:true,createdAt:true}});
   return {item:row};
 }
+
+export async function recheckProductionRevision(db:PrismaClient,id:string,provider:FeedbackProvider,consent:boolean,model:Model=defaultModel){
+  if(consent!==true||!['api','codex'].includes(provider))throw new BadRequestException('请确认模型及改写稿发送授权');
+  const revision=await db.wordSenseCollocationRevision.findUnique({where:{quizId:id},include:{feedback:{select:{quiz:{select:{phrase:true,meaning:true,mode:true}}}}}});
+  if(!revision||revision.feedback.quiz.mode!=='production')throw new NotFoundException('已保存的改写不存在');
+  const result=(r:{recheckProvider:string|null;recheck:Prisma.JsonValue;recheckedAt:Date|null})=>({provider:r.recheckProvider,feedback:r.recheck,createdAt:r.recheckedAt});
+  if(revision.recheckedAt)return result(revision);
+  if(busy)throw new HttpException('已有表达检查正在处理，请稍后重试',HttpStatus.TOO_MANY_REQUESTS);
+  busy=true;
+  try{
+    const raw=await model(provider,instruction,JSON.stringify({sentence:revision.response,targetExpression:revision.feedback.quiz.phrase,targetMeaning:revision.feedback.quiz.meaning}));
+    const parsed=parseProductionFeedback(raw,revision.response);
+    await db.wordSenseCollocationRevision.updateMany({where:{quizId:id,recheckedAt:null},data:{recheckProvider:provider,recheck:parsed as unknown as Prisma.InputJsonObject,recheckedAt:new Date()}});
+    return result(await db.wordSenseCollocationRevision.findUniqueOrThrow({where:{quizId:id}}));
+  }finally{busy=false}
+}

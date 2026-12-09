@@ -5,7 +5,8 @@ import { matchTransferRules,distinctTransferQuestions,transferRules } from './co
 import { summarizeErrorTransfer } from './collocation-error-transfer-diagnostics';
 
 const cap=500;
-export async function issueErrorTransfer(db:PrismaClient,bankId?:string,senseId?:string,category?:string){
+export async function issueErrorTransfer(db:PrismaClient,bankId?:string,senseId?:string,category?:string,ruleId?:string){
+ if(ruleId&&!transferRules.some(r=>r.id===ruleId))throw new BadRequestException('无效知识点');
  return db.$transaction(async tx=>{
   if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
   if(senseId&&!await tx.wordSense.findUnique({where:{id:senseId},select:{id:true}}))throw new NotFoundException('义项不存在');
@@ -16,12 +17,12 @@ export async function issueErrorTransfer(db:PrismaClient,bankId?:string,senseId?
    const original=source.quiz.response??'';
    const value=source.feedback as {corrected?:unknown};
    for(const rule of matchTransferRules(source.feedback,original)){
-    if(category&&rule.category!==category)continue;
+    if((category&&rule.category!==category)||(ruleId&&rule.id!==ruleId))continue;
     const group=byRule.get(rule.id)??[];
     group.push({sourceId:source.quizId,original,corrected:typeof value?.corrected==='string'?value.corrected:''});byRule.set(rule.id,group);
    }
   }
-  const prior=await tx.wordSenseErrorTransfer.findMany({where:{ruleId:{in:[...byRule.keys()]},answeredAt:{not:null}},orderBy:[{answeredAt:'desc'},{id:'desc'}],select:{ruleId:true,questionId:true,correct:true,answeredAt:true}});
+  const prior=await tx.wordSenseErrorTransfer.findMany({where:{ruleId:{in:[...byRule.keys()]},answeredAt:{not:null},source:scope},orderBy:[{answeredAt:'desc'},{id:'desc'}],select:{ruleId:true,questionId:true,correct:true,answeredAt:true}});
   const latest=new Map<string,typeof prior[number]>(),used=new Map<string,number>();
   for(const p of prior){if(!latest.has(p.ruleId))latest.set(p.ruleId,p);const k=p.ruleId+'/'+p.questionId;if(!used.has(k))used.set(k,p.answeredAt?.getTime()??0)}
   const rank=(id:string)=>latest.get(id)?.correct===false?0:latest.has(id)?2:1;

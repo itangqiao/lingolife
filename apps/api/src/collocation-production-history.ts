@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { productionHit } from './collocation-quiz';
-const normalized=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/gu,' ').toLocaleLowerCase('en-US');
+const normalized=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/gu,' ');
 export function validateRevision(original:string,input:string){
   const response=input.trim();
   if(!response||response.length>2000||normalized(original)===normalized(response))throw new BadRequestException('请填写有实际修改的英文表达，最多 2000 字符');

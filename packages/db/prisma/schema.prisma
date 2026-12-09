@@ -847,6 +847,9 @@ model WordSenseCollocationRevision {
   feedback WordSenseCollocationFeedback @relation(fields: [quizId], references: [quizId], onDelete: Restrict)
   response String
   targetHit Boolean
+  recheckProvider String?
+  recheck Json?
+  recheckedAt DateTime?
   createdAt DateTime @default(now())
 }
 
@@ -870,4 +873,20 @@ model WordSenseErrorTransfer {
   answeredAt DateTime?
   @@index([ruleId, answeredAt])
   @@index([sourceQuizId])
+}
+
+model WordSenseCollocationComposition {
+  id String @id
+  bankId String?
+  unitId String
+  title String
+  level String
+  prompt String
+  targets Json
+  response String?
+  evidence Json?
+  createdAt DateTime @default(now())
+  answeredAt DateTime?
+  @@index([bankId, answeredAt])
+  @@index([unitId, answeredAt])
 }

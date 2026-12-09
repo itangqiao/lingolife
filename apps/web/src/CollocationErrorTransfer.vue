@@ -22,9 +22,9 @@ async function loadReport(){
  }catch(e){reportError.value=e instanceof Error?e.message:'读取失败'}finally{reportBusy.value=false}
 }
 function toggleReport(){reportOpen.value=!reportOpen.value;if(reportOpen.value)void loadReport()}
-async function start(){
+async function start(ruleId?:string){
  if(busy.value||active.value)return;busy.value=true;error.value='';
- try{batch.value=await api<Batch>('',{...(props.bankId?{bankId:props.bankId}:{}),...(props.senseId?{senseId:props.senseId}:{}),...(category.value?{category:category.value}:{})});index.value=0;answers.value=[];pending.value=null}catch(e){error.value=e instanceof Error?e.message:'出题失败'}finally{busy.value=false}
+ try{batch.value=await api<Batch>('',{...(props.bankId?{bankId:props.bankId}:{}),...(props.senseId?{senseId:props.senseId}:{}),...(ruleId?{ruleId}:category.value?{category:category.value}:{})});index.value=0;answers.value=[];pending.value=null}catch(e){error.value=e instanceof Error?e.message:'出题失败'}finally{busy.value=false}
 }
 async function submit(selected:number){
  if(busy.value||!item.value||feedback.value)return;busy.value=true;error.value='';pending.value??=selected;
@@ -36,7 +36,7 @@ function stop(){if(!busy.value&&(!item.value||window.confirm('结束本轮？已
  <section class="transfer">
   <h3>错误迁移测试</h3>
   <p class="sub">从最近最多 500 条已检查表达中，匹配明确的语法与搭配结构。每轮最多六题，优先上次答错及未练知识点。使用预编写的不同语境题，独立记录成绩；模型原建议仍需核对。</p>
-  <template v-if="!active"><label>训练范围 <select v-model="category" :disabled="busy"><option value="">语法与搭配</option><option value="grammar">语法</option><option value="collocation">搭配</option></select></label> <button type="button" :disabled="busy" @click="start">开始迁移测试</button></template>
+  <template v-if="!active"><label>训练范围 <select v-model="category" :disabled="busy"><option value="">语法与搭配</option><option value="grammar">语法</option><option value="collocation">搭配</option></select></label> <button type="button" :disabled="busy" @click="start()">开始迁移测试</button></template>
   <template v-if="batch"><p class="sub">检查 {{batch.scanned}} 条反馈 · 匹配 {{batch.matchedRules}} 个知识点{{batch.limited?' · 仅最近 500 条':''}}</p><p v-if="!batch.items.length" class="sub">暂无符合现有知识点规则的反馈及可用不同语境题。</p>
    <template v-if="item">
     <div class="row"><span>{{index+1}} / {{batch.items.length}} · {{item.level}} · {{item.seen?'本模块复练':'本模块未作答'}} · {{item.sourceCount}} 条相关表达</span><button type="button" class="quiet" :disabled="busy" @click="stop">结束</button></div>
@@ -61,6 +61,7 @@ function stop(){if(!busy.value&&(!item.value||window.confirm('结束本轮？已
       <p>正确 {{row.correct}} / {{row.attempts}} · {{Math.round(row.accuracy*100)}}%</p>
       <progress :value="row.correct" :max="row.attempts" aria-label="知识点正确率"/>
       <p class="sub">{{row.distinctQuestions}} 道不同题目 · {{row.repeatedQuestionAttempts}} 次重复题作答</p>
+      <button type="button" class="quiet" :disabled="busy" @click="start(row.ruleId)">专项回练</button>
       <p class="sub">跨题复发：{{row.recurrenceRate===null?'暂无可比较复测':row.crossContextMisses+' / '+row.crossContextRetests+' · '+Math.round(row.recurrenceRate*100)+'%'}} · 最近作答 {{new Date(row.lastAnsweredAt).toLocaleString()}}</p>
      </article>
     </template>
