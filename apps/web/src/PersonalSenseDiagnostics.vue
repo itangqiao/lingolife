@@ -1,0 +1,96 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { bankLabel } from './vocabulary-tags';
+const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
+import type { PersonalTask } from './personal-daily';
+import type { StoryLevel } from './story-dashboard';
+const emit=defineEmits<{go:[page:'banks'|'practice'];task:[task:PersonalTask];story:[target:{chapterId:string;level:StoryLevel;destination:'reading'|'role';senseId?:string}]}>();
+type Report={words:number;wordsWithoutSenses:number;senses:number;mastery:Record<string,number>;memory:{reviewed:number;new:number;targetRetention:number;belowTarget:number;critical:number;atTarget:number;meanRetrievability:number|null;medianStabilityDays:number|null;meanDifficulty:number|null;totalLapses:number;overdue:number;riskItems:{id:string;text:string;part:string;meaning:string;stability:number;difficulty:number;retrievability:number;elapsedDays:number;scheduledDays:number;reps:number;lapses:number;lastReviewedAt:string;dueAt:string;risk:string;overdueDays:number}[]};recurrence:{summary:{senses:number;mappedToStory:number;unmapped:number;ambiguous:number;multiChannel:number;singleChannel:number;noEvidence:number;storyOpportunities:number;storyTouched:number;readingCaptures:number;dialogueTurns:number;quizAttempts:number;roleSessionsScanned:number;roleHistoryLimited:boolean};items:{senseId:string;wordId:string;text:string;part:string;meaning:string;channels:string[];channelCount:number;storyOpportunities:number;storyTouched:number;storyLookups:number;storyUnderstood:number;storyUsageAttempts:number;storyChoiceCorrect:number;storyExpressions:number;independentExpressions:number;readingCaptures:number;dialogueSessions:number;dialogueTurns:number;quizAttempts:number;quizCorrect:number;lastEncounterAt:string|null;nextSuggested:string[];contexts:{source:'story'|'reading'|'dialogue'|'practice';label:string;detail:string;surface:string;date:string|null;chapterId?:string;level?:string;status:'recorded'|'available';evidence:string|null}[];ambiguous:boolean;mappedToStory:boolean}[];notice:string};skills:{kind:string;attempts:number;correct:number;accuracy:number|null;recentAssessed:number;recentWrong:number}[];review:{due:number;fresh:number;upcoming:number;missingExample:number;reviewed:number;forgotten:number;events:number};priorityCount:number;priorities:{id:string;wordId:string;text:string;part:string;meaning:string;reasons:string[];lastRating:number|null;reviewDueAt:string|null}[];recentLimit:number};
+const scope=ref(props.current??''),report=ref<Report|null>(null),busy=ref(false),error=ref('');
+const levels=[{key:'NEW',label:'½ 星 · 生词'},{key:'PASSIVE',label:'1 星 · 能理解'},{key:'LEARNING',label:'2 星 · 正在运用'},{key:'ACTIVE',label:'3 星 · 主动使用'}];
+const reasons:Record<string,string>={'due':'复习到期','meaning-wrong':'最近辨析错误','blank-wrong':'最近填空错误','forgotten':'上次回忆忘记','missing-example':'待补例句'};
+const riskLabels:Record<string,string>={'critical':'偏低 · 低于 70%','below-target':'低于 90% 目标','at-target':'达到 90% 目标'};
+const coverage=computed(()=>report.value?.words?Math.round(100*(report.value.words-report.value.wordsWithoutSenses)/report.value.words):null);
+async function refresh(){
+ if(busy.value)return;busy.value=true;error.value='';report.value=null;
+ try{
+   const r=await fetch('/api/practice/personal-sense-diagnostics'+(scope.value?'?bankId='+encodeURIComponent(scope.value):''));
+   const data=await r.json().catch(()=>null);
+   if(!r.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'诊断服务暂不可用');
+   report.value=data;
+ }catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}
+}
+function openStoryContext(chapterId:string,level:string,destination:'reading'|'role'='reading',senseId?:string){if(['A2','B1','B2'].includes(level))emit('story',{chapterId,level:level as StoryLevel,destination,senseId})}
+onMounted(()=>void refresh());
+</script>
+<template>
+<section class="panel sense-diagnostics" aria-label="个人义项学习诊断">
+ <div class="section-title"><div><h2>义项学习诊断</h2><p class="sub">从实际作答、复习日程及自评证据安排下一步。</p></div><button class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
+ <label class="scope">统计范围 <select v-model="scope" :disabled="busy" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+ <p v-if="busy" class="sub" aria-live="polite">正在读取数据库记录…</p><p v-if="error" role="alert">{{error}}</p>
+ <template v-if="report">
+  <h3>资料覆盖</h3>
+  <div class="sense-grid"><div><strong>{{report.senses}}</strong><span>有效义项</span></div><div><strong>{{coverage===null?'—':coverage+'%'}}</strong><span>词条义项覆盖率</span></div><div><strong>{{report.wordsWithoutSenses}}</strong><span>词条待建义项</span></div><div><strong>{{report.review.missingExample}}</strong><span>义项待补例句</span></div></div>
+  <p class="sub">覆盖率表示至少有一个有效个人义项的词条比例（{{report.words-report.wordsWithoutSenses}} / {{report.words}}），与实际掌握程度分开。</p>
+  <h3>个人义项星级（自评）</h3>
+  <div class="sense-grid"><div v-for="level in levels" :key="level.key"><strong>{{report.mastery[level.key]??0}}</strong><span>{{level.label}}</span></div></div>
+  <h3>客观题表现</h3>
+  <div v-for="skill in report.skills" :key="skill.kind" class="skill">
+   <div class="section-title"><strong>{{skill.kind==='meaning'?'同词多义辨析':'语境原形填空'}}</strong><span>{{skill.accuracy===null?'未评估':Math.round(skill.accuracy*100)+'%'}}</span></div>
+   <progress v-if="skill.accuracy!==null" :value="skill.correct" :max="skill.attempts" :aria-label="'答对 '+skill.correct+' / '+skill.attempts"/>
+   <p class="sub">{{skill.correct}} / {{skill.attempts}} 次答对 · 近期有作答的义项 {{skill.recentAssessed}} · 最近作答错误 {{skill.recentWrong}} 个</p>
+  </div>
+  <p class="sub">正确率依据当前有效义项全部已答题目；近期错误按最近 {{report.recentLimit}} 条已答记录中每个义项、题型最后一次结果统计。未作答不计入。</p>
+  <h3>FSRS 回忆与日程</h3>
+  <div class="sense-grid"><div><strong>{{report.review.due}}</strong><span>已到期</span></div><div><strong>{{report.review.fresh}}</strong><span>待学习</span></div><div><strong>{{report.review.upcoming}}</strong><span>未来复习</span></div><div><strong>{{report.review.forgotten}}</strong><span>上次自评忘记</span></div></div>
+  <p class="sub">累计 {{report.review.events}} 次真实回忆自评，涉及 {{report.review.reviewed}} 个当前有效义项。与客观正确率独立；无记录时不估算能力。</p>
+  <h3>记忆稳定性与遗忘风险</h3>
+  <div class="sense-grid"><div><strong>{{report.memory.meanRetrievability===null?'—':Math.round(report.memory.meanRetrievability*100)+'%'}}</strong><span>平均预计回忆率</span></div><div><strong>{{report.memory.belowTarget}}</strong><span>低于 90% 目标</span></div><div><strong>{{report.memory.critical}}</strong><span>低于 70% · 高风险</span></div><div><strong>{{report.memory.new}}</strong><span>新卡 · 未评估</span></div></div>
+  <p class="sub">FSRS {{Math.round(report.memory.targetRetention*100)}}% 目标保持率 · 已学习卡片 {{report.memory.reviewed}} 张 · 中位稳定性 {{report.memory.medianStabilityDays===null?'—':report.memory.medianStabilityDays.toFixed(1)+' 天'}} · 平均难度 {{report.memory.meanDifficulty===null?'—':report.memory.meanDifficulty.toFixed(1)+' / 10'}} · 累计遗忘次数 {{report.memory.totalLapses}} · 当前已逾期 {{report.memory.overdue}} 张。</p>
+  <p class="sub">预计回忆率由现有 ts-fsrs 5.2.3 算法、卡片稳定性和上次真实复习时间计算；它是模型估计，不代表一次实际测验。新卡没有复习历史，单独显示为未评估。</p>
+  <h3>遗忘风险队列 · {{report.memory.riskItems.length}} 项</h3>
+  <p v-if="!report.memory.riskItems.length" class="sub">当前没有可计算回忆率的已学习卡片。完成义项复习后会逐步形成记忆稳定性数据。</p>
+  <article v-for="item in report.memory.riskItems" :key="item.id" class="priority">
+   <div class="section-title"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><span :class="item.risk==='critical'?'risk-critical':item.risk==='below-target'?'risk-watch':'risk-ok'">{{riskLabels[item.risk]||item.risk}}</span></div>
+   <p class="sub">预计回忆率 {{Math.round(item.retrievability*1000)/10}}% · 稳定性 {{item.stability.toFixed(1)}} 天 · 难度 {{item.difficulty.toFixed(1)}} / 10</p>
+   <p class="sub">上次复习 {{new Date(item.lastReviewedAt).toLocaleDateString()}} · {{item.overdueDays?(item.overdueDays<1?'已逾期不足 1 天':'已逾期 '+item.overdueDays.toFixed(1)+' 天'):'尚未逾期'}} · 遗忘 {{item.lapses}} 次</p><div class="row"><button v-if="new Date(item.dueAt).getTime()<=Date.now()" class="quiet" @click="emit('task',{kind:'review',limit:1,senseId:item.id,bankId:scope||null})">复习此义项</button><button v-else class="quiet" @click="emit('task',{kind:'quiz',limit:1,mode:'mixed',senseId:item.id,bankId:scope||null})">语境实战</button></div>
+  </article>
+
+
+  <h3>跨场景词汇复现</h3>
+  <div class="sense-grid">
+   <div><strong>{{report.recurrence.summary.multiChannel}}</strong><span>已跨多个场景</span></div>
+   <div><strong>{{report.recurrence.summary.storyTouched}} / {{report.recurrence.summary.storyOpportunities}}</strong><span>故事已触达 / 可复现</span></div>
+   <div><strong>{{report.recurrence.summary.readingCaptures}}</strong><span>阅读语境收藏</span></div>
+   <div><strong>{{report.recurrence.summary.dialogueTurns}}</strong><span>对话主动提及</span></div>
+  </div>
+  <p class="sub">覆盖 {{report.recurrence.summary.senses}} 个有效义项 · 与故事词义唯一对应 {{report.recurrence.summary.mappedToStory}} 个 · 待关联 {{report.recurrence.summary.unmapped}} 个 · 词性/释义对应歧义 {{report.recurrence.summary.ambiguous}} 个 · 义项练习 {{report.recurrence.summary.quizAttempts}} 次。</p>
+  <p class="sub">故事可复现机会来自已发布章节；故事已触达来自查词、确认理解、回忆及故事练习。阅读记录来自主动收藏的原文。对话只统计学习者消息命中目标词形。精确词形命中不证明具体词义使用正确；多词性且释义相同的义项暂不自动关联。</p>
+  <h3>跨场景复现缺口 · {{report.recurrence.items.length}} 个义项</h3>
+  <p v-if="!report.recurrence.items.length" class="sub">当前没有可分析的个人义项。</p>
+  <article v-for="item in report.recurrence.items" :key="item.senseId" class="priority">
+   <div class="section-title"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><span>{{item.channelCount}} / 4 场景</span></div>
+   <p class="sub">已触达：{{item.channels.join(' · ')||'尚无场景证据'}} · 故事 {{item.storyTouched}} / {{item.storyOpportunities}} · 阅读 {{item.readingCaptures}} · 对话 {{item.dialogueTurns}} 轮 · 义项练习 {{item.quizAttempts}} 次</p>
+   <p v-if="item.nextSuggested.length" class="sub">下一步建议：{{item.nextSuggested.join(' → ')}}</p><button type="button" class="quiet" @click="emit('task',{kind:'quiz',limit:1,mode:'mixed',senseId:item.senseId,bankId:scope||null})">练习此义项</button>
+   <details v-if="item.contexts.length">
+    <summary>查看语境记录与可复现机会 · {{item.contexts.length}}</summary>
+    <div v-for="(context,i) in item.contexts" :key="context.source+context.label+context.surface+i" class="recurrence-context">
+     <div class="section-title"><strong>{{context.label}}</strong><span>{{context.status==='recorded'?'已记录':'可复现'}}</span></div>
+     <p class="sub">{{context.detail}} · {{context.surface}}<span v-if="context.date"> · {{new Date(context.date).toLocaleDateString()}}</span></p>
+     <p v-if="context.evidence" class="sub">{{context.evidence}}</p><div v-if="context.source==='story'&&context.chapterId&&context.level" class="row"><button type="button" class="quiet" @click="openStoryContext(context.chapterId,context.level)">打开故事章节</button><button type="button" class="quiet" @click="openStoryContext(context.chapterId,context.level,'role',item.senseId)">用此义项进入角色对话</button></div>
+    </div>
+   </details>
+  </article>
+  <p class="sub">{{report.recurrence.notice}}<span v-if="report.recurrence.summary.roleHistoryLimited"> 对话统计已达到最近 500 个会话的扫描上限。</span></p>
+  <h3>优先处理 · {{report.priorityCount}} 个义项</h3>
+  <p v-if="!report.priorities.length" class="sub">当前没有到期、近期错题、忘记或缺例句的义项。新卡仍可在练习中心学习。</p>
+  <article v-for="item in report.priorities" :key="item.id" class="priority"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><p class="sub">{{item.reasons.map(reason=>reasons[reason]||reason).join(' · ')}}</p><div class="row"><button v-if="item.reasons.includes('due')" class="quiet" @click="emit('task',{kind:'review',limit:1,senseId:item.id,bankId:scope||null})">复习此义项</button><button v-if="item.reasons.includes('meaning-wrong')" class="quiet" @click="emit('task',{kind:'quiz',mode:'meaning',limit:1,senseId:item.id,bankId:scope||null})">辨析回练</button><button v-if="item.reasons.includes('blank-wrong')" class="quiet" @click="emit('task',{kind:'quiz',mode:'blank',limit:1,senseId:item.id,bankId:scope||null})">填空回练</button></div></article>
+  <p v-if="report.priorityCount>report.priorities.length" class="sub">显示前 {{report.priorities.length}} 个高优先级义项，练习中心可继续分轮训练。</p>
+  <div class="row"><button type="button" @click="emit('go','practice')">进入练习中心</button><button type="button" class="quiet" @click="emit('go','banks')">管理词汇资料</button></div>
+  <p class="sub">建议依据实际记录；个人语料仍需审核，诊断不生成 CEFR、IELTS 分数或自动改动星级。</p>
+ </template>
+</section>
+</template>
+<style scoped>
+.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.sense-grid>div{display:grid;gap:5px;border:1px solid #8884;padding:10px;border-radius:8px}.sense-grid strong{font-size:1.3rem;font-variant-numeric:tabular-nums}.sense-grid span{font-size:.8rem}.skill,.priority{border-bottom:1px solid #8884;padding:12px 0}.recurrence-context{padding:8px 10px;margin:8px 0;border-left:2px solid #8886}.recurrence-context p{margin:5px 0}.priority details{margin-top:8px}.priority summary{cursor:pointer;font-size:.85rem}.skill progress{width:100%}.priority strong{overflow-wrap:anywhere}.risk-critical{color:#dc2626}.risk-watch{color:#d97706}.risk-ok{color:#16a34a}.row{flex-wrap:wrap}@media(max-width:600px){.sense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>

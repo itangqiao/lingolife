@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { createEmptyCard, fsrs, generatorParameters, type Card, type Grade } from 'ts-fsrs';
+import { createEmptyCard, fsrs, generatorParameters, State, type Card, type Grade } from 'ts-fsrs';
 import { matchVocabulary } from './recurrence';
 import type { PublishedLevel } from './story-content';
 
@@ -13,6 +13,16 @@ function restore(raw:Prisma.JsonValue):Card{
 }
 export function scheduleSense(card:Card,rating:Grade,now:Date){
  return scheduler.next(card,now,rating).card;
+}
+export type SenseMemorySnapshot={stability:number;difficulty:number;retrievability:number;elapsedDays:number;scheduledDays:number;reps:number;lapses:number;lastReviewedAt:Date;dueAt:Date};
+export function senseMemorySnapshot(raw:Prisma.JsonValue|null,now=new Date()):SenseMemorySnapshot|null{
+ if(!raw)return null;
+ const card=restore(raw);
+ if(card.state===State.New||!card.last_review||!Number.isFinite(card.stability)||card.stability<=0)return null;
+ const elapsedDays=Math.max(0,(now.getTime()-card.last_review.getTime())/86400000);
+ const retrievability=scheduler.get_retrievability(card,now,false);
+ if(!Number.isFinite(retrievability))return null;
+ return {stability:card.stability,difficulty:card.difficulty,retrievability,elapsedDays,scheduledDays:card.scheduled_days,reps:card.reps,lapses:card.lapses,lastReviewedAt:card.last_review,dueAt:card.due};
 }
 type Eligible={senseId:string;text:string;meaning:string;cefr:string|null;chapterId:string;revisionId:string;title:string;context:string};
 async function eligibleSenses(db:PrismaClient|Prisma.TransactionClient,level:PublishedLevel){
