@@ -16,6 +16,7 @@ import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal
 import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode } from './collocation-quiz';
 import { readProductionFeedback, reviewProduction, type FeedbackProvider } from './collocation-production-feedback';
 import { saveProductionRevision, readProductionRevision, readProductionHistory, productionCategories, type ProductionCategory } from './collocation-production-history';
+import { issueErrorTransfer, answerErrorTransfer } from './collocation-error-transfer';
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
@@ -34,6 +35,8 @@ class NewWordDto extends EditWordDto { @IsString() @MaxLength(200) text!:string;
 class WordSenseDto { @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(4000) example!:string; }
 class CollocationRatingDto { @IsUUID() id!:string; @IsInt() @Min(0) version!:number; @IsInt() @Min(0) reviewVersion!:number; @IsInt() @Min(1) @Max(4) rating!:number; }
 class CollocationQuizDto { @IsOptional() @IsIn(['cloze','recall','contrast','production']) mode?:CollocationQuizMode; @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsInt() @Min(1) @Max(10) limit?:number; @IsOptional() @IsString() @MaxLength(100) senseId?:string; }
+class ErrorTransferDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsOptional() @IsString() @MaxLength(100) senseId?:string; @IsOptional() @IsIn(['grammar','collocation']) category?:string; }
+class ErrorTransferAnswerDto { @IsInt() @Min(0) @Max(3) selected!:number; }
 class ProductionRevisionDto { @IsString() @MaxLength(2000) response!:string; }
 class ProductionFeedbackDto { @IsIn(['api','codex']) provider!:FeedbackProvider; @IsBoolean() consent!:boolean; }
 class CollocationAnswerDto { @IsString() @MaxLength(2000) answer!:string; }
@@ -80,7 +83,7 @@ export class AppController {
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
-      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationFeedback:await tx.wordSenseCollocationFeedback.findMany(),wordSenseCollocationRevisions:await tx.wordSenseCollocationRevision.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
+      words:await tx.word.findMany(),wordSenses:await tx.wordSense.findMany(),wordSenseExamples:await tx.wordSenseExample.findMany(),wordSenseCollocations:await tx.wordSenseCollocation.findMany(),wordSenseCollocationQuizzes:await tx.wordSenseCollocationQuiz.findMany(),wordSenseCollocationFeedback:await tx.wordSenseCollocationFeedback.findMany(),wordSenseCollocationRevisions:await tx.wordSenseCollocationRevision.findMany(),wordSenseErrorTransfers:await tx.wordSenseErrorTransfer.findMany(),wordSenseCollocationReviews:await tx.wordSenseCollocationReview.findMany(),wordSenseReviews:await tx.wordSenseReview.findMany(),wordSenseQuizzes:await tx.wordSenseQuiz.findMany(),banks:await tx.bank.findMany(),bankWords:await tx.bankWord.findMany(),
       settings:await tx.appSetting.findMany(),readingDocuments:await tx.readingDocument.findMany(),
       reviewSchedules:await tx.reviewSchedule.findMany(),practiceAttempts:await tx.practiceAttempt.findMany(),phoneticsAttempts:await tx.phoneticsAttempt.findMany(),shadowingAttempts:await tx.shadowingAttempt.findMany(),connectedSpeechAttempts:await tx.connectedSpeechAttempt.findMany(),intensiveDictationAttempts:await tx.intensiveDictationAttempt.findMany(),mediaVocabularyCaptures:await tx.mediaVocabularyCapture.findMany(),
       learningJourneys:await tx.learningJourney.findMany(),missionAnswers:await tx.missionAnswer.findMany(),
@@ -177,6 +180,12 @@ export class AppController {
   @Get('words/:id/senses/:senseId/collocations/production-history') async collocationProductionHistory(@Param('id') id:string,@Param('senseId') senseId:string,@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string){
     const query=this.productionHistoryQuery(rawPage,category,pending);
     return readProductionHistory(this.db,id,senseId,query.page,query.filter);
+  }
+  @Post('practice/collocation-error-transfer') async errorTransfer(@Body() dto:ErrorTransferDto){
+    return issueErrorTransfer(this.db,dto.bankId,dto.senseId,dto.category);
+  }
+  @Post('practice/collocation-error-transfer/:id/answer') async errorTransferAnswer(@Param('id') id:string,@Body() dto:ErrorTransferAnswerDto){
+    return answerErrorTransfer(this.db,id,dto.selected);
   }
   @Get('practice/collocation-production-history') async productionHistoryWorkbench(@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string,@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');

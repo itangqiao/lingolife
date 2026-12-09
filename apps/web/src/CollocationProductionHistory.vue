@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed,ref } from 'vue';
 import CollocationRevision from './CollocationRevision.vue';
+import CollocationErrorTransfer from './CollocationErrorTransfer.vue';
 const props=defineProps<{wordId?:string;senseId?:string;bankId?:string;workbench?:boolean}>();
 type Issue={category:string;excerpt:string;replacement:string;reason:string};
 type Revision={quizId:string;response:string;targetHit:boolean;createdAt:string};
@@ -32,6 +33,7 @@ function toggle(){open.value=!open.value;if(open.value)void load(data.value?.pag
    <button type="button" class="quiet" :disabled="busy" @click="load(data?.page??1)">刷新档案</button>
    <template v-if="data">
     <div class="history-summary"><div><strong>{{data.summary.all}}</strong><span>原始表达</span></div><div><strong>{{data.summary.reviewed}}</strong><span>已检查</span></div><div><strong>{{data.summary.pending}}</strong><span>待改写</span></div></div>
+    <CollocationErrorTransfer v-if="workbench" :bank-id="bankId" :sense-id="senseId" />
     <div class="category-list"><button v-for="c in counts" :key="c.category" type="button" class="quiet" :disabled="busy" :aria-pressed="category===c.category" @click="chooseCategory(c.category)">{{categories[c.category]}} · {{c.attempts}} 条 · {{c.pending}} 待改写</button></div>
     <label>问题类别 <select v-model="category" :disabled="busy" @change="load(1)"><option value="">全部</option><option v-for="c in counts" :key="c.category" :value="c.category">{{categories[c.category]}} ({{c.attempts}})</option></select></label>
     <label><input v-model="pendingOnly" type="checkbox" :disabled="busy" @change="load(1)"> 仅看待改写</label>
