@@ -383,12 +383,13 @@ async function verify(){
    const next=await follow.json() as WorldResponse;
    assert.equal(next.characters.find(c=>c.id==='a2:mia')?.relationship.trust,4);
    assert.equal(next.history.length,2);
-   const memoryStart=await roleStart({...roleInput,id:randomUUID(),remember:true});
+   const memoryRoleInput={scenarioId:roleInput.scenarioId,provider:roleInput.provider};
+   const memoryStart=await roleStart({...memoryRoleInput,id:randomUUID(),remember:true});
    assert.equal(memoryStart.status,201);
    const memory=await memoryStart.json() as {scenario:{worldMemory:{event:string}[];conversationMemory:{user:string}[]}};
    assert.equal(memory.scenario.worldMemory.length,2);
    assert.equal(memory.scenario.conversationMemory[0].user,turn.content);
-   const privateStart=await roleStart({...roleInput,id:randomUUID()});
+   const privateStart=await roleStart({...memoryRoleInput,id:randomUUID()});
    assert.equal(privateStart.status,201);
    assert.equal((await privateStart.json() as {scenario:{conversationMemory:unknown[]}}).scenario.conversationMemory.length,0);
    assert.equal(await db.storyWorldCharacter.count(),16);
