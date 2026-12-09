@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue';
 import FormationTransferPanel from './FormationTransferPanel.vue';
+import FormationVocabularyPanel from './FormationVocabularyPanel.vue';
 type Kind='prefix'|'suffix';
 type Lesson={id:string;affix:string;kind:Kind;from:string;to:string;rule:string;base:string;derived:string;breakdown:string;note:string;example:string;translation:string};
 type Question={id:string;kind:Kind;prompt:string;options:string[];base:string;to:string};
 type Feedback={correct:boolean;answer:number;base:string;derived:string;breakdown:string;note:string;example:string;translation:string};
 type Stat={kind:Kind;total:number;correct:number};
 const emit=defineEmits<{back:[]}>();
-const transferOpen=ref(false);
+const transferOpen=ref(false),analysisOpen=ref(false);
 const lessons=ref<Lesson[]>([]),stats=ref<Stat[]>([]),kind=ref<'all'|Kind>('all'),selected=ref(''),loading=ref(true),busy=ref(false),error=ref(''),statsError=ref(''),mode=ref<'study'|'quiz'>('study');
 const queue=ref<Question[]>([]),index=ref(0),choice=ref<number|null>(null),feedback=ref<Feedback|null>(null),attemptId=ref(''),answered=ref(0),correct=ref(0);
 const labels={prefix:'前缀',suffix:'后缀'};
@@ -23,9 +24,9 @@ async function api<T>(path:string,body?:unknown):Promise<T>{
 async function refreshStats(){statsError.value='';try{const rows=await api<Stat[]>('/stats');if(active)stats.value=rows}catch{if(active)statsError.value='暂时无法读取历史成绩。'}}
 async function load(){loading.value=true;error.value='';try{const rows=await api<Lesson[]>('/lessons');if(active){lessons.value=rows;selected.value=rows[0]?.id||''}}catch(e){if(active)error.value=e instanceof Error?e.message:'读取失败'}finally{if(active)loading.value=false}await refreshStats()}
 function reset(){choice.value=null;feedback.value=null;attemptId.value=crypto.randomUUID();error.value=''}
-async function start(){
+async function start(lessonId?:string){
  if(busy.value)return;busy.value=true;error.value='';
- try{const rows=await api<Question[]>('/questions?kind='+kind.value);if(!rows.length)throw Error('暂无练习题');if(!active)return;queue.value=rows;index.value=0;answered.value=0;correct.value=0;reset();mode.value='quiz'}
+ try{const rows=await api<Question[]>('/questions?kind='+kind.value+(lessonId?'&lessonId='+encodeURIComponent(lessonId):''));if(!rows.length)throw Error('暂无练习题');if(!active)return;queue.value=rows;index.value=0;answered.value=0;correct.value=0;reset();mode.value='quiz'}
  catch(e){if(active)error.value=e instanceof Error?e.message:'加载失败'}finally{if(active)busy.value=false}
 }
 async function submit(i:number){
@@ -34,6 +35,7 @@ async function submit(i:number){
  try{const result=await api<Feedback>('/answers',{id:attemptId.value,questionId:question.value.id,selected:i});if(!active)return;feedback.value=result;answered.value++;if(result.correct)correct.value++}
  catch(e){if(active)error.value='保存失败，请重试原答案：'+(e instanceof Error?e.message:'请求失败')}finally{if(active)busy.value=false}
 }
+function practiceRule(id:string){kind.value='all';selected.value=id;analysisOpen.value=false;void start(id)}
 function next(){if(!feedback.value||busy.value)return;index.value++;reset()}
 function canLeave(){return !busy.value&&(!question.value||mode.value!=='quiz'||window.confirm('结束本轮练习？已提交的记录会保留。'))}
 function finish(){if(!canLeave())return;mode.value='study';error.value='';void refreshStats()}
@@ -42,11 +44,12 @@ onMounted(()=>void load());onUnmounted(()=>active=false);
 </script>
 <template>
 <FormationTransferPanel v-if="transferOpen" @back="transferOpen=false"/>
+<FormationVocabularyPanel v-else-if="analysisOpen" @back="analysisOpen=false" @practice="practiceRule"/>
 <section v-else class="formation" aria-label="构词法专项">
  <div class="section-title"><div><h2>构词法专项</h2><p class="sub">词基、前缀、后缀与词性转换</p></div><button type="button" class="quiet" :disabled="busy" @click="back">返回词族工作台</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p>
  <template v-if="mode==='study'">
-  <div class="row controls"><label>学习类别 <select v-model="kind" :disabled="busy||loading"><option value="all">全部</option><option value="prefix">前缀</option><option value="suffix">后缀</option></select></label><button type="button" :disabled="busy||loading||!filtered.length" @click="start">开始专项练习</button><button type="button" class="quiet" :disabled="busy||loading" @click="transferOpen=true">构词迁移测试</button><button type="button" class="quiet" :disabled="loading||busy" @click="load">刷新</button></div>
+  <div class="row controls"><label>学习类别 <select v-model="kind" :disabled="busy||loading"><option value="all">全部</option><option value="prefix">前缀</option><option value="suffix">后缀</option></select></label><button type="button" :disabled="busy||loading||!filtered.length" @click="start()">开始专项练习</button><button type="button" class="quiet" :disabled="busy||loading" @click="transferOpen=true">构词迁移测试</button><button type="button" class="quiet" :disabled="busy||loading" @click="analysisOpen=true">个人词汇分析</button><button type="button" class="quiet" :disabled="loading||busy" @click="load">刷新</button></div>
   <p v-if="loading" class="sub">正在读取课程…</p><p v-if="statsError" class="sub">{{statsError}}</p>
   <div class="row controls"><span v-for="stat in stats" :key="stat.kind" class="sub">{{labels[stat.kind]}} · 历史 {{stat.correct}} / {{stat.total}} 正确</span></div>
   <div class="formation-layout"><div class="affixes"><button v-for="lesson in filtered" :key="lesson.id" type="button" class="quiet" :aria-pressed="current?.id===lesson.id" :disabled="busy" @click="selected=lesson.id"><strong>{{lesson.affix}}</strong><small>{{lesson.base}} → {{lesson.derived}}</small></button></div>
