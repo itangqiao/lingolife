@@ -20,6 +20,7 @@ import { studioQuality } from './studio-quality';
 import { studioRelations } from './studio-relations';
 import { productionSuggestions, adoptProductionTasks, listProductionTasks, changeProductionTask } from './studio-production';
 import { attachStoryOutput } from './studio-production-output';
+import { studioCoverage } from './studio-coverage';
 import { lifecycleCatalog, lifecycleDetail, transitionStoryReview, compareStoryVersions } from './studio-lifecycle';
 import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './studio-repair-batch';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
@@ -64,6 +65,7 @@ export class StoryCmsController{
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('quality/overview') async qualityOverview(){return studioQuality(this.db)}
  @Get('relations') relations(@Query('q') q:unknown){return studioRelations(this.db,q)}
+ @Get('coverage') coverage(){return studioCoverage(this.db)}
  @Get('production/suggestions') productionPlan(){return productionSuggestions(this.db)}
  @Post('production/adopt') adoptProduction(@Body() raw:unknown){return adoptProductionTasks(this.db,raw)}
  @Get('production/tasks') productionTasks(@Query('state') state:unknown,@Query('page') page:unknown){return listProductionTasks(this.db,state,page)}
