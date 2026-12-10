@@ -80,6 +80,22 @@ async function readCatalogDiagnostics(db:PrismaClient,lex:Awaited<ReturnType<typ
  });
  return readingDiagnostics(valid,lex.words,lex.aliases);
 }
+function readingSessionView(session:{id:string;startedAt:Date;strategy:string;assessment:boolean;tokenCount:number;exactKnown:number;mappedKnown:number},p:Passage){
+ return {id:session.id,startedAt:session.startedAt,strategy:session.strategy,assessment:session.assessment,tokenCount:session.tokenCount,exactKnown:session.exactKnown,mappedKnown:session.mappedKnown,passage:{id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,paragraphs:p.paragraphs,questions:p.questions.map(({id,focus,prompt,options})=>({id,focus,prompt,options}))}};
+}
+export async function resumeReadingLab(db:PrismaClient,id:string){
+ const s=await db.readingLabSession.findUnique({where:{id}});
+ if(!s)throw new NotFoundException('训练不存在');
+ if(s.assessment)throw new ConflictException('独立首次测评不支持草稿恢复');
+ const p=findPassage(s.passageId);
+ if(s.passageDigest!==passageDigest(p))throw new ConflictException('文章版本已变化，请开启新训练');
+ const session=readingSessionView(s,p);
+ if(!s.finishedAt)return {session,grade:null};
+ if(!Array.isArray(s.answers)||!s.readingSeconds)throw new ConflictException('训练结果不完整');
+ const result=gradeReading(p,s.answers as number[]);
+ if(result.correct!==s.correct||result.total!==s.total)throw new ConflictException('训练结果校验失败');
+ return {session,grade:{session:s,...result,scan:null}};
+}
 export async function startReadingLab(db:PrismaClient,id:string,passageId:string,strategy:ReadingStrategy,assessment=false){
  if(!['full','skim','scan'].includes(strategy))throw new BadRequestException('无效训练方式');
  const p=findPassage(passageId),digest=passageDigest(p);
@@ -100,7 +116,7 @@ export async function startReadingLab(db:PrismaClient,id:string,passageId:string
   const counts=assessment?countKnownVocabulary(lex.evidence,lex.aliases):null;
   return tx.readingLabSession.create({data:{id,passageId:p.id,level:p.level,strategy,assessment,passageDigest:digest,tokenCount:coverage.tokens,exactKnown:coverage.exactKnown,mappedKnown:coverage.mappedKnown,knownFormsAtStart:counts?.knownForms??null,headwordsAtStart:counts?.headwordEstimate??null,vocabularyMethod:counts?vocabularySnapshotMethod:null}});
  },{timeout:30000});
- return {id:session.id,startedAt:session.startedAt,strategy:session.strategy,assessment:session.assessment,tokenCount:session.tokenCount,exactKnown:session.exactKnown,mappedKnown:session.mappedKnown,passage:{id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,paragraphs:p.paragraphs,questions:p.questions.map(({id,focus,prompt,options})=>({id,focus,prompt,options}))}};
+ return readingSessionView(session,p);
 }
 export async function lookupReadingLab(db:PrismaClient,id:string,rawToken:string,capture=false){
  const token=normalizeStoryTerm(rawToken);

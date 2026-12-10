@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parsePlanCreate,parsePlanChange,parsePlanReport,parseHistoryPage} from './reading-plan-rules';
+import {parsePlanCreate,parsePlanChange,parsePlanReport,parseHistoryPage,matchesPlanReplay} from './reading-plan-rules';
 const now=new Date('2026-12-10T02:00:00Z'),createdAt='2026-12-10T00:00:00.000Z',id='b7371f4b-8820-4c8c-9ca8-0195e4c49e07';
 const row={kind:'document',id:'a',title:'Example',level:null,tokens:120,coverage:96,added:4,selfReportedAt:null};
 const base={expected:null,legacy:false,queue:{version:1,id,createdAt,budget:200,minutes:10,rows:[row]}};
@@ -17,4 +17,13 @@ test('revision and self report are bounded and lab is server-evidence only',()=>
  assert.equal(parsePlanChange({revision:1}),1);assert.deepEqual(parsePlanReport({revision:2,kind:'story',id:'x',done:false}),{revision:2,kind:'story',id:'x',done:false});
  assert.throws(()=>parsePlanChange({revision:-1}));assert.throws(()=>parsePlanReport({revision:0,kind:'lab',id:'x',done:true}));
  assert.equal(parseHistoryPage(undefined),1);assert.equal(parseHistoryPage('10'),10);assert.throws(()=>parseHistoryPage('0'));assert.throws(()=>parseHistoryPage(['1']));
+});
+
+test('same plan ID replay rejects changed legacy snapshot',()=>{
+ const original=parsePlanCreate({...base,legacy:true},now).queue;
+ const changed={...original,rows:original.rows.map(r=>({...r,selfReportedAt:now.toISOString()}))};
+ assert.equal(matchesPlanReplay(original,original,true),true);
+ assert.equal(matchesPlanReplay(changed,original,true),false);
+ assert.equal(matchesPlanReplay(changed,{...original,createdAt:now.toISOString()},false),true);
+ assert.equal(matchesPlanReplay(original,{...original,budget:300},false),false);
 });
