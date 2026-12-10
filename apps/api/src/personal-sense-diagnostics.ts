@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { senseMemorySnapshot } from './sense-srs';
 import { readPersonalSenseRecurrence } from './personal-sense-recurrence';
+import {readingRecognitionEligible,readingRecognitionLimit,summarizeReadingSenseRecognition} from './reading-sense-report';
 
 const kinds=['meaning','blank'] as const;
 type Kind=typeof kinds[number];
@@ -67,7 +68,7 @@ export async function personalSenseDiagnostics(db:PrismaClient,bankId?:string,no
     const wordScope:Prisma.WordWhereInput=bankId?{banks:{some:{bankId}}}:{};
     const scope:Prisma.WordSenseWhereInput={archivedAt:null,word:wordScope};
     const [senses,recent,counts,reviewCount,words,wordsWithoutSenses]=await Promise.all([
-      tx.wordSense.findMany({where:scope,select:{id:true,wordId:true,part:true,meaning:true,example:true,mastery:true,reviewDueAt:true,reviewCard:true,word:{select:{text:true,normalized:true,lexemeKey:true}},reviewLogs:{orderBy:[{reviewedAt:'desc'},{id:'desc'}],take:1,select:{rating:true,reviewedAt:true}}}}),
+      tx.wordSense.findMany({where:scope,select:{id:true,wordId:true,part:true,meaning:true,fingerprint:true,example:true,mastery:true,reviewDueAt:true,reviewCard:true,word:{select:{text:true,normalized:true,lexemeKey:true}},reviewLogs:{orderBy:[{reviewedAt:'desc'},{id:'desc'}],take:1,select:{rating:true,reviewedAt:true}}}}),
       tx.wordSenseQuiz.findMany({where:{sense:scope,answeredAt:{not:null}},orderBy:[{answeredAt:'desc'},{id:'desc'}],take:500,select:{senseId:true,kind:true,correct:true,answeredAt:true}}),
       tx.wordSenseQuiz.groupBy({by:['kind','correct'],where:{sense:scope,answeredAt:{not:null}},_count:{_all:true}}),
       tx.wordSenseReview.count({where:{sense:scope}}),
@@ -76,6 +77,9 @@ export async function personalSenseDiagnostics(db:PrismaClient,bankId?:string,no
     ]);
     const report=summarizePersonalDiagnostics(senses,recent,counts,reviewCount,words,wordsWithoutSenses,now);
     const recurrence=await readPersonalSenseRecurrence(tx,senses.map(s=>({id:s.id,wordId:s.wordId,part:s.part,meaning:s.meaning,word:s.word})));
-    return {...report,recurrence};
+    const eligibleIds=senses.filter(readingRecognitionEligible).map(s=>s.id);
+    const recognitionRows=eligibleIds.length?await tx.readingSenseRecognition.findMany({where:{senseId:{in:eligibleIds},createdAt:{lte:now}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:readingRecognitionLimit+1,select:{id:true,senseId:true,senseFingerprint:true,term:true,part:true,meaning:true,bodyHash:true,passageId:true,paragraph:true,context:true,result:true,createdAt:true}}):[];
+    const readingRecognition=summarizeReadingSenseRecognition(senses,recognitionRows);
+    return {...report,recurrence,readingRecognition};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }
