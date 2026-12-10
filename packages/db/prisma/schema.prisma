@@ -67,12 +67,17 @@ model LegacyBackup {
 model ReadingDocument {
   id        String   @id @default(cuid())
   sourceBackupId String? @unique
+  generation Json?
+  seriesKey String?
+  chapterIndex Int?
+  completedAt DateTime?
   name      String
   text      String
   position  Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   radarPlans ReadingRadarPlan[]
+  @@unique([seriesKey, chapterIndex])
 }
 
 enum ChatProvider {
@@ -1060,6 +1065,10 @@ model ReadingLabSession {
   passageId String
   level String
   strategy String @default("full")
+  assessment Boolean @default(false)
+  knownFormsAtStart Int?
+  headwordsAtStart Int?
+  vocabularyMethod String?
   passageDigest String
   tokenCount Int
   exactKnown Int
@@ -1067,6 +1076,7 @@ model ReadingLabSession {
   startedAt DateTime @default(now())
   finishedAt DateTime?
   readingSeconds Int?
+  scanMillis Int[] @default([])
   answers Json?
   correct Int?
   total Int?

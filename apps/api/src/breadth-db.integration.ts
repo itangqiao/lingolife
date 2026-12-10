@@ -68,6 +68,9 @@ async function verify(){
   await db.vocabularyEncounter.create({data:{id:encounterId,wordId:readingFixtureWord.id,kind:'reading_lookup'}});
   const poolAfter=await readBreadthPool(db,{filter:'reading'});assert.equal(poolAfter.items.find(x=>x.id===readingFixtureWord.id)?.lookups,1);assert.equal(poolAfter.recommendedIds[0],readingFixtureWord.id);
   await db.vocabularyEncounter.delete({where:{id:encounterId}});
+  const sample1=await db.readingDocument.create({data:{name:'CI sample 1',text:gamma+' '+gamma+' '+beta}}),sample2=await db.readingDocument.create({data:{name:'CI sample 2',text:gamma+' '+alpha}}),sampleDuplicate=await db.readingDocument.create({data:{name:'CI duplicate',text:sample1.text}});
+  const cross=await readBreadthPool(db,{filter:'crossReading'});const matched=cross.items.find(w=>w.id===readingFixtureWord.id);assert.ok(matched);assert.equal(matched.reading.documents,2);assert.equal(matched.reading.positions,3);assert.ok(cross.readingScope.duplicate>=1);assert.equal(cross.recommendedIds[0],readingFixtureWord.id);
+  await db.readingDocument.deleteMany({where:{id:{in:[sample1.id,sample2.id,sampleDuplicate.id]}}});
   const gaps=await readBreadthGaps(db,{snapshotId:first.snapshotId,band:1,minimum:3});
   const gap=gaps.items.find(x=>x.id===original.id);assert.ok(gap);assert.equal(gap.missingGlosses,1);assert.equal(gap.missingAssociations,1);assert.equal(gap.associations[0].partner,beta);
   assert.equal(await db.wordSense.count({where:{wordId:original.id}}),0,'Gap analysis is read-only');
