@@ -96,7 +96,7 @@ export function jointReviewCandidates(risk:readonly string[],ordinary:readonly s
 }
 
 export const suggestedDailyReviewGoal=20;
-export function dailyJointReviewBudget(processed:number){
+export function dailyJointReviewBudget(processed:number,goal=suggestedDailyReviewGoal){
  const count=Math.max(0,Math.floor(processed));
- return {goal:suggestedDailyReviewGoal,processed:count,left:Math.max(0,suggestedDailyReviewGoal-count)};
+ return {goal,processed:count,left:Math.max(0,goal-count)};
 }

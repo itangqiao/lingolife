@@ -5,7 +5,7 @@ import {readReviewTiming,reviewPace} from './review-timing';
 import {useRouter} from 'vue-router';
 const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean}>(),{blocked:false});
 const router=useRouter();
-type Summary={jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
+type Summary={jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number;policy?:{mode:'baseline'|'focus'|'balanced'|'steady';activeDays:number;tested:number;correct:number;rate:number|null;median:number|null}};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
 const data=ref<Summary|null>(null),loading=ref(false),error=ref('');let epoch=0;
 const pace=ref(reviewPace([],Date.now())),timingUnavailable=ref(false);
 function refreshPace(){try{pace.value=reviewPace(readReviewTiming(localStorage),Date.now());timingUnavailable.value=false}catch{pace.value=reviewPace([],Date.now());timingUnavailable.value=true}}
@@ -42,6 +42,7 @@ onBeforeUnmount(()=>{epoch++});
   <p v-if="error" class="sub" role="alert">{{error}}</p>
   <template v-if="data&&!loading">
    <p v-if="data.reviewBudget" class="sub">{{data.reviewBudget.date}} · 今日已复习 {{data.reviewBudget.processed}} / {{data.reviewBudget.goal}} 个不同词条 · 推荐剩余 {{data.reviewBudget.left}} 词。各入口实际 review 记录合计，重复作答按词去重。</p>
+   <p v-if="data.reviewBudget?.policy" class="sub">近7个完整学习日：{{data.reviewBudget.policy.activeDays}} 个活跃日 · 首次回忆 {{data.reviewBudget.policy.tested}} 次<template v-if="data.reviewBudget.policy.rate!==null"> · 自评成功率 {{data.reviewBudget.policy.rate}}%</template>。{{data.reviewBudget.policy.mode==='baseline'?'至少3个活跃日且30次回忆后启用个人配额。':data.reviewBudget.policy.mode==='focus'?'降低单日复习负担，集中巩固。':data.reviewBudget.policy.mode==='balanced'?'按近期学习量稳步安排。':'按近期学习量安排，最多30词。'}} 新词预算保持独立。</p>
    <p v-if="data.reviewBudget&&!data.reviewBudget.left" class="sub">今日推荐复习量已完成，优先继续积累新词；仍可从练习中心手动复习。</p>
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>

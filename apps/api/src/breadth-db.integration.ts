@@ -87,8 +87,8 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
   await db.practiceAttempt.createMany({data:[{id:budgetIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:eight},{id:budgetIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(eight.getTime()+1)},{id:budgetIds[2],wordId:knownWordId,kind:'choice',correct:true,createdAt:eight}]});
   try{
    const after=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
-   assert.equal(after.reviewBudget.goal,20);assert.equal(after.reviewBudget.processed,global.reviewBudget.processed+1);
-   assert.equal(after.reviewBudget.left,Math.max(0,20-after.reviewBudget.processed));
+   assert.equal(after.reviewBudget.goal,global.reviewBudget.goal);assert.deepEqual(after.reviewBudget.policy,global.reviewBudget.policy);assert.equal(after.reviewBudget.processed,global.reviewBudget.processed+1);
+   assert.equal(after.reviewBudget.left,Math.max(0,after.reviewBudget.goal-after.reviewBudget.processed));
    assert.ok(!after.jointReview.reinforcement.includes(tracked.id));assert.ok(!after.jointReview.regular.includes(tracked.id));
   }finally{await db.practiceAttempt.deleteMany({where:{id:{in:budgetIds}}})}
   const frozen=await db.readingQueuePlan.findUniqueOrThrow({where:{id:oldPlan.id}}),duplicateId=randomUUID();

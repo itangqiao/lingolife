@@ -2,6 +2,7 @@ import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,mergeRetentionFailures,type RetentionHit,type Retest,type RetentionMember,type RetentionFailure,jointReviewCandidates,dailyJointReviewBudget} from './reading-plan-retention-rules';
 import {dayWindow} from './breadth-learning';
+import {jointReviewPolicy,type ReviewDay} from './joint-review-budget';
 export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new Date()){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw new BadRequestException('无效阅读计划标识');
  return db.$transaction(async tx=>{
@@ -90,7 +91,7 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
   // All pending risk words, including cooling words, are excluded from ordinary review.
   const excluded=pendingIds.length?Prisma.sql`AND w.id NOT IN (${Prisma.join(pendingIds)})`:Prisma.empty;
   const {date,start}=dayWindow(now);
-  const [ordinary,reviewed]=await Promise.all([tx.$queryRaw<{id:string}[]>(Prisma.sql`
+  const [ordinary,reviewed,history]=await Promise.all([tx.$queryRaw<{id:string}[]>(Prisma.sql`
    SELECT w.id FROM "Word" w LEFT JOIN "ReviewSchedule" s ON s."wordId"=w.id
    WHERE w.mastery <> 'NEW' AND w.meaning ~ '[^[:space:]]'
     AND (s."dueAt" IS NULL OR s."dueAt"<=${now}::timestamp) ${excluded}
@@ -99,8 +100,17 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
   `),tx.$queryRaw<{count:number}[]>(Prisma.sql`
    SELECT COUNT(DISTINCT "wordId")::int AS count FROM "PracticeAttempt"
    WHERE kind='review' AND "createdAt">=${start}::timestamp AND "createdAt"<=${now}::timestamp
+  `),tx.$queryRaw<ReviewDay[]>(Prisma.sql`
+   SELECT COUNT(*)::int AS tested,COUNT(*) FILTER (WHERE correct)::int AS correct
+   FROM (
+    SELECT DISTINCT ON (date_trunc('day',"createdAt"+interval '8 hours'),"wordId")
+      date_trunc('day',"createdAt"+interval '8 hours') AS day,correct
+    FROM "PracticeAttempt" WHERE kind='review' AND "createdAt">=${new Date(start.getTime()-7*86400000)}::timestamp AND "createdAt"<${start}::timestamp
+    ORDER BY date_trunc('day',"createdAt"+interval '8 hours'),"wordId","createdAt",id
+   ) first_reviews GROUP BY day ORDER BY day
   `)]);
-  const reviewBudget={date,...dailyJointReviewBudget(reviewed[0]?.count??0)};
+  const policy=jointReviewPolicy(history);
+  const reviewBudget={date,...dailyJointReviewBudget(reviewed[0]?.count??0,policy.goal),policy};
   return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:summary,reviewBudget,jointReview:jointReviewCandidates(knownEligible,ordinary.map(w=>w.id))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }
