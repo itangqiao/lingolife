@@ -18,6 +18,7 @@ import { readVocabularyTransfer } from './vocabulary-transfer-report';
 import { readWordLifecycle } from './word-lifecycle';
 import { readWordProfile } from './word-profile';
 import {readPersonalCorpus} from './personal-corpus';
+import {readQueueEvidence} from './reading-queue-evidence';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -39,11 +40,16 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const item=initial.items.find(i=>i.id===target.id);
  assert.ok(item);assert.equal(item.title,'未开启测评材料');assert.equal('unknown' in item.coverage,false);
  // Ordinary practice is still available and prevents a later first-exposure claim.
+ const queueCreatedAt=new Date(Date.now()-1000).toISOString();
  const ordinary=await startReadingLab(db,randomUUID(),practice.id,'full');
+ assert.equal((await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]})).items.length,0);
  await assert.rejects(()=>startReadingLab(db,randomUUID(),practice.id,'full',true),/已有开始记录/);
  await lookupReadingLab(db,ordinary.id,'every');await lookupReadingLab(db,ordinary.id,'every');
  const ordinaryInput={readingSeconds:1,answers:practice.questions.map(q=>q.correct)};
  const normal=await finishReadingLab(db,ordinary.id,ordinaryInput);
+ const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]});
+ assert.equal(queueEvidence.items[0]?.source,'lab');assert.equal(queueEvidence.items[0]?.correct,practice.questions.length);
+ assert.equal((await readQueueEvidence(db,{createdAt:new Date().toISOString(),items:[{kind:'lab',id:practice.id}]})).items.length,0);
  assert.equal(normal.correct,practice.questions.length);assert.deepEqual(normal.session.lookups,['every']);assert.equal(normal.scan,null);
  // Competing first starts must serialize; the losing request may not create a session.
  const starts=await Promise.allSettled([startReadingLab(db,randomUUID(),target.id,'scan',true),startReadingLab(db,randomUUID(),target.id,'scan',true)]);
