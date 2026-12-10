@@ -36,10 +36,12 @@ export function remainingAfterSave(drafts:readonly CurationDraft[]):CurationDraf
 export function selectedBankDrafts(entries:readonly DraftEntry[],bankId:string){
   return entries.filter(e=>e.bankId===bankId).flatMap(e=>e.drafts.filter(d=>d.selected).map(d=>({wordId:e.wordId,expectedText:e.text,part:d.part.trim(),meaning:d.meaning.trim(),example:d.example.trim()})));
 }
+const normalizeSenseField=(value:string)=>value.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
+export function draftSenseKey(wordId:string,part:string,meaning:string){return JSON.stringify([wordId,normalizeSenseField(part),normalizeSenseField(meaning)])}
 export function countInvalidSelection(items:ReturnType<typeof selectedBankDrafts>){
   const seen=new Set<string>();let invalid=0;
   for(const item of items){
-    const key=JSON.stringify([item.wordId,item.part,item.meaning]);
+    const key=draftSenseKey(item.wordId,item.part,item.meaning);
     if(!item.part||!item.meaning||item.part.length>100||item.meaning.length>2000||item.example.length>4000||seen.has(key))invalid++;
     seen.add(key);
   }
@@ -59,7 +61,7 @@ export function deselectDraftAt(drafts:readonly CurationDraft[],index:number,exp
 
 export type PasteTarget={wordId:string;text:string;drafts:readonly CurationDraft[];existing:readonly {part:string;meaning:string}[]};
 export type PasteRow={line:number;word:string;wordId:string;draft:CurationDraft};
-export type PasteIssue={line:number;word:string;reason:string};
+export type PasteIssue={line:number;word:string;reason:string;kind?:'duplicate'};
 export function pasteHeadwords(raw:string,maxRows=100):string[]{
   const lines=raw.replace(/^\uFEFF/u,'').split(/\r\n|\n|\r/u).filter(l=>l.trim());
   if(lines.length>maxRows)return [];
@@ -79,18 +81,18 @@ export function planDraftPaste(raw:string,targets:readonly PasteTarget[],maxRows
   if(lines.length>maxRows)return {rows:[],issues:[],overflow:true};
   const rows:PasteRow[]=[],issues:PasteIssue[]=[];
   const seen=new Set<string>();
-  const key=(id:string,part:string,meaning:string)=>JSON.stringify([id,part.trim(),meaning.trim()]);
+  const key=draftSenseKey;
   for(const target of targets)for(const d of [...target.drafts,...target.existing])seen.add(key(target.wordId,d.part,d.meaning));
   for(const line of lines){
     const fields=line.text.split('\t').map(s=>s.trim());
     const [word='',part='',meaning='',example='']=fields;
-    const reject=(reason:string)=>issues.push({line:line.line,word,reason});
+    const reject=(reason:string,kind?:PasteIssue['kind'])=>issues.push({line:line.line,word,reason,...(kind?{kind}:{})});
     if(fields.length<3||fields.length>4||!word||!part||!meaning){reject('需要单词、词性、具体释义三列，例句为可选第四列');continue}
     if(word.length>200||part.length>100||meaning.length>2000||example.length>4000){reject('字段超过长度限制');continue}
     const matches=targets.filter(t=>t.text===word);
     if(matches.length!==1){reject(matches.length?'当前词库词头有歧义':'当前词库没有精确匹配词条');continue}
     const target=matches[0],fingerprint=key(target.wordId,part,meaning);
-    if(seen.has(fingerprint)){reject('与已有义项、草稿或本次粘贴重复');continue}
+    if(seen.has(fingerprint)){reject('与已有义项、草稿或本次粘贴重复','duplicate');continue}
     seen.add(fingerprint);
     rows.push({line:line.line,word,wordId:target.wordId,draft:{part,meaning,example,selected:false}});
   }

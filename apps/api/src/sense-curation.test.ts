@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, dictionaryCurationCandidates } from './sense-curation';
+import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, newCurationItems, dictionaryCurationCandidates } from './sense-curation';
 
 const source={title:'Reference',version:'2026',sourceUrl:'https://example.org',attribution:'Example attribution'};
 test('reference suggestions require exact normalized headwords and retain source-specific levels',()=>{
@@ -61,4 +61,11 @@ test('dictionary parsing caps interactive candidates but allows exhaustive audit
  const translation=Array.from({length:25},(_,i)=>'n. 释义'+i).join('\n');
  assert.equal(dictionaryCurationCandidates(translation,'s').length,20);
  assert.equal(dictionaryCurationCandidates(translation,'s',{uncapped:true}).length,25);
+});
+
+test('normalized duplicate guard preserves stored fingerprints and distinct senses',()=>{
+ assert.throws(()=>normalizeCurationItems([{wordId:'w',part:'n.',meaning:'a  plan'},{wordId:'w',part:'Ｎ．',meaning:'A plan'}]),/重复/);
+ const rows=normalizeCurationItems([{wordId:'w',part:'Ｎ．',meaning:'计划'},{wordId:'w',part:'v.',meaning:'计划'},{wordId:'w',part:'n.',meaning:'方案'}]);
+ assert.deepEqual(newCurationItems(rows,[{wordId:'w',part:'n.',meaning:'计划'}]),rows.slice(1));
+ assert.equal(rows[0].fingerprint,createHash('sha256').update(JSON.stringify(['Ｎ．','计划'])).digest('hex'));
 });

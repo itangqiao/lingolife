@@ -1,3 +1,4 @@
+import {curationSenseKey} from './sense-curation';
 import { validateQueueExample } from './personal-sense-examples';
 type Item={wordId:string;part:string;meaning:string;example:string};
 type Word={id:string;text:string;personalSenses:readonly {part:string;meaning:string;archivedAt:Date|null}[]};
@@ -9,7 +10,8 @@ export function inspectCurationQuality(items:readonly Item[],words:readonly Word
   const word=byId.get(item.wordId);
   if(!word)throw Error('部分词条不属于当前词库');
   const issues:{code:QualityCode;message:string}[]=[];
-  const exact=word.personalSenses.find(s=>s.part===item.part&&s.meaning===item.meaning);
+  const key=curationSenseKey(item.wordId,item.part,item.meaning);
+  const exact=word.personalSenses.find(s=>curationSenseKey(item.wordId,s.part,s.meaning)===key);
   if(exact)issues.push(exact.archivedAt?{code:'archived',message:'相同义项已归档；保存将跳过，请在义项库恢复或另建不同义项。'}:{code:'existing',message:'相同义项已存在；保存将跳过。'});
   const p=comparable(item.part),m=comparable(item.meaning);
   if(!exact&&p&&m&&[...word.personalSenses,...items.filter((other,i)=>i!==index&&other.wordId===item.wordId)].some(s=>comparable(s.part)===p&&comparable(s.meaning)===m))issues.push({code:'near-duplicate',message:'与其他义项的词性和释义仅有标点、空格或大小写差异，请核对。'});
