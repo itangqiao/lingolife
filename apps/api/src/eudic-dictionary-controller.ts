@@ -1,5 +1,6 @@
 import {BadGatewayException,BadRequestException,Body,Controller,Post,ServiceUnavailableException,HttpException,HttpStatus} from '@nestjs/common';
-import {explainUrl,lookupTerm,parseExplain} from './eudic-explain';
+import {explainUrl,lookupTerm,parseExplain,type EudicEntry} from './eudic-explain';
+import {InFlightLookup} from './eudic-inflight';
 import {EudicQuota,retryAfterMs} from './eudic-quota';
 const limit=256*1024;
 async function limitedJson(response:Response):Promise<unknown>{
@@ -13,12 +14,16 @@ async function limitedJson(response:Response):Promise<unknown>{
 @Controller('dictionary/eudic')
 export class EudicDictionaryController {
  private readonly quota=new EudicQuota();
+ private readonly inFlight=new InFlightLookup<{entry:EudicEntry}>();
  @Post('lookup')
  async lookup(@Body() body:unknown){
   const word=lookupTerm(body&&typeof body==='object'&&'word' in body?body.word:undefined);
   if(!word)throw new BadRequestException('请输入有效的英文单词或短语（最多 100 字符）');
   const authorization=process.env.LINGO_EUDIC_AUTHORIZATION?.trim();
   if(!authorization||!/^NIS [^\r\n]+$/.test(authorization))throw new ServiceUnavailableException('请在服务端 .env 配置 LINGO_EUDIC_AUTHORIZATION 后重启服务');
+  return this.inFlight.run(word,()=>this.fetchEntry(word,authorization));
+ }
+ private async fetchEntry(word:string,authorization:string){
   const slot=this.quota.acquire(Date.now());
   if(!slot.ok)throw new HttpException('查询频率保护，请约 '+Math.ceil(slot.retryMs/1000)+' 秒后重试',HttpStatus.TOO_MANY_REQUESTS);
   try{
