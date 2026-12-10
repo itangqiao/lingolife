@@ -23,6 +23,7 @@ import { attachStoryOutput } from './studio-production-output';
 import { studioCoverage } from './studio-coverage';
 import { studioUsage } from './studio-usage';
 import { studioEfficiency } from './studio-efficiency';
+import { studioHealth, healthDetail } from './studio-health';
 import { lifecycleCatalog, lifecycleDetail, transitionStoryReview, compareStoryVersions } from './studio-lifecycle';
 import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './studio-repair-batch';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
@@ -70,6 +71,8 @@ export class StoryCmsController{
  @Get('coverage') coverage(){return studioCoverage(this.db)}
  @Get('usage') usage(@Query('window') window:unknown){return studioUsage(this.db,window)}
  @Get('efficiency') efficiency(@Query('window') window:unknown){return studioEfficiency(this.db,window)}
+ @Get('health') health(){return studioHealth(this.db)}
+ @Get('health/:rule') healthRule(@Param('rule') rule:string,@Query('page') page:unknown){return healthDetail(this.db,rule,page)}
  @Get('production/suggestions') productionPlan(){return productionSuggestions(this.db)}
  @Post('production/adopt') adoptProduction(@Body() raw:unknown){return adoptProductionTasks(this.db,raw)}
  @Get('production/tasks') productionTasks(@Query('state') state:unknown,@Query('page') page:unknown){return listProductionTasks(this.db,state,page)}

@@ -13,6 +13,8 @@ import ContentStudioProduction from './ContentStudioProduction.vue';
 import ContentStudioCoverage from './ContentStudioCoverage.vue';
 import ContentStudioUsage from './ContentStudioUsage.vue';
 import ContentStudioEfficiency from './ContentStudioEfficiency.vue';
+import ContentStudioHealth from './ContentStudioHealth.vue';
+import type {HealthTarget} from './studio-health-types';
 import type { UsageTarget } from './studio-usage-types';
 import type { ProductionTarget,ProductionTask } from './studio-production-types';
 import { buildProductionBrief } from './studio-production-brief';
@@ -219,6 +221,15 @@ function attachProductionStory(){
 }
 const coverageTarget=ref<{rowId:string;level:string}|null>(null);
 const usageTarget=ref<{id:string;domain:string}|null>(null);
+function openHealthTarget(t:HealthTarget){
+ if(busy.value||assistantBusy.value||cardLocked.value)return;
+ if(t.type==='word'&&t.extra){changeTab('relations');findRelations(t.extra);return}
+ if(t.type==='story'&&t.extra){openLifecycleRevision(t.id,t.extra);return}
+ if(t.type==='reading'){changeTab('quality');return}
+ if(t.type==='assets'){changeTab('assets');return}
+ if(t.type==='bank'){openBankCards(t.id);return}
+ if(t.type==='dictionary')openSearchHit({id:t.id,kind:'dictionary',title:'',subtitle:'',excerpt:'',target:{type:'dictionary',id:t.id}})
+}
 function openUsageTarget(t:UsageTarget){
  if(t.type==='story'&&t.extra){openLifecycleRevision(t.id,t.extra);return}
  if(t.type==='training'&&t.extra){openSearchHit({id:t.id,kind:'training',title:'',subtitle:'',excerpt:'',target:{type:'training',id:t.id,extra:t.extra}});return}
@@ -305,6 +316,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
+ <ContentStudioHealth v-else-if="tab==='health'" :disabled="busy||assistantBusy" @open="openHealthTarget" @navigate="changeTab"/>
  <ContentStudioEfficiency v-else-if="tab==='efficiency'" :disabled="busy||assistantBusy" @navigate="changeTab"/>
  <ContentStudioUsage v-else-if="tab==='usage'" :disabled="busy||assistantBusy" :target="usageTarget" @open="openUsageTarget" @navigate="changeTab"/>
  <ContentStudioCoverage v-else-if="tab==='coverage'" :disabled="busy||assistantBusy" :target="coverageTarget" @navigate="changeTab"/>
