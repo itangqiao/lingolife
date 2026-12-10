@@ -8,15 +8,16 @@ import {decodeJointPlanStore,type JointPlanStore,type ArchivedJointPlan} from '.
 import JointPlanHistory from './JointPlanHistory.vue';
 import LearningTrend from './LearningTrend.vue';
 import {planJointLearning,type JointReview} from './joint-learning';
-import {readReviewTiming,reviewPace} from './review-timing';
+import {readReviewTiming,reviewPace,selectReviewPace,type ReviewPace} from './review-timing';
 import {REVIEW_GOAL_KEY,reviewGoals,decodeReviewGoal,effectiveReviewBudget,type ReviewGoal} from './review-goal';
 import {useRouter} from 'vue-router';
 const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean;sprintTargets?:Record<number,number>}>(),{blocked:false});
 const router=useRouter();
 const panel=ref<HTMLDetailsElement|null>(null);
-type Summary={observationCandidates?:{id:string;days:number;end:string}[];jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number;policy?:{mode:'baseline'|'focus'|'balanced'|'steady';activeDays:number;tested:number;correct:number;rate:number|null;median:number|null}};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
+type Summary={reviewPace?:ReviewPace;observationCandidates?:{id:string;days:number;end:string}[];jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number;policy?:{mode:'baseline'|'focus'|'balanced'|'steady';activeDays:number;tested:number;correct:number;rate:number|null;median:number|null}};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
 const data=ref<Summary|null>(null),loading=ref(false),error=ref('');let epoch=0;
-const pace=ref(reviewPace([],Date.now())),timingUnavailable=ref(false);
+const localPace=ref(reviewPace([],Date.now())),timingUnavailable=ref(false);
+const pace=computed(()=>selectReviewPace(data.value?.reviewPace,localPace.value));
 const reviewGoal=ref<ReviewGoal>('auto'),goalError=ref('');
 function readGoal(){try{reviewGoal.value=decodeReviewGoal(localStorage.getItem(REVIEW_GOAL_KEY));goalError.value=''}catch{reviewGoal.value='auto';goalError.value='本机策略设置不可读取，采用自动配额。'}}
 function changeGoal(e:Event){
@@ -28,7 +29,7 @@ function changeGoal(e:Event){
 }
 function goalStorage(e:StorageEvent){if(e.key===null||e.key===REVIEW_GOAL_KEY)readGoal()}
 const budget=computed(()=>data.value?.reviewBudget?effectiveReviewBudget(data.value.reviewBudget,reviewGoal.value):null);
-function refreshPace(){try{pace.value=reviewPace(readReviewTiming(localStorage),Date.now());timingUnavailable.value=false}catch{pace.value=reviewPace([],Date.now());timingUnavailable.value=true}}
+function refreshPace(){try{localPace.value=reviewPace(readReviewTiming(localStorage),Date.now());timingUnavailable.value=false}catch{localPace.value=reviewPace([],Date.now());timingUnavailable.value=true}}
 const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,budget.value?.left??0,pace.value.seconds):null);
 const jointObservationCount=computed(()=>{const ids=new Set(data.value?.observationCandidates?.map(w=>w.id)??[]);return joint.value?.ids.filter(id=>ids.has(id)).length??0});
 const snapshot=ref<JointSnapshot|null>(null),progress=ref<JointProgress|null>(null),progressBusy=ref(false),progressError=ref('');
@@ -38,7 +39,7 @@ const timingSyncBusy=ref(false),timingSyncMessage=ref('');
 async function syncTiming(){
  if(timingSyncBusy.value||props.blocked||planBusy.value||progressBusy.value||resuming.value)return;
  timingSyncBusy.value=true;timingSyncMessage.value='';
- try{const r=await syncLocalActiveTiming(localStorage);timingSyncMessage.value='新增 '+r.saved+' 条，已存在 '+r.existing+' 条，未匹配 '+r.unmatched+' 条，冲突保留服务器 '+r.conflicting+' 条。';await syncPlan()}
+ try{const r=await syncLocalActiveTiming(localStorage);timingSyncMessage.value='新增 '+r.saved+' 条，已存在 '+r.existing+' 条，未匹配 '+r.unmatched+' 条，冲突保留服务器 '+r.conflicting+' 条。';await syncPlan();await load()}
  catch{timingSyncMessage.value='部分计时可能已同步，本机样本保留，可安全重试。'}finally{timingSyncBusy.value=false}
 }
 const snapshotReadable=ref(false),resuming=ref(false),history=ref<ArchivedJointPlan[]>([]);
@@ -100,7 +101,7 @@ async function savePlan(){
  const token=++planEpoch;planBusy.value=true;progressError.value='';
  try{
   const latest=await load();if(token!==planEpoch||!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined||!snapshotUnchanged(raw))return;
-  const next=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,pace.value.seconds);
+  const next=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,selectReviewPace(latest.reviewPace,localPace.value).seconds);
   const plan=decodeJointSnapshot(JSON.stringify({version:1,since:latest.asOf,total:next.total,sprintMinutes:next.sprintMinutes,sprintTarget:next.sprintMinutes?props.sprintTargets?.[next.sprintMinutes]??0:0,ids:next.ids,reinforcement:next.reinforcement,secondsPerWord:next.secondsPerWord}));
   if(!plan)throw Error('暂无计划');
   const saved=await serverPlan({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'save',expectedRevision,plan})});
@@ -151,7 +152,7 @@ async function load(){
 async function startJoint(){
  if(props.blocked||loading.value||progressBusy.value||resuming.value||props.minutes===undefined)return;
  const latest=await load();if(!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined)return;
- const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,pace.value.seconds);
+ const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,selectReviewPace(latest.reviewPace,localPace.value).seconds);
  if(plan.ids.length)await router.push({name:'practice',query:{reviewWords:plan.ids}});
 }
 async function start(){
@@ -204,10 +205,10 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>
     <p v-if="jointObservationCount" class="sub">含 {{jointObservationCount}} 个即将失去延迟回忆观察机会的到期词，优先填补开放窗口；与常规复习共享原有配额。</p>
-    <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.measured?'（本机实测样本与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>
+    <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.source==='server'?'（跨设备实测与缓冲）':pace.source==='local'?'（本机实测与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>
     <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>
     <p v-if="joint.unusedReviewMinutes>0" class="sub">余下约 {{joint.unusedReviewMinutes.toFixed(1)}} 分钟可用于阅读。每次点击重新核对候选；这是本次建议分配，实际复习时间和新词数量以学习记录为准。</p>
-    <p class="sub">近7天本机 {{pace.samples}} 个不同词条有效计时样本，累计 {{pace.minutes}} 分钟。{{timingUnavailable?'本机样本暂不可读取。':pace.measured?'使用较慢四分位耗时加20%缓冲。':'至少10个不同词且累计120秒后使用个人估计。'}}计时仅覆盖词卡作答前台活动，实际总用时仍可能更长。</p>
+    <p class="sub">近7天{{pace.source==='local'?'本机':data.reviewPace?'服务器':'本机'}} {{pace.samples}} 个不同词条有效计时样本，累计 {{pace.minutes}} 分钟。{{pace.measured?'使用较慢四分位耗时加20%缓冲。':'至少10个不同词且累计120秒后使用个人估计。'}}<template v-if="timingUnavailable&&pace.source!=='server'"> 本机样本暂不可读取。</template>计时仅覆盖词卡作答前台活动，实际总用时仍可能更长。</p>
     <p class="sub">常规复习覆盖全部个人词库的已认识词，优先开放且尚未观察的延迟回忆窗口；其余按到期顺序安排。风险词冷却期间暂缓进入本联合批次。独立速览、普通复习和补强仍可使用。</p>
    </section>
    <p class="sub">最近 {{data.scope.scanned}} / {{data.scope.total}} 份归档 · {{data.scope.supported}} 份有完整证据 · {{data.scope.cohort}} 个不同词条。<template v-if="data.scope.legacy"> {{data.scope.legacy}} 份旧归档缺完整证据。</template></p>

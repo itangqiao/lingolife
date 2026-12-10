@@ -123,6 +123,9 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
    assert.equal((await syncActiveSamples(db,[{...timedSample,milliseconds:24000}])).conflicting,1);
    assert.equal((await syncActiveSamples(db,[{...timedSample,id:budgetIds[2],wordId:knownWordId}])).unmatched,1);
    await assert.rejects(()=>syncActiveSamples(db,[{...timedSample,milliseconds:0}]),/无效计时样本/);
+   const timedPace=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
+   assert.equal(timedPace.reviewPace.samples,after.reviewPace.samples+1);
+   assert.equal(timedPace.reviewPace.minutes,Math.round((after.reviewPace.minutes+0.2)*10)/10);
    const timedTrend=await readLearningTrend(db,trendAt);
    assert.equal(timedTrend.periods[0].timing.review.timed,trendAfter.periods[0].timing.review.timed+1);
    assert.equal(timedTrend.periods[0].timing.review.milliseconds,trendAfter.periods[0].timing.review.milliseconds+12000);

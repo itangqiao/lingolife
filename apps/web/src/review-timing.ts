@@ -39,3 +39,8 @@ export function reviewPace(samples:readonly ReviewTimingSample[],now:number){
  const seconds=measured?Math.max(10,Math.ceil(sorted[Math.ceil(sorted.length*.75)-1]/1000*1.2)):fallbackReviewSeconds;
  return {seconds,measured,samples:rows.length,minutes:Math.round(ms/6000)/10,accuracy:rows.length?Math.round(rows.filter(s=>s.correct).length/rows.length*1000)/10:null};
 }
+
+export type ReviewPace=ReturnType<typeof reviewPace>;
+export function selectReviewPace(server:ReviewPace|undefined,local:ReviewPace){
+ return server?.measured?{...server,source:'server' as const}:local.measured?{...local,source:'local' as const}:{...(server??local),source:'baseline' as const};
+}
