@@ -6,7 +6,7 @@ import {chatRequestId} from './chat-compose';
 import {api} from './vocabulary-state';
 import type {ReadingAttemptInput} from './studio-reading-attempt-rules';
 const props=defineProps<{documentId:string;level:CreationLevel;candidate:unknown;readingStats:()=>Pick<ReadingAttemptInput,'activeSeconds'|'lookupClicks'>}>();
-const emit=defineEmits<{busy:[value:boolean];resetTimer:[]}>();
+const emit=defineEmits<{busy:[value:boolean];resetTimer:[];beginQuiz:[]}>();
 const report=computed(()=>reviewStudioCandidate(JSON.stringify(props.candidate),'reading',props.level));
 type Result={id:string;createdAt:string;correct:number;total:number;mainIdea:string;activeSeconds:number|null;lookupClicks:number|null;wordCount:number;wpm:number|null;results:{correct:boolean;answer:number;explanation:string}[]};
 type History={count:number;best:number|null;correct:number;total:number;activeSeconds:number|null;lookupClicks:number|null;recent:Omit<Result,'results'|'mainIdea'>[]};
@@ -14,7 +14,8 @@ const answers=ref<Record<number,number>>({}),result=ref<Result|null>(null),pendi
 const complete=computed(()=>!!report.value.candidate&&report.value.candidate.questions.every((_,i)=>answers.value[i]!==undefined));
 function allowLeave(){return !busy.value&&(!!result.value||!Object.keys(answers.value).length||window.confirm('放弃未提交或待重试的答案？已保存成绩仍会保留。'))}
 function hasUnsaved(){return busy.value||!result.value&&Object.keys(answers.value).length>0}
-defineExpose({allowLeave,hasUnsaved});
+function hasResult(){return !!result.value}
+defineExpose({allowLeave,hasUnsaved,hasResult});
 const path=()=>'/reading/'+encodeURIComponent(props.documentId)+'/studio-attempts';
 async function loadHistory(){historyError.value='';try{history.value=await api<History>(path())}catch(e){historyError.value=e instanceof Error?e.message:'历史读取失败'}}
 onMounted(()=>void loadHistory());
@@ -32,7 +33,7 @@ function time(seconds:number|null){return seconds===null?'未计时':Math.floor(
 <section v-if="report.candidate" class="panel studio-reading-practice">
  <h2>阅读理解 · {{level}}</h2><p class="sub">文章版本绑定 · 服务端判分 · 成绩保存至数据库。建议阅读前使用正文上方的计时工具，进入答题前结束计时。</p>
  <details><summary>目标词汇</summary><p v-for="v in report.candidate.vocabulary" :key="v.text"><strong>{{v.text}}</strong> · {{v.meaning}}</p></details>
- <article v-for="(q,i) in report.candidate.questions" :key="i"><h3>{{i+1}}. {{q.prompt}}</h3><label v-for="(option,j) in q.options" :key="j" class="answer-option"><input v-model="answers[i]" type="radio" :name="'studio-q-'+i" :value="j" :disabled="busy||!!pending||!!result">{{option}}</label><p v-if="result" class="sub">{{result.results[i].correct?'正确':'答错'}} · 正确答案：{{q.options[result.results[i].answer]}} · {{result.results[i].explanation}}</p></article>
+ <article v-for="(q,i) in report.candidate.questions" :key="i"><h3>{{i+1}}. {{q.prompt}}</h3><label v-for="(option,j) in q.options" :key="j" class="answer-option"><input v-model="answers[i]" type="radio" :name="'studio-q-'+i" :value="j" :disabled="busy||!!pending||!!result" @change="emit('beginQuiz')">{{option}}</label><p v-if="result" class="sub">{{result.results[i].correct?'正确':'答错'}} · 正确答案：{{q.options[result.results[i].answer]}} · {{result.results[i].explanation}}</p></article>
  <button v-if="!result" type="button" :disabled="busy||!complete" @click="submit">{{pending?'重试保存答案':'提交答案'}}</button>
  <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="pending&&!busy" class="sub">答案和计时快照已锁定，重试使用同一标识。</p>
  <template v-if="result"><p role="status">正确 {{result.correct}} / {{result.total}} · {{Math.round(100*result.correct/result.total)}}%</p><p class="sub">计时 {{time(result.activeSeconds)}} · 全文估算速度 {{result.wpm??'—'}} 词/分钟 · 查词点击 {{result.lookupClicks??'—'}}</p><p>主旨：{{result.mainIdea}}</p><button type="button" class="quiet" :disabled="busy" @click="retry">重新练习</button></template>
