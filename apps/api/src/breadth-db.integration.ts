@@ -87,6 +87,10 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  assert.equal((await personalSenseDiagnostics(db)).readingRecognition.summary.observed,0);
  assert.equal(await db.readingSenseRecognition.count({where:{sessionId:ordinary.id}}),1);
  // Remove only the synthetic fixtures so existing later aggregate assertions stay unchanged.
+ const historicalRecognition=(await readVocabularyMilestones(db)).readingSenseHistory;
+ assert.equal(historicalRecognition.periods[0].versions,1);
+ assert.equal(historicalRecognition.periods[0].pairs,1);
+ assert.equal(historicalRecognition.periods[0].recognized,1);
  await db.readingSenseRecognition.deleteMany({where:{sessionId:ordinary.id}});
  await db.wordSense.delete({where:{id:learnedSense.id}});
  const linkedEncounter=await db.vocabularyEncounter.findUniqueOrThrow({where:{id:hash(JSON.stringify(['reading-lab',ordinary.id,tracked.id]))}});
