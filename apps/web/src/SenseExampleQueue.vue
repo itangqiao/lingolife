@@ -7,7 +7,7 @@ type Item={id:string;wordId:string;part:string;meaning:string;reviewVersion:numb
 type Queue={total:number;items:Item[];candidateScanLimited:boolean};
 const opened=ref(false),busy=ref(false),error=ref(''),notice=ref(''),queue=ref<Queue|null>(null),active=ref<Item|null>(null),example=ref('');
 const dirty=computed(()=>!!example.value.trim());
-function allowLeave(){return !busy.value}
+function allowLeave(){return !busy.value&&(!dirty.value||window.confirm('离开会放弃未保存的例句，确定离开？'))}
 function hasUnsavedWork(){return busy.value||dirty.value}
 function guardUnload(event:BeforeUnloadEvent){if(hasUnsavedWork()){event.preventDefault();event.returnValue=''}}
 onMounted(()=>window.addEventListener('beforeunload',guardUnload));

@@ -5,7 +5,7 @@ type Word={id:string;text:string;meaning:string;example:string};type Bank={id:st
 const props=defineProps<{banks:Bank[];current:string|null}>();const emit=defineEmits<{back:[];refresh:[]}>();const index=ref(0),answer=ref(''),error=ref(''),busy=ref(false);const bank=computed(()=>props.banks.find(b=>b.id===props.current));const word=computed(()=>bank.value?.words[index.value%(bank.value?.words.length||1)]);
 const original=ref(''),loading=ref(false);
 let loadVersion=0;
-watch(()=>[word.value?.id,index.value] as const,async ([id])=>{
+watch([()=>word.value?.id,index],async ([id])=>{
  const version=++loadVersion;answer.value='';original.value='';error.value='';loading.value=!!id;
  if(!id)return;
  try{

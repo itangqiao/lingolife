@@ -35,6 +35,9 @@ def intercept(route):
     if (url.scheme, url.netloc) != ORIGIN:
         route.abort()
         return
+    if request.method == "POST" and url.path == "/api/practice/collocation-composition":
+        route.fulfill(status=200, json={"item": {"id":"fixture-composition","support":"full","title":"Fixture","level":"B1","mode":"general","guidance":[],"prompt":"Write a paragraph","targets":[{"phrase":"handle it","meaning":"处理"}]}})
+        return
     if request.method not in ("GET", "HEAD"):
         writes.append(f"{request.method} {url.path}")
         route.fulfill(status=405, json={"message": "Smoke test blocks all writes"})
@@ -142,6 +145,31 @@ def run(browser):
         expect(page.locator("#bank-management")).to_have_attribute("open", "")
         expect(page.locator("#bank-management").get_by_role("heading", name="我的词库", exact=True)).to_be_visible()
         print("PASS direct management anchor opens collapsed section")
+
+        page.get_by_role("button", name="＋ 手动添加", exact=True).click()
+        bank_draft = page.locator("#word-editor").get_by_label("单词或短语")
+        bank_draft.fill("cached bank draft")
+        sidebar(page, "学习首页").click()
+        path_is(page, "/dashboard")
+        assert page.evaluate("!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))")
+        sidebar(page, "目标词库").click()
+        expect(bank_draft).to_have_value("cached bank draft")
+        print("PASS cached bank draft remains protected outside the bank view")
+
+        page.get_by_role("button", name="取消", exact=True).click()
+        page.goto(BASE + "/practice")
+        quiz = page.get_by_role("region", name="义项辨析和语境填空")
+        quiz.get_by_label("练习方式").select_option("collocation-production")
+        quiz.get_by_role("button", name="多词块综合表达").click()
+        quiz.get_by_role("button", name="开始综合表达").click()
+        composition = quiz.get_by_label("综合英文表达")
+        composition.fill("I can handle it carefully.")
+        assert page.evaluate("!window.dispatchEvent(new Event('beforeunload',{cancelable:true}))")
+        page.once("dialog", dismiss)
+        sidebar(page, "故事阅读").click()
+        path_is(page, "/practice")
+        expect(composition).to_have_value("I can handle it carefully.")
+        print("PASS nested expression is protected on unload and cancelled navigation")
 
         assert not writes, f"Unexpected writes blocked: {writes}"
         assert not errors, f"Browser runtime errors: {errors}"

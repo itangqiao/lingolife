@@ -74,13 +74,15 @@ function next(){if(!feedback.value||busy.value)return;index.value++;resetQuestio
 function back(){if(busy.value)return;if(mode.value==='quiz'&&question.value&&!window.confirm('结束当前练习？已提交记录仍会保留。'))return;emit('back')}
 onMounted(async()=>{try{await load()}catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{loading.value=false}});
 onUnmounted(()=>{active=false});
-function hasUnsavedWork(){return busy.value||!!editing.value||mode.value==='quiz'&&!!question.value&&!feedback.value}
-function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开当前练习？已提交记录会保留，未完成内容将丢失。'))}
+const formationPanel=ref<InstanceType<typeof WordFormationPanel>|null>(null);
+function ownUnsaved(){return busy.value||!!editing.value||mode.value==='quiz'&&!!question.value}
+function hasUnsavedWork(){return ownUnsaved()||!!formationPanel.value?.hasUnsavedWork()}
+function allowLeave(){return !busy.value&&(!ownUnsaved()||window.confirm('离开当前练习？已提交记录会保留，未完成内容将丢失。'))&&(formationPanel.value?.allowLeave()??true)}
 defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
 <SemanticContrastPanel v-if="semanticOpen" :initial-group="semanticGroup" @back="semanticOpen=false"/>
-<WordFormationPanel v-else-if="formationOpen" @back="formationOpen=false;void refresh()"/>
+<WordFormationPanel ref="formationPanel" v-else-if="formationOpen" @back="formationOpen=false;void refresh()"/>
 <VocabularyGraphPanel v-else-if="graphOpen" :initial-word="graphWord" :allow-practice="!word" @back="graphOpen=false" @family="fromGraph" @semantic="showSemantic"/>
 <section v-else class="family-panel" :class="{'panel':!word}" aria-label="词族学习">
  <div class="section-title"><div><h2>{{word?'关联词族':'词族学习工作台'}}</h2><p class="sub">同一词族中的派生词与部分分词形容词，各自保留独立释义、词性和掌握记录。</p></div><button v-if="!word" type="button" class="quiet" :disabled="busy" @click="back">返回练习中心</button></div>

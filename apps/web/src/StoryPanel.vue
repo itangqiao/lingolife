@@ -53,7 +53,7 @@ function selectGroup(group:StoryNavigationGroup){if(activeGroup.value.id!==group
 function changeLevel(event:Event){const select=event.target as HTMLSelectElement;switchLevel(select.value);select.value=level.value}
 function resumeChapter(chapterId:string){const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
 const sentenceCaptures=ref<InstanceType<typeof ReadingSentenceCapture>[]>([]);
-const modulePanel=ref<{allowLeave:()=>boolean;hasUnsavedWork?:()=>boolean}|null>(null);
+const modulePanel=ref<{allowLeave:()=>boolean;hasUnsavedWork:()=>boolean}|null>(null);
 function allowLeave(){
  if(busy.value||recallSaving.value||wordSaving.value||!sentenceCaptures.value.every(panel=>panel.allowLeave()))return false;
  if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null)&&!window.confirm('离开本章？未提交的答案不会保存。'))return false;
@@ -65,7 +65,7 @@ function goDestination(d:StoryDestination,source:'content'|'navigation'='content
  const token=source==='navigation'?navigationScrollRequest.request(router.resolve(target).fullPath,{top:window.scrollY,left:window.scrollX}):null;
  void router.push(target).then(failure=>{if(failure&&token)navigationScrollRequest.clear(token)}).catch(()=>{if(token)navigationScrollRequest.clear(token)});
 }
-function hasUnsavedWork(){return busy.value||recallSaving.value||wordSaving.value||!!(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))||!!modulePanel.value?.hasUnsavedWork?.()||sentenceCaptures.value.some(panel=>panel.hasUnsavedWork())}
+function hasUnsavedWork(){return busy.value||recallSaving.value||wordSaving.value||!!(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))||!!modulePanel.value?.hasUnsavedWork()||sentenceCaptures.value.some(panel=>panel.hasUnsavedWork())}
 defineExpose({allowLeave,hasUnsavedWork});
 let audioToken=0;
 function readerStorage(){try{return window.localStorage}catch{return null}}

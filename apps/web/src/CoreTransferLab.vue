@@ -30,7 +30,7 @@ function next(){if(!result.value)return;index.value++;prepare();if(!current.valu
 function allowLeave(){return !busy.value&&(!active.value||!current.value||result.value!==null||selected.value===null||window.confirm('离开迁移练习？已提交答案将保留。'))}
 function stop(){if(!allowLeave())return;active.value=false;queue.value=[];prepare();void load()}
 watch(()=>[props.level,props.mode],()=>{active.value=false;queue.value=[];catalog.value=null;prepare();void load()});onMounted(()=>void load());onUnmounted(()=>epoch++);
-defineExpose({allowLeave});
+defineExpose({allowLeave,hasUnsavedWork:()=>busy.value||!!(active.value&&current.value&&result.value===null&&selected.value!==null)});
 </script>
 <template>
 <section class="transfer-lab">

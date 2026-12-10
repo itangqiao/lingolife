@@ -27,7 +27,8 @@ const eligible=computed(()=>{const n=speechTokens(current.value?.text||'').lengt
 function pause(){playEpoch++;internalSeek=null;segment.value=false;media.value?.pause();playing.value=false;stopFrame()}
 function stopFrame(){if(frame!==null){cancelAnimationFrame(frame);frame=null}}
 function resetExercise(){input.value='';result.value=null;heard.value=false;showText.value=false}
-function confirmReset(){return !captureBusy.value&&((!attempts.value.length&&!input.value.trim())||window.confirm('更换材料会清空当前会话练习记录，建议先导出。继续？'))}
+const capturePanel=ref<InstanceType<typeof MediaVocabularyPanel>|null>(null);
+function confirmReset(){return !captureBusy.value&&(capturePanel.value?.allowLeave()??true)&&((!attempts.value.length&&!input.value.trim())||window.confirm('更换材料会清空当前会话练习记录，建议先导出。继续？'))}
 function clearMedia(){loadEpoch++;pause();if(mediaUrl.value)URL.revokeObjectURL(mediaUrl.value);mediaUrl.value='';mediaName.value='';time.value=0;duration.value=0}
 async function pickMedia(event:Event){
  const element=event.target as HTMLInputElement,file=element.files?.[0];element.value='';
@@ -55,7 +56,7 @@ async function pickSubtitle(event:Event){
 }
 function loaded(){const m=media.value;if(!m)return;duration.value=m.duration;time.value=m.currentTime;m.playbackRate=rate.value;if(!Number.isFinite(m.duration))error.value='无法获取有限媒体时长，片段播放暂不可用。'}
 function choose(cue:SubtitleCue){
- if(captureBusy.value||selected.value===cue.id)return;
+ if(captureBusy.value||selected.value===cue.id||!(capturePanel.value?.allowLeave()??true))return;
  if(input.value.trim()&&!result.value&&!window.confirm('切换片段会丢弃未提交听写，继续？'))return;
  pause();selected.value=cue.id;resetExercise();
 }
@@ -111,7 +112,8 @@ function exportSession(){
 }
 function back(){if(!confirmReset())return;emit('back')}
 onUnmounted(()=>{disposed=true;loadEpoch++;clearMedia()});
-function hasUnsavedWork(){return captureBusy.value||!!attempts.value.length||!!input.value.trim()}
+function setShowText(event:Event){const control=event.target as HTMLInputElement;if(!control.checked&&!result.value&&!(capturePanel.value?.allowLeave()??true)){control.checked=true;return}showText.value=control.checked}
+function hasUnsavedWork(){return captureBusy.value||!!capturePanel.value?.hasUnsavedWork()||!!attempts.value.length||!!input.value.trim()}
 defineExpose({allowLeave:confirmReset,hasUnsavedWork});
 </script>
 <template>
@@ -128,7 +130,7 @@ defineExpose({allowLeave:confirmReset,hasUnsavedWork});
  </div>
  <AdaptiveMediaPanel v-if="cues.length" :key="subtitleName" :cues="cues" :target-bank-id="props.targetBankId" :duration="mediaUrl&&Number.isFinite(duration)&&duration>0?duration:null" :latest="latestWer" :selected="selected" :disabled="captureBusy" :revision="vocabRevision" @choose="chooseRecommended"/>
  <div v-if="cues.length" class="workspace">
-  <aside><div class="row controls"><label><input v-model="showText" type="checkbox" :disabled="captureBusy"> 显示原文</label><label><input v-model="wrongOnly" type="checkbox" @change="page=1"> 本次错句</label></div>
+  <aside><div class="row controls"><label><input :checked="showText" @change="setShowText" type="checkbox" :disabled="captureBusy"> 显示原文</label><label><input v-model="wrongOnly" type="checkbox" @change="page=1"> 本次错句</label></div>
    <input v-model="query" type="search" placeholder="搜索字幕文本（可能透露答案）" aria-label="搜索字幕" @input="page=1">
    <p class="sub">{{filtered.length}} / {{cues.length}} 个片段</p>
    <div class="cue-list"><button v-for="cue in visible" :key="cue.id" type="button" class="quiet" :aria-pressed="selected===cue.id" @click="choose(cue)"><span>{{formatMediaTime(cue.start)}} – {{formatMediaTime(cue.end)}}</span><small v-if="latest.has(cue.id)">{{latest.get(cue.id)?.score.wordErrorRate===0?'已全对':'待复听'}}</small><span v-if="showText" lang="en">{{cue.text}}</span></button></div>
@@ -142,7 +144,7 @@ defineExpose({allowLeave:confirmReset,hasUnsavedWork});
    <p v-if="!eligible" class="sub">此片段无有效词或超过 200 词，只提供播放。</p>
    <template v-else><label>听写英文<textarea v-model="input" rows="4" maxlength="4000" :disabled="!heard||!!result" placeholder="输入实际听到的文本"></textarea></label><div v-if="!result" class="row controls"><button type="button" :disabled="!heard||playing||!input.trim()" @click="check()">检查听写</button><button type="button" class="quiet" :disabled="!heard||playing" @click="check(true)">没听懂</button></div>
    <div v-else class="feedback" role="status"><p lang="en">{{current.text}}</p><p>匹配 {{result.matches}} / {{result.expectedCount}} · 漏词 {{result.missing}} · 多词 {{result.extra}} · 替换 {{result.substitutions}} · WER {{Math.round(result.wordErrorRate*100)}}%</p><div class="alignment"><div v-for="(word,i) in result.alignment" :key="i" :class="word.kind"><span>{{word.expected||'—'}}</span><span>{{word.actual||'—'}}</span></div></div><button type="button" class="quiet" :disabled="captureBusy" @click="retry">遮住原文再练</button></div></template>
-   <MediaVocabularyPanel v-if="showText||result" :key="subtitleName+current.id" :cue="current" :cues="cues" :media-name="mediaName" :subtitle-name="subtitleName" :target-bank-id="props.targetBankId" @saved="captureSaved" @busy="captureBusy=$event"/>
+   <MediaVocabularyPanel ref="capturePanel" v-if="showText||result" :key="subtitleName+current.id" :cue="current" :cues="cues" :media-name="mediaName" :subtitle-name="subtitleName" :target-bank-id="props.targetBankId" @saved="captureSaved" @busy="captureBusy=$event"/>
   </div>
  </div>
  <div class="row controls"><span class="sub">本次 {{attempts.length}} 次提交 · {{latest.size}} 个不同片段</span><button type="button" class="quiet" :disabled="!attempts.length" @click="exportSession">导出本次练习 JSON</button></div>

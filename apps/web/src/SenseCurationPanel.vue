@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
-import { draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, selectedDraftRows, deselectDraftAt, type DraftEntry } from './curation-drafts';
+import { draftCacheChanged, updateCurrentDraft, draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, selectedDraftRows, deselectDraftAt, type DraftEntry } from './curation-drafts';
 import SenseExampleQueue from './SenseExampleQueue.vue';
 import CurationHistory from './CurationHistory.vue';
 const historyRevision=ref(0);
@@ -42,19 +42,31 @@ const baseline=new Map<string,string>();
 let loadVersion=0,hydrating=false,storageReadable=true,unsynced=false;
 try{cachedDrafts.value=decodeDraftCache(window.localStorage.getItem(draftCacheKey))}catch{storageReadable=false;storageWarning.value='无法读取本机草稿缓存，当前修改仅保留在此工作台内存中。'}
 function persistDraft(entry:DraftEntry){
-  cachedDrafts.value=upsertDraft(cachedDrafts.value,entry);
-  if(!storageReadable){unsynced=true;return}
+  const previous=cachedDrafts.value;
+  if(!storageReadable||unsynced){cachedDrafts.value=upsertDraft(previous,entry);unsynced=true;return}
   try{
     // Merge the changed entry with the current browser cache to preserve unrelated changes.
     const latest=decodeDraftCache(window.localStorage.getItem(draftCacheKey));
-    const next=upsertDraft(latest,entry);
+    const next=updateCurrentDraft(latest,previous,entry);
+    if(!next){cachedDrafts.value=upsertDraft(previous,entry);unsynced=true;storageWarning.value='其他页面已更新这个词的草稿。为保留两边内容，本轮编辑仅留在内存，请先复制未保存的修改，再刷新此页。';return}
     window.localStorage.setItem(draftCacheKey,JSON.stringify(next));
     cachedDrafts.value=next;storageWarning.value='';unsynced=false;
-  }catch{unsynced=true;storageWarning.value='本机草稿写入失败，当前修改仅保留在工作台内存中，请先保存正式义项或避免关闭页面。';storageReadable=false}
+  }catch{cachedDrafts.value=upsertDraft(previous,entry);unsynced=true;storageWarning.value='本机草稿写入失败，当前修改仅保留在工作台内存中，请先保存正式义项或避免关闭页面。';storageReadable=false}
 }
 function guardUnload(event:BeforeUnloadEvent){if(unsynced||saving.value||qualityBusy.value||historyPanel.value?.isUndoPending()){event.preventDefault();event.returnValue=''}}
-onMounted(()=>{window.addEventListener('beforeunload',guardUnload);if(props.standalone)void load()});
-onBeforeUnmount(()=>window.removeEventListener('beforeunload',guardUnload));
+function syncDraftCache(){
+  if(unsynced||saving.value)return;
+  try{
+    const latest=decodeDraftCache(window.localStorage.getItem(draftCacheKey));
+    if(JSON.stringify(latest)===JSON.stringify(cachedDrafts.value))return;
+    cachedDrafts.value=latest;storageReadable=true;storageWarning.value='';
+    if(result.value){previewOpen.value=false;initDrafts(result.value.items)}
+  }catch{storageReadable=false;storageWarning.value='无法重新读取草稿；当前编辑仍保留在此页面。'}
+}
+function syncExternalStorage(event:StorageEvent){if(event.key===draftCacheKey)syncDraftCache()}
+watch(saving,value=>{if(!value)syncDraftCache()});
+onMounted(()=>{window.addEventListener('beforeunload',guardUnload);window.addEventListener(draftCacheChanged,syncDraftCache);window.addEventListener('storage',syncExternalStorage);if(props.standalone)void load()});
+onBeforeUnmount(()=>{window.removeEventListener('beforeunload',guardUnload);window.removeEventListener(draftCacheChanged,syncDraftCache);window.removeEventListener('storage',syncExternalStorage)});
 function clearPage(){focusedWord.value='';denseFilter.value='all';resetQuality();hydrating=true;reviewOpen.value=false;skipped.value=[];previewOpen.value=false;result.value=null;drafts.value={};baseline.clear();renameWarning.value='';hydrating=false}
 function canLeavePage(){return !loading.value&&!saving.value&&!exampleQueueOpen.value&&!historyPanel.value?.isUndoPending()}
 function isStudioLocked(){return !canLeavePage()||qualityBusy.value}

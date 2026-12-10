@@ -13,7 +13,7 @@ npm run preview -w @lingolife/web
 npm run test:routes:http -w @lingolife/web
 ```
 
-Vite preview 仅为本地构建验证（127.0.0.1:4173），并非生产服务器。脚本只读检查全部独立路由、故事子路由、旧地址、未知前端路由、构建入口资源、API JSON、原型与三类缺失资源 404。它不会检查 Vue 挂载、客户端重定向结果、交互守卫或真实滚动。开发服务可用 `LINGOLIFE_WEB_URL=http://127.0.0.1:5173 npm run test:routes:http -w @lingolife/web` 检查同一合同。预览不注入开发 CMS token。
+Vite preview 仅为本地构建验证（127.0.0.1:4173），并非生产服务器。脚本只读检查全部独立路由、故事子路由、旧地址、未知前端路由、构建入口资源、API JSON、原型与三类缺失资源 404。它不会检查 Vue 挂载、客户端重定向结果、交互守卫或真实滚动。缺失资源状态码的合同仅适用于构建预览，不适用于开发服务器。预览不注入开发 CMS token。
 
 ## 本机反向代理参考（未部署）
 

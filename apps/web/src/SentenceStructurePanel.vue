@@ -60,8 +60,10 @@ async function submit(i:number){
  catch(e){if(active)error.value='提交未确认，请重试同一选项：'+(e instanceof Error?e.message:'请求失败')}finally{if(active)busy.value=false}
 }
 function next(){if(!feedback.value||busy.value)return;index.value++;reset()}
-function hasUnsavedWork(){return busy.value||libraryBusy.value||quickBusy.value||mode.value==='quiz'&&!!question.value&&!feedback.value}
-function allowLeave(){if(busy.value||libraryBusy.value||quickBusy.value)return false;return !hasUnsavedWork()||window.confirm('离开本轮长难句练习？已提交答案会保留。')}
+const personalLibrary=ref<InstanceType<typeof PersonalSentencePanel>|null>(null);
+function ownUnsaved(){return busy.value||libraryBusy.value||quickBusy.value||mode.value==='quiz'&&!!question.value&&!feedback.value}
+function hasUnsavedWork(){return ownUnsaved()||!!personalLibrary.value?.hasUnsavedWork()}
+function allowLeave(){if(busy.value||libraryBusy.value||quickBusy.value)return false;return (!ownUnsaved()||window.confirm('离开本轮长难句练习？已提交答案会保留。'))&&(personalLibrary.value?.allowLeave()??true)}
 defineExpose({allowLeave,hasUnsavedWork});
 function canLeave(){return !busy.value&&(mode.value!=='quiz'||!question.value||window.confirm('结束本轮？已提交答案将保留。'))}
 function finish(){if(!canLeave())return;mode.value='study';notice.value='本轮提交 '+answered.value+' 题，答对 '+correct.value+' 题。';void load()}
@@ -70,7 +72,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',fal
 </script>
 <template>
 <QuickCoreReading v-if="quickOpen" @back="quickOpen=false" @busy="quickBusy=$event"/>
-<PersonalSentencePanel v-else-if="libraryOpen" :initial-lesson-id="libraryLesson" @back="libraryOpen=false" @busy="libraryBusy=$event"/>
+<PersonalSentencePanel ref="personalLibrary" v-else-if="libraryOpen" :initial-lesson-id="libraryLesson" @back="libraryOpen=false" @busy="libraryBusy=$event"/>
 <section v-else class="sentence-workbench" aria-label="长难句解析工作台">
  <div class="section-title"><div><h2>长难句解析工作台</h2><p class="sub">定位主干，逐层理解从句和修饰关系。</p></div><button type="button" class="quiet" :disabled="busy" @click="back">返回语法知识树</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p>

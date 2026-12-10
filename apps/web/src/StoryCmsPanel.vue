@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ContentStudioAssistant from './ContentStudioAssistant.vue';
+import StudioContentCatalog from './StudioContentCatalog.vue';
 import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
@@ -32,7 +33,8 @@ type ProfileAudit={total:number;atOrBelow:number;above:number;ambiguous:number;u
 type DictionaryPage={total:number;page:number;pageSize:number;banks:{id:string;name:string}[];profileSources:ProfileSource[];rows:Dictionary[]};
 const connected=ref(false),busy=ref(false),error=ref(''),message=ref(''),catalog=ref<Catalog|null>(null),detail=ref<Detail|null>(null),chapter=ref<Chapter|null>(null),snapshot=ref(''),level=ref<Level>('A2'),search=ref(''),tab=ref<StudioTab>('overview'),importText=ref(''),dictionary=ref<Dictionary[]>([]),dictSearch=ref('');
 const dictionaryPage=ref(1),dictionaryTotal=ref(0),dictionaryPageSize=ref(50),dictionaryBanks=ref<{id:string;name:string}[]>([]),dictBank=ref(''),dictLevel=ref(''),dictStatus=ref(''),dictProfileLevel=ref(''),profileSources=ref<ProfileSource[]>([]),profileAudit=ref<ProfileAudit|null>(null),profileSnapshot=ref(''),learnerAudit=ref<LearnerEvidence|null>(null);
-const assistantBusy=ref(false),assistantDirty=ref(false);
+const assistantBusy=ref(false),assistantDirty=ref(false),catalogBusy=ref(false),catalogDirty=ref(false);
+const assistantPanel=ref<InstanceType<typeof ContentStudioAssistant>|null>(null);
 const vocabulary=useVocabulary();
 const {banks:cardBanks,current:currentCardBank,loaded:cardBanksLoaded}=vocabulary;
 const cardBankId=ref<string|null>(null),cardPanel=ref<InstanceType<typeof SenseCurationPanel>|null>(null);
@@ -103,10 +105,10 @@ const draftTasks=computed(()=>recentStudioDrafts(catalog.value?.chapters||[]));
 const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>c.latest&&!c.latest.publishedAt).length??0}));
 const isNew=computed(()=>detail.value?.latestId===null);
 const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt);
-function allowLeave(){return !busy.value&&!assistantBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
-function hasUnsavedWork(){return busy.value||assistantBusy.value||dirty.value||!!senseDraft.value||assistantDirty.value||!!cardPanel.value?.hasUnsavedWork()}
+function allowLeave(){return !busy.value&&!assistantBusy.value&&!catalogBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value&&!catalogDirty.value)||window.confirm('离开会放弃尚未保存的编辑、创作对话或审核记录，继续？'))}
+function hasUnsavedWork(){return busy.value||assistantBusy.value||catalogBusy.value||dirty.value||!!senseDraft.value||assistantDirty.value||catalogDirty.value||!!cardPanel.value?.hasUnsavedWork()}
 defineExpose({allowLeave,hasUnsavedWork});
-function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value){e.preventDefault();e.returnValue=''}}
+function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value||catalogDirty.value||catalogBusy.value){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  let data;try{data=await r.json()}catch{throw Error('内容服务不可用')}
@@ -176,10 +178,16 @@ function openBankDictionary(id:string){
  changeTab('dictionary');
 }
 function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
+function refreshCatalogSources(){assistantPanel.value?.refreshCatalogAssets();void run(refresh)}
+function openCatalogCandidate(id:string){if(assistantPanel.value?.openCatalogAsset(id))changeTab('assistant')}
+function openCatalogChapter(id:string,version?:number){const target=catalog.value?.chapters.find(c=>c.id===id);if(!target||!allowLeave())return;const revision=target.latest?.version===version?target.latest:target.published?.version===version?target.published:null;if(!revision){message.value='章节版本已变化，请刷新目录。';return}void run(async()=>{await load(id,revision.id);level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''})}
+function openAiCards(id:string,count:number){openBankCards(id);message.value='已加入 '+count+' 条 AI 候选本机草稿，请在批量建卡中进行质量预检与正式保存。'}
 function changeTab(value:typeof tab.value){
- if(assistantBusy.value||busy.value||cardLocked.value)return;
+ if(assistantBusy.value||busy.value||cardLocked.value||catalogBusy.value)return;
+ if(tab.value==='catalog'&&value!=='catalog'&&catalogDirty.value&&!window.confirm('离开会放弃未保存的审核修改，继续？'))return;
+ if(value!=='catalog')catalogDirty.value=false;
  if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
- if(value==='cards'&&tab.value!=='cards'&&!cardBanksLoaded.value)refreshCardVocabulary();
+ if((value==='cards'||value==='catalog'||value==='assistant')&&!cardBanksLoaded.value)refreshCardVocabulary();
  tab.value=value;
  if(value==='dictionary')loadDictionary();
  if(value==='quality')loadQuality();
@@ -204,13 +212,14 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 </script>
 <template>
 <main class="cms">
- <header class="studio-header"><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理台</h1><p>组织学习资源、生产内容与审核发布版本。</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="run(refresh)">刷新目录</button></header>
+ <header class="studio-header"><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理台</h1><p>组织学习资源、生产内容与审核发布版本。</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked||catalogBusy" @click="run(refresh)">刷新目录</button></header>
  <p v-if="error" class="notice error" role="alert">{{error}}</p><p v-if="message" class="notice" role="status">{{message}}</p>
  <section v-if="!connected" class="panel login"><p class="sub">{{busy?'正在打开内容工作台…':'工作台暂时无法连接，请检查本地服务。'}}</p><button v-if="!busy" class="quiet" @click="connect">重试</button></section>
  <template v-else>
- <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked" @navigate="changeTab"/>
+ <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked||catalogBusy" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
- <ContentStudioAssistant v-show="tab==='assistant'" :disabled="busy" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab"/>
+ <ContentStudioAssistant ref="assistantPanel" v-show="tab==='assistant'" :disabled="busy" :banks="cardBanks" :current-bank-id="currentCardBank" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab" @cards="openAiCards" @refresh-banks="refreshCardVocabulary"/>
+ <StudioContentCatalog v-if="tab==='catalog'" :assets="assistantPanel?.catalogAssets||[]" :local-issue="assistantPanel?.catalogIssue||''" :chapters="catalog?.chapters||[]" :banks="cardBanks" :disabled="busy||assistantBusy||cardLocked" @busy="catalogBusy=$event" @dirty="catalogDirty=$event" @candidate="openCatalogCandidate" @bank="openBankCards" @chapter="openCatalogChapter" @refresh="refreshCatalogSources"/>
  <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy" :draft-tasks="draftTasks" @navigate="changeTab" @browse="browseChapters" @open-chapter="editQualityChapter"/>
  <details v-if="tab==='edit'||tab==='preview'" class="panel ai-author" :open="aiGenerating||!!aiReport"><summary>AI 内容生成 <span class="sub">· {{level}} 下一章草稿</span></summary><p class="sub">按 {{level}} 难度延续已发布故事。生成下一章到编辑器，人工审核后才保存。</p><div class="fields"><label>生成模型<select v-model="aiProvider" :disabled="busy"><option value="codex">本地 Codex CLI</option><option value="api">已配置的第三方 API</option></select></label><label>章节主题 / 情节方向<input v-model="aiTheme" :disabled="busy" maxlength="500" placeholder="例如：职业面试、朋友关系、日常生活"></label></div><label class="personalize"><input v-model="aiPersonalize" type="checkbox" :disabled="busy"> 使用个人词库与同等级学习反馈调整候选词及生成难度（可选）</label><p class="sub">只生成一章，使用两个近期已发布章节的剧情和历史词汇。不发送个人英文作答、身份或 API 密钥。模型输出未经完整 CEFR 审核。</p><button :disabled="busy" @click="generateChapter">{{aiGenerating?'模型生成中…':'生成下一章草稿候选'}}</button><p v-if="aiReport" class="sub">生成时校验：{{aiReport.words}} 词 · {{aiReport.targets}} 项目标词 · {{aiReport.reviews}} 项跨章复现（{{aiReport.distantReviews}} 项距上次至少4章） · {{aiReport.sourceChecked}} 项已有词典依据。{{aiReport.notice}}</p><div v-if="aiReport?.adaptive" class="edit-block"><strong>{{adaptiveLabels[aiReport.adaptive.mode]}}</strong><p class="sub">建议篇幅 {{aiReport.adaptive.wordRange.join('–')}} 词 · 目标词 {{aiReport.adaptive.targetRange.join('–')}} 项</p><p v-for="reason in aiReport.adaptive.reasons" :key="reason" class="sub">{{reason}}</p><p class="sub">本次建议为生成目标，实际结果仍按原等级规则校验。</p></div><p v-if="aiReport?.coverage" class="sub">本次词汇记录覆盖 {{aiReport.coverage.recordedPercent}}%，有认识记录 {{aiReport.coverage.recognizedPercent}}%，标记生词 {{aiReport.coverage.newPercent}}%，未评估 {{aiReport.coverage.unassessedPercent}}%。该数据不代表实际掌握率。</p></details>
  <div v-if="tab==='edit'||tab==='preview'" class="cms-layout">

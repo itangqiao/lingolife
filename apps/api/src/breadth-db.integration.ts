@@ -19,9 +19,91 @@ import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { captureReadingLookup } from './reading-auto-capture';
 import { readBreadthFill, applyBreadthFill } from './breadth-fill';
+import {readReadingCatalog,startReadingLab,lookupReadingLab,finishReadingLab,readReadingGrowth} from './reading-lab';
+import {longPassages} from './reading-lab-content';
+import {isLocationQuestion} from './reading-scan-timing';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
 const [alpha,beta,gamma,delta]=keys;
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
+async function verifyReadingAssessment(db:Database,knownWordId:string){
+ assert.equal(await db.readingLabSession.count(),0,'Reading verification requires a fresh isolated history');
+ const practice=longPassages.find(p=>p.id==='a2:long-library:v1')!,target=longPassages.find(p=>p.id==='b1:long-repair:v1')!;
+ assert.ok(practice&&target);
+ const initial=await readReadingCatalog(db,target.level,true);
+ const item=initial.items.find(i=>i.id===target.id);
+ assert.ok(item);assert.equal(item.title,'未开启测评材料');assert.equal('unknown' in item.coverage,false);
+ // Ordinary practice is still available and prevents a later first-exposure claim.
+ const ordinary=await startReadingLab(db,randomUUID(),practice.id,'full');
+ await assert.rejects(()=>startReadingLab(db,randomUUID(),practice.id,'full',true),/已有开始记录/);
+ await lookupReadingLab(db,ordinary.id,'every');await lookupReadingLab(db,ordinary.id,'every');
+ const ordinaryInput={readingSeconds:1,answers:practice.questions.map(q=>q.correct)};
+ const normal=await finishReadingLab(db,ordinary.id,ordinaryInput);
+ assert.equal(normal.correct,practice.questions.length);assert.deepEqual(normal.session.lookups,['every']);assert.equal(normal.scan,null);
+ // Competing first starts must serialize; the losing request may not create a session.
+ const starts=await Promise.allSettled([startReadingLab(db,randomUUID(),target.id,'scan',true),startReadingLab(db,randomUUID(),target.id,'scan',true)]);
+ const winner=starts.find(x=>x.status==='fulfilled'),loser=starts.find(x=>x.status==='rejected');
+ assert.ok(winner&&winner.status==='fulfilled');assert.ok(loser&&loser.status==='rejected');assert.match(String(loser.reason),/已有开始记录/);
+ const first=winner.value;assert.equal(first.assessment,true);assert.equal(first.passage.questions.some(q=>'correct' in q||'quote' in q||'explanation' in q),false);
+ assert.equal(await db.readingLabSession.count({where:{passageId:target.id}}),1);
+ const saved=await db.readingLabSession.findUniqueOrThrow({where:{id:first.id}});
+ assert.equal(saved.vocabularyMethod,'lexical-v1');assert.ok(saved.knownFormsAtStart!==null&&saved.headwordsAtStart!==null);
+ // A lost HTTP response must be recoverable by the original UUID, with its original vocabulary snapshot.
+ const word=await db.word.findUniqueOrThrow({where:{id:knownWordId}});
+ await db.word.update({where:{id:word.id},data:{mastery:word.mastery==='NEW'?'PASSIVE':'NEW'}});
+ try{
+  const retry=await startReadingLab(db,first.id,target.id,'scan',true);
+  assert.equal(retry.id,first.id);assert.equal(retry.startedAt.getTime(),first.startedAt.getTime());
+  const recovered=await db.readingLabSession.findUniqueOrThrow({where:{id:first.id}});
+  assert.deepEqual([recovered.knownFormsAtStart,recovered.headwordsAtStart,recovered.exactKnown],[saved.knownFormsAtStart,saved.headwordsAtStart,saved.exactKnown]);
+ }finally{await db.word.update({where:{id:word.id},data:{mastery:word.mastery}})}
+ assert.ok(!(await readReadingCatalog(db,target.level,true)).items.some(i=>i.id===target.id));
+ assert.ok((await readReadingCatalog(db,'all')).items.some(i=>i.id===target.id));
+ const encounters=await db.vocabularyEncounter.count();
+ await assert.rejects(()=>lookupReadingLab(db,first.id,'when',true),/关闭站内查词/);
+ assert.equal(await db.vocabularyEncounter.count(),encounters);
+ const answers=target.questions.map(q=>q.correct),count=target.questions.filter(q=>isLocationQuestion(q.focus)).length;
+ assert.ok(count>0);
+ const scanMillis=Array.from({length:count},()=>100),input={readingSeconds:Math.max(1,Math.ceil(count/10)),answers,scanMillis};
+ await assert.rejects(()=>finishReadingLab(db,first.id,{...input,scanMillis:[]}),/计时/);
+ assert.equal((await db.readingLabSession.findUniqueOrThrow({where:{id:first.id}})).finishedAt,null);
+ const finished=await finishReadingLab(db,first.id,input);
+ assert.equal(finished.correct,answers.length);assert.equal(finished.scan?.correct,count);assert.equal(finished.scan?.meanSeconds,.1);
+ assert.deepEqual(finished.session.scanMillis,scanMillis);assert.deepEqual(finished.session.lookups,[]);
+ const replay=await finishReadingLab(db,first.id,input);
+ assert.equal(replay.session.finishedAt?.getTime(),finished.session.finishedAt?.getTime());
+ await assert.rejects(()=>finishReadingLab(db,first.id,{...input,scanMillis:scanMillis.map(n=>n+1)}),/已提交/);
+ await assert.rejects(()=>startReadingLab(db,first.id,target.id,'scan',true),/标识已使用/);
+ const growth=await readReadingGrowth(db),scan=growth.scanRows.find(x=>x.id===first.id),assessment=growth.assessmentRows.find(x=>x.id===first.id);
+ assert.equal(scan?.total,count);assert.equal(assessment?.wpm,null);assert.equal(assessment?.knownFormsAtStart,saved.knownFormsAtStart);
+ assert.equal(growth.recent.find(x=>x.id===first.id)?.seconds,null);
+ assert.equal(growth.trend.find(x=>x.level===target.level)?.wpm,null);
+ assert.equal(growth.levels.find(x=>x.level===target.level)?.wpm,null);
+ assert.equal(growth.transferRows.find(x=>x.id===first.id)?.wpm,null);
+ assert.ok((growth.recent.find(x=>x.id===ordinary.id)?.wpm??0)>0);
+ assert.ok((growth.levels.find(x=>x.level===practice.level)?.wpm??0)>0);
+ console.log('Verified reading assessment first-start concurrency, UUID replay, hidden answers, snapshot preservation, lookup rejection, scan timing and growth on isolated PostgreSQL.');
+}
+async function verifyRecallPool(db:Database,wordId:string){
+ const old=await db.word.findUniqueOrThrow({where:{id:wordId}});
+ assert.equal(await db.practiceAttempt.count({where:{wordId}}),0);
+ const now=new Date(),day=86400000;
+ // Actual elapsed time: same Beijing day for an immediate retry, then a later successful recall.
+ const first=new Date(now.getTime()-9*day);first.setUTCHours(1,0,0,0);
+ const later=new Date(first.getTime()+8*day);
+ await db.word.update({where:{id:wordId},data:{mastery:'PASSIVE'}});
+ try{
+  await db.practiceAttempt.createMany({data:[
+   {id:randomUUID(),wordId,kind:'review',correct:false,createdAt:first},
+   {id:randomUUID(),wordId,kind:'review',correct:true,createdAt:new Date(first.getTime()+60000)},
+   {id:randomUUID(),wordId,kind:'review',correct:true,createdAt:later}
+  ]});
+  const pool=await readBreadthPool(db,{filter:'delayedRecall'},now),row=pool.items.find(x=>x.id===wordId);
+  assert.ok(row);assert.equal(row.recall.days,2);assert.equal(row.recall.missedDays,1);assert.equal(row.recall.delayedSuccesses,1);assert.equal(row.recall.latestCorrect,true);
+  assert.ok(!pool.recommendedIds.includes(wordId));assert.ok(!pool.readingRecommendation.ids.includes(wordId));
+  assert.equal((await db.word.findUniqueOrThrow({where:{id:wordId}})).mastery,'PASSIVE');
+ }finally{await db.word.update({where:{id:wordId},data:{mastery:old.mastery}})}
+ console.log('Verified persisted review attempts, same-day deduplication, delayed recall and mastered-word batch exclusion.');
+}
 async function verify(){
  if(process.env.BREADTH_DB_VERIFY!=='1')throw Error('Use an isolated, freshly migrated test database and explicitly set BREADTH_DB_VERIFY=1.');
  const db=new Database();
@@ -68,6 +150,9 @@ async function verify(){
   await db.vocabularyEncounter.create({data:{id:encounterId,wordId:readingFixtureWord.id,kind:'reading_lookup'}});
   const poolAfter=await readBreadthPool(db,{filter:'reading'});assert.equal(poolAfter.items.find(x=>x.id===readingFixtureWord.id)?.lookups,1);assert.equal(poolAfter.recommendedIds[0],readingFixtureWord.id);
   await db.vocabularyEncounter.delete({where:{id:encounterId}});
+  const sample1=await db.readingDocument.create({data:{name:'CI sample 1',text:gamma+' '+gamma+' '+beta}}),sample2=await db.readingDocument.create({data:{name:'CI sample 2',text:gamma+' '+alpha}}),sampleDuplicate=await db.readingDocument.create({data:{name:'CI duplicate',text:sample1.text}});
+  const cross=await readBreadthPool(db,{filter:'crossReading'});const matched=cross.items.find(w=>w.id===readingFixtureWord.id);assert.ok(matched);assert.equal(matched.reading.documents,2);assert.equal(matched.reading.positions,3);assert.ok(cross.readingScope.duplicate>=1);assert.equal(cross.recommendedIds[0],readingFixtureWord.id);
+  await db.readingDocument.deleteMany({where:{id:{in:[sample1.id,sample2.id,sampleDuplicate.id]}}});
   const gaps=await readBreadthGaps(db,{snapshotId:first.snapshotId,band:1,minimum:3});
   const gap=gaps.items.find(x=>x.id===original.id);assert.ok(gap);assert.equal(gap.missingGlosses,1);assert.equal(gap.missingAssociations,1);assert.equal(gap.associations[0].partner,beta);
   assert.equal(await db.wordSense.count({where:{wordId:original.id}}),0,'Gap analysis is read-only');
@@ -256,6 +341,8 @@ async function verify(){
   assert.ok(repeatedQuality.rows[1].issues.some(x=>x.code==='existing'));
   assert.equal((await controller.saveBankSenseCuration(bank.id,{items})).duplicates,2);
   assert.ok((await db.wordSense.findUniqueOrThrow({where:{id:stored.id}})).archivedAt);
+  await verifyReadingAssessment(db,original.id);
+  await verifyRecallPool(db,original.id);
   console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }

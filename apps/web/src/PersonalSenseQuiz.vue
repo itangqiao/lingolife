@@ -33,7 +33,7 @@ async function run(action:()=>Promise<void>){
   if(busy.value)return;busy.value=true;error.value='';
   try{await action()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}
 }
-function start(){void run(async()=>{
+function start(){if(!(composition.value?.allowLeave()??true))return;void run(async()=>{
   const response=await api<{items:Item[]}>('',{...(isCollocation.value?{mode:mode.value==='collocation-production'?'production':mode.value==='collocation-contrast'?'contrast':mode.value==='collocation-recall'?'recall':'cloze'}:{mode:mode.value==='novel'?'meaning':mode.value,...(mode.value==='novel'?{novelContext:true}:{})}),limit:props.limit??10,...(props.senseId?{senseId:props.senseId}:{}),...(scope.value?{bankId:scope.value}:{})});
   if(!response.items.length){error.value=mode.value==='collocation-production'?'暂无有效搭配，请先收藏并确认词块含义。':mode.value==='collocation-contrast'?'当前没有匹配课程原题的搭配。请先收藏课程参考词块并核对其含义。':mode.value==='collocation-recall'?'暂无可回忆的有效搭配，请先在义项搭配库保存词块及中文含义。':mode.value==='collocation'?'暂无可出题的有效搭配。请在义项搭配库保存搭配及包含完整词块的例句。':mode.value==='novel'?'当前没有符合条件的新语境。请先完成已维护义项的词义辨析或成功回忆，并添加其他可辨析的语境。':'当前范围没有符合条件的题目，请添加含词条原形的例句；辨析题需要同一词条至少两个不同释义及语境。';return}
   items.value=response.items;results.value=[];index.value=0;answer.value='';pending.value='';feedback.value=null;started.value=true;
@@ -44,14 +44,22 @@ function submit(value:string){void run(async()=>{
   const result=await api<Result>('/'+encodeURIComponent(item.value.id)+'/answer',{answer:pending.value});
   feedback.value=result;results.value.push(result);pending.value='';modelFeedback.value=null;modelError.value='';
 })}
-function next(){index.value++;answer.value='';feedback.value=null;pending.value='';error.value='';modelFeedback.value=null;modelError.value=''}
+function next(){if(!(revisionPanel.value?.allowLeave()??true))return;index.value++;answer.value='';feedback.value=null;pending.value='';error.value='';modelFeedback.value=null;modelError.value=''}
 function finish(){
+  if(!(revisionPanel.value?.allowLeave()??true))return;
   if(busy.value)return;
   if(item.value&&!window.confirm('结束练习？已提交的答题记录会保留。'))return;
   started.value=false;items.value=[];pending.value='';error.value='';
 }
-function hasUnsavedWork(){return busy.value||!!pending.value||(started.value&&!!item.value&&!feedback.value)}
-function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开未完成的义项练习？已提交的答案将保留。'))}
+const composition=ref<InstanceType<typeof CollocationComposition>|null>(null),revisionPanel=ref<InstanceType<typeof CollocationRevision>|null>(null);
+function ownUnsaved(){return busy.value||!!pending.value||(started.value&&!!item.value&&!feedback.value)}
+function hasUnsavedWork(){return ownUnsaved()||!!composition.value?.hasUnsavedWork()||!!revisionPanel.value?.hasUnsavedWork()}
+function allowLeave(){return !busy.value&&(!ownUnsaved()||window.confirm('离开未完成的义项练习？已提交的答案将保留。'))&&(composition.value?.allowLeave()??true)&&(revisionPanel.value?.allowLeave()??true)}
+function setCompositionFilter(event:Event,key:'scope'|'mode'){
+ const field=event.target as HTMLSelectElement;
+ if(!(composition.value?.allowLeave()??true)){field.value=key==='scope'?scope.value:mode.value;return}
+ if(key==='scope')scope.value=field.value;else mode.value=field.value as Mode;
+}
 defineExpose({allowLeave,hasUnsavedWork});
 </script>
 
@@ -61,13 +69,13 @@ defineExpose({allowLeave,hasUnsavedWork});
   <p class="sub">使用主例句与有效辅助语境轮换生成客观题；独立判分，不改变星级和 FSRS。</p>
   <template v-if="!started">
    <div class="quiz-fields">
-    <label>词库范围 <select v-model="scope" :disabled="busy||!!props.senseId"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
-    <label>练习方式 <select v-model="mode" :disabled="busy"><option value="mixed">混合训练</option><option value="meaning">同词多义辨析</option><option value="blank">语境原形填空</option><option value="novel">新语境迁移测试</option><option value="collocation">搭配专项填空</option><option value="collocation-recall">搭配中译英回忆</option><option value="collocation-contrast">易混淆搭配辨析</option><option value="collocation-production">搭配主动造句</option></select></label>
+    <label>词库范围 <select :value="scope" @change="setCompositionFilter($event,'scope')" :disabled="busy||!!props.senseId"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+    <label>练习方式 <select :value="mode" @change="setCompositionFilter($event,'mode')" :disabled="busy"><option value="mixed">混合训练</option><option value="meaning">同词多义辨析</option><option value="blank">语境原形填空</option><option value="novel">新语境迁移测试</option><option value="collocation">搭配专项填空</option><option value="collocation-recall">搭配中译英回忆</option><option value="collocation-contrast">易混淆搭配辨析</option><option value="collocation-production">搭配主动造句</option></select></label>
    </div>
    <p v-if="props.senseId" class="sub">指定义项实战 · 同词其他义项仍可用于辨析选项。</p><p v-if="isCollocation" class="sub">每轮最多 {{props.limit??10}} 条搭配，优先当前题型的错题，再安排新搭配。{{mode==='collocation-production'?'根据中文含义与目标词块，自选生活情境写一个完整英文句子。系统只检查目标原形是否出现且有额外英文词，不评定语法、语义或自然度。':mode==='collocation-contrast'?'使用与收藏词块和含义匹配的课程原题及选项，提交后展示解析。':mode==='collocation-recall'?'仅显示中文含义，提交后展示目标词块和可用例句；按收藏的目标表达匹配，其他合理译法可能不同。':'根据例句填入完整词块。'}} 大小写与连续空格不计；填空、回忆、辨析和造句证据分别保存。</p><p v-else class="sub">每轮最多 {{props.limit??10}} 题；优先最近 500 条答题记录中该题型最后答错的义项，其次安排未见记录。同一义项、题型优先选择近期未答过的语境，再选择最久未练习的语境。每轮每个义项最多一题。个人例句和释义仍需人工核对。</p>
    <p v-if="mode==='novel'" class="sub">仅使用系统此前没有出题或自评记录的语境，且该义项在其他语境已有正确辨析或成功回忆证据。曾在阅读、词库或其他场合看到的例句仍可能出现；此测试只衡量本次新语境答题表现。</p>
    <button type="button" :disabled="busy" @click="start">{{mode==='novel'?'开始新语境测试':'开始实战'}}</button>
-   <CollocationComposition v-if="mode==='collocation-production'&&!props.senseId" :key="scope" :bank-id="scope||undefined" />
+   <CollocationComposition ref="composition" v-if="mode==='collocation-production'&&!props.senseId" :key="scope" :bank-id="scope||undefined" />
    <CollocationProductionHistory v-if="mode==='collocation-production'" :key="scope+':'+(props.senseId??'')" :bank-id="scope||undefined" :sense-id="props.senseId" workbench />
   </template>
   <template v-else>
@@ -102,7 +110,7 @@ defineExpose({allowLeave,hasUnsavedWork});
        <strong>自然表达参考</strong><p class="production-text">{{modelFeedback.feedback.natural}}</p>
        <article v-for="(issue,i) in modelFeedback.feedback.issues" :key="i" class="model-issue"><strong>{{categories[issue.category]??issue.category}}</strong><p class="production-text">{{issue.excerpt}} → {{issue.replacement||'（删除）'}}</p><p>{{issue.reason}}</p></article>
        <p v-if="!modelFeedback.feedback.issues.length" class="sub">模型未列出具体修改项。</p><p>{{modelFeedback.feedback.note}}</p>
-       <CollocationRevision v-if="item&&feedback.response" :key="item.id" :quiz-id="item.id" :original="feedback.response" />
+       <CollocationRevision ref="revisionPanel" v-if="item&&feedback.response" :key="item.id" :quiz-id="item.id" :original="feedback.response" />
       </template>
      </section>
      <button type="button" :disabled="busy" @click="next">{{index+1===items.length?'查看结果':'下一题'}}</button>

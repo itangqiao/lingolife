@@ -148,7 +148,7 @@ function queryIdentity(query:Query){
 export function routeViewKey(name:unknown,path:string,query:Query={}){
   const page=pageFromName(name);
   if(page==='words'||page==='sprint')return 'words';
-  return page==='practice'||page==='story'?JSON.stringify([path,queryIdentity(query)]):page;
+  return page==='practice'||page==='story'||page==='reading-lab'?JSON.stringify([path,queryIdentity(query)]):page;
 }
 
 export function requiresLeaveCheck(name:unknown){
