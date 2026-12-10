@@ -25,20 +25,29 @@ test('full article has no batch suggestions',()=>assert.deepEqual(planReadingIma
 
 test('manual tags match opaque file names and explain the match',()=>{
  const path='/media/story/001.webp';
- const result=recommendReadingImages([path],'Walk through the market','',[],new Map([[path,['market','outdoors']]]));
+ const result=recommendReadingImages([path],'Walk through the market','',[],new Map([[path,{tags:['market','outdoors']}]]));
  assert.equal(result[0].path,path);
  assert.deepEqual(result[0].matchedTags,['market']);
 });
 test('tags and filenames are deduplicated; irrelevant tags never match',()=>{
  const path='/media/story/market.webp',other='/media/story/002.webp';
- const tags=new Map([[path,['market','market']],[other,['mountain']]]);
+ const tags=new Map([[path,{tags:['market','market'],note:'market'}],[other,{tags:['mountain']}]]);
  const result=recommendReadingImages([path,other],'market','',[],tags);
- assert.equal(result.length,1);assert.equal(result[0].score,5);
+ assert.equal(result.length,1);assert.equal(result[0].score,6);
  assert.deepEqual(recommendReadingImages([path],'market','',[path],tags),[]);
 });
 test('batch recommendations use tags while respecting occupied slots',()=>{
  const a='/media/story/001.webp',b='/media/story/002.webp';
- const tags=new Map([[a,['river']],[b,['market']]]);
+ const tags=new Map([[a,{tags:['river']}],[b,{tags:['market']}]]);
  const result=planReadingImages([a,b],['river','market'],'', [{paragraph:1,src:a}],tags);
  assert.deepEqual(result.map(x=>[x.slot,x.path]),[[2,b]]);
 });
+
+test('curated tags retrieve opaque filenames and rank paragraph matches above filename matches',()=>{
+ const a='/media/story/001.webp',b='/media/story/market.webp',c='/media/story/002.webp';
+ const metadata=new Map([[a,{tags:['market']}],[c,{note:'market'}]]);
+ const result=recommendReadingImages([b,c,a],'market','',[],metadata);
+ assert.deepEqual(result.map(x=>x.path),[a,b,c]);assert.deepEqual(result[0].matchedTags,['market']);assert.deepEqual(result[2].matchedNote,['market']);
+ assert.deepEqual(planReadingImages([a],['market'],'',[],metadata).map(x=>x.path),[a]);
+});
+test('unrelated metadata does not create a suggestion',()=>assert.deepEqual(recommendReadingImages(['/media/story/001.webp'],'market','',[],new Map([['/media/story/001.webp',{tags:['river']}]])),[]));
