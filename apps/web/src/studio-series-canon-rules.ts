@@ -1,11 +1,12 @@
-export type SeriesCharacter={name:string;role:string;facts:string;appearance?:string;wardrobe?:string};
+import {safeIllustrationPath} from './studio-reading-illustrations';
+export type SeriesCharacter={name:string;role:string;facts:string;appearance?:string;wardrobe?:string;referenceImage?:string};
 export type SeriesCanon={characters:SeriesCharacter[];setting:string;rules:string;visual?:{style:string;palette:string;setting:string}};
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const key=(s:string)=>s.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ');
 function field(v:unknown,max:number,required=false){if(typeof v!=='string'||v.trim().length>max||required&&!v.trim())throw Error('课程档案字段无效或过长');return v.trim()}
 export function normalizeSeriesCanon(raw:unknown):SeriesCanon{
  if(!record(raw)||!Array.isArray(raw.characters)||raw.characters.length>6)throw Error('课程档案最多6名人物');
- const characters=raw.characters.map(c=>{if(!record(c))throw Error('人物档案无效');return {name:field(c.name,60,true),role:field(c.role,80,true),facts:field(c.facts,160),...(c.appearance===undefined||c.appearance===''?{}:{appearance:field(c.appearance,120)}),...(c.wardrobe===undefined||c.wardrobe===''?{}:{wardrobe:field(c.wardrobe,100)})}});
+ const characters=raw.characters.map(c=>{if(!record(c))throw Error('人物档案无效');if(c.referenceImage!==undefined&&c.referenceImage!==''&&!safeIllustrationPath(c.referenceImage))throw Error('人物参考图必须是本地静态故事图片');return {name:field(c.name,60,true),role:field(c.role,80,true),facts:field(c.facts,160),...(c.appearance===undefined||c.appearance===''?{}:{appearance:field(c.appearance,120)}),...(c.wardrobe===undefined||c.wardrobe===''?{}:{wardrobe:field(c.wardrobe,100)}),...(typeof c.referenceImage==='string'&&c.referenceImage?{referenceImage:c.referenceImage}:{})}});
  if(new Set(characters.map(c=>key(c.name))).size!==characters.length)throw Error('人物名称重复');
  let visual:SeriesCanon['visual'];
  if(raw.visual!==undefined){
