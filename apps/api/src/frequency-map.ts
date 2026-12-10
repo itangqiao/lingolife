@@ -16,5 +16,10 @@ export function frequencyMap(entries:Entry[],words:Word[],now:Date){
  for(const b of buckets)b.unranked=1000-b.total;
  const recommended=buckets.find(b=>b.due>0)??buckets.find(b=>b.ready>0)??null;
  const replenish=buckets.find(b=>b.missingMeaning+b.unrecorded>0)??null;
- return {bands:buckets,recommendedBand:recommended?.band??null,recommendedReason:recommended?(recommended.due>0?'due':'ready'):null,replenishBand:replenish?.band??null,ranked:buckets.reduce((n,b)=>n+b.total,0),known:buckets.reduce((n,b)=>n+b.known,0)};
+ const replenishment=buckets.filter(b=>b.missingMeaning+b.unrecorded>0).map(b=>{
+  const ranked=entries.filter(e=>Number.isInteger(e.rank)&&e.rank>=b.start&&e.rank<=b.end).sort((a,b)=>a.rank-b.rank||a.lexemeKey.localeCompare(b.lexemeKey));
+  const absent=ranked.filter(e=>!index.has(e.lexemeKey)),blank=ranked.filter(e=>{const w=index.get(e.lexemeKey);return w?.mastery==='NEW'&&w.meaning===''});
+  return {band:b.band,unrecorded:b.unrecorded,missingMeaning:b.missingMeaning,fillable:blank.length,manualEdit:b.missingMeaning-blank.length,unrecordedPreview:absent.slice(0,20),missingPreview:blank.slice(0,20)};
+ });
+ return {bands:buckets,replenishment,recommendedBand:recommended?.band??null,recommendedReason:recommended?(recommended.due>0?'due':'ready'):null,replenishBand:replenish?.band??null,ranked:buckets.reduce((n,b)=>n+b.total,0),known:buckets.reduce((n,b)=>n+b.known,0)};
 }

@@ -7,7 +7,7 @@ import type {CanonAuditRow,SeriesMediaCheck,SeriesCanon} from './studio-series-c
 const props=defineProps<{rows:CanonAuditRow[];checks:SeriesMediaCheck[];canon:SeriesCanon|null;disabled:boolean;applyImages:(batch:SeriesImageBatch)=>void}>();
 type Media={path:string;tags?:string[];note?:string};
 const media=ref<Media[]>([]),loaded=ref(false),busy=ref(false),error=ref(''),limited=ref(false);
-const plan=computed(()=>planSeriesMedia(props.rows,props.checks,media.value,(props.canon?.characters??[]).flatMap(c=>c.referenceImage?[c.referenceImage]:[])));
+const plan=computed(()=>planSeriesMedia(props.rows,props.checks,media.value,[...(props.canon?.characters??[]),...(props.canon?.scenes??[]),...(props.canon?.visual?[props.canon.visual]:[])].flatMap(c=>c.referenceImage?[c.referenceImage]:[])));
 const selected=ref<string[]>([]),alts=ref<Record<string,string>>({}),saved=ref(false);
 watch(()=>JSON.stringify(props.rows.map(r=>[r.id,r.bodySnapshot,r.images])),()=>{selected.value=[];alts.value={};saved.value=false});
 const canApply=computed(()=>!saved.value&&selected.value.length>0&&plan.value.filter(t=>selected.value.includes(key(t))).length===selected.value.length&&plan.value.filter(t=>selected.value.includes(key(t))).every(t=>t.suggestion&&props.rows.find(r=>r.id===t.id)?.source==='original'&&alts.value[key(t)]?.trim()));

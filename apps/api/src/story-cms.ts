@@ -108,13 +108,14 @@ export class StoryCmsController{
  @Get('batch/repair/history') batchHistory(@Query('page') page?:string){return repairBatchHistory(this.db,page)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('media') async media(){
-  const [assets,seasons,revisions,readings]=await this.db.$transaction([
+  const [assets,seasons,revisions,readings,plans]=await this.db.$transaction([
    this.db.storyAsset.findMany({orderBy:{key:'asc'}}),
    this.db.storySeason.findMany({select:{level:true,title:true,coverAssetKey:true}}),
    this.db.storyRevision.findMany({orderBy:{id:'asc'},take:5001,select:{id:true,chapterId:true,version:true,title:true,publishedAt:true,payload:true,chapter:{select:{level:true}}}}),
-   this.db.studioReadingPublication.findMany({orderBy:{documentId:'asc'},take:5001,select:{documentId:true,level:true,candidate:true,document:{select:{name:true}}}})
+   this.db.studioReadingPublication.findMany({orderBy:{documentId:'asc'},take:5001,select:{documentId:true,level:true,candidate:true,document:{select:{name:true}}}}),
+   this.db.studioBatchPlan.findMany({where:{seriesCanon:{not:Prisma.DbNull}},orderBy:{id:'asc'},take:5001,select:{id:true,title:true,seriesCanon:true,tasks:{select:{level:true}}}})
   ]);
-  const catalog=buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000,readings.slice(0,5000),readings.length<=5000);
+  const catalog=buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000,readings.slice(0,5000),readings.length<=5000,plans.slice(0,5000),plans.length<=5000);
   const metadata=await this.db.studioMediaMetadata.findMany({where:{path:{in:catalog.items.filter(r=>r.id.startsWith('file:')).map(r=>r.locator)}}});
   const byPath=new Map(metadata.map(m=>[m.path,m]));
   return {...catalog,items:catalog.items.map(r=>({...r,metadata:r.id.startsWith('file:')?byPath.get(r.locator):undefined}))};

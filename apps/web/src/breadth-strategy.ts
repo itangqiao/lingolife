@@ -1,6 +1,6 @@
 export const TIME_CHOICES=[5,10,20,30] as const;
 export type StrategyWord={id:string;mastery:string;meaning:string};
-export type StrategyStatus={asOf:string;recommended:{left:number;handledIds:string[]};states:{wordId:string;dueAt:string|null}[]};
+export type StrategyStatus={pace?:StrategyEvidence;asOf:string;recommended:{left:number;handledIds:string[]};states:{wordId:string;dueAt:string|null}[]};
 export type StrategySample={id:string;createdAt:string;milliseconds:number;promoted:boolean};
 export function strategyInventory(words:readonly StrategyWord[],status:StrategyStatus){
  const handled=new Set(status.recommended.handledIds),schedule=new Map(status.states.map(s=>[s.wordId,s.dueAt]));
@@ -28,6 +28,10 @@ export function strategyEvidence(samples:readonly StrategySample[],now:number){
  // A modest buffer for variation; never infer retention from self-reported recognition.
  const adequate=rows.length>=10&&ms>=120000;
  return {samples:rows.length,minutes:Math.round(ms/6000)/10,promoted,recognition:rows.length?Math.round(promoted/rows.length*100):null,secondsPerAction:adequate?ms/rows.length/1000:null};
+}
+export type StrategyEvidence=ReturnType<typeof strategyEvidence>;
+export function selectStrategyEvidence(server:StrategyEvidence|undefined,local:StrategyEvidence){
+ return server?.secondsPerAction!=null?{...server,source:'server' as const}:local.secondsPerAction!==null?{...local,source:'local' as const}:{...(server??local),source:'pilot' as const};
 }
 export function recommendBatch(minutes:number,left:number,inventory:ReturnType<typeof strategyInventory>,evidence:ReturnType<typeof strategyEvidence>){
  const allowed=TIME_CHOICES.find(n=>n===minutes)??10;

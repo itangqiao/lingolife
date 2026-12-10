@@ -7,12 +7,13 @@ import { useVocabulary } from './vocabulary-state';
 import { bankLabel, hasMeaning } from './vocabulary-tags';
 import { masteryDistribution } from './vocabulary-focus';
 import { HOME_MINUTES,nextHomeTask } from './home-learning';
-import { strategyInventory,strategyEvidence,recommendBatch,type StrategyStatus } from './breadth-strategy';
+import { strategyInventory,strategyEvidence,selectStrategyEvidence,recommendBatch,type StrategyStatus } from './breadth-strategy';
 import { BREADTH_CHECKPOINT_KEY,parseCheckpoint,restoreRows,type Checkpoint } from './breadth-checkpoint';
 import { readTiming,TIMING_PREFIX,type TimingSample } from './breadth-timing';
 import DailyRoutePanel from './DailyRoutePanel.vue';
 import ExamCoveragePanel from './ExamCoveragePanel.vue';
 import PersonalDailyPanel from './PersonalDailyPanel.vue';
+import GlobalReadingReinforcement from './GlobalReadingReinforcement.vue';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
 
@@ -40,7 +41,7 @@ function readLocalLearning(){
 }
 function onLearningStorage(e:StorageEvent){if(e.key===null||e.key===BREADTH_CHECKPOINT_KEY||e.key.startsWith(TIMING_PREFIX))readLocalLearning()}
 const inventory=computed(()=>wordsReady.value&&breadthStatus.value?strategyInventory(words.value,breadthStatus.value):null);
-const homeBatch=computed(()=>inventory.value&&breadthStatus.value?recommendBatch(homeMinutes.value,breadthStatus.value.recommended.left,inventory.value,strategyEvidence(homeSamples.value,Date.parse(breadthStatus.value.asOf))):null);
+const homeBatch=computed(()=>inventory.value&&breadthStatus.value?recommendBatch(homeMinutes.value,breadthStatus.value.recommended.left,inventory.value,selectStrategyEvidence(breadthStatus.value.pace,strategyEvidence(homeSamples.value,Date.parse(breadthStatus.value.asOf)))):null);
 const checkpointInfo=computed(()=>{
  const saved=savedBatch.value;
  if(!saved)return {remaining:0,pending:0};
@@ -49,6 +50,7 @@ const checkpointInfo=computed(()=>{
  const remaining=!busy.value&&wordsReady.value&&breadthStatus.value?restoreRows(saved,words.value,new Set(breadthStatus.value.states.filter(s=>s.dueAt&&Date.parse(s.dueAt)>Date.now()).map(s=>s.wordId))).rows.map(w=>w.id):unresolved;
  return {remaining:remaining.length,pending:remaining.filter(id=>Object.hasOwn(saved.pending,id)).length};
 });
+const sprintTargets=computed(()=>{const i=inventory.value,s=breadthStatus.value;if(!i||!s)return {};const e=selectStrategyEvidence(s.pace,strategyEvidence(homeSamples.value,Date.parse(s.asOf)));return Object.fromEntries(HOME_MINUTES.map(m=>[m,recommendBatch(m,s.recommended.left,i,e).target]))});
 const homeTask=computed(()=>nextHomeTask({checkpointRemaining:checkpointInfo.value.remaining,checkpointPending:checkpointInfo.value.pending,busy:busy.value,ready:!!inventory.value,wordCount:words.value.length,batch:homeBatch.value,missing:inventory.value?.missing??0,cooling:inventory.value?.cooling??0}));
 const taskTitle=computed(()=>{switch(homeTask.value.kind){
  case 'resume':return '继续未完成的速览批次';
@@ -198,6 +200,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
    <div class="home-primary">
     <div v-show="workspace==='vocabulary'">
      <PersonalDailyPanel :banks="banks" :current="current" @practice="emit('personalTask',$event)" @manage="emit('personalManage')"/>
+     <GlobalReadingReinforcement :blocked="busy||homeTask.kind==='resume'" :minutes="inventory&&homeTask.kind!=='resume'?homeMinutes:undefined" :reserve-sprint="!!homeBatch?.target" :sprint-targets="sprintTargets"/>
      <p v-if="wordsReady&&missingMeaning" class="home-gap sub">{{missingMeaning}} 个词待补释义 <button class="text-link" @click="openVocabulary({readiness:'missing',...(bank?{source:'bank:'+bank.id}:{})})">直接补充释义 →</button></p>
     </div>
     <div v-if="storyVisited" v-show="workspace==='story'" class="story-workspace">

@@ -1,6 +1,10 @@
 import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
-import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,type RetentionHit,type Retest} from './reading-plan-retention-rules';
+import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,mergeRetentionFailures,type RetentionHit,type Retest,type RetentionMember,type RetentionFailure,jointReviewCandidates,dailyJointReviewBudget} from './reading-plan-retention-rules';
+import {dayWindow} from './breadth-learning';
+import {observationWindowsSql} from './breadth-retention-observation';
+import {jointReviewPolicy,type ReviewDay} from './joint-review-budget';
+import {jointReviewPace,type PaceEvidence} from './joint-review-pace';
 export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new Date()){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw new BadRequestException('无效阅读计划标识');
  return db.$transaction(async tx=>{
@@ -10,6 +14,13 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
   const evidence=plan.archivedEvidence as {vocabulary?:{promoted?:unknown;cohort?:unknown}}|null;
   const cohort=parseRetentionCohort(evidence?.vocabulary?.cohort,evidence?.vocabulary?.promoted,plan.archivedAt);
   if(!cohort)return {available:false as const,reason:'legacy' as const};
+  const hits=await readRetentionHits(tx,cohort,now);
+  const failures=retentionFailures(cohort,hits,now);
+  const {summary}=await readReinforcement(tx,cohort,failures,now);
+  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:summary};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
+}
+async function readRetentionHits(tx:Prisma.TransactionClient,cohort:readonly RetentionMember[],now:Date){
   const windows=retentionWindows(cohort,now);
   const hits=windows.length?await tx.$queryRaw<RetentionHit[]>(Prisma.sql`
    SELECT v."wordId",v.days,hit."createdAt" AS at,hit.correct
@@ -20,7 +31,9 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
     ORDER BY a."createdAt" ASC,a.id ASC LIMIT 1
    ) hit ON true
   `):[];
-  const failures=retentionFailures(cohort,hits,now);
+ return hits;
+}
+async function readReinforcement(tx:Prisma.TransactionClient,cohort:readonly RetentionMember[],failures:readonly RetentionFailure[],now:Date){
   const due=failures.map(f=>({wordId:f.wordId,after:new Date(f.lastMiss.getTime()+retestGapMs)})).filter(f=>f.after<=now);
   const [retests,words,lastReviews]=await Promise.all([
    due.length?tx.$queryRaw<Retest[]>(Prisma.sql`
@@ -39,7 +52,7 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
      ORDER BY a."createdAt" ASC,a.id ASC LIMIT 1
     ) first ON true
    `):[],
-   failures.length?tx.word.findMany({where:{id:{in:failures.map(f=>f.wordId)}},select:{id:true,text:true,meaning:true}}):[],
+   failures.length?tx.word.findMany({where:{id:{in:failures.map(f=>f.wordId)}},select:{id:true,text:true,meaning:true,mastery:true}}):[],
    failures.length?tx.$queryRaw<{wordId:string;at:Date}[]>(Prisma.sql`
     SELECT v."wordId",latest."createdAt" AS at
     FROM (VALUES ${Prisma.join(failures.map(f=>Prisma.sql`(${f.wordId}::text,${f.lastMiss}::timestamp)`))}) AS v("wordId","lastMiss")
@@ -49,6 +62,71 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
     ) latest ON true
    `):[]
   ]);
-  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:reinforcementSummary(cohort,failures,retests,words,now,lastReviews)};
- },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
+ const {pendingIds,eligibleIds,...summary}=reinforcementSummary(cohort,failures,retests,words,now,lastReviews);
+ const known=new Set(words.filter(w=>w.mastery!=='NEW').map(w=>w.id));
+ return {summary,pendingIds,knownEligible:eligibleIds.filter(id=>known.has(id))};
+}
+export const globalReinforcementPlanLimit=10;
+export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Date(),resumeIds?:readonly string[]){
+ return db.$transaction(async tx=>{
+  const where={archivedAt:{not:null,lte:now}};
+  const [total,plans]=await Promise.all([
+   tx.readingQueuePlan.count({where}),
+   tx.readingQueuePlan.findMany({where,orderBy:[{archivedAt:'desc'},{id:'asc'}],take:globalReinforcementPlanLimit,select:{archivedAt:true,archivedEvidence:true}})
+  ]);
+  const members=new Map<string,RetentionMember>(),groups:RetentionFailure[][]=[];
+  let supported=0;
+  // Each plan keeps its own observation windows; merge only verified failure
+  // events, never recompute a different window from a deduplicated cohort.
+  for(const plan of plans){
+   const evidence=plan.archivedEvidence as {vocabulary?:{promoted?:unknown;cohort?:unknown}}|null;
+   const cohort=plan.archivedAt?parseRetentionCohort(evidence?.vocabulary?.cohort,evidence?.vocabulary?.promoted,plan.archivedAt):null;
+   if(!cohort)continue;
+   supported++;
+   for(const w of cohort)if(!members.has(w.id))members.set(w.id,w);
+   const hits=await readRetentionHits(tx,cohort,now);
+   groups.push(retentionFailures(cohort,hits,now));
+  }
+  const failures=mergeRetentionFailures(groups);
+  const {summary,pendingIds,knownEligible}=await readReinforcement(tx,[...members.values()],failures,now);
+  // Joint practice uses known words only, keeping the NEW-word sprint separate.
+  // All pending risk words, including cooling words, are excluded from ordinary review.
+  const excluded=pendingIds.length?Prisma.sql`AND w.id NOT IN (${Prisma.join(pendingIds)})`:Prisma.empty;
+  const {date,start}=dayWindow(now);
+  const targetScope=resumeIds===undefined?Prisma.empty:resumeIds.length?Prisma.sql`AND w.id IN (${Prisma.join(resumeIds)})`:Prisma.sql`AND false`;
+  const [ordinary,reviewed,history,paceRows]=await Promise.all([tx.$queryRaw<{id:string;observationDays:number|null;observationEnd:Date|null}[]>(Prisma.sql`
+   ${observationWindowsSql(now)}, gaps AS (
+    SELECT DISTINCT ON (v."wordId") v."wordId",v.days,v."endAt" FROM windows v
+    WHERE v."startAt"<=${now}::timestamp AND v."endAt">${now}::timestamp
+     AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."startAt" AND a."createdAt"<=${now}::timestamp)
+    ORDER BY v."wordId",v."endAt",v.days
+   )
+   SELECT w.id,g.days AS "observationDays",g."endAt" AS "observationEnd" FROM "Word" w LEFT JOIN "ReviewSchedule" s ON s."wordId"=w.id LEFT JOIN gaps g ON g."wordId"=w.id
+   WHERE w.mastery <> 'NEW' AND w.meaning ~ '[^[:space:]]'
+    AND (s."dueAt" IS NULL OR s."dueAt"<=${now}::timestamp) ${excluded} ${targetScope}
+    AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=w.id AND a.kind='review' AND a."createdAt">=${start}::timestamp AND a."createdAt"<=${now}::timestamp)
+   ORDER BY g."endAt" ASC NULLS LAST,s."dueAt" ASC NULLS LAST,w.id ASC LIMIT 10
+  `),tx.$queryRaw<{count:number}[]>(Prisma.sql`
+   SELECT COUNT(DISTINCT "wordId")::int AS count FROM "PracticeAttempt"
+   WHERE kind='review' AND "createdAt">=${start}::timestamp AND "createdAt"<=${now}::timestamp
+  `),tx.$queryRaw<ReviewDay[]>(Prisma.sql`
+   SELECT COUNT(*)::int AS tested,COUNT(*) FILTER (WHERE correct)::int AS correct
+   FROM (
+    SELECT DISTINCT ON (date_trunc('day',"createdAt"+interval '8 hours'),"wordId")
+      date_trunc('day',"createdAt"+interval '8 hours') AS day,correct
+    FROM "PracticeAttempt" WHERE kind='review' AND "createdAt">=${new Date(start.getTime()-7*86400000)}::timestamp AND "createdAt"<${start}::timestamp
+    ORDER BY date_trunc('day',"createdAt"+interval '8 hours'),"wordId","createdAt",id
+   ) first_reviews GROUP BY day ORDER BY day
+  `),tx.$queryRaw<PaceEvidence[]>(Prisma.sql`
+   SELECT COUNT(*)::int AS samples,COALESCE(SUM("activeMillis"),0)::double precision AS milliseconds,
+    COUNT(*) FILTER (WHERE correct)::int AS correct,
+    percentile_disc(0.75) WITHIN GROUP (ORDER BY "activeMillis") AS p75
+   FROM (SELECT DISTINCT ON ("wordId") "activeMillis",correct FROM "PracticeAttempt"
+    WHERE kind='review' AND "activeMillis" IS NOT NULL AND "createdAt">=${new Date(now.getTime()-7*86400000)}::timestamp AND "createdAt"<=${now}::timestamp
+    ORDER BY "wordId","createdAt" DESC,id ASC) latest_timed
+  `)]);
+  const policy=jointReviewPolicy(history);
+  const reviewBudget={date,...dailyJointReviewBudget(reviewed[0]?.count??0,policy.goal),policy};
+  return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:summary,reviewBudget,reviewPace:jointReviewPace(paceRows[0]??{samples:0,milliseconds:0,correct:0,p75:null}),observationCandidates:ordinary.flatMap(w=>w.observationDays!==null&&w.observationEnd?[{id:w.id,days:w.observationDays,end:w.observationEnd.toISOString()}]:[]),jointReview:jointReviewCandidates(resumeIds===undefined?knownEligible:knownEligible.filter(id=>resumeIds.includes(id)),ordinary.map(w=>w.id))};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }

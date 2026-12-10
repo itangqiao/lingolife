@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import 'reflect-metadata';
+import type {Prisma} from '@prisma/client';
 import { AppController, Database } from './routes';
 import { planSpoken } from './oanc-spoken-import';
 import { parseOancWritten, importOancBanks, oancSource } from './oanc-frequency-import';
@@ -20,7 +21,13 @@ import { readWordProfile } from './word-profile';
 import {readPersonalCorpus} from './personal-corpus';
 import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
-import {readReadingPlanRetention} from './reading-plan-retention';
+import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading-plan-retention';
+import {readJointLearningProgress} from './joint-learning-progress';
+import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
+import {readLearningTrend} from './learning-trend';
+import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation} from './strategy-observation';
+import {readBreadthRetention} from './breadth-retention-observation';
+import {syncActiveSamples} from './vocabulary-active-timing';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -72,12 +79,80 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');assert.equal(history.history[0].evidence[0]?.tokens,ordinary.tokenCount);assert.equal(history.history[0].evidence[0]?.lookupForms,1);assert.equal(history.history[0].vocabulary?.expressed,1);
  assert.equal(history.history[0].retentionAvailable,true);
  const seven=new Date(eventAt.getTime()+7*86400000),eight=new Date(eventAt.getTime()+8*86400000);
+ const retentionAt=new Date(eight.getTime()+2),breadthRetentionBefore=await readBreadthRetention(db,retentionAt);
+ const coverageWord=await db.word.findUniqueOrThrow({where:{id:tracked.id},select:{mastery:true,meaning:true}});
+ const coverageSchedule=await db.reviewSchedule.findUnique({where:{wordId:tracked.id}});
+ // This fixture temporarily makes the promoted word an eligible ordinary review.
+ await db.word.update({where:{id:tracked.id},data:{mastery:'PASSIVE',meaning:'每个'}});
+ await db.reviewSchedule.deleteMany({where:{wordId:tracked.id}});
+ try{
+  const coverage=await readGlobalReadingReinforcement(db,retentionAt,[tracked.id]);
+  assert.deepEqual(coverage.jointReview.regular,[tracked.id]);assert.equal(coverage.observationCandidates[0]?.id,tracked.id);assert.equal(coverage.observationCandidates[0]?.days,7);
+ }finally{
+  await db.word.update({where:{id:tracked.id},data:coverageWord});
+  if(coverageSchedule)await db.reviewSchedule.create({data:coverageSchedule});
+ }
  const lateIds=[randomUUID(),randomUUID()];
  await db.practiceAttempt.createMany({data:[{id:lateIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:seven},{id:lateIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(seven.getTime()+1)}]});
  try{
+  const breadthRetentionAfter=await readBreadthRetention(db,retentionAt);
+  assert.deepEqual(breadthRetentionAfter.rows.map(r=>r.days),[7,14,30]);
+  assert.equal(breadthRetentionAfter.rows[0].tested,breadthRetentionBefore.rows[0].tested+1);
+  assert.equal(breadthRetentionAfter.rows[0].missed,breadthRetentionBefore.rows[0].missed+1);
+  assert.equal(breadthRetentionAfter.rows[0].correct,breadthRetentionBefore.rows[0].correct);
+  for(const r of breadthRetentionAfter.rows){assert.equal(r.eligible,r.tested+r.awaiting+r.unobserved);assert.equal(r.cohort,r.eligible+r.notDue)}
   const retention=await readReadingPlanRetention(db,oldPlan.id,new Date(eight.getTime()+2));
   assert.ok(retention.available);assert.equal(retention.cohort,1);assert.equal(retention.rows[0].tested,1);assert.equal(retention.rows[0].rate,0);assert.equal(retention.rows[1].notDue,1);
   assert.equal(retention.reinforcement.failed,1);assert.equal(retention.reinforcement.pending,1);assert.deepEqual(retention.reinforcement.batch,[tracked.id]);
+  const global=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));assert.equal(global.scope.supported,1);assert.equal(global.scope.cohort,1);assert.equal(global.reinforcement.failed,1);assert.deepEqual(global.reinforcement.batch,[tracked.id]);
+  // Known-word joint candidates exclude pending risk from the ordinary stream.
+  assert.ok(!global.jointReview.regular.includes(tracked.id));assert.equal(new Set([...global.jointReview.regular,...global.jointReview.reinforcement]).size,global.jointReview.regular.length+global.jointReview.reinforcement.length);
+  // Repeated review attempts count as one daily word, including practice outside the joint entry.
+  const trendAt=new Date(eight.getTime()+2*86400000);
+  const trendBefore=await readLearningTrend(db,trendAt);
+  const budgetIds=[randomUUID(),randomUUID(),randomUUID()];
+  await db.practiceAttempt.createMany({data:[{id:budgetIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:eight},{id:budgetIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(eight.getTime()+1)},{id:budgetIds[2],wordId:knownWordId,kind:'choice',correct:true,createdAt:eight}]});
+  try{
+   const trendAfter=await readLearningTrend(db,trendAt);
+   assert.equal(trendAfter.rows.length,365);assert.deepEqual(trendAfter.periods.map(p=>p.days),[7,30,90,365]);assert.equal(trendAfter.periods[3].reviewed,trendBefore.periods[3].reviewed+1);assert.equal(trendAfter.periods[0].reviewed,trendBefore.periods[0].reviewed+1);assert.equal(trendAfter.periods[0].correct,trendBefore.periods[0].correct);
+   const after=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
+   assert.equal(after.reviewBudget.goal,global.reviewBudget.goal);assert.deepEqual(after.reviewBudget.policy,global.reviewBudget.policy);assert.equal(after.reviewBudget.processed,global.reviewBudget.processed+1);
+   assert.equal(after.reviewBudget.left,Math.max(0,after.reviewBudget.goal-after.reviewBudget.processed));
+   const timedSample={kind:'review',id:budgetIds[0],wordId:tracked.id,milliseconds:12000};
+   assert.deepEqual(await syncActiveSamples(db,[timedSample]),{saved:1,existing:0,unmatched:0,conflicting:0});
+   assert.deepEqual(await syncActiveSamples(db,[timedSample]),{saved:0,existing:1,unmatched:0,conflicting:0});
+   assert.equal((await syncActiveSamples(db,[{...timedSample,milliseconds:24000}])).conflicting,1);
+   assert.equal((await syncActiveSamples(db,[{...timedSample,id:budgetIds[2],wordId:knownWordId}])).unmatched,1);
+   await assert.rejects(()=>syncActiveSamples(db,[{...timedSample,milliseconds:0}]),/无效计时样本/);
+   const timedPace=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
+   assert.equal(timedPace.reviewPace.samples,after.reviewPace.samples+1);
+   assert.equal(timedPace.reviewPace.minutes,Math.round((after.reviewPace.minutes+0.2)*10)/10);
+   const timedTrend=await readLearningTrend(db,trendAt);
+   assert.equal(timedTrend.periods[0].timing.review.timed,trendAfter.periods[0].timing.review.timed+1);
+   assert.equal(timedTrend.periods[0].timing.review.milliseconds,trendAfter.periods[0].timing.review.milliseconds+12000);
+   assert.equal(timedTrend.periods[0].timing.review.successes,trendAfter.periods[0].timing.review.successes);
+   assert.equal(timedTrend.periods[0].timing.review.events,trendBefore.periods[0].timing.review.events+2);
+   assert.equal(timedTrend.periods[3].timing.review.milliseconds,trendAfter.periods[3].timing.review.milliseconds+12000);
+   const weeklyTrend=await readLearningTrend(db,trendAt,14);assert.equal(weeklyTrend.rows.length,14);assert.deepEqual(weeklyTrend.weeks,timedTrend.weeks);assert.equal(weeklyTrend.weeks.recent.reviewed,timedTrend.periods[0].reviewed);
+   const jointProgress=await readJointLearningProgress(db,new Date(eight.getTime()-1).toISOString(),JSON.stringify([tracked.id,knownWordId]),new Date(eight.getTime()+2));
+   assert.equal(jointProgress.reviews.length,1);assert.equal(jointProgress.reviews[0].id,budgetIds[0]);assert.equal(jointProgress.reviews[0].correct,false);assert.equal(jointProgress.reviews[0].activeMillis,12000);
+   const archivedProgress=await readJointLearningProgress(db,new Date(eight.getTime()-2).toISOString(),JSON.stringify([tracked.id]),new Date(eight.getTime()+2),new Date(eight.getTime()-1).toISOString());
+   assert.equal(archivedProgress.closed,true);assert.equal(archivedProgress.reviews.length,0);assert.equal(archivedProgress.asOf,new Date(eight.getTime()-1).toISOString());
+   await assert.rejects(()=>readJointLearningProgress(db,eight.toISOString(),JSON.stringify([tracked.id]),new Date(eight.getTime()+2),eight.toISOString()),/无效计划截止时间/);
+   await assert.rejects(()=>readJointLearningProgress(db,eight.toISOString(),JSON.stringify([tracked.id,tracked.id]),new Date(eight.getTime()+2)),/无效复习范围/);
+   assert.ok(!after.jointReview.reinforcement.includes(tracked.id));assert.ok(!after.jointReview.regular.includes(tracked.id));assert.ok(!after.observationCandidates.some(w=>w.id===tracked.id));
+   const restricted=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2),[tracked.id,knownWordId]);assert.ok([...restricted.jointReview.reinforcement,...restricted.jointReview.regular].every(id=>id===knownWordId));
+   const emptyScope=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2),[]);assert.deepEqual(emptyScope.jointReview,{reinforcement:[],regular:[]});
+  }finally{await db.practiceAttempt.deleteMany({where:{id:{in:budgetIds}}})}
+  const frozen=await db.readingQueuePlan.findUniqueOrThrow({where:{id:oldPlan.id}}),duplicateId=randomUUID();
+  assert.ok(frozen.archivedAt&&frozen.archivedEvidence);
+  await db.readingQueuePlan.create({data:{id:duplicateId,createdAt:frozen.createdAt,archivedAt:frozen.archivedAt,snapshot:{...oldPlan,id:duplicateId},archivedEvidence:frozen.archivedEvidence as Prisma.InputJsonValue}});
+  try{
+   const merged=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
+   assert.equal(merged.scope.supported,2);assert.equal(merged.scope.cohort,1);assert.equal(merged.reinforcement.failed,1);
+   assert.deepEqual(merged.reinforcement.batch,[tracked.id]);
+  }finally{await db.readingQueuePlan.delete({where:{id:duplicateId}})}
+
   const rolling=await readReadingPlanRetention(db,oldPlan.id,eight);assert.ok(rolling.available);assert.equal(rolling.reinforcement.eligible,0);assert.equal(rolling.reinforcement.nextBatchAt,new Date(eight.getTime()+1).toISOString());
   const early=await readReadingPlanRetention(db,oldPlan.id,new Date(seven.getTime()+2));assert.ok(early.available);assert.equal(early.reinforcement.waitingInterval,1);assert.deepEqual(early.reinforcement.batch,[]);
   const missId=randomUUID();await db.practiceAttempt.create({data:{id:missId,wordId:tracked.id,kind:'review',correct:false,createdAt:eight}});
@@ -241,6 +316,12 @@ async function verify(){
   await assert.rejects(()=>recordBreadthDecision(db,b.id,{id:randomUUID(),action:'later'},now));
   const stats=await readBreadthStatus(db,now);
   assert.equal(stats.today.actions,1);assert.equal(stats.deferred,1);
+  assert.equal((await syncActiveSamples(db,[{kind:'breadth',id:later.id,wordId:b.id,milliseconds:18000}])).saved,1);
+  const timedStatus=await readBreadthStatus(db,now);
+  assert.equal(timedStatus.pace.samples,stats.pace.samples+1);
+  assert.equal(timedStatus.pace.minutes,Math.round((stats.pace.minutes+0.3)*10)/10);
+  assert.equal(timedStatus.pace.promoted,stats.pace.promoted);
+  assert.deepEqual(timedStatus.recommended,stats.recommended);
   assert.equal((await readBreadthStatus(db,new Date(now.getTime()+day))).due,1);
   const next=await recordBreadthDecision(db,b.id,{id:randomUUID(),action:'later'},new Date(now.getTime()+day));
   assert.equal(next.decision.dueAt?.getTime(),now.getTime()+4*day);
@@ -457,6 +538,60 @@ async function verify(){
   await db.readingDocument.delete({where:{id:splitDoc.id}});
   assert.equal((await readPersonalCorpus(db,[term])).scope.candidateTotal,0,'Index follows deletion');
   await verifyReadingAssessment(db,original.id);
+  const jt=new Date(),fixture={version:1,since:new Date(jt.getTime()-40*86400000).toISOString(),total:20,sprintMinutes:10,sprintTarget:10,ids:[original.id],reinforcement:0,secondsPerWord:30};
+  assert.equal((await readServerJointPlan(db)).revision,null);
+  const archivedFixtures=Array.from({length:30},(_,i)=>({plan:{...fixture,since:new Date(Date.parse(fixture.since)-(i+1)*86400000).toISOString()},until:new Date(Date.parse(fixture.since)-i*86400000).toISOString()}));
+  assert.equal(await db.jointLearningPlanArchive.count(),0);
+  const importedJointPlan=await mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:{version:2,current:fixture,history:archivedFixtures}},jt);assert.equal(importedJointPlan.revision,1);
+  try{
+   await assert.rejects(()=>mutateServerJointPlan(db,{mode:'save',expectedRevision:null,plan:fixture},jt),/服务器联合计划已更新/);
+   const later=new Date(jt.getTime()+1),saved=await mutateServerJointPlan(db,{mode:'save',expectedRevision:1,plan:fixture},later);
+   assert.equal(saved.revision,2);assert.equal(saved.store.current?.since,later.toISOString());assert.equal(saved.store.history[0].until,later.toISOString());
+   await assert.rejects(()=>mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:fixture},later),/服务器联合计划已更新/);
+   assert.equal((await db.jointLearningPlanStore.findUniqueOrThrow({where:{id:1}})).revision,2);
+   await assert.rejects(()=>readJointLearningProgress(db,fixture.since,JSON.stringify(fixture.ids),later),/计划观察范围已过期/);
+   assert.equal(saved.store.history.length,30);
+   assert.equal(await db.jointLearningPlanArchive.count(),31);
+   const comparison=await readJointPlanComparison(db,later);assert.equal(comparison.total,31);assert.equal(comparison.scanned,30);
+   assert.equal(comparison.groups.find(g=>g.kind==='mixed')?.plans,30);assert.equal(comparison.groups.find(g=>g.kind==='sprint')?.plans,0);
+   assert.equal(comparison.groups.find(g=>g.kind==='mixed')?.sprintTarget,300);
+   const page=await listJointPlanArchive(db,saved.store.history[29].plan.since,later);
+   assert.deepEqual(page,{items:[archivedFixtures[29]],hasMore:false});
+   assert.equal((await readStoredJointPlanProgress(db,archivedFixtures[29].plan.since,later)).closed,true);
+   await assert.rejects(()=>listJointPlanArchive(db,'invalid',later),/无效历史计划游标/);
+   const archived=await readStoredJointPlanProgress(db,fixture.since,later);
+   assert.equal(archived.closed,true);assert.equal(archived.since,fixture.since);
+   assert.equal((await readStoredJointPlanProgress(db,later.toISOString(),later)).closed,false);
+   await assert.rejects(()=>readStoredJointPlanProgress(db,new Date(jt.getTime()-71*86400000).toISOString(),later),/服务器未保留/);
+  }finally{await db.jointLearningPlanArchive.deleteMany();await db.jointLearningPlanStore.deleteMany({where:{id:1}})}
+  const strategyNow=new Date('2026-12-10T04:00:00Z'),strategyInput={date:'2026-12-10',label:'CI '+randomUUID()};
+  const observationBefore=await readStrategyObservations(db);
+  const strategyIds:string[]=[];
+  try{
+   const a=await saveStrategyObservation(db,strategyInput,strategyNow);strategyIds.push(a.id);
+   const replay=await saveStrategyObservation(db,strategyInput,strategyNow);assert.equal(replay.id,a.id);
+   const b=await saveStrategyObservation(db,{...strategyInput,label:strategyInput.label+' second'},strategyNow);strategyIds.push(b.id);
+   const report=await readStrategyObservations(db);assert.equal(report.total,observationBefore.total+2);
+   assert.ok(report.items.some(x=>x.id===a.id));assert.ok(report.items.some(x=>x.id===b.id));
+   await assert.rejects(()=>saveStrategyObservation(db,{...strategyInput,date:'2026-12-11'},strategyNow),/无效策略调整/);
+   const end=new Date('2026-12-17T16:00:00Z');
+   await assert.rejects(()=>freezeStrategyObservation(db,a.id,new Date(end.getTime()-1)),/观察期尚未结束/);
+   const expected=await readLearningTrend(db,end,15);
+   const frozen=await freezeStrategyObservation(db,a.id,end);
+   assert.deepEqual(frozen.snapshot,{version:1,...expected.observation});assert.equal(frozen.frozenAt?.toISOString(),end.toISOString());
+   const repeated=await freezeStrategyObservation(db,a.id,new Date('2028-01-01T00:00:00Z'));
+   assert.deepEqual(repeated,frozen);
+   assert.deepEqual((await readStrategyObservations(db)).items.find(x=>x.id===a.id),frozen);
+   const prefix=strategyInput.label;
+   for(let i=0;i<31;i++){const item=await saveStrategyObservation(db,{...strategyInput,label:prefix+' extra '+i},strategyNow);strategyIds.push(item.id)}
+   const filtered=await readStrategyObservations(db,'all',prefix);assert.equal(filtered.matched,33);assert.equal(filtered.items.length,30);assert.ok(filtered.nextCursor);
+   const second=await readStrategyObservations(db,'all',prefix,filtered.nextCursor);assert.equal(second.items.length,3);assert.equal(second.nextCursor,null);
+   assert.equal(new Set([...filtered.items,...second.items].map(x=>x.id)).size,33);
+   assert.ok(filtered.overlapCounts[filtered.items[0].id]>=32);
+   const onlyFrozen=await readStrategyObservations(db,'frozen',prefix);assert.equal(onlyFrozen.matched,1);assert.equal(onlyFrozen.items[0].id,a.id);assert.ok(onlyFrozen.overlapCounts[a.id]>=32);
+   const onlyPending=await readStrategyObservations(db,'pending',prefix);assert.equal(onlyPending.matched,32);assert.ok(onlyPending.items.every(x=>!x.frozenAt));
+   await assert.rejects(()=>readStrategyObservations(db,'all',prefix,'missingcursor'),/分页位置失效/);
+  }finally{await db.strategyObservation.deleteMany({where:{id:{in:strategyIds}}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.
   // This runs last on the explicitly isolated CI database.
