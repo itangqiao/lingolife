@@ -35,8 +35,14 @@ test('optional target terms survive draft recovery and legacy drafts remain vali
 });
 test('target feedback uses actual text, exact boundaries, and persisted single-word lookup evidence',()=>{
  const rows=readingTargetFeedback(['action','take part',"don't",'part','missing'],["Action! Actions take part. Don't act. action-plan; action."],['action','part','don’t']);
- assert.deepEqual(rows,[{term:'action',count:2,status:'queried'},{term:'take part',count:1,status:'phrase'},{term:"don't",count:1,status:'queried'},{term:'part',count:1,status:'queried'}]);
- assert.deepEqual(readingTargetFeedback(['action'],['action'],[]),[{term:'action',count:1,status:'not-recorded'}]);
+ assert.deepEqual(rows,[{term:'action',count:2,status:'queried',paragraphNumbers:[1]},{term:'take part',count:1,status:'phrase',paragraphNumbers:[1]},{term:"don't",count:1,status:'queried',paragraphNumbers:[1]},{term:'part',count:1,status:'queried',paragraphNumbers:[1]}]);
+ assert.deepEqual(readingTargetFeedback(['action'],['action'],[]),[{term:'action',count:1,status:'not-recorded',paragraphNumbers:[1]}]);
  assert.deepEqual(readingTargetFeedback(['action'],['reaction, action-plan'],[]),[]);
  assert.deepEqual(readingTargetFeedback(['a.*'],['abc'],[]),[]);
+});
+
+test('target contexts identify at most three actual paragraphs while retaining every occurrence',()=>{
+ const rows=readingTargetFeedback(['depend on'],['Depend on facts.','Depend, on.','We depend on records.','They depend on evidence; depend on facts.','I depend on data.'],[]);
+ assert.deepEqual(rows,[{term:'depend on',count:5,status:'phrase',paragraphNumbers:[1,3,4]}]);
+ assert.deepEqual(readingTargetFeedback(['depend on'],['depend','on facts'],[]),[]);
 });

@@ -39,3 +39,11 @@ test('short multi-particle candidates need literal independent examples and pres
  assert.deepEqual(suggestChunks({...input,sources:[{id:'a',text:'Look, forward to the meeting.'},{id:'b',text:'Look, forward to the trip.'}]},containsPhrase,[]),[]);
  assert.ok(!suggestChunks({...input,sources:[sources[0],{...sources[0],id:'b'}]},containsPhrase,[]).some(c=>c.phrase==='look forward to'));
 });
+
+test('weak headwords admit only qualifying particle fragments',()=>{
+ const input={word:'be',part:'v.',sources:[{id:'a',text:'Please be on time.'},{id:'b',text:'Try to be on time.'}],existing:[]};
+ assert.ok(suggestChunks(input,containsPhrase,[]).some(c=>c.phrase==='be on'&&c.occurrences===2));
+ assert.ok(!suggestChunks({...input,part:'n.'},containsPhrase,[]).some(c=>c.phrase==='be on'));
+ assert.ok(!suggestChunks(input,containsPhrase,[]).some(c=>c.phrase==='be on time'));
+ assert.ok(!suggestChunks({...input,existing:['be on']},containsPhrase,[]).some(c=>c.phrase==='be on'));
+});

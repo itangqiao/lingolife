@@ -35,9 +35,13 @@ export function readingTargetFeedback(terms:readonly string[],paragraphs:readonl
  const text=paragraphs.map(cleanTarget),queried=new Set(lookups.map(cleanTarget));
  return terms.flatMap(term=>{
   const pattern=new RegExp("(?<![\\p{L}\\p{N}_'-])"+term+"(?![\\p{L}\\p{N}_'-])",'gu');
-  let count=0;for(const p of text)for(const _ of p.matchAll(pattern))count++;
+  let count=0;const paragraphNumbers:number[]=[];
+  for(const [i,p] of text.entries()){
+   const matches=[...p.matchAll(pattern)].length;count+=matches;
+   if(matches&&paragraphNumbers.length<3)paragraphNumbers.push(i+1);
+  }
   if(!count)return [];
   const status=term.includes(' ')?'phrase':queried.has(term)?'queried':'not-recorded';
-  return [{term,count,status}];
+  return [{term,count,status,paragraphNumbers}];
  });
 }

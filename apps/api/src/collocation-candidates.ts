@@ -39,7 +39,7 @@ export function suggestChunks(input:{word:string;part:string;sources:readonly So
         for(let length=2;length<=4;length++)for(let left=Math.max(0,i-length+1);left<=i&&left+length<=tokens.length;left++){
           const chunk=tokens.slice(left,left+length),first=chunk[0],last=chunk[chunk.length-1];
           const particle=isParticleFragment(head,part,chunk.map(t=>norm(t[0])));
-          if(weak.has(norm(first[0]))||weak.has(norm(last[0]))&&!particle)continue;
+          if((weak.has(norm(first[0]))||weak.has(norm(last[0])))&&!particle)continue;
           const phrase=source.text.slice(first.index!,last.index!+last[0].length);
           if(!chunk.slice(1).every((t,j)=>/^\s+$/u.test(source.text.slice(chunk[j].index!+chunk[j][0].length,t.index!))))continue;
           const key=norm(phrase);
