@@ -1676,3 +1676,17 @@ model StrategyObservation {
   @@unique([date,label])
   @@index([date,createdAt,id])
 }
+
+model StudioVisualReview {
+ id String @id @default(cuid())
+ planId String
+ taskId String
+ slot Int
+ evidence String
+ status String
+ categories String[]
+ note String
+ createdAt DateTime @default(now())
+ @@index([planId, taskId, slot, createdAt])
+ @@index([planId, createdAt])
+}
