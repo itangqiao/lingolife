@@ -1,3 +1,4 @@
+import {readSeriesCanonAudit} from './studio-series-canon';
 import {readStudioRoadmap} from './studio-roadmap';
 import {readNextPlan} from './studio-next-plan';
 import {readProductionEfficiency} from './studio-production-efficiency';
@@ -222,6 +223,7 @@ export class StoryCmsController{
  @Get('reading/next-plan') async nextPlan(@Query('bankId') bankId:string,@Query('level') level:string,@Query('provider') provider:string,@Query('cap') cap:string,@Query('requested') requested:string){return readNextPlan(this.db,bankId,level,provider,cap,requested)}
  @Get('reading/production-efficiency') async productionEfficiency(){return readProductionEfficiency(this.db)}
  @Get('batch-plans') async batchPlans(){return listBatchPlans(this.db)}
+ @Get('batch-plans/:id/series-audit') async seriesAudit(@Param('id') id:string){return readSeriesCanonAudit(this.db,id)}
  @Get('batch-plans/:id') async batchPlan(@Param('id') id:string){return getBatchPlan(this.db,id)}
  @Post('batch-plans') async createPlan(@Body() raw:unknown){return createBatchPlan(this.db,raw)}
  @Post('batch-tasks/:id/run') async runTask(@Param('id') id:string,@Body() raw:unknown){return runBatchTask(this.db,id,raw)}

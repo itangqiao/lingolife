@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeSeriesCanon,canonInstruction,auditSeriesCanon} from '../src/studio-series-canon-rules.ts';
+const raw={characters:[{name:' Alex ',role:'Developer',facts:'New in town'},{name:'Mia',role:'Colleague',facts:''}],setting:'City',rules:'Keep the timeline coherent'};
+test('canon validates and trims roster; duplicate or oversized entries rejected',()=>{
+ const c=normalizeSeriesCanon(raw);assert.equal(c.characters[0].name,'Alex');assert.match(canonInstruction(c),/Developer/);
+ assert.throws(()=>normalizeSeriesCanon({...raw,characters:[raw.characters[0],{...raw.characters[0],name:'ＡＬＥＸ'}]}));
+ assert.throws(()=>normalizeSeriesCanon({...raw,characters:[{name:'',role:'Worker',facts:''}]}));
+ assert.throws(()=>normalizeSeriesCanon({characters:[],setting:'',rules:''}));
+ assert.throws(()=>normalizeSeriesCanon({...raw,rules:'x'.repeat(301)}));
+});
+test('names use exact boundary matching, latest publication is independent from original',()=>{
+ const c=normalizeSeriesCanon(raw),rows=auditSeriesCanon(c,[{id:'a',ordinal:0,title:'One',status:'succeeded',original:['Alex and Mia.'],published:{documentId:'d',paragraphs:['Alexander met Alex. Alex’s bag.']}}]);
+ assert.equal(rows[0].bodyChanged,true);assert.equal(rows[0].source,'published');assert.deepEqual(rows[0].characters,[{name:'Alex',mentions:2},{name:'Mia',mentions:0}]);
+});
+test('upstream edits flag later chapters; missing evidence and whitespace-only revisions are distinct',()=>{
+ const rows=auditSeriesCanon(null,[{id:'c',ordinal:2,title:'Three',status:'pending',original:null,published:null},{id:'a',ordinal:0,title:'One',status:'succeeded',original:['First.'],published:{documentId:'a',paragraphs:['Changed.']}},{id:'b',ordinal:1,title:'Two',status:'succeeded',original:['A   sentence.'],published:{documentId:'b',paragraphs:[' A sentence. ']}}]);
+ assert.equal(rows[1].bodyChanged,false);assert.deepEqual(rows[1].upstreamRevisions,[1]);assert.deepEqual(rows[2].upstreamRevisions,[1]);assert.equal(rows[2].bodyChanged,null);assert.equal(rows[2].source,'unavailable');
+});

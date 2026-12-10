@@ -1,9 +1,10 @@
+import {normalizeSeriesCanon,canonInstruction,type SeriesCanon} from './studio-series-canon-rules.ts';
 import {seriesPrompt} from './studio-series-rules.ts';
 export const modes=['cards','reading','exercise','story'] as const;
 export const levels=['A1','A2','B1','B2','C1','C2'] as const;
 export type Mode=typeof modes[number];
 export type Level=typeof levels[number];
-export type PlanInput={id:string;title:string;provider:'codex'|'api';mode:Mode;levels:Level[];topics:string[];requirements:string;targetBankId?:string;targetCount?:number;reuseHistory?:boolean;adaptiveReading?:boolean;prioritizeGaps?:boolean;matchTopics?:boolean;seriesPremise?:string};
+export type PlanInput={id:string;title:string;provider:'codex'|'api';mode:Mode;levels:Level[];topics:string[];requirements:string;targetBankId?:string;targetCount?:number;reuseHistory?:boolean;adaptiveReading?:boolean;prioritizeGaps?:boolean;matchTopics?:boolean;seriesPremise?:string;seriesCanon?:SeriesCanon};
 export type TaskSpec={ordinal:number;level:Level;title:string;prompt:string};
 export const maxTasks=12,maxAttempts=5,staleAfterMs=600000;
 export function buildBatchPlan(raw:unknown):{plan:PlanInput;tasks:TaskSpec[]}{
@@ -16,12 +17,14 @@ export function buildBatchPlan(raw:unknown):{plan:PlanInput;tasks:TaskSpec[]}{
  if(x.prioritizeGaps!==undefined&&(typeof x.prioritizeGaps!=='boolean'||x.mode!=='reading'||!x.targetBankId||!x.targetCount))throw Error('覆盖缺口优先须启用阅读目标词分配');
  if(x.matchTopics!==undefined&&(typeof x.matchTopics!=='boolean'||x.mode!=='reading'||!x.targetBankId||!x.targetCount))throw Error('题材匹配须启用阅读目标词分配');
  if(x.seriesPremise!==undefined&&(typeof x.seriesPremise!=='string'||!x.seriesPremise.trim()||x.seriesPremise.trim().length>350||x.mode!=='reading'||x.levels.length!==1||x.topics.length<2||x.topics.length>8))throw Error('连续课程仅支持单等级阅读、2–8章和350字内的共同设定');
+ if(x.seriesCanon!==undefined&&!x.seriesPremise)throw Error('课程档案仅用于连续阅读课程');
+ const canon=x.seriesCanon===undefined?undefined:normalizeSeriesCanon(x.seriesCanon);
  const topics=x.topics.map(t=>t.trim());
  if(new Set(topics.map(t=>t.normalize('NFKC').toLowerCase())).size!==topics.length)throw Error('主题重复，请整理后再创建');
  if(topics.length*x.levels.length>maxTasks)throw Error('每个计划最多12个生成任务');
- const plan:PlanInput={id:x.id,title:x.title.trim(),provider:x.provider!,mode:x.mode!,levels:[...x.levels],topics,requirements:x.requirements.trim(),...(x.seriesPremise===undefined?{}:{seriesPremise:x.seriesPremise.trim()}),...(x.targetBankId?{targetBankId:x.targetBankId,targetCount:x.targetCount,...(x.reuseHistory===undefined?{}:{reuseHistory:x.reuseHistory}),...(x.adaptiveReading===undefined?{}:{adaptiveReading:x.adaptiveReading}),...(x.prioritizeGaps===undefined?{}:{prioritizeGaps:x.prioritizeGaps}),...(x.matchTopics===true?{matchTopics:true}:{})}: {})};
+ const plan:PlanInput={id:x.id,title:x.title.trim(),provider:x.provider!,mode:x.mode!,levels:[...x.levels],topics,requirements:x.requirements.trim(),...(x.seriesPremise===undefined?{}:{seriesPremise:x.seriesPremise.trim()}),...(canon?{seriesCanon:canon}:{}),...(x.targetBankId?{targetBankId:x.targetBankId,targetCount:x.targetCount,...(x.reuseHistory===undefined?{}:{reuseHistory:x.reuseHistory}),...(x.adaptiveReading===undefined?{}:{adaptiveReading:x.adaptiveReading}),...(x.prioritizeGaps===undefined?{}:{prioritizeGaps:x.prioritizeGaps}),...(x.matchTopics===true?{matchTopics:true}:{})}: {})};
  const tasks=plan.levels.flatMap(level=>topics.map(topic=>({level,title:(level+' · '+topic).slice(0,120),prompt:'主题：'+topic+'\n目标等级：'+level+'\n'+plan.requirements+'\n只生成当前主题的一份独立候选，保持内容连贯、符合等级，优先高频词汇和搭配。'}))).map((task,ordinal)=>({...task,ordinal}));
- if(plan.seriesPremise)for(const task of tasks)task.prompt=seriesPrompt(plan.title,plan.seriesPremise,plan.topics,task.ordinal,task.prompt.replace('只生成当前主题的一份独立候选','只生成当前章节的一份完整候选'));
+ if(plan.seriesPremise)for(const task of tasks)task.prompt=seriesPrompt(plan.title,plan.seriesPremise,plan.topics,task.ordinal,task.prompt.replace('只生成当前主题的一份独立候选','只生成当前章节的一份完整候选')+(canon?canonInstruction(canon):''));
  return {plan,tasks};
 }
 export type TaskState='pending'|'running'|'failed'|'succeeded';

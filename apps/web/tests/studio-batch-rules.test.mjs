@@ -42,3 +42,10 @@ test('continuous reading plans require one level, a premise and ordered 2–8 ch
  const series=buildBatchPlan(raw);assert.equal(series.plan.seriesPremise,raw.seriesPremise);assert.ok(series.tasks[1].prompt.includes('上一章候选'));
  assert.throws(()=>buildBatchPlan({...raw,levels:['A2','B1']}));assert.throws(()=>buildBatchPlan({...raw,topics:['One']}));assert.throws(()=>buildBatchPlan({...raw,seriesPremise:' '}));assert.throws(()=>buildBatchPlan({...raw,mode:'exercise'}));assert.equal(buildBatchPlan(plan).plan.seriesPremise,undefined);
 });
+
+test('series canon is optional, fixed in every chapter prompt, and rejected outside courses',()=>{
+ const series={...plan,levels:['B1'],seriesPremise:'New city',seriesCanon:{characters:[{name:'Alex',role:'Developer',facts:'New in town'}],setting:'City',rules:'Alex starts work in chapter two'}};
+ const result=buildBatchPlan(series);assert.deepEqual(result.plan.seriesCanon,series.seriesCanon);assert.ok(result.tasks.every(t=>t.prompt.includes('Alex starts work in chapter two')));
+ assert.throws(()=>buildBatchPlan({...series,seriesPremise:undefined}));assert.throws(()=>buildBatchPlan({...series,topics:Array.from({length:8},(_,i)=>i+'x'.repeat(159)),requirements:'x'.repeat(1800),seriesCanon:{...series.seriesCanon,rules:'x'.repeat(300),setting:'x'.repeat(200),characters:[{name:'Alex',role:'Developer',facts:'x'.repeat(160)}]}}));
+ assert.equal(buildBatchPlan(plan).plan.seriesCanon,undefined);
+});

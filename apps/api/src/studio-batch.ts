@@ -16,7 +16,7 @@ import {parseStudioRequest,studioInstruction,validateStudioReply} from './studio
 import {codexReply,apiReply} from './chat';
 import {createHash} from 'node:crypto';
 const taskSelect={id:true,ordinal:true,title:true,level:true,prompt:true,status:true,attempts:true,result:true,error:true,startedAt:true,completedAt:true,targets:true,coverage:true} satisfies Prisma.StudioBatchTaskSelect;
-const planSelect={id:true,title:true,provider:true,mode:true,createdAt:true,readingStrategy:true,seriesPremise:true,tasks:{orderBy:{ordinal:'asc'},select:taskSelect}} satisfies Prisma.StudioBatchPlanSelect;
+const planSelect={id:true,title:true,provider:true,mode:true,createdAt:true,readingStrategy:true,seriesPremise:true,seriesCanon:true,tasks:{orderBy:{ordinal:'asc'},select:taskSelect}} satisfies Prisma.StudioBatchPlanSelect;
 export async function listBatchPlans(db:Database){
  return db.studioBatchPlan.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:30,select:{id:true,title:true,provider:true,mode:true,createdAt:true,seriesPremise:true,tasks:{select:{status:true}}}});
 }
@@ -58,7 +58,7 @@ export async function createBatchPlan(db:Database,raw:unknown){
   let allocated;try{allocated=allocateReadingTargets(adjusted,pools,plan.targetCount,history,strategies,topicHints,gapTiers)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
   prepared=tasks.map((task,i)=>({...task,prompt:allocated[i].prompt,targets:JSON.parse(JSON.stringify(allocated[i].targets)) as Prisma.InputJsonValue}));
  }
- try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,...(plan.seriesPremise?{seriesPremise:plan.seriesPremise}:{}),...(plan.adaptiveReading?{readingStrategy:JSON.parse(JSON.stringify(strategies)) as Prisma.InputJsonValue}:{}),tasks:{create:prepared}}})}
+ try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,...(plan.seriesPremise?{seriesPremise:plan.seriesPremise}:{}),...(plan.seriesCanon?{seriesCanon:plan.seriesCanon as Prisma.InputJsonValue}:{}),...(plan.adaptiveReading?{readingStrategy:JSON.parse(JSON.stringify(strategies)) as Prisma.InputJsonValue}:{}),tasks:{create:prepared}}})}
  catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){const prior=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});if(prior&&acceptedDigests.has(prior.digest))return getBatchPlan(db,plan.id)}throw e}
  return getBatchPlan(db,plan.id);
 }
