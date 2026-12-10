@@ -2,6 +2,7 @@ import {NotFoundException} from '@nestjs/common';
 import {Prisma,PrismaClient} from '@prisma/client';
 import {transferKinds,type TransferObservation} from './vocabulary-transfer';
 import {profileKnowledge,profileEvidence} from './word-profile-rules';
+import {wordGapActions} from './word-gap-actions';
 export async function readWordProfile(db:PrismaClient,id:string,now=new Date()){
  const createdAt={gte:new Date(now.getTime()-90*86400000),lte:now};
  return db.$transaction(async tx=>{
@@ -19,6 +20,8 @@ export async function readWordProfile(db:PrismaClient,id:string,now=new Date()){
    if(rows.length)observations.push({wordId:id,kind:correct?'recall_success':'recall_miss',count:rows.length,last:new Date(rows.reduce((latest,a)=>Math.max(latest,a.createdAt.getTime()),0))});
   }
   const {personalSenses,reviewSchedule,breadthState,...basic}=word;
-  return {word:basic,asOf:now,from:createdAt.gte,knowledge:profileKnowledge(personalSenses),...profileEvidence(basic,observations,attempts,now),reviewSchedule,breadthState,recentDecisions};
+  const evidence=profileEvidence(basic,observations,attempts,now);
+  const gaps=wordGapActions({meaning:basic.meaning,mastery:basic.mastery,reviewDueAt:reviewSchedule?.dueAt??null,recallFlagged:evidence.recall.flagged,recallDays:evidence.recall.days,transferStage:evidence.transfer?.stage??null,senses:personalSenses},now);
+  return {word:basic,asOf:now,from:createdAt.gte,knowledge:profileKnowledge(personalSenses),...evidence,reviewSchedule,breadthState,recentDecisions,gaps};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }

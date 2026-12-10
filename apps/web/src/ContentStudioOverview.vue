@@ -3,7 +3,7 @@ import {studioManagementLinks, type StudioTab, type StudioLevel, type ChapterSta
 defineProps<{metrics:{chapters:number;published:number;drafts:number};levelMetrics:{level:StudioLevel;total:number;published:number;drafts:number}[];assets:number;busy:boolean;draftTasks:StudioDraftTask[]}>();
 const emit=defineEmits<{navigate:[tab:StudioTab];browse:[level:StudioLevel,status?:ChapterStatus];openChapter:[id:string]}>();
 const shortcuts=[{id:'catalog',label:'资产与审核',description:'跨类型候选、草稿与发布版本'},{id:'production',label:'生产计划',description:'认领与推进内容任务'},{id:'cards',label:'批量建卡',description:'补齐词条与义项'},{id:'lifecycle',label:'版本与发布',description:'审核、比较及发布'},{id:'quality',label:'质量审核',description:'定位结构与语境问题'}] as const;
-const resources=[{id:'banks',label:'目标词库'},{id:'dictionary',label:'词汇义项'},{id:'edit',label:'阅读与故事'},{id:'training',label:'训练内容'},{id:'assets',label:'媒体素材'}] as const;
+const resources=[{id:'banks',label:'目标词库'},{id:'dictionary',label:'词汇义项'},{id:'contexts',label:'搭配与例句'},{id:'edit',label:'阅读与故事'},{id:'training',label:'训练内容'},{id:'assets',label:'媒体素材'}] as const;
 </script>
 <template>
 <section class="studio-overview">
@@ -11,7 +11,7 @@ const resources=[{id:'banks',label:'目标词库'},{id:'dictionary',label:'词�
   <button type="button" class="metric quiet" :disabled="busy" @click="emit('navigate','edit')"><span>故事章节</span><strong>{{metrics.chapters}}</strong><small>章节目录 ›</small></button>
   <button type="button" class="metric quiet" :disabled="busy" @click="emit('navigate','lifecycle')"><span>已有发布版本</span><strong>{{metrics.published}}</strong><small>版本与发布 ›</small></button>
   <button type="button" class="metric quiet" :disabled="busy" @click="emit('navigate','lifecycle')"><span>待处理草稿</span><strong>{{metrics.drafts}}</strong><small>最新未归档草稿 ›</small></button>
-  <button type="button" class="metric quiet" :disabled="busy" @click="emit('navigate','assets')"><span>已注册素材</span><strong>{{assets}}</strong><small>素材目录 ›</small></button>
+  <button type="button" class="metric quiet" :disabled="busy" @click="emit('navigate','assets')"><span>已注册素材</span><strong>{{assets}}</strong><small>文件目录与引用 ›</small></button>
  </div>
  <div class="overview-work">
   <section class="panel overview-panel"><div class="section-title"><div><h2>待处理草稿</h2><p class="sub">最近创建的未归档草稿 · 最多 5 项</p></div><button type="button" class="quiet" :disabled="busy" @click="emit('navigate','lifecycle')">全部版本</button></div>
