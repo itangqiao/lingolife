@@ -1,6 +1,6 @@
 import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
-import {parseStrategyObservation,parseStrategyFilter,strategyOverlapCounts} from './strategy-observation-rules';
+import {parseStrategyObservation,parseStrategyFilter,strategyOverlapCounts,strategyDailyWindow,observedStrategyDays} from './strategy-observation-rules';
 import {readLearningTrend} from './learning-trend';
 import {strategyWindowEnd} from './learning-trend-rules';
 const limit=30;
@@ -67,4 +67,17 @@ export async function readStrategyRepeatEvidence(db:PrismaClient,id:string,now=n
   const earliest=latest?shift(latest.date,15):today;
   return {label:selected.label,total,limit:repeatLimit,items,overlapCounts:strategyOverlapCounts(items,grouped.map(r=>({date:r.date,count:r._count._all}))),today,earliest:earliest>today?earliest:today,asOf:now.toISOString()};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
+}
+
+export async function readDailyStrategyObservations(db:PrismaClient,now=new Date()){
+ const {today,first}=strategyDailyWindow(now);
+ return db.$transaction(async tx=>{
+  const activeWhere={frozenAt:null,date:{gte:first,lte:today}};
+  const [active,ready,items]=await Promise.all([
+   tx.strategyObservation.count({where:activeWhere}),
+   tx.strategyObservation.count({where:{frozenAt:null,date:{lt:first}}}),
+   tx.strategyObservation.findMany({where:activeWhere,orderBy:[{date:'desc'},{createdAt:'desc'},{id:'asc'}],select:{id:true,date:true,label:true},take:3})
+  ]);
+  return {asOf:now.toISOString(),today,active,ready,items:items.map(row=>({...row,observedDays:observedStrategyDays(row.date,today)}))};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }

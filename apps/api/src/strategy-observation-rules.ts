@@ -21,3 +21,12 @@ export function strategyOverlapCounts(items:readonly {id:string;date:string}[],c
  const dates=counts.map(r=>({at:Date.parse(r.date+'T00:00:00Z'),count:r.count}));
  return Object.fromEntries(items.map(item=>{const at=Date.parse(item.date+'T00:00:00Z');return [item.id,Math.max(0,dates.reduce((n,r)=>n+(Math.abs(at-r.at)<=14*86400000?r.count:0),0)-1)]}));
 }
+
+export function strategyDailyWindow(now:Date){
+ const today=new Date(now.getTime()+8*3600000).toISOString().slice(0,10);
+ const first=new Date(Date.parse(today+'T00:00:00Z')-7*86400000).toISOString().slice(0,10);
+ return {today,first};
+}
+export function observedStrategyDays(date:string,today:string){
+ return Math.max(0,Math.min(7,Math.round((Date.parse(today+'T00:00:00Z')-Date.parse(date+'T00:00:00Z'))/86400000)-1));
+}
