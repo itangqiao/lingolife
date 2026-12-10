@@ -2,6 +2,7 @@
 import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
+import {senseReinforcementReading} from './sense-reinforcement-reading';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
 import type { PersonalTask } from './personal-daily';
 import type { StoryLevel } from './story-dashboard';
@@ -12,6 +13,8 @@ const scope=ref(props.current??''),report=ref<Report|null>(null),busy=ref(false)
 const levels=[{key:'NEW',label:'½ 星 · 生词'},{key:'PASSIVE',label:'1 星 · 能理解'},{key:'LEARNING',label:'2 星 · 正在运用'},{key:'ACTIVE',label:'3 星 · 主动使用'}];
 const reasons:Record<string,string>={'due':'复习到期','meaning-wrong':'最近辨析错误','blank-wrong':'最近填空错误','forgotten':'上次回忆忘记','missing-example':'待补例句'};
 const riskLabels:Record<string,string>={'critical':'偏低 · 低于 70%','below-target':'低于 90% 目标','at-target':'达到 90% 目标'};
+const reinforcementReading=computed(()=>senseReinforcementReading(report.value?.readingRecognition.items??[]));
+const individualReading=computed(()=>new Map((report.value?.readingRecognition.items??[]).flatMap(item=>{const {location}=senseReinforcementReading([item]);return location?[[item.senseId,location] as const]:[]})));
 const coverage=computed(()=>report.value?.words?Math.round(100*(report.value.words-report.value.wordsWithoutSenses)/report.value.words):null);
 async function refresh(){
  if(busy.value)return;busy.value=true;error.value='';report.value=null;
@@ -69,10 +72,18 @@ onMounted(()=>void refresh());
    </div>
    <p class="sub">仅统计当前范围内一星及以上义项、匹配当前词形和义项版本的记录。同一正文的多次阅读或多段自评按一个义项—正文组合去重，保留采样内首次和最近自评。扫描 {{report.readingRecognition.summary.scanned}} 条，匹配 {{report.readingRecognition.summary.accepted}} 条；共 {{report.readingRecognition.summary.senseBodyPairs}} 个义项—正文组合。{{report.readingRecognition.summary.limited?'历史超过1000条，本报告仅覆盖最近1000条，首次样本可能晚于实际首次记录。':''}}</p>
    <p class="sub">自评能辨认仅表示学习者选择含义后的识别反馈；首次样本也可能来自重读文章。缺少样本的义项保持未评估。</p>
+   <div v-if="reinforcementReading.location" class="reinforcement-reading">
+    <strong>待巩固义项 · 新语境阅读</strong>
+    <p lang="en">{{reinforcementReading.terms.join(' · ')}}</p>
+    <p class="sub">从当前报告展示的义项按待巩固优先级选取最多8个有效单词词形，寻找尚未开启的文章。正文命中后请重新核对具体含义；可替代一次普通阅读，不增加学习配额。</p>
+    <RouterLink :to="reinforcementReading.location">寻找新语境 →</RouterLink>
+   </div>
+   <p v-else-if="report.readingRecognition.summary.needsReinforcement" class="sub">当前展示的待巩固义项暂无符合定向阅读规则的单词词形。</p>
    <p v-if="!report.readingRecognition.items.length" class="sub">暂无符合当前范围和版本的自评记录。</p>
    <article v-for="item in report.readingRecognition.items" :key="item.senseId" class="priority">
     <div class="section-title"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><span>{{item.bodies}} 篇不同正文</span></div>
     <p class="sub">首次样本能辨认 {{item.firstRecognized}} 篇 · 最近样本待巩固 {{item.latestReinforce}} 篇 · {{item.records}} 次自评</p>
+    <RouterLink v-if="individualReading.has(item.senseId)" :to="individualReading.get(item.senseId)!">为此词寻找新语境 →</RouterLink>
     <details><summary>核对最近3篇正文的自评记录</summary><div v-for="context in item.contexts" :key="context.passageId+':'+context.paragraph+':'+context.lastAt" class="recurrence-context"><p class="sub">{{context.passageId}} · 第 {{context.paragraph}} 段 · {{new Date(context.lastAt).toLocaleString()}}</p><p lang="en">{{context.context}}</p><p class="sub">首次样本：{{context.first==='recognized'?'能辨认':'待巩固'}} · 最近样本：{{context.latest==='recognized'?'能辨认':'待巩固'}} · {{context.records}} 次</p></div></details>
    </article>
    <p v-if="report.readingRecognition.summary.observed>report.readingRecognition.items.length" class="sub">显示前15个有记录的义项，优先呈现待巩固项。</p>
@@ -112,5 +123,5 @@ onMounted(()=>void refresh());
 </section>
 </template>
 <style scoped>
-.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.sense-grid>div{display:grid;gap:5px;border:1px solid #8884;padding:10px;border-radius:8px}.sense-grid strong{font-size:1.3rem;font-variant-numeric:tabular-nums}.sense-grid span{font-size:.8rem}.skill,.priority{border-bottom:1px solid #8884;padding:12px 0}.recurrence-context{padding:8px 10px;margin:8px 0;border-left:2px solid #8886}.recurrence-context p{margin:5px 0}.priority details{margin-top:8px}.priority summary{cursor:pointer;font-size:.85rem}.skill progress{width:100%}.priority strong{overflow-wrap:anywhere}.risk-critical{color:#dc2626}.risk-watch{color:#d97706}.risk-ok{color:#16a34a}.row{flex-wrap:wrap}@media(max-width:600px){.sense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.reinforcement-reading{display:grid;gap:6px;border-top:1px solid #8884;padding:10px 0;overflow-wrap:anywhere}.reinforcement-reading p{margin:0}.reinforcement-reading a{justify-self:start}.scope{display:grid;gap:6px;margin:12px 0}.scope select{width:100%;max-width:480px;padding:8px;color:inherit;background:var(--surface,#fff);border:1px solid #8886;border-radius:8px}.sense-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.sense-grid>div{display:grid;gap:5px;border:1px solid #8884;padding:10px;border-radius:8px}.sense-grid strong{font-size:1.3rem;font-variant-numeric:tabular-nums}.sense-grid span{font-size:.8rem}.skill,.priority{border-bottom:1px solid #8884;padding:12px 0}.recurrence-context{padding:8px 10px;margin:8px 0;border-left:2px solid #8886}.recurrence-context p{margin:5px 0}.priority details{margin-top:8px}.priority summary{cursor:pointer;font-size:.85rem}.skill progress{width:100%}.priority strong{overflow-wrap:anywhere}.risk-critical{color:#dc2626}.risk-watch{color:#d97706}.risk-ok{color:#16a34a}.row{flex-wrap:wrap}@media(max-width:600px){.sense-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .recognition-report{padding:10px 0;border-top:1px solid #8884}.recognition-report>summary{cursor:pointer;font-weight:600}.recognition-report>p{margin:8px 0}</style>
