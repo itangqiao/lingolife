@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeReadingDraft,restoreDraftAnswers,draftElapsed,pauseReadingClock} from '../src/reading-lab-draft.ts';
+import {decodeReadingDraft,restoreDraftAnswers,draftElapsed,pauseReadingClock,readingTargetFeedback} from '../src/reading-lab-draft.ts';
 const base={version:1,id:'b7371f4b-8820-4c8c-9ca8-0195e4c49e07',passageId:'b1:long-repair:v1',strategy:'full',phase:'questions',elapsedMs:123456,answers:{q1:1,q2:3,old:0},savedAt:'2026-12-10T00:00:00.000Z'};
 test('restore typed reading draft and keep only actual valid question answers',()=>{
  const d=decodeReadingDraft(JSON.stringify(base));assert.deepEqual(d,base);
@@ -25,4 +25,18 @@ test('page hide or tab switch preserves finalized answer and result timing',()=>
  assert.deepEqual(pauseReadingClock(400,null,5000,'questions',1),{elapsedMs:400,seconds:1});
  assert.deepEqual(pauseReadingClock(1501,null,5000,'questions',2),{elapsedMs:1501,seconds:2});
  assert.deepEqual(pauseReadingClock(0,null,5000,'result',80),{elapsedMs:0,seconds:80});
+});
+
+test('optional target terms survive draft recovery and legacy drafts remain valid',()=>{
+ const targeted={...base,targetTerms:['action','take part']};
+ assert.deepEqual(decodeReadingDraft(JSON.stringify(targeted)),targeted);
+ for(const targetTerms of [['action','action'],['A'],['a.'],[''],Array(9).fill('a'),null])assert.throws(()=>decodeReadingDraft(JSON.stringify({...base,targetTerms})));
+ assert.equal(decodeReadingDraft(JSON.stringify(base)).targetTerms,undefined);
+});
+test('target feedback uses actual text, exact boundaries, and persisted single-word lookup evidence',()=>{
+ const rows=readingTargetFeedback(['action','take part',"don't",'part','missing'],["Action! Actions take part. Don't act. action-plan; action."],['action','part','don’t']);
+ assert.deepEqual(rows,[{term:'action',count:2,status:'queried'},{term:'take part',count:1,status:'phrase'},{term:"don't",count:1,status:'queried'},{term:'part',count:1,status:'queried'}]);
+ assert.deepEqual(readingTargetFeedback(['action'],['action'],[]),[{term:'action',count:1,status:'not-recorded'}]);
+ assert.deepEqual(readingTargetFeedback(['action'],['reaction, action-plan'],[]),[]);
+ assert.deepEqual(readingTargetFeedback(['a.*'],['abc'],[]),[]);
 });

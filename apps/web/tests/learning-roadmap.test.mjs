@@ -25,3 +25,19 @@ test('reading recommends observed wrong focus and milestone complete remains com
  const r=learningRoadmap({...plan,left:0,reviewTarget:0,newTarget:0,missing:0,goals:[{goal:10000,remaining:0,shortfall:0,days:0}]},10020,undefined,null,{completed:4,skills:[{focus:'detail',correct:5,total:5},{focus:'inference',correct:1,total:4}]});
  assert.equal(r.next,null);assert.equal(r.final.remaining,0);assert.equal(r.primary.focus,'inference');assert.equal(r.primary.count,3);
 });
+
+test('repeated lookup evidence offers one optional fresh-context reading task without increasing word budget',()=>{
+ const word=(token,lookedUp,lastLookedUp=true,lastAt='2026-12-09T00:00:00Z')=>({token,lookedUp,lastLookedUp,lastAt,lastLevel:'B1',exposures:4});
+ const reading={completed:12,skills:[],transferWordReport:{words:[word('old',4,false),word('once',1),word('invalid.*',4),word('acquire',3),word('recent',3,true,'2026-12-10T00:00:00Z')]}};
+ const r=learningRoadmap(plan,2300,map,exams,reading);
+ assert.equal(r.primary.kind,'batch');assert.equal(r.primary.count,40);
+ const tasks=r.alternatives.filter(t=>t.kind==='reading');
+ assert.equal(tasks.length,1);assert.equal(tasks[0].count,3);
+ assert.deepEqual(tasks[0].query,{targets:'recent',level:'B1',unopened:'1'});
+ const done=learningRoadmap({...plan,left:0,missing:0,goals:[]},2300,undefined,null,reading);
+ assert.equal(done.primary.id,'reading-recurrence');assert.equal(done.budgetComplete,true);
+ const weak=learningRoadmap(plan,2300,map,exams,{...reading,skills:[{focus:'detail',correct:1,total:2}]});
+ assert.equal(weak.alternatives.filter(t=>t.kind==='reading').length,2);
+ const insufficient=learningRoadmap(plan,2300,map,exams,{...reading,transferWordReport:{words:[word('once',1),word('old',4,false)]}});
+ assert.equal(insufficient.alternatives.find(t=>t.kind==='reading').id,'reading');
+});
