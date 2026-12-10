@@ -1,11 +1,22 @@
 <script setup lang="ts">
 import {ref,watch} from 'vue';
+import {useRoute,useRouter} from 'vue-router';
 export type CorpusHit={id:string;title:string;level:string|null;kind:'story'|'document';hits:{term:string;count:number}[]};
 export type CorpusResult={stories:{total:number;items:CorpusHit[]};documents:{total:number;items:CorpusHit[]};scope:{storyScanned:number;storyAccessible:number;storyPublished:number;documentTotal:number;documentScanned:number;documentSelected:number;candidateTotal?:number;skippedByBudget?:number;documentLimit:number;byteBudget?:number;scannedBytes?:number;oversized?:number;characterLimit?:number}};
 const props=defineProps<{result:CorpusResult;disabled:boolean}>();
+const emit=defineEmits<{reopenDocument:[id:string]}>();
+const route=useRoute(),router=useRouter();
 const open=ref<'story'|'document'>('story');
 watch(()=>props.result,()=>{open.value=props.result.stories.total||!props.result.documents.total?'story':'document'},{immediate:true});
 function destination(r:CorpusHit){return r.kind==='story'?{name:'story',params:{destination:'reading'},query:{level:r.level,chapter:r.id}}:{name:'reading',query:{document:r.id}}}
+function openDocument(event:MouseEvent,row:CorpusHit,navigate:(event?:MouseEvent)=>unknown){
+ // An identical URL does not notify the query watcher. Preserve the native
+ // modified-click behavior, and notify the mounted reader for a plain click.
+ if(!event.defaultPrevented&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey&&route.name==='reading'&&router.resolve(destination(row)).fullPath===route.fullPath){
+  event.preventDefault();emit('reopenDocument',row.id);return;
+ }
+ void navigate(event);
+}
 </script>
 <template>
 <section class="corpus-results" aria-label="其他个人语料命中">
@@ -21,7 +32,7 @@ function destination(r:CorpusHit){return r.kind==='story'?{name:'story',params:{
   <p v-if="result.scope.candidateTotal!==undefined" class="sub">全库 {{result.scope.documentTotal}} 份 · 索引候选 {{result.scope.candidateTotal}} 份 · 已核验 {{result.scope.documentScanned}} 份（最多 {{result.scope.documentLimit}} 份候选，正文预算 {{Math.round((result.scope.byteBudget??0)/1024/1024)}} MiB）。<template v-if="result.scope.candidateTotal>result.scope.documentScanned"> 尚有 {{result.scope.candidateTotal-result.scope.documentScanned}} 份候选未核验，本次命中数仅覆盖已核验材料。</template></p>
   <p v-else class="sub">已扫描 {{result.scope.documentScanned}} / {{result.scope.documentTotal}} 份材料。</p>
   <p v-if="!result.documents.total" class="sub">本次扫描的个人读物暂无精确命中。</p>
-  <article v-for="r in result.documents.items" :key="r.id"><div><strong>{{r.title}}</strong><p class="sub">{{r.level||'等级未标注'}} · <span v-for="h in r.hits" :key="h.term">{{h.term}} × {{h.count}} · </span></p></div><RouterLink v-if="!disabled" :to="destination(r)">打开读物 →</RouterLink></article>
+  <article v-for="r in result.documents.items" :key="r.id"><div><strong>{{r.title}}</strong><p class="sub">{{r.level||'等级未标注'}} · <span v-for="h in r.hits" :key="h.term">{{h.term}} × {{h.count}} · </span></p></div><RouterLink v-if="!disabled" :to="destination(r)" custom v-slot="{href,navigate}"><a :href="href" @click="openDocument($event,r,navigate)">打开读物 →</a></RouterLink></article>
   <p v-if="result.documents.total>result.documents.items.length" class="sub">显示前20个结果。</p>
  </template>
  <p class="sub">扩展语料按不同目标词命中数、出现次数排序，等级供参考；当前信息获取训练的 i+1 筛选与此独立。命中表示正文含词，阅读进度及掌握证据由实际操作记录。</p>
