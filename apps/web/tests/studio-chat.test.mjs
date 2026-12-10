@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canSendChat,shouldSendOnEnter,needsChatLeaveConfirmation,chatRequestId} from '../src/chat-compose.ts';
-import {studioGroups,studioSection,studioManagementLinks,recentStudioDrafts} from '../src/content-studio.ts';
+import {studioGroups,studioSection,studioManagementLinks,recentStudioDrafts,studioGroupFor,studioPageLabel,isActionableStudioDraft} from '../src/content-studio.ts';
 const event={key:'Enter',shiftKey:false,altKey:false,ctrlKey:false,metaKey:false,isComposing:false,keyCode:13,repeat:false};
 test('enter submits only when ordinary unmodified key outside composition',()=>{
  assert.equal(shouldSendOnEnter(event),true);
@@ -19,7 +19,7 @@ test('reject blank, oversized, loading and duplicate submissions',()=>{
  assert.equal(needsChatLeaveConfirmation(' ',false),false);
 });
 test('content navigation has stable sections and preview belongs to editor',()=>{
- assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','search','relations','coverage','usage','efficiency','health','banks','dictionary','edit','training','assets','cards','batch','production','lifecycle','assistant','import','quality']);
+ assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','search','banks','dictionary','edit','training','assets','relations','production','cards','assistant','import','batch','lifecycle','quality','coverage','usage','efficiency','health']);
  assert.equal(studioSection('preview'),'edit');
  assert.equal(studioSection('quality'),'quality');
 });
@@ -47,4 +47,19 @@ test('batch card production belongs to production and review, not study links',(
  assert.equal(group?.title,'生产与审核');
  assert.equal(studioSection('cards'),'cards');
  assert.ok(!studioManagementLinks.some(item=>item.route==='chat'));
+});
+
+test('grouped navigation resolves cross-module destinations and keeps every page unique',()=>{
+ const ids=studioGroups.flatMap(g=>g.items.map(i=>i.id));
+ assert.equal(new Set(ids).size,19);
+ assert.deepEqual(studioGroups.map(g=>g.title),['总览','内容资源','生产与审核','分析与治理']);
+ assert.equal(studioGroupFor('preview').title,'内容资源');
+ assert.equal(studioPageLabel('preview'),'阅读与故事');
+ assert.equal(studioGroupFor('health').title,'分析与治理');
+});
+test('archived latest drafts are excluded from actionable overview queues',()=>{
+ const latest={title:'A',zh:'',version:1,createdAt:'2026-12-10T00:00:00Z',publishedAt:null,reviewWorkflow:{state:'archived'}};
+ assert.equal(isActionableStudioDraft(latest),false);
+ assert.equal(isActionableStudioDraft({...latest,reviewWorkflow:{state:'approved'}}),true);
+ assert.deepEqual(recentStudioDrafts([{id:'a',level:'A2',latest}]),[]);
 });
