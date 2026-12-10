@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,watch,onBeforeUnmount} from 'vue';
-import {aggregateReadingCandidates,combinedProjection,type RadarDocument} from './cross-reading';
+import {aggregateReadingCandidates,combinedProjection,crossReadingImportWords,type RadarDocument} from './cross-reading';
 import {api} from './vocabulary-state';
 const props=defineProps<{documents:{id:string;name:string;updatedAt:string}[];banks:{id:string;name:string}[];blocked:boolean}>();
 const emit=defineEmits<{refresh:[];open:[id:string]}>();
@@ -53,6 +53,7 @@ async function save(){
  saving.value=true;error.value='';notice.value='';
  let changed=false;
  try{
+  const words=crossReadingImportWords(tokens,await api<{text:string}[]>('/words'));
   let id=chosenBank.value?.id;
   if(!id){
    const data=await api<{banks:{id:string;name:string}[]}>('/banks');
@@ -61,7 +62,7 @@ async function save(){
    else{const bank=await api<{id:string;name:string}>('/banks',{method:'POST',body:JSON.stringify({name:defaultBankName})});id=bank.id;createdBank.value=bank;changed=true}
    bankId.value=id;
   }
-  const response=await api<{added:number;existing:number}>('/banks/'+encodeURIComponent(id)+'/words',{method:'POST',body:JSON.stringify({words:tokens.map(text=>({text}))})});
+  const response=await api<{added:number;existing:number}>('/banks/'+encodeURIComponent(id)+'/words',{method:'POST',body:JSON.stringify({words})});
   changed=true;savedBank.value=id;notice.value='新增 '+response.added+' 个词库成员；已存在 '+response.existing+' 个。掌握度未改变。';
  }catch(e){error.value=e instanceof Error?e.message:'收录失败，请重试'}
  finally{saving.value=false;if(changed)emit('refresh')}

@@ -28,3 +28,17 @@ export function combinedProjection(tokens:number,baseline:number,rows:readonly {
  const hits=[...new Map(rows.map(row=>[row.token,row.count])).values()].reduce((n,count)=>n+count,0);
  return Math.round(Math.min(100,(baseline+hits)/tokens*100)*10)/10;
 }
+
+// Match the radar's token normalization without changing the stored spelling.
+export function crossReadingImportWords(tokens:readonly string[],words:readonly {text:string}[]){
+ const radarKey=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/gu,' ').trim();
+ const matches=new Map<string,Set<string>>();
+ for(const {text} of words){const key=radarKey(text);const forms=matches.get(key)??new Set<string>();forms.add(text);matches.set(key,forms)}
+ const selected=tokens.map(token=>{
+  const variants=[...(matches.get(radarKey(token))??[])];
+  if(variants.includes(token))return token;
+  if(variants.length>1)throw Error('「'+token+'」对应多个已有词条，请先在个人词库核对后重试。');
+  return variants[0]??token;
+ });
+ return [...new Set(selected)].map(text=>({text}));
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aggregateReadingCandidates,combinedProjection} from '../src/cross-reading.ts';
+import {aggregateReadingCandidates,combinedProjection,crossReadingImportWords} from '../src/cross-reading.ts';
 const candidate=(token,count,rank=null,extra={})=>({token,count,rank,context:'example '+token,known:false,ready:false,cooling:false,word:null,reference:null,...extra});
 const doc=(id,digest,candidates)=>({documentId:id,name:id,digest,coverage:{tokens:100,exactKnown:50,mappedKnown:10},candidates});
 test('distinct articles outrank one-off frequency and identical texts are deduplicated',()=>{
@@ -28,4 +28,12 @@ test('frequency rank breaks ties; combined projection is bounded and deduplicate
  assert.equal(combinedProjection(100,60,[r.ranked[0],r.ranked[0]]),65);
  assert.equal(combinedProjection(100,98,[r.ranked[0]]),100);
  assert.equal(combinedProjection(0,0,[]),null);
+});
+
+test('reuse original spellings instead of creating blank apostrophe or width variants',()=>{
+ assert.deepEqual(crossReadingImportWords(["don't","don't","apple","new"],[{text:"don’t"},{text:"Ａpple"}]),[{text:"don’t"},{text:"Ａpple"},{text:"new"}]);
+});
+test('prefer an exact match and reject ambiguous nonexact candidates',()=>{
+ assert.deepEqual(crossReadingImportWords(["don't"],[{text:"don't"},{text:"don’t"}]),[{text:"don't"}]);
+ assert.throws(()=>crossReadingImportWords(["don't"],[{text:"Don’t"},{text:"Don‘t"}]),/多个已有词条/);
 });
