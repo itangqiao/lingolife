@@ -18,6 +18,7 @@ export function parseGovernance(raw:unknown):Input{
  if(action!=='assign-bank'&&x.bankId!=null&&x.bankId!=='')throw new BadRequestException('草稿治理不需要词库');
  return {action,ids:[...(x.ids as string[])].sort(),bankId:action==='assign-bank'?x.bankId as string:null,note:x.note.trim()};
 }
+export function matchesGovernanceInput(stored:unknown,input:Input){return JSON.stringify(parseGovernance(stored))===JSON.stringify(input)}
 export function governanceToken(plan:Plan){return createHash('sha256').update(JSON.stringify(plan)).digest('hex')}
 export function historicalEligibility(action:Action,row:{publishedAt:Date|null;version:number;latestVersion:number;state:string}){
  if(row.publishedAt)return '已发布版本受保护';
@@ -63,7 +64,7 @@ export async function executeGovernance(db:PrismaClient,raw:unknown){
   const previous=await tx.studioGovernanceBatch.findUnique({where:{token}});
   if(previous){
    const stored=previous.plan as unknown as Plan;
-   if(JSON.stringify(stored.input)!==JSON.stringify(input))throw new ConflictException('预览令牌与治理选择不匹配');
+   if(!matchesGovernanceInput(stored.input,input))throw new ConflictException('预览令牌与治理选择不匹配');
    return {id:previous.id,results:previous.results,unchanged:true};
   }
   const plan=await inspect(tx,input);
