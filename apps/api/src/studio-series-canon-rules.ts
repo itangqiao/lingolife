@@ -21,7 +21,8 @@ export function normalizeSeriesCanon(raw:unknown):SeriesCanon{
  return canon;
 }
 export function canonInstruction(canon:SeriesCanon){return '\n课程固定档案（人物名称、身份、背景与连续性约束；含视觉设定时保持角色外貌、服饰、场景和风格一致；情节发展可以改变状态，但须交代原因）：'+JSON.stringify(canon)}
-export type CanonChapter={id:string;ordinal:number;title:string;status:string;original:string[]|null;published:{documentId:string;paragraphs:string[]|null}|null};
+type CanonImage={paragraph:number;src:string;alt:string;caption:string};
+export type CanonChapter={id:string;ordinal:number;title:string;status:string;original:string[]|null;originalImages?:CanonImage[];published:{documentId:string;paragraphs:string[]|null;images?:CanonImage[]}|null};
 const body=(p:readonly string[])=>p.map(x=>x.normalize('NFKC').trim().replace(/\s+/gu,' ')).join('\n');
 function countName(paragraphs:readonly string[],name:string){
  const escaped=key(name).replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/ /g,'\\s+');
@@ -34,7 +35,7 @@ export function auditSeriesCanon(canon:SeriesCanon|null,chapters:readonly CanonC
   const original=c.original,published=c.published,selected=published?published.paragraphs:original;
   const changed=original&&published?.paragraphs?body(original)!==body(published.paragraphs):null;
   const upstream=[...revised];if(changed)revised.push(c.ordinal+1);
-  return {id:c.id,ordinal:c.ordinal,title:c.title,status:c.status,documentId:published?.documentId??null,source:published?(selected?'published':'unavailable'):(selected?'original':'unavailable'),bodyChanged:changed,upstreamRevisions:upstream,imageBriefs:selected?.length?Array.from({length:selected.length+1},(_,slot)=>({slot,...buildSeriesImageBrief(canon,c.title,selected,slot)})):[],characters:selected?(canon?.characters??[]).map(c=>({name:c.name,mentions:countName(selected,c.name)})):[]};
+  return {id:c.id,ordinal:c.ordinal,title:c.title,status:c.status,documentId:published?.documentId??null,source:published?(selected?'published':'unavailable'):(selected?'original':'unavailable'),bodyChanged:changed,upstreamRevisions:upstream,images:selected?(published?published.images??[]:c.originalImages??[]):[],imageBriefs:selected?.length?Array.from({length:selected.length+1},(_,slot)=>({slot,...buildSeriesImageBrief(canon,c.title,selected,slot)})):[],characters:selected?(canon?.characters??[]).map(c=>({name:c.name,mentions:countName(selected,c.name)})):[]};
  });
 }
 export type CanonAuditRow=ReturnType<typeof auditSeriesCanon>[number];
@@ -52,4 +53,17 @@ export function buildSeriesImageBrief(canon:SeriesCanon|null,title:string,paragr
  'Named characters in excerpt: '+JSON.stringify(characters.map(({referenceImage,...c})=>c)),
  'Preserve established appearance and clothing unless the story explicitly changes them. Do not add absent characters solely because they are in the series. Use provided reference images only if actually attached. Keep composition clear and grounded in the excerpt.'].join('\n');
  return {prompt,references};
+}
+
+export function summarizeSeriesImages(rows:readonly CanonAuditRow[]){
+ const eligible=rows.filter(r=>r.source!=='unavailable');
+ const usage=new Map<string,Set<number>>();
+ for(const r of eligible)for(const image of r.images){
+  const chapters=usage.get(image.src)??new Set<number>();chapters.add(r.ordinal+1);usage.set(image.src,chapters);
+ }
+ return {total:rows.length,eligible:eligible.length,unavailable:rows.length-eligible.length,
+ illustrated:eligible.filter(r=>r.images.length>0).length,covers:eligible.filter(r=>r.images.some(i=>i.paragraph===0)).length,
+ imageCount:eligible.reduce((n,r)=>n+r.images.length,0),
+ missing:eligible.filter(r=>!r.images.length).map(r=>({id:r.id,ordinal:r.ordinal,title:r.title})),
+ reused:[...usage].filter(([,chapters])=>chapters.size>1).map(([path,chapters])=>({path,chapters:[...chapters].sort((a,b)=>a-b)}))};
 }

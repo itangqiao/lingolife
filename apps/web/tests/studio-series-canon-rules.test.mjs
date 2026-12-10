@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeSeriesCanon,canonInstruction,auditSeriesCanon,buildSeriesImageBrief} from '../src/studio-series-canon-rules.ts';
+import {normalizeSeriesCanon,canonInstruction,auditSeriesCanon,buildSeriesImageBrief,summarizeSeriesImages} from '../src/studio-series-canon-rules.ts';
 const raw={characters:[{name:' Alex ',role:'Developer',facts:'New in town'},{name:'Mia',role:'Colleague',facts:''}],setting:'City',rules:'Keep the timeline coherent'};
 test('canon validates and trims roster; duplicate or oversized entries rejected',()=>{
  const c=normalizeSeriesCanon(raw);assert.equal(c.characters[0].name,'Alex');assert.match(canonInstruction(c),/Developer/);
@@ -26,4 +26,14 @@ test('image brief uses selected paragraph and only explicitly named characters',
  const c=normalizeSeriesCanon({...raw,characters:[{...raw.characters[0],appearance:'Short hair',referenceImage:'/media/story/alex.webp'},raw.characters[1]],visual:{style:'Editorial',palette:'Warm',setting:'City'}});
  const b=buildSeriesImageBrief(c,'Chapter 1',['Mia waits.','Alex walks.'],2);
  assert.match(b.prompt,/Alex walks/);assert.match(b.prompt,/Short hair/);assert.match(b.prompt,/Editorial/);assert.doesNotMatch(b.prompt,/Mia waits/);assert.deepEqual(b.references,[{name:'Alex',path:'/media/story/alex.webp'}]);assert.throws(()=>buildSeriesImageBrief(c,'Chapter',[],0));
+});
+
+test('image coverage uses selected evidence and distinguishes unavailable chapters',()=>{
+ const image={paragraph:0,src:'/media/story/cover.webp',alt:'Cover',caption:''};
+ const rows=auditSeriesCanon(null,[
+ {id:'a',ordinal:0,title:'One',status:'succeeded',original:['First'],originalImages:[image],published:{documentId:'d',paragraphs:['Updated'],images:[]}},
+ {id:'b',ordinal:1,title:'Two',status:'succeeded',original:['Second'],originalImages:[image],published:null},
+ {id:'c',ordinal:2,title:'Three',status:'succeeded',original:['Third'],originalImages:[image],published:null},
+ {id:'d',ordinal:3,title:'Four',status:'pending',original:null,published:null}]);
+ const s=summarizeSeriesImages(rows);assert.equal(s.eligible,3);assert.equal(s.illustrated,2);assert.equal(s.covers,2);assert.equal(s.unavailable,1);assert.deepEqual(s.missing.map(x=>x.id),['a']);assert.deepEqual(s.reused,[{path:image.src,chapters:[2,3]}]);
 });
