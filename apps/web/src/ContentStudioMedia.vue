@@ -6,13 +6,14 @@ const props=defineProps<{catalog:MediaCatalog|null;busy:boolean}>();
 const emit=defineEmits<{refresh:[];'open-revision':[id:string,revision:string]}>();
 const labels:Record<MediaKind,string>={'builtin-svg':'内置插画',image:'图片',gif:'GIF',video:'视频',audio:'音频',subtitle:'字幕',unknown:'未知'};
 const statuses={registered:'已注册',present:'文件存在',missing:'缺失',unknown:'待核实',invalid:'无效'};
-const roles={cover:'季封面',art:'场景插画',media:'场景媒体',poster:'静态封面','reading-illustration':'阅读配图'};
+const roles={cover:'季封面',art:'场景插画',media:'场景媒体',poster:'静态封面','reading-illustration':'阅读配图','character-reference':'人物参考图'};
 const query=ref(''),kind=ref(''),filter=ref(''),selected=ref(''),page=ref(1),preview=ref(false),previewError=ref(false);
-const view=ref<'grid'|'list'>('grid'),source=ref<'all'|'story'|'reading'|'shared'|'none'>('all');
-const sources=[{id:'all',label:'全部'},{id:'story',label:'故事引用'},{id:'reading',label:'阅读引用'},{id:'shared',label:'跨内容复用'},{id:'none',label:'未发现引用'}] as const;
-const storyRef=(r:MediaRow)=>r.references.some(x=>x.role!=='reading-illustration');
+const view=ref<'grid'|'list'>('grid'),source=ref<'all'|'story'|'reading'|'canon'|'shared'|'none'>('all');
+const sources=[{id:'all',label:'全部'},{id:'story',label:'故事引用'},{id:'reading',label:'阅读引用'},{id:'canon',label:'课程人物'},{id:'shared',label:'跨内容复用'},{id:'none',label:'未发现引用'}] as const;
+const storyRef=(r:MediaRow)=>r.references.some(x=>x.role!=='reading-illustration'&&x.role!=='character-reference');
 const readingRef=(r:MediaRow)=>r.references.some(x=>x.role==='reading-illustration');
-function matchesSource(r:MediaRow,id:typeof source.value){return id==='all'||(id==='story'?storyRef(r):id==='reading'?readingRef(r):id==='shared'?storyRef(r)&&readingRef(r):!r.references.length)}
+const canonRef=(r:MediaRow)=>r.references.some(x=>x.role==='character-reference');
+function matchesSource(r:MediaRow,id:typeof source.value){return id==='all'||(id==='story'?storyRef(r):id==='reading'?readingRef(r):id==='canon'?canonRef(r):id==='shared'?Number(storyRef(r))+Number(readingRef(r))+Number(canonRef(r))>1:!r.references.length)}
 const failedThumbnails=ref(new Set<string>());
 const items=computed(()=>props.catalog?.items??[]);
 const folder=ref(''),level=ref(''),usage=ref('');
@@ -32,7 +33,7 @@ const facetCount=computed(()=>Number(!!folder.value)+Number(!!level.value)+Numbe
 function clearFacets(){folder.value='';level.value='';usage.value='';tag.value=''}
 watch([folders,levels,usages],([f,l,u])=>{if(folder.value&&!f.includes(folder.value))folder.value='';if(level.value&&!l.includes(level.value))level.value='';if(usage.value&&!u.some(v=>v===usage.value))usage.value=''});
 const hasIssues=(r:MediaRow)=>r.status==='missing'||r.status==='invalid'||r.references.some(x=>x.issues.length);
-const filtered=computed(()=>items.value.filter(r=>matchesSource(r,source.value)&&facetMatch(r)&&(!tag.value||metadataFor(r)?.tags.includes(tag.value))&&(!kind.value||r.kind===kind.value)&&(!filter.value||(filter.value==='issues'?hasIssues(r):filter.value==='unreferenced'?!r.references.length:r.references.length>0))&&[r.locator,r.id,...(metadataFor(r)?.tags??[]),metadataFor(r)?.note,...r.references.map(x=>[x.title,x.chapterId,x.documentId,x.level,roles[x.role]].join(' '))].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())));
+const filtered=computed(()=>items.value.filter(r=>matchesSource(r,source.value)&&facetMatch(r)&&(!tag.value||metadataFor(r)?.tags.includes(tag.value))&&(!kind.value||r.kind===kind.value)&&(!filter.value||(filter.value==='issues'?hasIssues(r):filter.value==='unreferenced'?!r.references.length:r.references.length>0))&&[r.locator,r.id,...(metadataFor(r)?.tags??[]),metadataFor(r)?.note,...r.references.map(x=>[x.title,x.chapterId,x.documentId,x.planId,x.characterName,x.level,roles[x.role]].join(' '))].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())));
 const pages=computed(()=>Math.max(1,Math.ceil(filtered.value.length/40)));
 const visible=computed(()=>filtered.value.slice((page.value-1)*40,page.value*40));
 const detail=computed(()=>visible.value.find(r=>r.id===selected.value)??visible.value[0]);
@@ -52,11 +53,11 @@ function size(bytes:number|null){return bytes===null?'—':bytes<1024?bytes+' B'
 </script>
 <template>
 <section class="panel media-studio">
- <div class="section-title"><div><h2>媒体素材管理</h2><p class="sub">项目素材目录、内置插画、故事历史版本及正式阅读配图引用。</p></div><button type="button" class="quiet" :disabled="busy" @click="emit('refresh')">重新扫描</button></div>
+ <div class="section-title"><div><h2>媒体素材管理</h2><p class="sub">项目素材目录、内置插画、故事历史版本、正式阅读配图及课程人物参考图引用。</p></div><button type="button" class="quiet" :disabled="busy" @click="emit('refresh')">重新扫描</button></div>
  <p v-if="!catalog" class="sub">{{busy?'正在扫描素材…':'素材目录尚未加载，请刷新。'}}</p>
  <template v-else>
   <div class="media-metrics"><div><small>素材记录</small><strong>{{items.length}}</strong></div><div><small>有内容引用</small><strong>{{items.filter(r=>r.references.length).length}}</strong></div><div><small>未发现引用{{catalog.referenceComplete?'':'（部分）'}}</small><strong>{{items.filter(r=>!r.references.length).length}}</strong></div><div><small>需检查</small><strong>{{items.filter(hasIssues).length}}</strong></div></div>
-  <p class="sub">{{catalog.notice}} 已检查 {{catalog.revisionCount}} 个故事版本、{{catalog.readingCount??0}} 篇正式阅读材料。{{catalog.referenceComplete?'':'引用扫描不完整，未发现引用不能视为可删除。'}}</p>
+  <p class="sub">{{catalog.notice}} 已检查 {{catalog.revisionCount}} 个故事版本、{{catalog.readingCount??0}} 篇正式阅读材料、{{catalog.planCount??0}} 份课程档案。{{catalog.referenceComplete?'':'引用扫描不完整，未发现引用不能视为可删除。'}}</p>
   <div class="row media-filters"><input v-model="query" aria-label="搜索素材" placeholder="搜索文件名、路径、文章或等级"><select v-model="kind" aria-label="素材类型"><option value="">全部类型</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select><select v-model="filter" aria-label="引用状态"><option value="">全部状态</option><option value="issues">需检查</option><option value="referenced">有引用</option><option value="unreferenced">未发现引用</option></select></div>
   <div class="row facet-toolbar"><button type="button" class="quiet" :aria-expanded="advanced" @click="advanced=!advanced">高级筛选{{facetCount?'（'+facetCount+'）':''}}</button><button v-if="facetCount" type="button" class="quiet" @click="clearFacets">清除高级筛选</button></div>
   <div v-show="advanced" class="row media-filters"><select v-model="folder" aria-label="素材目录"><option value="">全部目录</option><option v-for="f in folders" :key="f" :value="f">{{f}}</option></select><select v-model="level" aria-label="引用等级"><option value="">全部等级</option><option v-for="l in levels" :key="l" :value="l">{{l}}</option></select><select v-model="usage" aria-label="素材用途"><option value="">全部用途</option><option v-for="u in usages" :key="u" :value="u">{{roles[u]}}</option></select></div>
@@ -69,7 +70,7 @@ function size(bytes:number|null){return bytes===null?'—':bytes<1024?bytes+' B'
     <template v-if="canPreview"><button v-if="!preview" type="button" class="quiet" @click="preview=true">加载预览</button><template v-else><p v-if="previewError" role="alert">浏览器无法加载此素材，请检查部署文件及格式。</p><img v-if="detail.kind==='image'||detail.kind==='gif'" :src="detail.locator" alt="素材预览" @error="previewError=true"><video v-else-if="detail.kind==='video'" :src="detail.locator" controls preload="metadata" playsinline @error="previewError=true"/><audio v-else-if="detail.kind==='audio'" :src="detail.locator" controls preload="metadata" @error="previewError=true"/><button type="button" class="quiet" @click="preview=false;previewError=false">关闭预览</button></template></template>
     <details v-if="detail.status==='present'" :key="detail.id"><summary>素材标签与备注</summary><label>标签（逗号分隔，最多12项）<input v-model="tagsDraft" maxlength="600" :disabled="metadataBusy||busy"></label><label>备注<textarea v-model="noteDraft" maxlength="500" rows="2" :disabled="metadataBusy||busy"/></label><button type="button" class="quiet" :disabled="metadataBusy||busy" @click="saveMetadata">{{metadataBusy?'保存中…':'保存标签与备注'}}</button><p v-if="metadataError" role="alert">{{metadataError}}</p><p v-else-if="metadataFor(detail)" class="sub">已保存版本 {{metadataFor(detail)?.version}}</p></details>
     <h4>内容引用（{{detail.references.length}}）</h4><p v-if="!detail.references.length" class="sub">当前扫描未发现内容引用；其他模块或未扫描版本仍可能使用。</p>
-    <div v-for="(r,i) in detail.references" :key="i" class="media-reference"><strong>{{r.title}} · {{r.level}}</strong><span class="sub">{{roles[r.role]}}<template v-if="r.role==='reading-illustration'"> · {{r.paragraph===0?'开篇':'第 '+r.paragraph+' 段前'}}</template><template v-if="r.version!==null"> · V{{r.version}} · {{r.published?'已发布':'草稿'}} · 第 {{r.scene}} 幕</template></span><span v-for="issue in r.issues" :key="issue" class="sub">{{issue}}</span><RouterLink v-if="r.documentId" :to="{name:'reading',query:{document:r.documentId}}">打开阅读材料</RouterLink><button v-if="r.chapterId&&r.revisionId" type="button" class="quiet" :disabled="busy" @click="emit('open-revision',r.chapterId,r.revisionId)">打开引用版本</button></div>
+    <div v-for="(r,i) in detail.references" :key="i" class="media-reference"><strong>{{r.title}}<template v-if="r.level"> · {{r.level}}</template></strong><span class="sub">{{roles[r.role]}}<template v-if="r.role==='character-reference'"> · {{r.characterName}}</template><template v-if="r.role==='reading-illustration'"> · {{r.paragraph===0?'开篇':'第 '+r.paragraph+' 段前'}}</template><template v-if="r.version!==null"> · V{{r.version}} · {{r.published?'已发布':'草稿'}} · 第 {{r.scene}} 幕</template></span><span v-for="issue in r.issues" :key="issue" class="sub">{{issue}}</span><RouterLink v-if="r.documentId" :to="{name:'reading',query:{document:r.documentId}}">打开阅读材料</RouterLink><button v-if="r.chapterId&&r.revisionId" type="button" class="quiet" :disabled="busy" @click="emit('open-revision',r.chapterId,r.revisionId)">打开引用版本</button></div>
    </article>
   </div><div v-else class="media-empty"><p class="sub">当前没有匹配素材。</p><button type="button" class="quiet" @click="query='';kind='';filter='';source='all';clearFacets()">清除筛选</button></div>
   <p class="sub">文件维护目录：apps/web/public/media/story/。图片、GIF、视频、音频及 SRT/VTT 文件可盘点；故事编辑器当前支持图片、GIF、视频及静态封面。浏览器临时导入的精听音视频和字幕不在项目文件目录。本页支持标签与备注维护及引用检查，不删除或覆盖素材。</p>

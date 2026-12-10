@@ -1,9 +1,9 @@
-import {parseReadingIllustrations} from './studio-reading-illustrations';
+import {parseReadingIllustrations,safeIllustrationPath} from './studio-reading-illustrations';
 import {readdir,lstat} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {isValidStoryMediaPath,isValidStorySceneMedia} from './story-content';
 export type Kind='builtin-svg'|'image'|'gif'|'video'|'audio'|'subtitle'|'unknown';
-export type Reference={chapterId:string|null;revisionId:string|null;version:number|null;title:string;level:string;published:boolean;scene:number|null;role:'cover'|'art'|'media'|'poster'|'reading-illustration';documentId?:string;paragraph?:number;issues:string[]};
+export type Reference={chapterId:string|null;revisionId:string|null;version:number|null;title:string;level:string;published:boolean;scene:number|null;role:'cover'|'art'|'media'|'poster'|'reading-illustration'|'character-reference';documentId?:string;paragraph?:number;planId?:string;characterName?:string;issues:string[]};
 type Asset={key:string;kind:string;locator:string};
 type Season={level:string;title:string;coverAssetKey:string};
 type Revision={id:string;chapterId:string;version:number;title:string;publishedAt:Date|null;payload:unknown;chapter:{level:string}};
@@ -51,7 +51,7 @@ export async function scanStoryMedia(root=resolve(__dirname,'../../web/public/me
  try{const stat=await lstat(root);if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('invalid root');await walk(root,'',0)}catch{complete=false}
  return {files,complete,notice:complete?'已扫描 API 可见的项目素材目录。':'素材目录不可用或扫描受限；缺失状态暂无法确认。'};
 }
-export function buildMediaCatalog(assets:Asset[],seasons:Season[],revisions:Revision[],scan:Scan,revisionComplete=true,readings:{documentId:string;level:string;candidate:unknown;document:{name:string}}[]=[],readingComplete=true){
+export function buildMediaCatalog(assets:Asset[],seasons:Season[],revisions:Revision[],scan:Scan,revisionComplete=true,readings:{documentId:string;level:string;candidate:unknown;document:{name:string}}[]=[],readingComplete=true,plans:readonly {id:string;title:string;seriesCanon:unknown}[]=[],planComplete=true){
  const rows=new Map<string,MediaRow>();
  for(const asset of assets)rows.set('asset:'+asset.key,{id:'asset:'+asset.key,kind:asset.kind==='builtin-svg'?'builtin-svg':'unknown',locator:asset.locator,registered:true,bytes:null,status:asset.kind==='builtin-svg'?'registered':'invalid',references:[]});
  for(const f of scan.files)rows.set('file:'+f.path,{id:'file:'+f.path,kind:f.kind,locator:f.path,registered:false,bytes:f.bytes,status:'present',references:[]});
@@ -86,6 +86,18 @@ export function buildMediaCatalog(assets:Asset[],seasons:Season[],revisions:Revi
   if(!object(candidate)||!Array.isArray(candidate.paragraphs)){unreadable++;continue}
   try{for(const image of parseReadingIllustrations(candidate.illustrations,candidate.paragraphs.length))file(image.src,{chapterId:null,revisionId:null,version:null,title:reading.document.name,level:reading.level,published:true,scene:null,role:'reading-illustration',documentId:reading.documentId,paragraph:image.paragraph,issues:[]},'image')}catch{unreadable++}
  }
+ for(const plan of plans){
+  const canon=plan.seriesCanon;
+  if(canon===null||canon===undefined)continue;
+  if(!object(canon)||!Array.isArray(canon.characters)){unreadable++;continue}
+  for(const character of canon.characters){
+   if(!object(character)){unreadable++;continue}
+   const path=character.referenceImage;
+   if(path===undefined||path===null||path==='')continue;
+   if(typeof path!=='string'||!safeIllustrationPath(path)||typeof character.name!=='string'||!character.name.trim()){unreadable++;continue}
+   file(path,{chapterId:null,revisionId:null,version:null,title:plan.title,level:'',published:false,scene:null,role:'character-reference',planId:plan.id,characterName:character.name,issues:[]},'image');
+  }
+ }
  const items=[...rows.values()].sort((a,b)=>a.locator.localeCompare(b.locator)||a.id.localeCompare(b.id));
- return {items,scanComplete:scan.complete,referenceComplete:revisionComplete&&readingComplete&&unreadable===0,revisionCount:revisions.length,readingCount:readings.length,unreadable,notice:scan.notice};
+ return {items,scanComplete:scan.complete,referenceComplete:revisionComplete&&readingComplete&&planComplete&&unreadable===0,revisionCount:revisions.length,readingCount:readings.length,planCount:plans.length,unreadable,notice:scan.notice};
 }

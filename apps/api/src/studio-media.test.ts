@@ -50,3 +50,23 @@ test('catalog includes published reading illustrations and conservatively marks 
  assert.equal(buildMediaCatalog([],[],[],scan,true,[reading],false).referenceComplete,false);
  assert.equal(buildMediaCatalog([],[],[],scan,true,[{...reading,candidate:{paragraphs:[],illustrations:[{}]}}]).referenceComplete,false);
 });
+
+test('course character references participate in the catalog and missing checks',()=>{
+ const shared='/media/story/hero.png',missing='/media/story/missing.png';
+ const plans=[{id:'p1',title:'Course',seriesCanon:{characters:[{name:'Alex',referenceImage:shared},{name:'Sam',referenceImage:missing},{name:'Lee'}]}}];
+ const reading={documentId:'d1',level:'B1',document:{name:'Reading'},candidate:{paragraphs:['one','two'],illustrations:[{paragraph:0,src:shared,alt:'Alex',caption:''}]}};
+ const scan={files:[{path:shared,kind:'image' as const,bytes:100}],complete:true,notice:''};
+ const result=buildMediaCatalog([],[],[],scan,true,[reading],true,plans);
+ assert.equal(result.planCount,1);
+ assert.equal(result.referenceComplete,true);
+ assert.deepEqual(result.items.find(r=>r.locator===shared)?.references.map(r=>r.role),['reading-illustration','character-reference']);
+ const row=result.items.find(r=>r.locator===missing);
+ assert.equal(row?.status,'missing');assert.equal(row?.references[0].planId,'p1');assert.equal(row?.references[0].characterName,'Sam');
+ assert.equal(buildMediaCatalog([],[],[],{...scan,complete:false},true,[],true,plans).items.find(r=>r.locator===missing)?.status,'unknown');
+ assert.equal(buildMediaCatalog([],[],[],scan,true,[],true,plans,false).referenceComplete,false);
+});
+test('malformed character references mark the catalog incomplete and never expose unsafe image paths',()=>{
+ const scan={files:[],complete:true,notice:''};
+ const result=buildMediaCatalog([],[],[],scan,true,[],true,[{id:'p',title:'Course',seriesCanon:{characters:[{name:'Alex',referenceImage:'/media/story/../private.png'},{name:'Sam',referenceImage:123},{name:'Lee'}]}}]);
+ assert.equal(result.unreadable,2);assert.equal(result.referenceComplete,false);assert.equal(result.items.length,0);
+});
