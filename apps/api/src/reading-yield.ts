@@ -1,5 +1,5 @@
 import {readingWpm} from './reading-speed';
-export type YieldSession={id:string;passageId:string;passageDigest:string;title:string;level:string;strategy:string;startedAt:Date;finishedAt:Date|null;tokenCount:number;exactKnown:number;readingSeconds:number|null;correct:number|null;total:number|null;lookups:string[];scanMillis?:number[]};
+export type YieldSession={id:string;passageId:string;passageDigest:string;title:string;level:string;strategy:string;assessment?:boolean;startedAt:Date;finishedAt:Date|null;tokenCount:number;exactKnown:number;readingSeconds:number|null;correct:number|null;total:number|null;lookups:string[];scanMillis?:number[]};
 export type YieldDecision={wordId:string;normalized:string;mastery:string;action:string;before:string;after:string;createdAt:Date};
 const round=(n:number)=>Math.round(n*10)/10;
 function valid(s:YieldSession){
