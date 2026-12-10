@@ -491,7 +491,7 @@ async function verify(){
   await verifyReadingAssessment(db,original.id);
   const jt=new Date(),fixture={version:1,since:new Date(jt.getTime()-1000).toISOString(),total:20,sprintMinutes:10,sprintTarget:10,ids:[original.id],reinforcement:0,secondsPerWord:30};
   assert.equal((await readServerJointPlan(db)).revision,null);
-  const imported=await mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:fixture},jt);assert.equal(imported.revision,1);
+  const importedJointPlan=await mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:fixture},jt);assert.equal(importedJointPlan.revision,1);
   try{
    await assert.rejects(()=>mutateServerJointPlan(db,{mode:'save',expectedRevision:null,plan:fixture},jt),/服务器联合计划已更新/);
    const later=new Date(jt.getTime()+1),saved=await mutateServerJointPlan(db,{mode:'save',expectedRevision:1,plan:fixture},later);
