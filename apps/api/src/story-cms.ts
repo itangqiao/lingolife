@@ -1,3 +1,4 @@
+import {readStudioLibraryCoverage} from './studio-library-coverage';
 import {readStudioTopicInsights} from './studio-topic-insights';
 import {readReadingContribution} from './studio-reading-contribution';
 import {readReadingFeedback} from './studio-reading-feedback';
@@ -137,6 +138,7 @@ export class StoryCmsController{
   if(requirePublishable&&issues.length)throw new BadRequestException(issues);
   return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
  }
+ @Get('reading/library-coverage') async readingLibraryCoverage(@Query('bankId') bankId:string,@Query('level') level:string){return readStudioLibraryCoverage(this.db,bankId,level)}
  @Get('reading/topics') async readingTopics(@Query('level') level:string){return readStudioTopicInsights(this.db,level)}
  @Get('reading/contribution') async readingContribution(@Query('level') level:string){return readReadingContribution(this.db,level)}
  @Get('reading/feedback') async readingFeedback(@Query('level') level:string){return readReadingFeedback(this.db,level)}

@@ -1,7 +1,9 @@
+import {readLibraryCoverageEvidence} from './studio-library-coverage';
+import {prioritizeCoverageGaps} from './studio-library-coverage-rules';
 import {readReadingFeedback} from './studio-reading-feedback';
 import {buildReadingStrategy,type ReadingStrategy} from './studio-batch-adaptive';
 import {readVerifiedTargetPool} from './studio-target-pool';
-import {allocateReadingTargets,coverageReport,type ScheduledTarget,type TargetPoolItem,type HistoricalTask} from './studio-reading-sequence';
+import {allocateReadingTargets,coverageReport,type ScheduledTarget,type HistoricalTask} from './studio-reading-sequence';
 import {reviewStudioCandidate,readingCandidateIssues} from './studio-reading-candidate';
 import type {CreationLevel} from './studio-library-snapshot';
 import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
@@ -28,8 +30,13 @@ export async function createBatchPlan(db:Database,raw:unknown){
  const strategies:Record<string,ReadingStrategy>={};
  let prepared:(typeof tasks[number]&{targets?:Prisma.InputJsonValue})[]=tasks;
  if(plan.targetBankId&&plan.targetCount){
-  const pools:Record<string,readonly TargetPoolItem[]>={};
+  const pools:Record<string,Awaited<ReturnType<typeof readVerifiedTargetPool>>>={};
   for(const level of plan.levels)pools[level]=await readVerifiedTargetPool(db,plan.targetBankId,level);
+  if(plan.prioritizeGaps){
+   const words=[...new Map(Object.values(pools).flat().map(w=>[w.id,w])).values()];
+   const {metrics}=await readLibraryCoverageEvidence(db,words);
+   for(const level of plan.levels)pools[level]=prioritizeCoverageGaps(pools[level],metrics);
+  }
   const history:HistoricalTask[]=[];
   if(plan.reuseHistory){
    for(const level of plan.levels){
