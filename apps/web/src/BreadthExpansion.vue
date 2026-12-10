@@ -2,6 +2,7 @@
 import {computed,onMounted,reactive,ref} from 'vue';
 import {expansionCheckpointKey,parseExpansionCheckpoint,restoreExpansionCheckpoint} from './expansion-checkpoint';
 import {useWordSpeech} from './use-word-speech';
+import {groupSenseBatch,orderSenseBatch,type SenseContext} from './sense-batch';
 import {collocationReadingLocation,expansionReadingSelection,type ExpansionReadingResult} from './collocation-reading';
 type Kind='sense'|'collocation'|'phrase';
 type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:Kind;category:string;rank:number|null;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:string|null};
@@ -10,6 +11,12 @@ const props=defineProps<{snapshots:Snapshot[];blocked:boolean}>();
 const emit=defineEmits<{refresh:[]}>();
 const open=ref(false),kind=ref<Kind>('sense'),category=ref('all'),multiOnly=ref(true),snapshotId=ref(''),band=ref(1),size=ref(30),rows=ref<Item[]>([]),total=ref(0),loaded=ref(false),busy=ref(false),error=ref(''),confirmed=ref(0),promoted=ref(0),skipped=ref(0),deferred=ref(0),checkpointError=ref(''),restoreNotice=ref(''),restoring=ref(true);
 const requests=reactive(new Map<string,{id:string;action:'known'|'later'}>());
+type ExpansionQueue={total:number;items:Item[];senseContexts?:SenseContext[]};
+const senseContexts=ref<SenseContext[]>([]),senseView=ref<'grouped'|'list'>('grouped');
+const senseGroups=computed(()=>kind.value==='sense'?groupSenseBatch(rows.value,senseContexts.value):[]);
+const currentSenseGroup=computed(()=>senseGroups.value[0]??null);
+const visibleRows=computed(()=>kind.value==='sense'&&senseView.value==='grouped'?currentSenseGroup.value?.items??[]:rows.value);
+const knownLabels:Record<string,string>={PASSIVE:'1 星 · 能理解',LEARNING:'2 星 · 正在运用',ACTIVE:'3 星 · 主动使用'};
 const readingResults=ref<ExpansionReadingResult[]>([]);
 const readingTerms=computed(()=>expansionReadingSelection(readingResults.value));
 const readingLocation=computed(()=>collocationReadingLocation(readingTerms.value));
@@ -29,9 +36,9 @@ async function restore(){
   readingResults.value=[];
   kind.value=data.kind;category.value=data.category;multiOnly.value=data.multiOnly;snapshotId.value=data.snapshotId;band.value=data.band;size.value=data.size;
   const q=query();q.set('ids',data.rows.map(x=>x.id).join(','));
-  const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
+  const result=await api<ExpansionQueue>('/vocabulary/breadth/expansion?'+q);
   const restored=restoreExpansionCheckpoint(data,result.items);
-  requests.clear();rows.value=restored.rows;
+  requests.clear();rows.value=kind.value==='sense'?orderSenseBatch(restored.rows):restored.rows;senseContexts.value=result.senseContexts??[];
   total.value=data.total;confirmed.value=data.confirmed;promoted.value=data.promoted;deferred.value=data.deferred;skipped.value=data.skipped+restored.removed;
   for(const [id,request] of restored.requests)requests.set(id,request);
   open.value=true;loaded.value=true;persist();
@@ -39,22 +46,22 @@ async function restore(){
  }catch{checkpointError.value='专项断点恢复失败，原断点保留；可重试恢复或结束断点后新建批次。';open.value=true}finally{restoring.value=false}
 }
 onMounted(()=>void restore());
-function endBatch(){if(busy.value||!window.confirm('结束专项批次？已保存记录保留。'))return;rows.value=[];readingResults.value=[];requests.clear();restoreNotice.value='';stop();persist()}
+function endBatch(){if(busy.value||!window.confirm('结束专项批次？已保存记录保留。'))return;rows.value=[];senseContexts.value=[];readingResults.value=[];requests.clear();restoreNotice.value='';stop();persist()}
 async function load(){
  if(busy.value||props.blocked||restoring.value)return;
  if((rows.value.length||checkpointError.value)&&!window.confirm('更换当前专项批次或覆盖原断点？已保存的确认记录保留。'))return;
  busy.value=true;error.value='';restoreNotice.value='';stop();
  try{
   const q=query();
-  const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
-  rows.value=result.items.slice(0,size.value);readingResults.value=[];total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();
+  const result=await api<ExpansionQueue>('/vocabulary/breadth/expansion?'+q);
+  const selected=result.items.slice(0,size.value);rows.value=kind.value==='sense'?orderSenseBatch(selected):selected;senseContexts.value=result.senseContexts??[];readingResults.value=[];total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();
  }catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}
 }
 async function startPlanned(target:'sense'|'collocation'){
  if(busy.value||props.blocked||restoring.value||rows.value.length||checkpointError.value)return;
  busy.value=true;error.value='';restoreNotice.value='';open.value=true;stop();
- try{const q=new URLSearchParams({kind:target,multiOnly:'false',scheduled:'true'});const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
- kind.value=target;category.value='all';multiOnly.value=false;snapshotId.value='';band.value=1;rows.value=result.items;readingResults.value=[];total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();if(!rows.value.length)error.value='当前专项建议已完成或暂无可学项目。';
+ try{const q=new URLSearchParams({kind:target,multiOnly:'false',scheduled:'true'});const result=await api<ExpansionQueue>('/vocabulary/breadth/expansion?'+q);
+ kind.value=target;category.value='all';multiOnly.value=false;snapshotId.value='';band.value=1;rows.value=target==='sense'?orderSenseBatch(result.items):result.items;senseContexts.value=result.senseContexts??[];readingResults.value=[];total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();if(!rows.value.length)error.value='当前专项建议已完成或暂无可学项目。';
  }catch(e){error.value=e instanceof Error?e.message:'计划读取失败'}finally{busy.value=false}
 }
 function toggle(){open.value=!open.value;if(open.value&&!loaded.value&&!snapshotId.value)snapshotId.value=lemmas.value[0]?.id??'';if(!open.value)stop()}
@@ -94,7 +101,19 @@ function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
   <p v-if="loaded&&!rows.length" class="sub">本批已结束或暂无可学内容。可切换范围；缺少个人义项或搭配时请先在目标词库建卡。</p>
   <section v-if="loaded&&!rows.length&&!busy&&!blocked&&!restoring&&!checkpointError&&readingLocation" class="reading-next"><strong>本批词块 · 新语境阅读</strong><p lang="en">{{readingTerms.join(' · ')}}</p><p class="sub">仅依据本次页面内已成功保存的确认或暂缓操作，优先选择暂缓词块。最多8项，匹配任一短语；可替代一次普通阅读，不追加学习配额。刷新后只保留原专项断点及已保存的学习状态。</p><RouterLink :to="readingLocation">寻找尚未开启的文章 →</RouterLink></section>
-  <article v-for="item in rows" :key="item.id" class="expansion-row">
+  <div v-if="kind==='sense'&&rows.length" class="row sense-view">
+   <label>显示方式 <select v-model="senseView" :disabled="busy||restoring"><option value="grouped">按词头集中速览</option><option value="list">全部待学义项</option></select></label><span class="sub">本批剩余 {{senseGroups.length}} 个词头 · {{rows.length}} 个义项</span>
+  </div>
+  <section v-if="kind==='sense'&&senseView==='grouped'&&currentSenseGroup" class="sense-group">
+   <div class="row"><h3 lang="en">{{currentSenseGroup.headword}}</h3><span class="sub">{{currentSenseGroup.items.length}} 项待处理 · <template v-if="currentSenseGroup.context">{{currentSenseGroup.context.knownCount}} 项取批时已标记理解及以上</template><template v-else>已理解义项资料未返回</template></span></div>
+   <p class="sub">集中学习本批中同一词头的义项，逐项确认或暂缓；处理完自动切换至下一个词头。批次配额仍按义项计数。</p>
+   <details v-if="currentSenseGroup.context?.known.length" open>
+    <summary class="sub">已标记理解的义项对照（{{currentSenseGroup.context.known.length}} / {{currentSenseGroup.context.knownCount}}）</summary>
+    <div v-for="known in currentSenseGroup.context.known" :key="known.id" class="known-sense"><span class="sub">{{known.part}} · {{knownLabels[known.mastery]||known.mastery}}</span><p>{{known.meaning}}</p><p v-if="known.example" class="sub" lang="en">{{known.example}}</p></div>
+    <p class="sub">以上为取批时数据库中的自评状态，最多显示6项；仅作对照。归档、未入批及冷却中的待学义项不在此处展示。</p>
+   </details>
+  </section>
+  <article v-for="item in visibleRows" :key="item.id" class="expansion-row">
    <div><strong>{{item.text}}</strong> <span class="sub">{{item.kind==='collocation'?labels[item.category]||item.category:item.category}} · {{item.part}}</span> <button v-if="supported" class="quiet" type="button" @click="playing&&spokenText===item.text?stop():play(item.text)">朗读</button>
     <p>{{item.meaning}}</p><p v-if="requests.has(item.id)" class="sub">上次提交尚未确认，请重试{{requests.get(item.id)?.action==='later'?'暂缓':'确认理解'}}。</p><p v-if="item.example" class="sub">{{item.example}}</p>
     <p v-if="item.dueAt" class="sub">到期复现</p><p v-if="item.rank!==null" class="sub">词头 {{item.headword}} · 排名 #{{item.rank}}（词头词频）</p>
@@ -103,4 +122,4 @@ function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('
  </template>
 </section>
 </template>
-<style scoped>.expansion{display:grid;gap:8px}.expansion h2,.expansion p{margin:0}.controls{flex-wrap:wrap;align-items:center}.controls label{display:flex;align-items:center;gap:5px}.expansion-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #8883;padding:9px 0}.expansion-row>div:first-child{flex:1;min-width:180px}.expansion-row p{margin:3px 0;overflow-wrap:anywhere}.expansion-row button{white-space:nowrap}.reading-next{display:grid;gap:6px;border-top:1px solid #8883;padding:10px 0;overflow-wrap:anywhere}.reading-next a{justify-self:start}</style>
+<style scoped>.expansion{display:grid;gap:8px}.expansion h2,.expansion p{margin:0}.controls{flex-wrap:wrap;align-items:center}.controls label{display:flex;align-items:center;gap:5px}.expansion-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #8883;padding:9px 0}.expansion-row>div:first-child{flex:1;min-width:180px}.expansion-row p{margin:3px 0;overflow-wrap:anywhere}.expansion-row button{white-space:nowrap}.reading-next{display:grid;gap:6px;border-top:1px solid #8883;padding:10px 0;overflow-wrap:anywhere}.reading-next a{justify-self:start}.sense-view{flex-wrap:wrap}.sense-view label{display:flex;align-items:center;gap:6px}.sense-group{display:grid;gap:8px;padding:10px 0;border-top:1px solid #8883}.sense-group h3{margin:0;font-size:1.35rem;overflow-wrap:anywhere}.sense-group .row{flex-wrap:wrap}.known-sense{padding:6px 0;border-top:1px solid #8882}.known-sense p{margin:3px 0;overflow-wrap:anywhere}</style>

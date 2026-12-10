@@ -403,6 +403,13 @@ async function verify(){
   const range={snapshotId:first.snapshotId,band:'1'};
   const multi=await expansionQueue(db,{kind:'sense',...range});
   assert.equal(multi.items.some(x=>x.id===s1.id),true);assert.equal(multi.items.some(x=>x.id===single.id),false);
+  const senseContext=multi.senseContexts.find(row=>row.wordId===original.id);
+  assert.ok(senseContext);
+  assert.ok(senseContext.known.some(row=>row.id===s2.id&&row.mastery==='ACTIVE'));
+  assert.ok(!senseContext.known.some(row=>row.id===s1.id));
+  assert.ok(senseContext.knownCount>=senseContext.known.length);
+  assert.ok(!multi.items.some(row=>row.id===s2.id));
+  assert.deepEqual((await expansionQueue(db,{kind:'sense',...range,ids:s1.id})).senseContexts,senseContext?[senseContext]:[]);
   assert.equal((await expansionQueue(db,{kind:'sense',multiOnly:'false',...range})).items.some(x=>x.id===single.id),true);
   assert.equal((await expansionQueue(db,{kind:'collocation',category:'fixed',...range})).items.find(x=>x.id===chunk.id)?.fingerprint,chunk.fingerprint);
   const a={senseId:s1.id,senseFingerprint:s1.fingerprint};

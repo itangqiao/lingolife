@@ -53,7 +53,9 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
    const events=await tx.expansionBreadthDecision.findMany({where:{kind,createdAt:{gte:new Date(dayWindow(now).start.getTime()-7*86400000),lte:now}},select:{kind:true,entityId:true,action:true,createdAt:true}});
    progress=specialtyDailyProgress(kind,events,now);const done=new Set(progress.handledIds);available=items.filter(i=>!done.has(i.id));limit=specialtyTarget(progress.left,available.length);
   }
-  return {kind,total:available.length,due:available.filter(i=>!!i.dueAt).length,items:sortExpansion(available).slice(0,limit),progress};
+  const selected=sortExpansion(available).slice(0,limit);
+  const senseContexts=kind==='sense'&&selected.length?await tx.word.findMany({where:{id:{in:[...new Set(selected.map(item=>item.wordId))]}},select:{id:true,personalSenses:{where:{archivedAt:null,mastery:{in:['PASSIVE','LEARNING','ACTIVE']}},orderBy:[{part:'asc'},{id:'asc'}],take:6,select:{id:true,part:true,meaning:true,example:true,mastery:true}},_count:{select:{personalSenses:{where:{archivedAt:null,mastery:{in:['PASSIVE','LEARNING','ACTIVE']}}}}}}}):[];
+  return {kind,total:available.length,due:available.filter(i=>!!i.dueAt).length,items:selected,progress,senseContexts:senseContexts.map(word=>({wordId:word.id,knownCount:word._count.personalSenses,known:word.personalSenses}))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 const collocationKey=(sense:string,content:string,version:number)=>JSON.stringify([sense,content,version]);
