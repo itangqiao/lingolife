@@ -1424,3 +1424,14 @@ model StudioStoryReviewEvent {
  @@unique([revisionId,version])
  @@index([createdAt])
 }
+
+model StudioProductionTask {
+ id String @id
+ snapshot Json
+ state String
+ version Int
+ note String @default("")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([state,updatedAt])
+}

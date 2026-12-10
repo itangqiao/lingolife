@@ -9,6 +9,8 @@ import ContentStudioBatch from './ContentStudioBatch.vue';
 import ContentStudioQuality from './ContentStudioQuality.vue';
 import ContentStudioRelations from './ContentStudioRelations.vue';
 import ContentStudioLifecycle from './ContentStudioLifecycle.vue';
+import ContentStudioProduction from './ContentStudioProduction.vue';
+import type { ProductionTarget } from './studio-production-types';
 import type { RelationReport,Relation } from './studio-relations-types';
 import type { AuditReport, AuditRow } from './studio-quality-types';
 import ContentStudioSearch from './ContentStudioSearch.vue';
@@ -46,8 +48,8 @@ const assistantBusy=ref(false),assistantDirty=ref(false);
 const vocabulary=useVocabulary();
 const {banks:cardBanks,current:currentCardBank,loaded:cardBanksLoaded}=vocabulary;
 const cardBankId=ref<string|null>(null),cardPanel=ref<InstanceType<typeof SenseCurationPanel>|null>(null);
-const batchBusy=ref(false),lifecycleBusy=ref(false);
-const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value);
+const batchBusy=ref(false),lifecycleBusy=ref(false),productionBusy=ref(false);
+const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value||productionBusy.value);
 function refreshCardVocabulary(){void vocabulary.run(vocabulary.refresh)}
 const senseDraft=ref<{lexemeKey:string;text:string;meaning:string;cefr:string;evidence:string;source:string;confirmed:boolean}|null>(null);
 function beginSense(w:Dictionary,s?:Dictionary['senses'][number]){
@@ -114,9 +116,9 @@ const draftTasks=computed(()=>recentStudioDrafts(catalog.value?.chapters||[]));
 const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>c.latest&&!c.latest.publishedAt).length??0}));
 const isNew=computed(()=>detail.value?.latestId===null);
 const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt&&detail.value.selected.reviewState!=='archived');
-function allowLeave(){return !busy.value&&!assistantBusy.value&&!batchBusy.value&&!lifecycleBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
+function allowLeave(){return !busy.value&&!assistantBusy.value&&!batchBusy.value&&!lifecycleBusy.value&&!productionBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
 defineExpose({allowLeave});
-function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value||batchBusy.value||lifecycleBusy.value){e.preventDefault();e.returnValue=''}}
+function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  let data;try{data=await r.json()}catch{throw Error('内容服务不可用')}
@@ -201,6 +203,14 @@ function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
 const training=ref<TrainingCatalog|null>(null),trainingTarget=ref<{id:string;module:string}|null>(null),exactLexeme=ref('');
 const globalResult=ref<SearchResult|null>(null),relationReport=ref<RelationReport|null>(null);
 function findRelations(q:string){void run(async()=>{relationReport.value=await api<RelationReport>('/relations?'+new URLSearchParams({q}).toString())})}
+function openProductionTarget(t:ProductionTarget){
+ if(busy.value||assistantBusy.value||cardLocked.value)return;
+ if(t.type==='bank'){openBankCards(t.id);return}
+ if(t.type==='quality'){qualityView.value='overview';changeTab('quality');return}
+ if(t.type==='lifecycle'&&t.extra){openLifecycleRevision(t.id,t.extra);return}
+ if(t.type==='relations'&&t.extra){changeTab('relations');findRelations(t.extra);return}
+ if(t.type==='edit'&&(['A2','B1','B2'] as string[]).includes(t.id)){level.value=t.id as Level;volumeFilter.value=null;statusFilter.value='all';search.value='';changeTab('edit')}
+}
 function openLifecycleRevision(id:string,revision:string){if(!allowLeave())return;const target=catalog.value?.chapters.find(c=>c.id===id);void run(async()=>{await load(id,revision);if(target){level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''}})}
 function openRelation(r:Relation){const t=r.target;if(!t)return;openSearchHit({id:r.id,kind:t.type==='story'?'stories':t.type==='training'?'training':t.type==='bank'?'banks':t.type==='dictionary'?'dictionary':'assets',title:r.title,subtitle:'',excerpt:'',target:t})}
 function executeSearch(q:string,kind:string){void run(async()=>{globalResult.value=await api<SearchResult>('/search?'+new URLSearchParams({q,kind}).toString())})}
@@ -270,6 +280,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
+ <ContentStudioProduction v-else-if="tab==='production'" :disabled="busy||assistantBusy" @busy="productionBusy=$event" @open="openProductionTarget"/>
  <ContentStudioLifecycle v-else-if="tab==='lifecycle'" :disabled="busy||assistantBusy" @busy="lifecycleBusy=$event" @open="openLifecycleRevision"/>
  <ContentStudioBatch v-else-if="tab==='batch'" :disabled="busy||assistantBusy" @busy="batchBusy=$event" @navigate="changeTab" @saved="run(refresh)" @vocabulary-saved="refreshCardVocabulary"/>
  <ContentStudioTraining v-else-if="tab==='training'"  :catalog="training" :busy="busy" :target="trainingTarget" @refresh="loadTraining"/>
