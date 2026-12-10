@@ -1,4 +1,4 @@
-import {safeIllustrationPath} from './studio-reading-illustrations';
+import {safeIllustrationPath} from './studio-reading-illustrations.ts';
 export type SeriesCharacter={name:string;role:string;facts:string;appearance?:string;wardrobe?:string;referenceImage?:string};
 export type SeriesCanon={characters:SeriesCharacter[];setting:string;rules:string;visual?:{style:string;palette:string;setting:string}};
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
