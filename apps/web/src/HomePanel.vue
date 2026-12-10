@@ -124,7 +124,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
       <div v-else class="mastery-track empty-track" aria-hidden="true"></div>
       <div class="mastery-legend"><button v-for="segment in masterySegments" :key="segment.key" type="button" @click="openVocabulary({mastery:segment.key})" :aria-label="'查看'+segment.label+' '+masteryCounts[segment.key]+' 词'"><span class="mastery-dot" :style="{background:segment.color}"></span><span>{{segment.label}}</span><b>{{masteryCounts[segment.key].toLocaleString()}}</b></button></div>
     </div>
-    <div class="row"><button class="text-link" @click="openVocabulary()">查看我的词汇 →</button><RouterLink class="text-link" :to="{name:'progress',hash:'#vocabulary-ability'}">能力地图 →</RouterLink></div>
+    <div class="row"><button class="text-link" @click="openVocabulary()">查看我的词汇 →</button><RouterLink class="text-link" :to="{name:'progress',hash:'#vocabulary-ability'}">能力地图 →</RouterLink><RouterLink class="text-link" :to="{name:'progress',hash:'#learning-roadmap'}">动态学习路线 →</RouterLink></div>
    </div>
   </section>
   <section class="home-stats" aria-label="学习概况" :aria-busy="busy">
