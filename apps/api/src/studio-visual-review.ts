@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {BadRequestException,ConflictException} from '@nestjs/common';
 import type {PrismaClient} from '@prisma/client';
 import {readSeriesCanonAudit} from './studio-series-canon';
+import {buildSeriesImageBrief} from './studio-series-canon-rules';
 import {parseReadingIllustrations} from './studio-reading-illustrations';
 import {fingerprintStoryImage} from './studio-media';
 import type {CanonAuditRow,SeriesCanon} from './studio-series-canon-rules';
@@ -58,4 +59,26 @@ export async function saveVisualReviews(db:PrismaClient,id:string,raw:unknown){
  for(const item of input.items){const row=audit.rows.find(r=>r.id===item.taskId),image=row?.images.find(i=>i.paragraph===item.slot);if(!row||!image||visualEvidence(audit.canon,row,item.slot,fingerprints)!==item.evidence)throw new ConflictException('内容已更新，请刷新审核');if(input.status==='passed'&&(!fingerprints.get(image.src)||(row.imageBriefs.find(b=>b.slot===item.slot)?.references??[]).some(r=>!fingerprints.get(r.path))))throw new ConflictException('图片不可用，无法通过审核')}
  await db.$transaction(input.items.map(item=>db.studioVisualReview.create({data:{planId:id,...item,status:input.status,categories:input.categories,note:input.note}})));
  return readVisualReviews(db,id,snapshots);
+}
+
+// Advisory publication preflight: evaluate the exact proposed article, without mutating any publication or review.
+export function preflightDecision(latest:{evidence:string;status:string;note:string;categories:string[]}|undefined,evidence:string|null,verified:boolean){
+ if(!verified)return {status:'unavailable',note:'图片或关联参考图无法确认',categories:[] as string[]};
+ if(!latest)return {status:'pending',note:'尚无人工审核记录',categories:[] as string[]};
+ if(latest.evidence!==evidence)return {status:'stale',note:'审核证据已变化',categories:[] as string[]};
+ return {status:latest.status==='passed'?'passed':'revision',note:latest.note,categories:latest.categories};
+}
+export async function readingVisualPreflight(db:PrismaClient,assetId:string,level:string,candidate:{title:string;paragraphs?:string[];illustrations?:CanonAuditRow['images']}){
+ if(!assetId.startsWith('batch-asset:'))return {applicable:false,items:[],notice:'普通阅读材料沿用现有出版检查。'};
+ const task=await db.studioBatchTask.findUnique({where:{id:assetId.slice('batch-asset:'.length)},select:{id:true,level:true,planId:true,plan:{select:{mode:true,seriesPremise:true}}}});
+ if(!task||task.level!==level||task.plan.mode!=='reading'||!task.plan.seriesPremise)return {applicable:false,items:[],notice:'此候选未关联连续阅读课程。'};
+ const audit=await readSeriesCanonAudit(db,task.planId),row=audit.rows.find(r=>r.id===task.id);
+ if(!row||!candidate.paragraphs?.length)return {applicable:true,items:[],notice:'正文证据不可用，请重新核查课程。',unverified:true};
+ const paragraphs=candidate.paragraphs,images=candidate.illustrations??[];
+ // A proposed replacement is a candidate, not the previously published article.
+ const proposed:CanonAuditRow={...row,source:'original',documentId:null,bodySnapshot:JSON.stringify(paragraphs),images,imageBriefs:Array.from({length:paragraphs.length+1},(_,slot)=>({slot,...buildSeriesImageBrief(audit.canon,candidate.title,paragraphs,slot)}))};
+ const fingerprints=await reviewFingerprints({...audit,rows:[proposed]});
+ const history=await db.studioVisualReview.findMany({where:{planId:task.planId,taskId:task.id},orderBy:[{createdAt:'desc'},{id:'desc'}],distinct:['slot']});
+ const items=images.map(image=>{const refs=proposed.imageBriefs.find(b=>b.slot===image.paragraph)?.references??[];const verified=!!fingerprints.get(image.src)&&refs.every(r=>!!fingerprints.get(r.path));return {slot:image.paragraph,path:image.src,...preflightDecision(history.find(h=>h.slot===image.paragraph),visualEvidence(audit.canon,proposed,image.paragraph,fingerprints),verified)}});
+ return {applicable:true,planId:task.planId,items,notice:images.length?'视觉预检为人工出版提供依据。':'当前候选尚无配图。',unverified:!images.length};
 }
