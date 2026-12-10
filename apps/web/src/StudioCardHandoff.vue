@@ -54,11 +54,11 @@ async function stage(){
 </script>
 <template>
 <section class="studio-handoff" aria-label="AI 词卡候选交接">
- <div class="section-title"><div><h3>词卡候选 · 匹配与审核</h3><p class="sub">精确匹配已收录词头，保留原草稿和已有义项。每行按 Tab 分隔：单词、词性、具体释义、可选例句。</p></div><button type="button" class="quiet" :disabled="locked" @click="emit('cancel')">关闭</button></div>
+ <div class="section-title"><div><h3>词卡候选 · 匹配与审核</h3><p class="sub">精确匹配已收录词头；按词性与释义规范化去重，保留原草稿和已有义项。每行按 Tab 分隔：单词、词性、具体释义、可选例句。</p></div><button type="button" class="quiet" :disabled="locked" @click="emit('cancel')">关闭</button></div>
  <label>目标词库<select v-model="bank" :disabled="locked"><option value="" disabled>请选择词库</option><option v-for="item in banks" :key="item.id" :value="item.id">{{item.name}}</option></select></label>
  <p v-if="!banks.length" class="sub">请先进入词库管理导入词头，再返回创作助手。</p>
  <textarea v-model="raw" rows="6" maxlength="12000" aria-label="待匹配词卡 TSV" :disabled="locked"></textarea>
- <div class="row"><button type="button" :disabled="locked||!bank||!raw.trim()" @click="match">{{busy?'处理中…':'匹配词库并预览'}}</button><span v-if="plan" class="sub">可用 {{plan.rows.length}} 条 · 跳过 {{plan.issues.length}} 行</span></div>
+ <div class="row"><button type="button" :disabled="locked||!bank||!raw.trim()" @click="match">{{busy?'处理中…':'匹配词库并预览'}}</button><span v-if="plan" class="sub">可用 {{plan.rows.length}} 条 · 重复 {{plan.issues.filter(i=>i.kind==='duplicate').length}} 行 · 其他问题 {{plan.issues.filter(i=>i.kind!=='duplicate').length}} 行</span></div>
  <p v-if="error" class="error" role="alert">{{error}}</p>
  <template v-if="plan">
   <div class="handoff-list"><label v-for="row in plan.rows" :key="row.line" class="handoff-row"><input v-model="selected" type="checkbox" :value="row.line" :disabled="locked"><span><strong>{{row.word}} · {{row.draft.part}}</strong><span>{{row.draft.meaning}}</span><small>{{row.draft.example||'待补例句'}}</small></span></label><p v-for="issue in plan.issues" :key="'issue-'+issue.line" class="sub">第 {{issue.line}} 行 · {{issue.word||'空词头'}} · {{issue.reason}}</p></div>
