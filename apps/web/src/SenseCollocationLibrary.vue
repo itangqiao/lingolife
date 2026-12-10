@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import {useRouter} from 'vue-router';
+import {collocationReadingTarget,collocationReadingLocation} from './collocation-reading';
 import CollocationProductionHistory from './CollocationProductionHistory.vue';
 const props=defineProps<{wordId:string;senseId:string;wordText:string;archived:boolean;managementOnly?:boolean}>();
 type Kind='collocation'|'fixed'|'phrasal'|'pattern';
@@ -14,6 +16,24 @@ const opened=ref(false),busy=ref(false),error=ref(''),showArchived=ref(false),re
 const blank=()=>({phrase:'',meaning:'',kind:'collocation' as Kind,sourceExampleId:''});
 const draft=ref(blank());
 const chosenCandidate=ref<Candidate|null>(null);
+const router=useRouter(),selectedReadingIds=ref<string[]>([]);
+const readingRows=computed(()=>props.managementOnly||props.archived||report.value?.archived?[]:(report.value?.items??[]).filter(row=>!row.archivedAt&&collocationReadingTarget(row.phrase)!==null));
+const selectedReadingRows=computed(()=>selectedReadingIds.value.flatMap(id=>readingRows.value.filter(row=>row.id===id)));
+const selectedReadingLocation=computed(()=>collocationReadingLocation(selectedReadingRows.value.map(row=>row.phrase)));
+watch(readingRows,rows=>{const ids=new Set(rows.map(row=>row.id));selectedReadingIds.value=selectedReadingIds.value.filter(id=>ids.has(id))});
+function canSelectReading(row:Item){
+ return selectedReadingIds.value.includes(row.id)||collocationReadingLocation([...selectedReadingRows.value.map(r=>r.phrase),row.phrase])!==null;
+}
+function toggleReading(row:Item,checked:boolean){
+ if(!checked){selectedReadingIds.value=selectedReadingIds.value.filter(id=>id!==row.id);return}
+ if(busy.value||!readingRows.value.some(r=>r.id===row.id)||!canSelectReading(row)||selectedReadingIds.value.includes(row.id))return;
+ selectedReadingIds.value=[...selectedReadingIds.value,row.id];
+}
+async function openReading(phrases:readonly string[]){
+ if(busy.value||hasStudioDraft()||props.managementOnly||props.archived||report.value?.archived)return;
+ const to=collocationReadingLocation(phrases);
+ if(to)await router.push(to);
+}
 function chooseCandidate(c:Candidate){
  if(busy.value)return;
  if((editing.value||draft.value.phrase.trim()||draft.value.meaning.trim())&&!window.confirm('替换当前未保存搭配草稿？'))return;
@@ -76,8 +96,17 @@ function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
      <div class="chunk-metrics"><div><strong>{{report.summary.due}}</strong><span>已到期</span></div><div><strong>{{report.summary.newCount}}</strong><span>待学习</span></div><div><strong>{{report.summary.scheduled}}</strong><span>已安排</span></div><div><strong>{{report.summary.recallPracticed}} / {{report.summary.active}}</strong><span>已练回忆</span></div></div>
      <p class="sub">填空覆盖 {{report.summary.clozePracticed}} / {{report.summary.active}} · 辨析覆盖 {{report.summary.contrastPracticed}} / {{report.summary.active}} · 造句覆盖 {{report.summary.productionPracticed}} / {{report.summary.active}}；统计截至 {{dateLabel(report.asOf)}}，仅当前有效搭配计入概况。</p>
     </section>
+    <div v-if="readingRows.length" class="reading-selection">
+     <div class="row"><strong>搭配定向阅读</strong><span class="sub">已选 {{selectedReadingRows.length}} / 8 条</span><button type="button" :disabled="busy||hasStudioDraft()||!selectedReadingLocation" @click="openReading(selectedReadingRows.map(row=>row.phrase))">寻找新语境</button><button v-if="selectedReadingRows.length" type="button" class="quiet" :disabled="busy" @click="selectedReadingIds=[]">清空选择</button></div>
+     <p class="sub">勾选已收藏的搭配，匹配含任一完整表达的尚未开启读物，优先按词汇难度推荐。最多8项且目标总长不超过500字符；仅支持连续英文词形，命中后仍需核对义项。</p>
+     <p v-if="hasStudioDraft()" class="sub">请先保存或清空搭配编辑草稿，再前往阅读。</p>
+    </div>
     <article v-for="row in visible" :key="row.id" class="chunk">
      <span class="sub">{{kindLabel(row.kind)}}{{row.archivedAt?' · 已归档':''}}</span><strong>{{row.phrase}}</strong><span>{{row.meaning}}</span>
+     <div v-if="readingRows.some(item=>item.id===row.id)" class="row">
+      <label><input type="checkbox" :checked="selectedReadingIds.includes(row.id)" :disabled="busy||!canSelectReading(row)" @change="toggleReading(row,($event.target as HTMLInputElement).checked)"> 加入定向阅读</label>
+      <button type="button" class="quiet" :disabled="busy||hasStudioDraft()" @click="openReading([row.phrase])">找新语境</button>
+     </div>
      <div v-if="!managementOnly" class="chunk-evidence">
       <p class="sub">{{statusLabel(row.diagnostic.status)}}<template v-if="row.reviewDueAt"> · {{row.diagnostic.status==='paused'?'原计划':'下次'}} {{dateLabel(row.reviewDueAt)}}</template></p>
       <div class="chunk-score"><span>语境填空</span><strong>{{scoreLabel(row.diagnostic.cloze)}}</strong></div>
@@ -128,4 +157,4 @@ function kindLabel(kind:Kind){return kinds.find(k=>k.value===kind)?.label??kind}
 </template>
 <style scoped>
 .collocation-library{margin:10px 0;overflow-wrap:anywhere}.chunk-diagnostics,.chunk-evidence{border:1px solid #8884;border-radius:8px;padding:10px;margin:6px 0}.chunk-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.chunk-metrics div{display:grid;gap:3px}.chunk-metrics span,.chunk-score{font-size:.85rem}.chunk-score{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:5px 0}.chunk-evidence progress{width:100%;height:6px}.chunk{display:grid;gap:4px;padding:10px 0;border-top:1px solid #8884}.collocation-library form,.collocation-library form label{display:grid;gap:6px}.collocation-library form{border-top:1px solid #8884;padding-top:10px}.collocation-library .row{flex-wrap:wrap}.collocation-library select,.collocation-library input:not([type=checkbox]),.collocation-library textarea{width:100%;min-width:0;box-sizing:border-box}
-</style>
+.reading-selection{border-top:1px solid #8884;padding:10px 0}.reading-selection p{margin:6px 0}.reading-selection .row{gap:8px}</style>
