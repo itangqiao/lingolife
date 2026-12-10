@@ -14,6 +14,9 @@ import {studioEfficiency} from './studio-efficiency';
 import {previewGovernance,executeGovernance,governanceHistory} from './studio-governance';
 import {lifecycleCatalog,lifecycleDetail,transitionStoryReview} from './studio-lifecycle';
 import {productionSuggestions,adoptProductionTasks,listProductionTasks,changeProductionTask} from './studio-production';
+import {StoryCmsController} from './story-cms';
+import type {Database} from './routes';
+import {scanStoryMedia} from './studio-media';
 import {attachStoryOutput} from './studio-production-output';
 
 function verifyIsolation(){
@@ -128,6 +131,37 @@ async function verify(){
   assert.equal(efficiency.output.linkedVersions,1);assert.equal(efficiency.output.draftVersions,1);
   assert.ok(efficiency.reviewCycle.sample>=1);
   console.log('Review transitions, task events, output linkage and efficiency aggregation passed');
+  // Exercise the actual CMS transaction methods against the isolated database and real catalog paths.
+  const media=(await scanStoryMedia()).files.map(f=>f.path).sort((a,b)=>a.localeCompare(b));
+  assert.ok(media.length>=2,'at least two shipped media fixtures required');
+  const [a,b]=media;
+  assert.equal(await db.studioMediaOperation.count(),0);
+  assert.equal(await db.studioMediaMetadata.count({where:{path:{in:[a,b]}}}),0);
+  const cms=new StoryCmsController(db as Database);
+  const batch=(versionA:number,versionB:number)=>({label:'Isolated media fixture',items:[{path:a,version:versionA,tags:['market'],note:'fixture a'},{path:b,version:versionB,tags:['city'],note:'fixture b'}]});
+  await assert.rejects(()=>cms.executeMediaOperation(batch(0,1)),/素材已更新/);
+  assert.equal(await db.studioMediaMetadata.count({where:{path:{in:[a,b]}}}),0,'first write must roll back when second item conflicts');
+  assert.equal(await db.studioMediaOperation.count(),0,'failed operation must leave no history');
+  const first=await cms.executeMediaOperation(batch(0,0));
+  assert.equal(first.items.length,2);assert.ok(first.items.every(i=>i.beforeVersion===0&&i.afterVersion===1));
+  assert.equal((await cms.mediaOperations())[0].id,first.id);
+  await cms.undoMediaOperation(first.id);
+  assert.ok((await db.studioMediaOperation.findUniqueOrThrow({where:{id:first.id}})).undoneAt);
+  assert.deepEqual((await db.studioMediaMetadata.findUniqueOrThrow({where:{path:a}})).tags,[]);
+  await assert.rejects(()=>cms.undoMediaOperation(first.id),/批次已撤销/);
+  const second=await cms.executeMediaOperation(batch(2,2));
+  await cms.saveMediaMetadata({path:b,version:3,tags:['newer'],note:'newer edit'});
+  await assert.rejects(()=>cms.undoMediaOperation(second.id),/后续修改/);
+  assert.equal((await db.studioMediaOperation.findUniqueOrThrow({where:{id:second.id}})).undoneAt,null,'failed undo must roll back claimed status');
+  const unchanged=await db.studioMediaMetadata.findUniqueOrThrow({where:{path:a}});
+  assert.equal(unchanged.version,3);assert.deepEqual(unchanged.tags,['market']);
+  assert.deepEqual((await db.studioMediaMetadata.findUniqueOrThrow({where:{path:b}})).tags,['newer']);
+  const concurrent=await Promise.allSettled([cms.executeMediaOperation({label:'Concurrent A',items:[{path:a,version:3,tags:['a'],note:''}]}),cms.executeMediaOperation({label:'Concurrent B',items:[{path:a,version:3,tags:['b'],note:''}]})]);
+  assert.equal(concurrent.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(concurrent.filter(r=>r.status==='rejected').length,1);
+  assert.equal((await db.studioMediaMetadata.findUniqueOrThrow({where:{path:a}})).version,4);
+  assert.equal(await db.studioMediaOperation.count(),3);
+  console.log('Media batch rollback, persistent history, undo, stale undo and concurrent version protection passed');
  }finally{await db.$disconnect()}
 }
 verify().catch(e=>{console.error(e);process.exitCode=1});
