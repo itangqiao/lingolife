@@ -3,11 +3,12 @@ import {publishedLevels} from './story-seasons';
 import {analyzeCoverage,loadLexicalEvidence} from './vocabulary-milestones';
 import {corpusValue,valueCharacterLimit,valueCharacterBudget} from './corpus-value';
 import type {TargetHit} from './reading-targets';
+import type {PortfolioCandidate} from './reading-portfolio';
 import {accessibleStory,matchCorpus,storyParagraphs,candidateWords,selectCorpusCandidates,corpusCandidateLimit,corpusByteBudget,type CorpusMaterial} from './personal-corpus-rules';
 type CandidateRow={id:string;bytes:number;candidateTotal:number};
 type DocumentRow={id:string;name:string;text:string;level:string|null};
 const levelOf=(value:string|null)=>value&&['A1','A2','B1','B2','C1','C2'].includes(value)?value:null;
-export async function readPersonalCorpus(db:PrismaClient,targets:string[],lexical?:Awaited<ReturnType<typeof loadLexicalEvidence>>){
+export async function readPersonalCorpus(db:PrismaClient,targets:string[],lexical?:Awaited<ReturnType<typeof loadLexicalEvidence>>,collect?:(candidate:PortfolioCandidate)=>void){
  return db.$transaction(async tx=>{
   const keys=candidateWords(targets);
   const [candidates,documentTotal,chapters,progress]=await Promise.all([
@@ -35,7 +36,9 @@ export async function readPersonalCorpus(db:PrismaClient,targets:string[],lexica
    const length=m.paragraphs.reduce((n,p)=>n+p.length,0)+Math.max(0,m.paragraphs.length-1)*2;
    if(length>valueCharacterLimit||length>budget)return null;
    budget-=length;
-   return corpusValue(analyzeCoverage(m.paragraphs.join('\n\n'),lex.evidence,lex.aliases,Number.MAX_SAFE_INTEGER),hits);
+   const coverage=analyzeCoverage(m.paragraphs.join('\n\n'),lex.evidence,lex.aliases,Number.MAX_SAFE_INTEGER),value=corpusValue(coverage,hits);
+   if(value&&collect&&value.tokens<=4000&&value.withFormsPercent>=90)collect({id:m.id,title:m.title,level:m.level,kind:m.kind,tokens:value.tokens,coverage:value.withFormsPercent,ready:coverage.unknown.filter(w=>w.state==='new').map(w=>w.token),targets:hits.map(h=>h.term)});
+   return value;
   };
   return {stories:matchCorpus(stories,targets,evaluate),documents:matchCorpus(saved,targets,evaluate),scope:{storyScanned:stories.length,storyAccessible:allowed.length,storyPublished:chapters.length,documentTotal,documentScanned:saved.length,documentSelected:candidates.length,candidateTotal:candidates[0]?.candidateTotal??0,skippedByBudget:scan.skipped,documentLimit:corpusCandidateLimit,byteBudget:corpusByteBudget,scannedBytes:scan.bytes,valueCharacterLimit,valueCharacterBudget}};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});

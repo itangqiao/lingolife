@@ -34,6 +34,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const practice=longPassages.find(p=>p.id==='a2:long-library:v1')!,target=longPassages.find(p=>p.id==='b1:long-repair:v1')!;
  assert.ok(practice&&target);
  const initial=await readReadingCatalog(db,target.level,true);
+ assert.equal('portfolios' in initial,false,'Assessment must not return portfolio hints');
  const item=initial.items.find(i=>i.id===target.id);
  assert.ok(item);assert.equal(item.title,'未开启测评材料');assert.equal('unknown' in item.coverage,false);
  // Ordinary practice is still available and prevents a later first-exposure claim.
@@ -61,7 +62,10 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
   assert.deepEqual([recovered.knownFormsAtStart,recovered.headwordsAtStart,recovered.exactKnown],[saved.knownFormsAtStart,saved.headwordsAtStart,saved.exactKnown]);
  }finally{await db.word.update({where:{id:word.id},data:{mastery:word.mastery}})}
  assert.ok(!(await readReadingCatalog(db,target.level,true)).items.some(i=>i.id===target.id));
- assert.ok((await readReadingCatalog(db,'all')).items.some(i=>i.id===target.id));
+ const practiceCatalog=await readReadingCatalog(db,'all');
+ assert.ok(practiceCatalog.items.some(i=>i.id===target.id));
+ assert.ok('portfolios' in practiceCatalog&&practiceCatalog.portfolios?.length===12);
+ assert.ok(practiceCatalog.portfolios.every(p=>p.tokens<=p.budget&&p.rows.length<=6));
  const encounters=await db.vocabularyEncounter.count();
  await assert.rejects(()=>lookupReadingLab(db,first.id,'when',true),/关闭站内查词/);
  assert.equal(await db.vocabularyEncounter.count(),encounters);
