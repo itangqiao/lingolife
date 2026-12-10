@@ -1,0 +1,35 @@
+import {BadRequestException,NotFoundException} from '@nestjs/common';
+import type {PrismaClient} from '@prisma/client';
+import {levels,rankTargets,recommendTargets,type Level,type PoolWord} from './studio-i-plus-one';
+const poolLimit=20000;
+export async function readStudioTargetPool(db:PrismaClient,raw:unknown){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new BadRequestException('目标词参数无效');
+ const x=raw as {bankId?:unknown;level?:unknown;includeUnknown?:unknown;limit?:unknown};
+ if(typeof x.bankId!=='string'||!x.bankId.trim()||x.bankId.length>100||!levels.includes(x.level as Level)||typeof x.includeUnknown!=='boolean'||typeof x.limit!=='number'||!Number.isInteger(x.limit)||x.limit<1||x.limit>16)throw new BadRequestException('请选择词库、等级及目标词数量');
+ const bank=await db.bank.findUnique({where:{id:x.bankId},select:{id:true,name:true}});
+ if(!bank)throw new NotFoundException('词库不存在');
+ const now=new Date();
+ const words=await db.word.findMany({where:{banks:{some:{bankId:bank.id}},mastery:{in:['NEW','PASSIVE','LEARNING']},meaning:{not:''}},orderBy:{id:'asc'},take:poolLimit+1,select:{id:true,text:true,meaning:true,part:true,mastery:true,lexemeKey:true,reviewSchedule:{select:{dueAt:true}},breadthState:{select:{dueAt:true}}}});
+ const sampled=words.slice(0,poolLimit),keys=[...new Set(sampled.flatMap(w=>w.lexemeKey?[w.lexemeKey]:[]))];
+ const snapshot=await db.vocabularyFrequencySnapshot.findFirst({orderBy:[{importedAt:'desc'},{id:'desc'}],select:{id:true,sourceKey:true}});
+ const profile=new Map<string,string[]>(),senses=new Map<string,{meaning:string;cefr:string|null}[]>(),frequencies=new Map<string,number>();
+ for(let i=0;i<keys.length;i+=1000){
+  const chunk=keys.slice(i,i+1000);
+  const [p,s,f]=await Promise.all([
+   db.lexemeProfile.findMany({where:{lexemeKey:{in:chunk}},select:{lexemeKey:true,cefr:true}}),
+   db.lexemeSense.findMany({where:{lexemeKey:{in:chunk},reviewedAt:{not:null},cefr:{not:null},evidence:{not:null},source:{not:null}},select:{lexemeKey:true,meaning:true,cefr:true,evidence:true,source:true}}),
+   snapshot?db.lexemeFrequency.findMany({where:{snapshotId:snapshot.id,lexemeKey:{in:chunk}},select:{lexemeKey:true,rank:true}}):Promise.resolve([])
+  ]);
+  for(const row of p)profile.set(row.lexemeKey,[...(profile.get(row.lexemeKey)||[]),row.cefr]);
+  for(const row of s)if(row.evidence?.trim()&&row.source?.trim())senses.set(row.lexemeKey,[...(senses.get(row.lexemeKey)||[]),row]);
+  for(const row of f)frequencies.set(row.lexemeKey,row.rank);
+ }
+ const normalize=(v:string)=>v.normalize('NFKC').trim().replace(/\s+/gu,' ');
+ const rows:PoolWord[]=sampled.map(w=>{
+  const key=w.lexemeKey||'',reviewedLevels=(senses.get(key)||[]).filter(s=>s.cefr&&normalize(s.meaning)===normalize(w.meaning)).map(s=>s.cefr!);
+  return {id:w.id,text:w.text,meaning:w.meaning,part:w.part,mastery:w.mastery,due:[w.reviewSchedule?.dueAt,w.breadthState?.dueAt].some(date=>date&&date<=now),reviewedLevels,profileLevels:profile.get(key)||[],frequencyRank:frequencies.get(key)??null};
+ });
+ const ranked=rankTargets(rows,x.level as Level,x.includeUnknown),recommended=recommendTargets(ranked,x.limit);
+ const verified=ranked.filter(w=>w.level!==null),unverified=ranked.filter(w=>w.level===null);
+ return {bank,level:x.level,scanned:sampled.length,limited:words.length>poolLimit,eligible:ranked.length,verified:verified.length,unverified:unverified.length,frequencySource:snapshot?.sourceKey??null,recommended:recommended.map(w=>w.id),rows:[...verified.slice(0,80),...unverified.slice(0,40)],notice:'词级掌握记录与词表等级仅为选词线索。已审核义项要求释义精确一致；词表等级可能存在语境差异。未确认等级不自动选中，较高等级词排除。'};
+}

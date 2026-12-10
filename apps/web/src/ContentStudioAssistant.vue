@@ -7,6 +7,7 @@ import StudioReadingEditor from './StudioReadingEditor.vue';
 import StudioExerciseEditor from './StudioExerciseEditor.vue';
 import StudioExerciseRevisions from './StudioExerciseRevisions.vue';
 import StudioBatchProduction from './StudioBatchProduction.vue';
+import StudioTargetPlanner from './StudioTargetPlanner.vue';
 import {archiveBatchResult,type BatchResult} from './studio-batch-archive';
 import { shouldSendOnEnter, chatRequestId } from './chat-compose';
 import { studioLibraryKey, emptyStudioLibrary, decodeStudioLibrary, encodeStudioLibrary, upsertStudioSession, upsertStudioAsset, filterStudioLibrary, studioSessionTitle, sessionContentKey, type CreationSession, type CreationAsset, type CreationMode, type CreationLevel } from './studio-library';
@@ -23,7 +24,7 @@ const modes:{value:Mode;label:string;prompt:string}[]=[
 ];
 const provider=ref<'codex'|'api'>('codex'),mode=ref<Mode>('cards'),level=ref<Level>('B1');
 const turns=ref<Turn[]>([]),draft=ref(''),pending=ref(''),busy=ref(false),error=ref(''),copied=ref(''),list=ref<HTMLElement|null>(null),input=ref<HTMLTextAreaElement|null>(null);
-const handoff=ref<string|null>(null),handoffBusy=ref(false),backupBusy=ref(false),batchBusy=ref(false);
+const handoff=ref<string|null>(null),handoffBusy=ref(false),backupBusy=ref(false),batchBusy=ref(false),targetBusy=ref(false);
 const library=ref(emptyStudioLibrary()),libraryError=ref(''),libraryNotice=ref(''),historyOpen=ref(false),libraryQuery=ref(''),libraryMode=ref<CreationMode|'all'>('all'),libraryLevel=ref<CreationLevel|'all'>('all'),libraryView=ref<'sessions'|'assets'>('sessions');
 const currentSessionId=ref<string|null>(null),editingAsset=ref<CreationAsset|null>(null),assetSnapshot=ref(''),structuredFormDirty=ref(false);
 let libraryRaw:string|null=null;
@@ -117,7 +118,9 @@ function exportLibrary(){
  const raw=JSON.stringify(library.value,null,2),url=URL.createObjectURL(new Blob([raw],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='lingolife-studio-library.json';document.body.appendChild(a);try{a.click()}finally{a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)}
 }
 
-const locked=computed(()=>props.disabled||busy.value||handoffBusy.value||backupBusy.value||batchBusy.value);
+const locked=computed(()=>props.disabled||busy.value||handoffBusy.value||backupBusy.value||batchBusy.value||targetBusy.value);
+function targetStatus(value:boolean){targetBusy.value=value;emit('busy',value)}
+function applyTargetPlan(instruction:string){if(locked.value)return;const next=[draft.value.trim(),instruction].filter(Boolean).join('\n\n');if(next.length>3000){error.value='目标词指令超过3000字符，请减少选择或整理原指令。';return}draft.value=next;changed();void nextTick(()=>input.value?.focus())}
 function batchStatus(value:boolean){batchBusy.value=value;emit('busy',value)}
 function archiveGenerated(task:BatchResult){try{const next=archiveBatchResult(library.value,task);if(next===library.value)return true;if(!persistLibrary(next))return false;libraryNotice.value='批量生产候选已归档';changed();return true}catch(e){libraryError.value=e instanceof Error?e.message:'归档失败';return false}}
 function backupStatus(value:boolean){backupBusy.value=value;emit('busy',value)}
@@ -160,7 +163,7 @@ async function copyCandidate(text:string){
 <template>
 <section class="panel studio-assistant" aria-label="AI 内容创作助手">
  <div class="section-title"><div><h2>AI 内容创作助手</h2><p class="sub">独立创作对话 · 候选内容需人工审核</p></div><button type="button" class="quiet" :disabled="locked" @click="reset">新创作</button></div>
- <StudioBatchProduction :disabled="disabled||busy||handoffBusy||backupBusy" :asset-ids="library.assets.map(a=>a.id)" :archive="archiveGenerated" @busy="batchStatus" @open-asset="openCatalogAsset"/>
+ <StudioBatchProduction :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :archive="archiveGenerated" @busy="batchStatus" @open-asset="openCatalogAsset"/>
  <section class="creation-library" aria-label="创作资料库">
   <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession">保存创作</button><button type="button" class="quiet" @click="historyOpen=!historyOpen" :disabled="locked||structuredFormDirty" :aria-expanded="historyOpen">{{historyOpen?'收起资料库':'打开资料库'}}</button></div></div>
   <p v-if="libraryError" class="error" role="alert">{{libraryError}}</p><p v-if="libraryNotice" class="sub" role="status">{{libraryNotice}}</p>
@@ -177,20 +180,21 @@ async function copyCandidate(text:string){
    </div>
    <div v-if="editingAsset" class="library-editor"><div class="section-title"><strong>候选资产编辑 · {{modeLabel(editingAsset.mode)}} · {{editingAsset.level}}</strong><button type="button" class="quiet" :disabled="locked" @click="closeAsset">关闭</button></div><label>标题<input v-model="editingAsset.title" maxlength="120" :disabled="locked"></label><label>候选正文<textarea v-model="editingAsset.content" rows="8" maxlength="12000" :disabled="locked||structuredFormDirty"></textarea></label><div class="row"><button type="button" :disabled="locked||structuredFormDirty||!editingAsset.title.trim()||!editingAsset.content.trim()" @click="saveAsset">保存修订</button><button type="button" class="quiet" @click="copyCandidate(editingAsset.content)">复制正文</button><button v-if="editingAsset.mode==='cards'" type="button" class="quiet" :disabled="locked||!editingAsset.content.trim()" @click="startHandoff(editingAsset.content)">匹配并加入建卡</button></div><StudioReadingEditor v-if="editingAsset.mode==='reading'" :key="editingAsset.id" :asset-id="editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked" @update-raw="editingAsset.content=$event" @busy="handoffStatus" @dirty="structuredFormDirty=$event"/><StudioExerciseEditor v-if="editingAsset.mode==='exercise'" :key="'edit-'+editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :disabled="locked" @update-raw="editingAsset.content=$event" @dirty="structuredFormDirty=$event"/><StudioCandidateReview v-if="editingAsset.mode==='reading'||editingAsset.mode==='exercise'" :key="'review-'+editingAsset.id" :raw="editingAsset.content" :mode="editingAsset.mode" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked"/><StudioExerciseRevisions v-if="editingAsset.mode==='exercise'" :key="'versions-'+editingAsset.id" :asset-id="editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked" @busy="handoffStatus"/><p class="sub">修订只改变候选资产，原始创作回复保留。</p></div>
   </template>
-  <StudioLibraryBackup :library="library" :disabled="disabled||busy||handoffBusy||batchBusy" @busy="backupStatus" @apply="applyBackup"/>
+  <StudioLibraryBackup :library="library" :disabled="disabled||busy||handoffBusy||batchBusy||targetBusy" @busy="backupStatus" @apply="applyBackup"/>
  </section>
  <div class="assistant-controls">
   <label>创作类型<select v-model="mode" :disabled="locked||!!turns.length"><option v-for="m in modes" :key="m.value" :value="m.value">{{m.label}}</option></select></label>
   <label>目标等级<select v-model="level" :disabled="locked||!!turns.length"><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l" :value="l">{{l}}</option></select></label>
   <label>模型<select v-model="provider" :disabled="locked||!!turns.length"><option value="codex">本地 Codex CLI</option><option value="api">第三方 API</option></select></label>
  </div>
+ <StudioTargetPlanner :banks="banks" :current-bank-id="currentBankId" :level="level" :disabled="disabled||busy||handoffBusy||backupBusy||batchBusy" @busy="targetStatus" @apply="applyTargetPlan"/>
  <p class="sub">仅发送本次创作对话；不自动附加个人词库、历史学习记录或当前章节。生成内容未经来源及难度验证。每次最多 5 轮，切换类型或等级请开始新创作。</p>
  <div ref="list" class="assistant-messages" role="log" aria-live="polite" :aria-busy="busy">
   <div v-if="!turns.length&&!pending" class="assistant-empty"><strong>从一条创作指令开始</strong><p class="sub">可进一步要求调整难度、内容长度、词汇覆盖或题型。</p><button type="button" class="quiet" :disabled="locked" @click="fillPrompt">使用 {{modes.find(m=>m.value===mode)?.label}} 示例指令</button></div>
   <article v-for="(turn,i) in turns" :key="i" class="assistant-turn" :class="turn.role"><small>{{turn.role==='user'?'你':'AI · 待审核候选'}}</small><div>{{turn.content}}</div><button v-if="turn.role==='assistant'" type="button" class="quiet" @click="copyCandidate(turn.content)">复制候选</button><button v-if="turn.role==='assistant'&&mode==='cards'" type="button" class="quiet" :disabled="locked" @click="startHandoff(turn.content)">匹配并加入建卡</button><button v-if="turn.role==='assistant'" type="button" class="quiet" :disabled="locked" @click="collectAsset(i)">{{mode==='reading'||mode==='exercise'?'收藏并审核':'收藏候选'}}</button></article>
   <article v-if="pending" class="assistant-turn user"><small>你 · 发送中</small><div>{{pending}}</div></article><p v-if="busy" class="sub">正在生成候选内容…</p>
  </div>
- <StudioCardHandoff v-if="handoff!==null" :key="handoff" :raw="handoff" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||batchBusy" @busy="handoffStatus" @cancel="handoff=null" @staged="finishHandoff"/>
+ <StudioCardHandoff v-if="handoff!==null" :key="handoff" :raw="handoff" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||batchBusy||targetBusy" @busy="handoffStatus" @cancel="handoff=null" @staged="finishHandoff"/>
  <p v-if="error" class="error" role="alert">{{error}} · 可重试当前指令（可能再次消耗额度）。</p>
  <p v-if="copied" class="sub" role="status">{{copied}}</p>
  <form class="assistant-compose" @submit.prevent="send"><textarea ref="input" v-model="draft" aria-label="创作指令" placeholder="输入生成要求或修改意见…" maxlength="3000" rows="4" :disabled="locked" @input="changed" @keydown="onKey"></textarea><div class="row"><span class="sub">Enter 发送 · Shift+Enter 换行 · {{draft.length}} / 3000</span><button type="submit" :disabled="!canSend">{{busy?'生成中…':'发送'}}</button></div></form>

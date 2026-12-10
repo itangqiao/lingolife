@@ -1,3 +1,4 @@
+import {readStudioTargetPool} from './studio-target-pool';
 import {listBatchPlans,getBatchPlan,createBatchPlan,runBatchTask,recoverBatchTask} from './studio-batch';
 import {lookupReviews,reviewHistory,saveReview} from './studio-review';
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
@@ -163,6 +164,7 @@ export class StoryCmsController{
  @Post('batch-plans') async createPlan(@Body() raw:unknown){return createBatchPlan(this.db,raw)}
  @Post('batch-tasks/:id/run') async runTask(@Param('id') id:string,@Body() raw:unknown){return runBatchTask(this.db,id,raw)}
  @Post('batch-tasks/:id/recover') async recoverTask(@Param('id') id:string,@Body() raw:unknown){return recoverBatchTask(this.db,id,raw)}
+ @Post('target-pool') async targetPool(@Body() raw:unknown){return readStudioTargetPool(this.db,raw)}
  @Post('assistant') async assistant(@Body() raw:unknown){
   let input;try{input=parseStudioRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'创作请求无效')}
   const instruction=studioInstruction(input);
