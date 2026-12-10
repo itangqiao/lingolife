@@ -1,3 +1,4 @@
+import {removeReadingDistractor} from '../src/studio-candidate.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reviewStudioCandidate} from '../src/studio-candidate.ts';
@@ -15,4 +16,12 @@ test('rejects malformed structure, wrong target, duplicate choices and invalid a
  }
  assert.equal(reviewStudioCandidate('plain text','exercise','B1').candidate,null);
  assert.equal(reviewStudioCandidate(JSON.stringify({...reading,paragraphs:[]}), 'reading','B1').candidate,null);
+});
+
+
+test('editing distractors retains the original answer instead of reassigning it',()=>{
+ const q={options:['A','correct','C','D'],answer:1};
+ removeReadingDistractor(q,3);assert.equal(q.answer,1);
+ removeReadingDistractor(q,1);assert.deepEqual(q.options,['A','correct','C']);
+ removeReadingDistractor(q,0);assert.deepEqual(q,{options:['correct','C'],answer:0});
 });

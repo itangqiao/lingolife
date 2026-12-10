@@ -28,13 +28,15 @@ const provider=ref<'codex'|'api'>('codex'),mode=ref<Mode>('cards'),level=ref<Lev
 const turns=ref<Turn[]>([]),draft=ref(''),pending=ref(''),busy=ref(false),error=ref(''),copied=ref(''),list=ref<HTMLElement|null>(null),input=ref<HTMLTextAreaElement|null>(null);
 const handoff=ref<string|null>(null),handoffBank=ref<string|null>(null),handoffBusy=ref(false),backupBusy=ref(false),batchBusy=ref(false),targetBusy=ref(false);
 const library=ref(emptyStudioLibrary()),libraryError=ref(''),libraryNotice=ref(''),historyOpen=ref(false),libraryQuery=ref(''),libraryMode=ref<CreationMode|'all'>('all'),libraryLevel=ref<CreationLevel|'all'>('all'),libraryView=ref<'sessions'|'assets'>('sessions');
-const currentSessionId=ref<string|null>(null),editingAsset=ref<CreationAsset|null>(null),assetSnapshot=ref(''),structuredFormDirty=ref(false);
+const currentSessionId=ref<string|null>(null),sourceSessionKey=ref<string|null>(null),editingAsset=ref<CreationAsset|null>(null),assetSnapshot=ref(''),structuredFormDirty=ref(false);
 let libraryRaw:string|null=null;
 const libraryReadable=ref(true),catalogCacheWarning=ref('');
 try{libraryRaw=window.localStorage.getItem(studioLibraryKey);library.value=decodeStudioLibrary(libraryRaw)}catch(e){libraryReadable.value=false;libraryError.value=e instanceof Error?e.message:'创作资料库无法读取'}
 const filteredLibrary=computed(()=>filterStudioLibrary(library.value,libraryQuery.value,libraryMode.value,libraryLevel.value));
 const modeLabel=(value:Mode)=>modes.find(m=>m.value===value)?.label||value;
 const currentContent=()=>({mode:mode.value,level:level.value,provider:provider.value,turns:turns.value.map(t=>({...t})),draft:draft.value});
+const sessionDiverged=computed(()=>{if(!currentSessionId.value)return false;const saved=library.value.sessions.find(s=>s.id===currentSessionId.value);return !saved||sessionContentKey(saved)!==sourceSessionKey.value});
+function canBackupLibrary(){try{return libraryReadable.value&&window.localStorage.getItem(studioLibraryKey)===libraryRaw}catch{return false}}
 const sessionSaved=computed(()=>{const saved=library.value.sessions.find(s=>s.id===currentSessionId.value);return !!saved&&sessionContentKey(saved)===sessionContentKey(currentContent())});
 const assetDirty=computed(()=>!!editingAsset.value&&(JSON.stringify(editingAsset.value)!==assetSnapshot.value||structuredFormDirty.value));
 watch(()=>editingAsset.value?.id,()=>{structuredFormDirty.value=false},{flush:'sync'});
@@ -49,13 +51,14 @@ function persistLibrary(next:ReturnType<typeof emptyStudioLibrary>){
   const raw=encodeStudioLibrary(next);window.localStorage.setItem(studioLibraryKey,raw);libraryRaw=raw;library.value=next;libraryError.value='';return true;
  }catch(e){libraryError.value=e instanceof Error?e.message:'资料库保存失败，请保留当前内容';return false}
 }
-function saveSession(){
+function saveSession(asCopy=false){
  if(!turns.value.length&&!draft.value.trim())return false;
  try{
-  const id=currentSessionId.value||chatRequestId();
+  const replacing=!asCopy&&!!currentSessionId.value;
+  const id=replacing?currentSessionId.value!:chatRequestId();
   const session:CreationSession={id,...currentContent(),updatedAt:new Date().toISOString()};
-  if(!persistLibrary(upsertStudioSession(library.value,session)))return false;
-  currentSessionId.value=id;libraryNotice.value='创作会话已保存至本机';changed();return true;
+  if(!persistLibrary(upsertStudioSession(library.value,session,replacing?sourceSessionKey.value:null)))return false;
+  currentSessionId.value=id;sourceSessionKey.value=sessionContentKey(session);libraryNotice.value=asCopy?'已另存为独立副本，原记录未更改':'创作会话已保存至本机';changed();return true;
  }catch(e){libraryError.value=e instanceof Error?e.message:'创作保存失败';return false}
 }
 function discardCurrent(){
@@ -63,7 +66,7 @@ function discardCurrent(){
 }
 function restoreSession(session:CreationSession){
  if(locked.value||!discardCurrent())return;
- currentSessionId.value=session.id;mode.value=session.mode;level.value=session.level;provider.value=session.provider;turns.value=session.turns.map(t=>({...t}));draft.value=session.draft;handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';libraryNotice.value='已恢复创作会话';changed();void bottom()
+ currentSessionId.value=session.id;sourceSessionKey.value=sessionContentKey(session);mode.value=session.mode;level.value=session.level;provider.value=session.provider;turns.value=session.turns.map(t=>({...t}));draft.value=session.draft;handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';libraryNotice.value='已恢复创作会话';changed();void bottom()
 }
 function removeSession(session:CreationSession){
  if(locked.value||!window.confirm('删除这份本机创作历史？已收藏的候选、建卡草稿和正式内容保留。'))return;
@@ -167,7 +170,7 @@ async function copyCandidate(text:string){
  <div class="section-title"><div><h2>AI 内容创作助手</h2><p class="sub">独立创作对话 · 候选内容需人工审核</p></div><button type="button" class="quiet" :disabled="locked" @click="reset">新创作</button></div>
  <StudioBatchProduction :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :archive="archiveGenerated" @busy="batchStatus" @open-asset="openCatalogAsset"/>
  <section class="creation-library" aria-label="创作资料库">
-  <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession">保存创作</button><button type="button" class="quiet" @click="historyOpen=!historyOpen" :disabled="locked||structuredFormDirty" :aria-expanded="historyOpen">{{historyOpen?'收起资料库':'打开资料库'}}</button></div></div>
+  <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession()">保存创作</button><button v-if="sessionDiverged" type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession(true)">另存副本</button><button type="button" class="quiet" @click="historyOpen=!historyOpen" :disabled="locked||structuredFormDirty" :aria-expanded="historyOpen">{{historyOpen?'收起资料库':'打开资料库'}}</button></div></div>
   <p v-if="libraryError" class="error" role="alert">{{libraryError}}</p><p v-if="libraryNotice" class="sub" role="status">{{libraryNotice}}</p>
   <template v-if="historyOpen">
    <div class="row"><button type="button" class="quiet" :class="{active:libraryView==='sessions'}" @click="libraryView='sessions'">创作历史</button><button type="button" class="quiet" :class="{active:libraryView==='assets'}" @click="libraryView='assets'">候选资产</button><button type="button" class="quiet" :disabled="locked" @click="reloadLibrary">重新读取</button><button type="button" class="quiet" @click="exportLibrary">导出 JSON</button></div>
@@ -182,7 +185,7 @@ async function copyCandidate(text:string){
    </div>
    <div v-if="editingAsset" class="library-editor"><div class="section-title"><strong>候选资产编辑 · {{modeLabel(editingAsset.mode)}} · {{editingAsset.level}}</strong><button type="button" class="quiet" :disabled="locked" @click="closeAsset">关闭</button></div><label>标题<input v-model="editingAsset.title" maxlength="120" :disabled="locked"></label><label>候选正文<textarea v-model="editingAsset.content" rows="8" maxlength="12000" :disabled="locked||structuredFormDirty"></textarea></label><div class="row"><button type="button" :disabled="locked||structuredFormDirty||!editingAsset.title.trim()||!editingAsset.content.trim()" @click="saveAsset">保存修订</button><button type="button" class="quiet" @click="copyCandidate(editingAsset.content)">复制正文</button><button v-if="editingAsset.mode==='cards'" type="button" class="quiet" :disabled="locked||!editingAsset.content.trim()" @click="startHandoff(editingAsset.content)">匹配并加入建卡</button></div><StudioReadingEditor v-if="editingAsset.mode==='reading'" :key="editingAsset.id" :asset-id="editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked" @update-raw="editingAsset.content=$event" @busy="handoffStatus" @dirty="structuredFormDirty=$event"/><StudioReadingDiscovery v-if="editingAsset.mode==='reading'" :key="'discovery-'+editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked||!!handoff" :banks="banks" :current-bank-id="currentBankId" @busy="handoffStatus" @handoff="startHandoff" @refresh-banks="emit('refreshBanks')"/><StudioExerciseEditor v-if="editingAsset.mode==='exercise'" :key="'edit-'+editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :disabled="locked" @update-raw="editingAsset.content=$event" @dirty="structuredFormDirty=$event"/><StudioCandidateReview v-if="editingAsset.mode==='reading'||editingAsset.mode==='exercise'" :key="'review-'+editingAsset.id" :raw="editingAsset.content" :mode="editingAsset.mode" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked"/><StudioExerciseRevisions v-if="editingAsset.mode==='exercise'" :key="'versions-'+editingAsset.id" :asset-id="editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked" @busy="handoffStatus"/><p class="sub">修订只改变候选资产，原始创作回复保留。</p></div>
   </template>
-  <StudioLibraryBackup :library="library" :disabled="disabled||busy||handoffBusy||batchBusy||targetBusy" @busy="backupStatus" @apply="applyBackup"/>
+  <StudioLibraryBackup :can-backup="canBackupLibrary" :readable="libraryReadable" :library="library" :disabled="disabled||busy||handoffBusy||batchBusy||targetBusy" @busy="backupStatus" @apply="applyBackup"/>
  </section>
  <div class="assistant-controls">
   <label>创作类型<select v-model="mode" :disabled="locked||!!turns.length"><option v-for="m in modes" :key="m.value" :value="m.value">{{m.label}}</option></select></label>

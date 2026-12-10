@@ -63,3 +63,10 @@ export function readingCandidateIssues(candidate:Candidate):string[]{
 export function readingWordCount(candidate:Candidate){
  return (candidate.paragraphs?.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)||[]).length;
 }
+
+
+export function removeReadingDistractor(question:{options:string[];answer:number},index:number){
+ if(!Number.isInteger(index)||index<0||index>=question.options.length||question.options.length<=2||index===question.answer)return;
+ question.options.splice(index,1);
+ if(index<question.answer)question.answer--;
+}

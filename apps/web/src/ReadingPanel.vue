@@ -4,7 +4,7 @@ import { useRoute,onBeforeRouteLeave } from 'vue-router';
 import {emptyReadingTimer,startReadingTimer,pauseReadingTimer,clickReadingTimer,readingTimerSnapshot,maxReadingSeconds} from './studio-reading-attempt-rules';
 import type {CreationLevel} from './studio-library';
 import ReadingSentenceCapture from './ReadingSentenceCapture.vue';
-import { computed, nextTick, onMounted, onUnmounted, ref, type CSSProperties } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 import VocabularyTags from './VocabularyTags.vue';
 import ReadingLab from './ReadingLab.vue';
 import GradedReaderGenerator from './GradedReaderGenerator.vue';
@@ -43,7 +43,7 @@ function guardUnload(e:BeforeUnloadEvent){if(practice.value?.hasUnsaved()||timer
 let timerInterval:ReturnType<typeof setInterval>|undefined;
 onMounted(()=>{timerInterval=setInterval(()=>{if(!running.value)return;timerNow.value=performance.now();if(elapsed.value>=maxReadingSeconds)pauseTimer()},500);document.addEventListener('visibilitychange',pauseHidden);window.addEventListener('beforeunload',guardUnload)});
 onUnmounted(()=>{if(timerInterval)clearInterval(timerInterval);document.removeEventListener('visibilitychange',pauseHidden);window.removeEventListener('beforeunload',guardUnload)});
-const tab=ref<'library'|'reader'|'training'>('library'),levelFilter=ref('all'),query=ref('');
+const tab=ref<'library'|'reader'|'training'>(route.hash==='#reading-lab'?'training':'library'),levelFilter=ref('all'),query=ref('');
 const shelves=computed(()=>buildReadingShelves(docs.value));
 const books=computed(()=>shelves.value.filter(({item:d,chapters})=>(levelFilter.value==='all'||(levelFilter.value==='imported'?!d.generation:d.generation?.level===levelFilter.value))&&[...chapters.map(c=>c.name),d.generation?.series?.bookTitle,d.generation?.series?.bookZh,d.generation?.zh,d.generation?.theme].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())));
 const seriesChapters=computed(()=>doc.value?.seriesKey?docs.value.filter(d=>d.seriesKey===doc.value?.seriesKey).sort((a,b)=>(a.chapterIndex??0)-(b.chapterIndex??0)):[]);
@@ -66,7 +66,8 @@ async function nextChapter(){
  catch(e){continueError.value=e instanceof Error?e.message:'生成失败';await reload().catch(()=>{})}
  finally{continuing.value=false}
 }
-function switchTab(value:typeof tab.value){closeCard();tab.value=value}
+function switchTab(value:typeof tab.value){if(tab.value==='reader'&&value!=='reader'&&running.value)pauseTimer();closeCard();tab.value=value}
+watch(()=>route.hash,hash=>{if(hash==='#reading-lab')switchTab('training')});
 async function generated(id:string){await open(id);await reload().catch(e=>error.value=(e as Error).message)}
 
 const previewReady=ref(false),previewSaving=ref(false),previewVersion=ref(0),autoRadarId=ref(''),previewError=ref('');
@@ -155,7 +156,7 @@ onMounted(()=>{void loadTargets();window.addEventListener('keydown',onKey);windo
 </script>
 <template><main class="reading-page"><header><div><h1>故事阅读</h1><p>从目标词库生成完整分级故事，在阅读中积累词汇。</p></div></header>
 <nav class="reading-tabs" aria-label="阅读中心"><button class="quiet" :class="{active:tab==='library'}" @click="switchTab('library')">我的书架</button><button class="quiet" :class="{active:tab==='reader'}" @click="switchTab('reader')">阅读器</button><button class="quiet" :class="{active:tab==='training'}" @click="switchTab('training')">信息获取训练</button></nav>
-<div v-show="tab==='training'"><ReadingLab @refresh="refreshRadarWords"/></div>
+<div v-show="tab==='training'"><ReadingLab :active="tab==='training'" @refresh="refreshRadarWords"/></div>
 <section v-show="tab==='library'" class="library-area">
  <GradedReaderGenerator :banks="banks" :current="current" @created="generated"/>
  <section class="panel bookshelf"><div class="section-title"><div><h2>我的书架</h2><p class="sub">{{shelves.length}} 本读物 · {{docs.length}} 份已保存正文</p></div></div>

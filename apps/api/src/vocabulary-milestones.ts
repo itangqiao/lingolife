@@ -5,6 +5,7 @@ import { dayWindow, summarizeBreadth } from './breadth-learning';
 import { paceSummary } from './breadth-analytics';
 import { planBreadth } from './breadth-plan';
 import { frequencyMap } from './frequency-map';
+import {countKnownVocabulary,vocabularySnapshotMethod} from './assessment-growth';
 export const singleWord=(text:string)=>/^[a-z]+(?:[-'][a-z]+)*$/.test(text);
 export const tokenize=(text:string)=>(text.match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*/g)||[]).map(normalizeStoryTerm);
 type WordEvidence={normalized:string;mastery:string;meaning:string};
@@ -102,12 +103,11 @@ export function themeCoverage(evidence:Map<string,{known:boolean;meaning:boolean
  }
  return [...groups.values()].map(g=>({title:g.title,levels:[...g.levels].sort(),headwords:g.headwords.size,knownHeadwords:[...g.headwords].filter(t=>evidence.get(t)?.known).length,expressions:g.expressions.size,knownExpressions:[...g.expressions].filter(t=>evidence.get(t)?.known).length})).sort((a,b)=>b.headwords-a.headwords||a.title.localeCompare(b.title));
 }
-const snapshotMethod='lexical-v1';
+const snapshotMethod=vocabularySnapshotMethod;
 export async function captureVocabularySnapshot(db:PrismaClient,now=new Date()){
  const data=await db.$transaction(async tx=>{
   const {words,evidence,aliases}=await loadLexicalEvidence(tx);
-  const known=[...evidence].filter(([k,v])=>singleWord(k)&&v.known).map(([k])=>k);
-  return {date:dayWindow(now).date,capturedAt:now,method:snapshotMethod,recorded:words.length,knownForms:known.length,headwordEstimate:new Set(known.map(k=>aliases.get(k)??k)).size,knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length};
+  return {date:dayWindow(now).date,capturedAt:now,method:snapshotMethod,recorded:words.length,...countKnownVocabulary(evidence,aliases),knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length};
  },{isolationLevel:'RepeatableRead',timeout:30000});
  // Keep the most recent successful observation on each UTC+8 day, including decreases.
  await db.$executeRaw`INSERT INTO "VocabularyDailySnapshot" ("date","capturedAt","method","recorded","knownForms","headwordEstimate","knownPhrases") VALUES (${data.date},${data.capturedAt},${data.method},${data.recorded},${data.knownForms},${data.headwordEstimate},${data.knownPhrases}) ON CONFLICT ("date") DO UPDATE SET "capturedAt"=EXCLUDED."capturedAt","method"=EXCLUDED."method","recorded"=EXCLUDED."recorded","knownForms"=EXCLUDED."knownForms","headwordEstimate"=EXCLUDED."headwordEstimate","knownPhrases"=EXCLUDED."knownPhrases" WHERE "VocabularyDailySnapshot"."capturedAt" < EXCLUDED."capturedAt"`;

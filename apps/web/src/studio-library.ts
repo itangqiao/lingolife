@@ -31,8 +31,10 @@ export function encodeStudioLibrary(lib:StudioLibrary){
  if(raw.length>2_000_000)throw Error('创作资料库容量已满，请先导出并整理历史内容');
  decodeStudioLibrary(raw);return raw;
 }
-export function upsertStudioSession(lib:StudioLibrary,session:CreationSession):StudioLibrary{
+export function upsertStudioSession(lib:StudioLibrary,session:CreationSession,expectedKey:string|null=null):StudioLibrary{
  if(!validSession(session))throw Error('当前创作内容无效或为空');
+ const previous=lib.sessions.find(s=>s.id===session.id);
+ if((previous?sessionContentKey(previous):null)!==expectedKey)throw Error('此会话已在其他页面修改或删除。请另存副本，避免覆盖记录。');
  const sessions=[session,...lib.sessions.filter(s=>s.id!==session.id)];
  if(sessions.length>sessionLimit)throw Error('最多保存 50 个创作会话，请先整理历史记录');
  return {...lib,sessions};
@@ -49,14 +51,14 @@ export function upsertStudioAsset(lib:StudioLibrary,asset:CreationAsset):StudioL
 export function filterStudioLibrary(lib:StudioLibrary,query:string,mode:CreationMode|'all',level:CreationLevel|'all'){
  const q=query.trim().toLowerCase();
  const matches=(item:{mode:CreationMode;level:CreationLevel})=>(mode==='all'||item.mode===mode)&&(level==='all'||item.level===level);
- const order=<T extends {updatedAt:string;id:string}>(a:T,b:T)=>b.updatedAt.localeCompare(a.updatedAt)||a.id.localeCompare(b.id);
+ const order=<T extends {updatedAt:string;id:string}>(a:T,b:T)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt)||a.id.localeCompare(b.id);
  return {
   sessions:lib.sessions.filter(s=>matches(s)&&[s.draft,...s.turns.map(t=>t.content)].some(text=>text.toLowerCase().includes(q))).slice().sort(order),
   assets:lib.assets.filter(a=>matches(a)&&[a.title,a.content].some(text=>text.toLowerCase().includes(q))).slice().sort(order)
  };
 }
 export function studioSessionTitle(session:CreationSession){return (session.turns[0]?.content||session.draft).trim().replace(/\s+/gu,' ').slice(0,70)||'未命名创作'}
-export function sessionContentKey(session:Pick<CreationSession,'mode'|'level'|'provider'|'turns'|'draft'>){return JSON.stringify([session.mode,session.level,session.provider,session.turns,session.draft])}
+export function sessionContentKey(session:Pick<CreationSession,'mode'|'level'|'provider'|'turns'|'draft'>){return JSON.stringify([session.mode,session.level,session.provider,session.turns.map(turn=>[turn.role,turn.content]),session.draft])}
 
 /** Merge by stable identity; divergent copies must be resolved deliberately. */
 export function mergeStudioLibraries(current:StudioLibrary,incoming:StudioLibrary):StudioLibrary{
