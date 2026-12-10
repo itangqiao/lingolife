@@ -1,7 +1,8 @@
 // Scheduling is editorial: a planned repeat is not evidence of learning or exposure.
 import type {AllocationPolicy} from './studio-batch-adaptive';
+import type {TopicHint} from './studio-topic-fit-rules';
 export type TargetPoolItem={id:string;text:string;meaning:string;part:string;role:'new'|'review';level:string|null;score:number};
-export type ScheduledTarget={id:string;text:string;meaning:string;part:string;role:'new'|'review'|'repeat';previousOrdinal:number|null;previousTaskId?:string;previousTaskTitle?:string};
+export type ScheduledTarget={id:string;text:string;meaning:string;part:string;role:'new'|'review'|'repeat';previousOrdinal:number|null;previousTaskId?:string;previousTaskTitle?:string;topicHint?:TopicHint|null};
 export type TaskSlot={ordinal:number;level:string;prompt:string};
 export type TargetAllocation={ordinal:number;targets:ScheduledTarget[];prompt:string};
 export type HistoricalTarget={id:string;text:string;meaning:string;part:string};
@@ -28,7 +29,7 @@ export function historyForLevel(history:readonly HistoricalTask[],level:string,p
  }
  return seen;
 }
-export function allocateReadingTargets(tasks:readonly TaskSlot[],pools:Readonly<Record<string,readonly TargetPoolItem[]>>,count:number,history:readonly HistoricalTask[]=[],policies:Readonly<Record<string,AllocationPolicy>>={}):TargetAllocation[]{
+export function allocateReadingTargets(tasks:readonly TaskSlot[],pools:Readonly<Record<string,readonly TargetPoolItem[]>>,count:number,history:readonly HistoricalTask[]=[],policies:Readonly<Record<string,AllocationPolicy>>={},topicHints?:ReadonlyMap<number,ReadonlyMap<string,TopicHint>>,gapTiers:ReadonlyMap<string,number>=new Map()):TargetAllocation[]{
  if(!Number.isInteger(count)||count<4||count>10)throw Error('每篇目标词数量须为4–10');
  const byLevel=new Map<string,{index:number;seen:Map<string,SeenTarget>}>();
  const result:TargetAllocation[]=[];
@@ -36,13 +37,15 @@ export function allocateReadingTargets(tasks:readonly TaskSlot[],pools:Readonly<
   const policy=policies[task.level],limit=policy?.count??count;
   if(!Number.isInteger(limit)||limit<4||limit>count||policy&&(!Number.isFinite(policy.reviewRatio)||policy.reviewRatio<0||policy.reviewRatio>1))throw Error('无效的分级目标词策略');
   const quota=Math.max(1,Math.floor(limit*(policy?.reviewRatio??.3)));
+  const hints=topicHints?.get(task.ordinal);
   const pool=(pools[task.level]||[]).filter(w=>w.level!==null&&w.text.trim()&&w.text.length<=100&&w.meaning.trim()&&w.meaning.length<=180&&w.part.length<=50);
+  if(hints)pool.sort((a,b)=>(gapTiers.get(a.id)??0)-(gapTiers.get(b.id)??0)||(hints.get(b.id)?.score??0)-(hints.get(a.id)?.score??0));
   const state=byLevel.get(task.level)||{index:0,seen:historyForLevel(history,task.level,pool)};
   byLevel.set(task.level,state);
   const selected:ScheduledTarget[]=[];
   const used=new Set<string>();
-  const add=(target:ScheduledTarget)=>{const k=key(target);if(selected.length>=limit||used.has(k))return;used.add(k);selected.push(target)};
-  const repeat=[...state.seen.values()].sort((a,b)=>Number(state.index-b.index>=2)-Number(state.index-a.index>=2)||a.uses-b.uses||a.index-b.index||a.target.text.localeCompare(b.target.text));
+  const add=(target:ScheduledTarget)=>{const k=key(target);if(selected.length>=limit||used.has(k))return;used.add(k);selected.push(hints?{...target,topicHint:hints.get(target.id)??null}:target)};
+  const repeat=[...state.seen.values()].sort((a,b)=>Number(state.index-b.index>=2)-Number(state.index-a.index>=2)||a.uses-b.uses||(hints?.get(b.target.id)?.score??0)-(hints?.get(a.target.id)?.score??0)||a.index-b.index||a.target.text.localeCompare(b.target.text));
   const repeatTarget=(old:SeenTarget):ScheduledTarget=>({id:old.target.id,text:old.target.text,meaning:old.target.meaning,part:old.target.part,role:'repeat',previousOrdinal:old.ordinal,...(old.taskId?{previousTaskId:old.taskId,previousTaskTitle:old.taskTitle}: {})});
   for(const old of repeat){if(selected.length>=quota)break;add(repeatTarget(old))}
   const unused=pool.filter(w=>!state.seen.has(key(w)));

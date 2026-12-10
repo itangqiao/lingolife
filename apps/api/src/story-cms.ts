@@ -1,3 +1,6 @@
+import {readSeriesCanonAudit} from './studio-series-canon';
+import {readStudioRoadmap} from './studio-roadmap';
+import {readNextPlan} from './studio-next-plan';
 import {readProductionEfficiency} from './studio-production-efficiency';
 import {readStudioLibraryCoverage} from './studio-library-coverage';
 import {readStudioTopicInsights} from './studio-topic-insights';
@@ -216,8 +219,11 @@ export class StoryCmsController{
  @Get('exercise/:assetId/revisions') async exerciseRevisions(@Param('assetId') assetId:string){return exerciseRevisions(this.db,assetId)}
  @Post('exercise/revisions') async saveExercise(@Body() raw:unknown){return saveExerciseRevision(this.db,raw)}
  @Post('exercise/:assetId/publish') async publishExercise(@Param('assetId') assetId:string,@Body() raw:unknown){return publishExerciseRevision(this.db,assetId,raw)}
+ @Get('reading/roadmap') async readingRoadmap(@Query('bankId') bankId:string,@Query('cap') cap:string,@Query('weekly') weekly:string){return readStudioRoadmap(this.db,bankId,cap,weekly)}
+ @Get('reading/next-plan') async nextPlan(@Query('bankId') bankId:string,@Query('level') level:string,@Query('provider') provider:string,@Query('cap') cap:string,@Query('requested') requested:string){return readNextPlan(this.db,bankId,level,provider,cap,requested)}
  @Get('reading/production-efficiency') async productionEfficiency(){return readProductionEfficiency(this.db)}
  @Get('batch-plans') async batchPlans(){return listBatchPlans(this.db)}
+ @Get('batch-plans/:id/series-audit') async seriesAudit(@Param('id') id:string){return readSeriesCanonAudit(this.db,id)}
  @Get('batch-plans/:id') async batchPlan(@Param('id') id:string){return getBatchPlan(this.db,id)}
  @Post('batch-plans') async createPlan(@Body() raw:unknown){return createBatchPlan(this.db,raw)}
  @Post('batch-tasks/:id/run') async runTask(@Param('id') id:string,@Body() raw:unknown){return runBatchTask(this.db,id,raw)}
