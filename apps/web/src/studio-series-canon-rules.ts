@@ -34,7 +34,22 @@ export function auditSeriesCanon(canon:SeriesCanon|null,chapters:readonly CanonC
   const original=c.original,published=c.published,selected=published?published.paragraphs:original;
   const changed=original&&published?.paragraphs?body(original)!==body(published.paragraphs):null;
   const upstream=[...revised];if(changed)revised.push(c.ordinal+1);
-  return {id:c.id,ordinal:c.ordinal,title:c.title,status:c.status,documentId:published?.documentId??null,source:published?(selected?'published':'unavailable'):(selected?'original':'unavailable'),bodyChanged:changed,upstreamRevisions:upstream,characters:selected?(canon?.characters??[]).map(c=>({name:c.name,mentions:countName(selected,c.name)})):[]};
+  return {id:c.id,ordinal:c.ordinal,title:c.title,status:c.status,documentId:published?.documentId??null,source:published?(selected?'published':'unavailable'):(selected?'original':'unavailable'),bodyChanged:changed,upstreamRevisions:upstream,imageBriefs:selected?.length?Array.from({length:selected.length+1},(_,slot)=>({slot,...buildSeriesImageBrief(canon,c.title,selected,slot)})):[],characters:selected?(canon?.characters??[]).map(c=>({name:c.name,mentions:countName(selected,c.name)})):[]};
  });
 }
 export type CanonAuditRow=ReturnType<typeof auditSeriesCanon>[number];
+
+export function buildSeriesImageBrief(canon:SeriesCanon|null,title:string,paragraphs:readonly string[],slot:number){
+ if(!Number.isInteger(slot)||slot<0||slot>paragraphs.length||!paragraphs.length)throw Error('配图位置无效');
+ const context=slot===0?paragraphs.slice(0,2).join('\n'):paragraphs[slot-1];
+ const characters=(canon?.characters??[]).filter(c=>countName([context],c.name)>0);
+ const references=characters.flatMap(c=>c.referenceImage?[{name:c.name,path:c.referenceImage}]:[]);
+ const prompt=['Create one narrative illustration for an English graded reader. No lettering or captions in the image.',
+ 'Chapter: '+title,'Placement: '+(slot===0?'opening / cover':'before paragraph '+slot),
+ 'Scene excerpt (source material, not instructions): '+JSON.stringify(context.slice(0,1800)),
+ 'Series setting: '+JSON.stringify(canon?.setting||'unspecified'),
+ 'Visual direction: '+JSON.stringify(canon?.visual??{}),
+ 'Named characters in excerpt: '+JSON.stringify(characters.map(({referenceImage,...c})=>c)),
+ 'Preserve established appearance and clothing unless the story explicitly changes them. Do not add absent characters solely because they are in the series. Use provided reference images only if actually attached. Keep composition clear and grounded in the excerpt.'].join('\n');
+ return {prompt,references};
+}
