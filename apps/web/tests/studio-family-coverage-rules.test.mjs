@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareFamilyCoverage,summarizeFamilyCoverage} from '../src/studio-family-coverage-rules.ts';
+import {prepareFamilyCoverage,summarizeFamilyCoverage,limitFamilyMembers} from '../src/studio-family-coverage-rules.ts';
 import {measureLibraryCoverage} from '../src/studio-library-coverage-rules.ts';
 const member=(text,part='')=>({text,part,source:'stored'});
 const group=(id,kind,words,limited=false)=>({id,kind,label:id,root:words[0],source:'stored',members:words.map(w=>member(w)),limited});
@@ -23,4 +23,16 @@ test('missing exact bank members lead the bounded preview, empty input yields ze
  const r=summarizeFamilyCoverage(p,measureLibraryCoverage(p.probes,[doc(['Educate and educator.'])],[]));
  assert.equal(r.groups[0].id,'gap');assert.equal(r.groups[0].bankMissing,1);
  assert.equal(summarizeFamilyCoverage(prepareFamilyCoverage([],[]),new Map()).totalGroups,0);
+});
+
+test('bounded family members preserve root and a bank member beyond the initial scan',()=>{
+ const first=Array.from({length:51},(_,i)=>member('form'+i));
+ const capped=limitFamilyMembers(first,member('root'),member('late-bank-member'),50);
+ assert.equal(capped.members.length,50);
+ assert.ok(capped.limited);
+ const prepared=prepareFamilyCoverage([{text:'late-bank-member'}],[{...group('long','family',['root']),...capped}]);
+ assert.equal(prepared.groups.length,1);
+ assert.ok(prepared.groups[0].members.some(m=>m.text==='root'));
+ assert.ok(prepared.groups[0].members.some(m=>m.text==='late-bank-member'));
+ assert.equal(summarizeFamilyCoverage(prepared,new Map()).families.completeGroups,0);
 });

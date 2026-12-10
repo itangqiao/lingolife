@@ -3,6 +3,15 @@ export type FamilyMember={text:string;part:string;source:string};
 export type FamilyGroup={id:string;kind:'family'|'forms';label:string;root:string;source:string;members:FamilyMember[];limited:boolean};
 const key=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[’‘]/g,"'").trim().replace(/\s+/gu,' ');
 const probeId=(s:string)=>'family-form:'+key(s);
+export function limitFamilyMembers(members:readonly FamilyMember[],root:FamilyMember,matched:FamilyMember|undefined,cap:number){
+ if(!Number.isSafeInteger(cap)||cap<2)throw Error('Family member cap must be at least two');
+ const all=new Map<string,FamilyMember>();
+ for(const m of [...members,...(matched?[matched]:[]),root]){const k=key(m.text);if(k&&!all.has(k))all.set(k,m)}
+ const keep=new Map<string,FamilyMember>();
+ for(const m of [root,matched])if(m){const k=key(m.text),actual=all.get(k);if(actual)keep.set(k,actual)}
+ for(const [k,m] of all){if(keep.size>=cap)break;if(!keep.has(k))keep.set(k,m)}
+ return {members:[...keep.values()],limited:all.size>cap};
+}
 export function prepareFamilyCoverage(bank:readonly Pick<CoverageWord,'text'>[],groups:readonly FamilyGroup[]){
  const bankKeys=new Set(bank.map(w=>key(w.text))),probes=new Map<string,CoverageWord>();
  const related=groups.flatMap(g=>{

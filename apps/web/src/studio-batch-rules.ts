@@ -17,10 +17,19 @@ export function buildBatchPlan(raw:unknown):{plan:PlanInput;tasks:TaskSpec[]}{
  const topics=x.topics.map(t=>t.trim());
  if(new Set(topics.map(t=>t.normalize('NFKC').toLowerCase())).size!==topics.length)throw Error('主题重复，请整理后再创建');
  if(topics.length*x.levels.length>maxTasks)throw Error('每个计划最多12个生成任务');
- const plan:PlanInput={id:x.id,title:x.title.trim(),provider:x.provider!,mode:x.mode!,levels:[...x.levels],topics,requirements:x.requirements.trim(),...(x.targetBankId?{targetBankId:x.targetBankId,targetCount:x.targetCount,...(x.reuseHistory===undefined?{}:{reuseHistory:x.reuseHistory}),...(x.adaptiveReading===undefined?{}:{adaptiveReading:x.adaptiveReading}),...(x.prioritizeGaps===undefined?{}:{prioritizeGaps:x.prioritizeGaps}),...(x.matchTopics===undefined?{}:{matchTopics:x.matchTopics})}: {})};
+ const plan:PlanInput={id:x.id,title:x.title.trim(),provider:x.provider!,mode:x.mode!,levels:[...x.levels],topics,requirements:x.requirements.trim(),...(x.targetBankId?{targetBankId:x.targetBankId,targetCount:x.targetCount,...(x.reuseHistory===undefined?{}:{reuseHistory:x.reuseHistory}),...(x.adaptiveReading===undefined?{}:{adaptiveReading:x.adaptiveReading}),...(x.prioritizeGaps===undefined?{}:{prioritizeGaps:x.prioritizeGaps}),...(x.matchTopics===true?{matchTopics:true}:{})}: {})};
  const tasks=plan.levels.flatMap(level=>topics.map(topic=>({level,title:(level+' · '+topic).slice(0,120),prompt:'主题：'+topic+'\n目标等级：'+level+'\n'+plan.requirements+'\n只生成当前主题的一份独立候选，保持内容连贯、符合等级，优先高频词汇和搭配。'}))).map((task,ordinal)=>({...task,ordinal}));
  return {plan,tasks};
 }
 export type TaskState='pending'|'running'|'failed'|'succeeded';
 export function canRunTask(status:string,attempts:number){return (status==='pending'||status==='failed')&&Number.isInteger(attempts)&&attempts>=0&&attempts<maxAttempts}
 export function canRecoverTask(status:string,startedAt:string|Date|null,now:number){return status==='running'&&startedAt!==null&&Number.isFinite(new Date(startedAt).getTime())&&now-new Date(startedAt).getTime()>=staleAfterMs}
+
+/** Topic matching is proven by the persisted per-target snapshot; null is a valid no-match result. */
+export function savedTopicMatching(tasks:unknown){
+ return Array.isArray(tasks)&&tasks.length>0&&tasks.every(task=>{
+  if(!task||typeof task!=='object')return false;
+  const targets=(task as {targets?:unknown}).targets;
+  return Array.isArray(targets)&&targets.length>0&&targets.every(t=>!!t&&typeof t==='object'&&!Array.isArray(t)&&Object.prototype.hasOwnProperty.call(t,'topicHint'));
+ });
+}

@@ -7,7 +7,7 @@ import StudioNextPlan from './StudioNextPlan.vue';
 import StudioRoadmap from './StudioRoadmap.vue';
 import type {ReadingStrategy} from './studio-batch-adaptive';
 import type {ScheduledTarget,Coverage} from './studio-reading-sequence';
-import {buildBatchPlan,levels,modes,canRunTask,canRecoverTask,type Level,type Mode,type TaskState} from './studio-batch-rules';
+import {buildBatchPlan,savedTopicMatching,levels,modes,canRunTask,canRecoverTask,type Level,type Mode,type TaskState} from './studio-batch-rules';
 import {batchAssetId,type BatchResult} from './studio-batch-archive';
 import {chatRequestId} from './chat-compose';
 type Task={id:string;ordinal:number;title:string;level:Level;prompt:string;status:TaskState;attempts:number;result:string|null;error:string|null;startedAt:string|null;completedAt:string|null;targets:ScheduledTarget[]|null;coverage:(Coverage&{valid:boolean;issues:string[]})|null};
@@ -22,7 +22,7 @@ const topicSources={headword:'词形',meaning:'释义',collocation:'同义项搭
 const statusNames:Record<TaskState,string>={pending:'待生成',running:'生成中',failed:'失败 / 中断',succeeded:'已生成'};
 const matchTopics=ref(false),prioritizeGaps=ref(false),adaptiveReading=ref(false),reuseHistory=ref(true),useTargets=ref(false),targetBankId=ref(props.currentBankId||''),targetCount=ref(8);
 watch(()=>props.banks,()=>{if(!props.banks.some(b=>b.id===targetBankId.value))targetBankId.value=props.banks.find(b=>b.id===props.currentBankId)?.id||props.banks[0]?.id||''},{immediate:true});
-const input=computed(()=>({title:title.value,provider:provider.value,mode:mode.value,levels:selectedLevels.value,topics:topics.value.split(/\r?\n/u).map(t=>t.trim()).filter(Boolean),requirements:requirements.value,...(mode.value==='reading'&&useTargets.value?{targetBankId:targetBankId.value,targetCount:targetCount.value,reuseHistory:reuseHistory.value,adaptiveReading:adaptiveReading.value,prioritizeGaps:prioritizeGaps.value,matchTopics:matchTopics.value}:{})}));
+const input=computed(()=>({title:title.value,provider:provider.value,mode:mode.value,levels:selectedLevels.value,topics:topics.value.split(/\r?\n/u).map(t=>t.trim()).filter(Boolean),requirements:requirements.value,...(mode.value==='reading'&&useTargets.value?{targetBankId:targetBankId.value,targetCount:targetCount.value,reuseHistory:reuseHistory.value,adaptiveReading:adaptiveReading.value,prioritizeGaps:prioritizeGaps.value,...(matchTopics.value?{matchTopics:true}:{})}:{})}));
 const activeTask=ref<string|null>(null),executing=ref(false);
 const count=computed(()=>input.value.levels.length*input.value.topics.length);
 const done=computed(()=>plan.value?.tasks.filter(t=>t.status==='succeeded').length??0);
@@ -61,7 +61,13 @@ function create(){
   const fingerprint=JSON.stringify(input.value);
   if(createFingerprint.value!==fingerprint||!createId.value){createId.value=chatRequestId();createFingerprint.value=fingerprint}
   const raw={id:createId.value,...input.value};buildBatchPlan(raw);
-  plan.value=await api<Plan>('/batch-plans',raw);createId.value=null;createFingerprint.value='';notice.value='计划已保存，尚未调用模型。';await loadPlans()
+  const saved=await api<Plan>('/batch-plans',raw);
+  if('matchTopics' in raw&&raw.matchTopics===true&&!savedTopicMatching(saved.tasks)){
+   plan.value=null;
+   await loadPlans();
+   throw Error('计划 '+saved.id+' 已保存，但当前 API 未返回题材匹配证据。请升级 API 后核对已有计划，避免重复创建或直接生成。');
+  }
+  plan.value=saved;createId.value=null;createFingerprint.value='';notice.value='计划已保存，尚未调用模型。';await loadPlans()
  });
 }
 function update(task:Task){if(plan.value)plan.value={...plan.value,tasks:plan.value.tasks.map(t=>t.id===task.id?task:t)}}

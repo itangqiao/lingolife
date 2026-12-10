@@ -25,9 +25,11 @@ export async function getBatchPlan(db:Database,id:string){
 }
 export async function createBatchPlan(db:Database,raw:unknown){
  let input;try{input=buildBatchPlan(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'计划无效')}
- const {plan,tasks}=input,digest=createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+ const {plan,tasks}=input,hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex'),digest=hash(plan);
+ // Previous preview builds hashed explicit false. Omission is the canonical default; both are equivalent for existing plans.
+ const acceptedDigests=new Set([digest,...(plan.targetBankId&&plan.matchTopics!==true?[hash({...plan,matchTopics:false})]:[])]);
  const existing=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});
- if(existing){if(existing.digest!==digest)throw new ConflictException('计划标识已用于不同内容');return getBatchPlan(db,plan.id)}
+ if(existing){if(!acceptedDigests.has(existing.digest))throw new ConflictException('计划标识已用于不同内容');return getBatchPlan(db,plan.id)}
  const strategies:Record<string,ReadingStrategy>={};
  let prepared:(typeof tasks[number]&{targets?:Prisma.InputJsonValue})[]=tasks;
  if(plan.targetBankId&&plan.targetCount){
@@ -56,7 +58,7 @@ export async function createBatchPlan(db:Database,raw:unknown){
   prepared=tasks.map((task,i)=>({...task,prompt:allocated[i].prompt,targets:JSON.parse(JSON.stringify(allocated[i].targets)) as Prisma.InputJsonValue}));
  }
  try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,...(plan.adaptiveReading?{readingStrategy:JSON.parse(JSON.stringify(strategies)) as Prisma.InputJsonValue}:{}),tasks:{create:prepared}}})}
- catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){const prior=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});if(prior?.digest===digest)return getBatchPlan(db,plan.id)}throw e}
+ catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){const prior=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});if(prior&&acceptedDigests.has(prior.digest))return getBatchPlan(db,plan.id)}throw e}
  return getBatchPlan(db,plan.id);
 }
 export async function runBatchTask(db:Database,id:string,raw:unknown){
