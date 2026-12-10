@@ -1,4 +1,4 @@
-import {allocateCardTargets} from './studio-card-targets';
+import {allocateCardTargets,cardTargetCoverage} from './studio-card-targets';
 import {canStartSeriesChapter} from './studio-series-rules';
 import {readTopicHints} from './studio-topic-fit';
 import {readLibraryCoverageEvidence} from './studio-library-coverage';
@@ -103,6 +103,10 @@ export async function runBatchTask(db:Database,id:string,raw:unknown){
   const targets=row.targets as unknown as ScheduledTarget[];
   const report=coverageReport(reviewed.candidate?.paragraphs??[],reviewed.candidate?.vocabulary??[],targets);
   coverage=JSON.parse(JSON.stringify({...report,valid:!!reviewed.candidate,issues:reviewed.candidate?readingCandidateIssues(reviewed.candidate):reviewed.issues})) as Prisma.InputJsonValue;
+ }
+ if(result!==null&&row.plan.mode==='cards'&&Array.isArray(row.targets)&&row.targets.length){
+  const report=cardTargetCoverage(result,row.targets as unknown as ScheduledTarget[]);
+  coverage=JSON.parse(JSON.stringify(report)) as Prisma.InputJsonValue;
  }
  if(result!==null&&row.plan.seriesPremise){const candidate=reviewStudioCandidate(result,'reading',row.level as CreationLevel);const issues=candidate.candidate?readingCandidateIssues(candidate.candidate):candidate.issues;if(!candidate.candidate||issues.length)error=('连续课程候选需修订：'+issues.join('；')).slice(0,1000)}
  const updated=await db.studioBatchTask.updateMany({where:{id,status:'running',attempts:attempt},data:{status:result!==null&&!error?'succeeded':'failed',result,error,completedAt:new Date(),...(coverage===undefined?{}:{coverage})}});

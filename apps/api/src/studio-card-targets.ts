@@ -20,3 +20,22 @@ export function allocateCardTargets(tasks:readonly TaskSlot[],pools:Readonly<Rec
   return {ordinal:task.ordinal,targets:selected,prompt:task.prompt+instruction(selected)};
  });
 }
+
+export function cardTargetCoverage(raw:string,targets:readonly ScheduledTarget[]){
+ const key=(w:{text:string;part:string;meaning:string})=>curationSenseKey(field(w.text),w.part,w.meaning);
+ const expected=new Set(targets.map(key)),counts=new Map<string,number>(),issues:string[]=[];
+ let invalid=0,extra=0,duplicates=0;
+ const lines=raw.replace(/^\uFEFF/u,'').split(/\r\n|\n|\r/u).filter(l=>l.trim());
+ for(const [i,line] of lines.entries()){
+  const fields=line.split('\t').map(s=>s.trim()),[text='',part='',meaning='',example='']=fields;
+  if(fields.length!==4||!text||!part||!meaning||!example||text.length>200||part.length>100||meaning.length>2000||example.length>4000){invalid++;issues.push('第 '+(i+1)+' 条候选格式或字段无效');continue}
+  const k=key({text,part,meaning}),prior=counts.get(k)??0;
+  counts.set(k,prior+1);if(prior)duplicates++;if(!expected.has(k))extra++;
+ }
+ const rows=targets.map(t=>({id:t.id,text:t.text,role:t.role,count:counts.get(key(t))??0,listed:counts.has(key(t))}));
+ const present=rows.filter(r=>r.listed).length;
+ if(present<rows.length)issues.push('遗漏 '+(rows.length-present)+' 项目标义项');
+ if(extra)issues.push('存在 '+extra+' 条额外义项');
+ if(duplicates)issues.push('存在 '+duplicates+' 条重复义项');
+ return {kind:'cards' as const,total:rows.length,present,listed:present,rows,extra,duplicates,invalid,valid:!invalid&&!extra&&!duplicates&&present===rows.length,issues};
+}
