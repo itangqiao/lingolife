@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { draftCacheKey, decodeDraftCache, pasteHeadwords, planDraftPaste, mergePasteTargets, stageStudioCards, type LookupTarget } from './curation-drafts';
+import { draftCacheChanged, draftCacheKey, decodeDraftCache, pasteHeadwords, planDraftPaste, mergePasteTargets, stageStudioCards, type LookupTarget } from './curation-drafts';
 const props=defineProps<{raw:string;banks:{id:string;name:string}[];currentBankId:string|null;disabled:boolean}>();
 const emit=defineEmits<{staged:[bankId:string,count:number];busy:[value:boolean];cancel:[]}>();
 const bank=ref(props.banks.some(b=>b.id===props.currentBankId)?props.currentBankId!:props.banks[0]?.id||'');
@@ -46,6 +46,7 @@ async function stage(){
   const next=stageStudioCards(entries,snapshot.bankId,targets,snapshot.raw,selected.value,selectForSave.value);
   if(window.localStorage.getItem(draftCacheKey)!==cache)throw Error('本机草稿已变化，请重新匹配');
   window.localStorage.setItem(draftCacheKey,JSON.stringify(next.entries));
+  window.dispatchEvent(new Event(draftCacheChanged));
   preview.value=null;selected.value=[];
   busy.value=false;emit('busy',false);emit('staged',snapshot.bankId,next.staged);
  }catch(e){error.value=e instanceof Error?e.message:'草稿保存失败，请保留候选'}finally{if(busy.value){busy.value=false;emit('busy',false)}}

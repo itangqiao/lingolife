@@ -1,5 +1,6 @@
 import type { CurationDraft } from './curation-batch';
 export const draftCacheKey='lingolife:curation-drafts:v1';
+export const draftCacheChanged='lingolife:curation-drafts-changed';
 export type DraftEntry={bankId:string;wordId:string;text:string;drafts:CurationDraft[]};
 function isDraft(value:unknown):value is CurationDraft{
   if(!value||typeof value!=='object')return false;
@@ -17,6 +18,13 @@ export function upsertDraft(entries:readonly DraftEntry[],entry:DraftEntry):Draf
   const next=entries.filter(e=>e.bankId!==entry.bankId||e.wordId!==entry.wordId);
   if(entry.drafts.length)next.push({...entry,drafts:entry.drafts.map(d=>({...d}))});
   return next;
+}
+// A retained editor may have read the same word before another surface staged rows.
+export function updateCurrentDraft(latest:readonly DraftEntry[],baseline:readonly DraftEntry[],entry:DraftEntry){
+ const sameWord=(item:DraftEntry)=>item.bankId===entry.bankId&&item.wordId===entry.wordId;
+ function signature(item:DraftEntry|undefined){return item?JSON.stringify([item.text,item.drafts.map(d=>[d.part,d.meaning,d.example,d.selected,!!d.splitParent])]):''}
+ if(signature(latest.find(sameWord))!==signature(baseline.find(sameWord)))return null;
+ return upsertDraft(latest,entry);
 }
 export function restoreDraft(entry:DraftEntry,text:string):CurationDraft[]{
   return entry.drafts.map(d=>({...d,selected:entry.text===text&&d.selected}));

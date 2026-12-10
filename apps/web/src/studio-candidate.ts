@@ -1,4 +1,4 @@
-import {libraryLevels,type CreationLevel} from './studio-library';
+import {libraryLevels,type CreationLevel} from './studio-library.ts';
 export type CandidateMode='reading'|'exercise';
 export type CandidateQuestion={prompt:string;options:string[];answer:number;explanation:string};
 export type Candidate={format:1;mode:CandidateMode;level:CreationLevel;title:string;questions:CandidateQuestion[];paragraphs?:string[];vocabulary?:{text:string;meaning:string}[];mainIdea?:string};

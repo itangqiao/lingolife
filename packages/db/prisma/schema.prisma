@@ -67,6 +67,10 @@ model LegacyBackup {
 model ReadingDocument {
   id        String   @id @default(cuid())
   sourceBackupId String? @unique
+  generation Json?
+  seriesKey String?
+  chapterIndex Int?
+  completedAt DateTime?
   name      String
   text      String
   position  Int      @default(0)
@@ -74,6 +78,8 @@ model ReadingDocument {
   updatedAt DateTime @updatedAt
   radarPlans ReadingRadarPlan[]
   studioContent StudioReadingPublication?
+
+  @@unique([seriesKey, chapterIndex])
 }
 
 enum ChatProvider {
