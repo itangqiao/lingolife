@@ -58,5 +58,15 @@ test('daily reinforcement skips words awaiting interval or already reviewed toda
  const r=reinforcementSummary(cohort,failures,[],words,now,reviewed);
  assert.equal(r.pending,15);assert.equal(r.ready,15);assert.equal(r.waitingInterval,1);assert.equal(r.reviewedToday,3);assert.equal(r.eligible,11);assert.equal(r.batch.length,10);
  assert.deepEqual(r.batch,cohort.slice(4,14).map(w=>w.id));
+ assert.deepEqual(r.batches.map(b=>b.length),[10,1]);assert.deepEqual(r.batches.flat(),cohort.slice(4).map(w=>w.id));assert.equal(new Set(r.batches.flat()).size,11);
  const next=reinforcementSummary(cohort,failures,[],words,at(16));assert.equal(next.eligible,15);assert.equal(next.batch[0],'w00');
+});
+
+test('all eligible reinforcement batches remain bounded, disjoint and empty when nothing is due',()=>{
+ const cohort=Array.from({length:24},(_,i)=>member('w'+String(i).padStart(2,'0'))),failures=retentionFailures(cohort,cohort.map(w=>hit(w.id,7,7,false)),at(10));
+ const words=cohort.map(w=>({...w,meaning:'释义'}));
+ const r=reinforcementSummary(cohort,failures,[],words,at(10));
+ assert.deepEqual(r.batches.map(b=>b.length),[10,10,4]);assert.equal(new Set(r.batches.flat()).size,24);assert.deepEqual(r.batch,r.batches[0]);
+ const waiting=reinforcementSummary(cohort,failures,[],words,at(7.5));assert.deepEqual(waiting.batches,[]);assert.deepEqual(waiting.batch,[]);
+ const done=reinforcementSummary(cohort,failures,[],words,at(10),cohort.map(w=>w.id));assert.deepEqual(done.batches,[]);assert.equal(done.pending,24);
 });
