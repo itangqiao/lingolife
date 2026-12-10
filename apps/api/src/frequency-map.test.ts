@@ -17,3 +17,9 @@ test('global recommendation prefers due then highest-ranked ready; no data is no
  assert.equal(frequencyMap(entries,words.slice(0,1),now).recommendedBand,1);
  const empty=frequencyMap([],[],now);assert.equal(empty.recommendedBand,null);assert.equal(empty.replenishBand,null);assert.equal(empty.ranked,0);
 });
+
+test('replenishment previews only actual source entries in rank order; whitespace needs editing',()=>{
+ const now=new Date('2026-12-09T00:00:00Z'),entries=[{lexemeKey:'late',rank:1001},{lexemeKey:'missing',rank:3},{lexemeKey:'known',rank:1},{lexemeKey:'blank',rank:2},{lexemeKey:'whitespace',rank:4},{lexemeKey:'outside',rank:10001}];
+ const words=[{normalized:'known',mastery:'PASSIVE',meaning:'',dueAt:null},{normalized:'blank',mastery:'NEW',meaning:'',dueAt:null},{normalized:'whitespace',mastery:'NEW',meaning:' ',dueAt:null}];
+ const rows=frequencyMap(entries,words,now).replenishment;assert.equal(rows.length,2);assert.deepEqual(rows[0].unrecordedPreview,[{lexemeKey:'missing',rank:3}]);assert.deepEqual(rows[0].missingPreview,[{lexemeKey:'blank',rank:2}]);assert.equal(rows[0].fillable,1);assert.equal(rows[0].manualEdit,1);assert.equal(rows[1].unrecorded,1);
+});

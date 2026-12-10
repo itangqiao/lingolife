@@ -1,3 +1,4 @@
+import {dailyVocabularyBatch,type DailyVocabularyBatch} from './learning-task.ts';
 export type WeeklyActivity={date:string;words:number;promoted:number;later:number;known:number;actions:number};
 export type WeeklyReading={date:string;level:string;attempts:number};
 export type WeeklyTiming={id:string;createdAt:string;milliseconds:number};
@@ -25,10 +26,10 @@ export function weeklyReview(plan:WeeklyPlan,activity:readonly WeeklyActivity[],
  const seconds=recent.timing?.secondsPerAction??null;
  const timeBudget=seconds===null||!plan.budget?null:Math.ceil(plan.budget*seconds/60/.8);
  const time=timeBudget===null?null:{minutes:timeBudget,batches:Math.ceil(timeBudget/30)};
- const priorities:{kind:'review'|'fresh'|'cadence'|'fill'|'reading'|'done';count?:number}[]=[];
- if(plan.reviewTarget>0)priorities.push({kind:'review',count:plan.reviewTarget});
- if(plan.newTarget>0)priorities.push({kind:'fresh',count:plan.newTarget});
- if(recent.activeDays!==null&&recent.activeDays<3)priorities.push({kind:'cadence'});
+ const priorities:(DailyVocabularyBatch|{kind:'cadence'|'fill'|'reading'|'done';count?:number})[]=[];
+ const batch=dailyVocabularyBatch(plan);if(batch)priorities.push(batch);
+ // A short-start suggestion is useful only when it does not duplicate an available batch.
+ if(!batch&&recent.activeDays!==null&&recent.activeDays<3&&plan.left>0)priorities.push({kind:'cadence'});
  if(plan.missing>0)priorities.push({kind:'fill',count:plan.missing});
  if(recent.readingAttempts!==null&&recent.readingAttempts===0)priorities.push({kind:'reading'});
  if(!priorities.length)priorities.push({kind:'done'});

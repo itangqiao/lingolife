@@ -2,7 +2,7 @@ export const readingQueueKey='lingolife.reading.queue.v1';
 export type QueueKind='lab'|'story'|'document';
 export type QueueRow={id:string;title:string;level:string|null;kind:QueueKind;tokens:number;coverage:number;added:number;selfReportedAt:string|null};
 export type Queue={version:1;id:string;createdAt:string;budget:number;minutes:number|null;rows:QueueRow[]};
-export type QueueEvidence={kind:QueueKind;id:string;source:'lab'|'story'|'document'|'studio';at:string;seconds:number|null;correct:number|null;total:number|null};
+export type QueueEvidence={kind:QueueKind;id:string;source:'lab'|'story'|'document'|'studio';at:string;seconds:number|null;correct:number|null;total:number|null;tokens?:number;strategy?:string;lookupForms?:number;captureForms?:number;lookupClicks?:number|null};
 const iso=(x:unknown):x is string=>typeof x==='string'&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
 const rowKey=(r:{kind:QueueKind;id:string})=>r.kind+':'+r.id;
 function validRow(x:unknown):x is QueueRow{

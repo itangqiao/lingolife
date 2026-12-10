@@ -120,6 +120,7 @@ model ReviewSchedule {
 
 model PracticeAttempt {
   id String @id
+  activeMillis Int?
   wordId String
   kind String
   correct Boolean
@@ -1040,6 +1041,7 @@ model ExpansionBreadthDecision {
 
 model WordBreadthDecision {
   id String @id
+  activeMillis Int?
   wordId String
   action String
   before Mastery
@@ -1626,4 +1628,51 @@ model StudioMediaMetadata {
   note String @default("")
   version Int @default(1)
   updatedAt DateTime @updatedAt
+}
+
+model StudioMediaOperation {
+  id String @id @default(cuid())
+  label String
+  createdAt DateTime @default(now())
+  undoneAt DateTime?
+  items StudioMediaOperationItem[]
+  @@index([createdAt, id])
+}
+model StudioMediaOperationItem {
+  operationId String
+  path String
+  beforeTags String[]
+  beforeNote String
+  beforeVersion Int
+  afterTags String[]
+  afterNote String
+  afterVersion Int
+  operation StudioMediaOperation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  @@id([operationId, path])
+}
+
+model JointLearningPlanStore {
+  id Int @id
+  revision Int
+  snapshot Json
+  updatedAt DateTime @updatedAt
+}
+
+// Canonical ISO timestamps serve as stable keyset cursors; snapshots outlive word edits.
+model JointLearningPlanArchive {
+  since String @id
+  until String
+  snapshot Json
+}
+
+// Append-only strategy adjustment markers; actual outcomes are read from learning history.
+model StrategyObservation {
+  id String @id @default(cuid())
+  date String
+  label String
+  createdAt DateTime @default(now())
+  frozenAt DateTime?
+  snapshot Json?
+  @@unique([date,label])
+  @@index([date,createdAt,id])
 }

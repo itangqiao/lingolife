@@ -55,10 +55,14 @@ export async function recordBreadthDecision(db:PrismaClient,wordId:string,input:
 export async function readBreadthStatus(db:PrismaClient,now=new Date()){
  const {date,start,end}=dayWindow(now);
  return db.$transaction(async tx=>{
-  const history=await tx.wordBreadthDecision.findMany({where:{createdAt:{gte:new Date(start.getTime()-7*DAY),lte:now,lt:end}},select:{wordId:true,action:true,before:true,after:true,createdAt:true}});
+  const history=await tx.wordBreadthDecision.findMany({where:{createdAt:{gte:new Date(start.getTime()-7*DAY),lte:now,lt:end}},select:{wordId:true,action:true,before:true,after:true,createdAt:true,activeMillis:true}});
+  const timed=history.filter(e=>e.createdAt.getTime()>=start.getTime()-6*DAY&&['known','later'].includes(e.action)&&e.activeMillis!==null);
+  const milliseconds=timed.reduce((n,e)=>n+(e.activeMillis??0),0);
+  const promoted=timed.filter(e=>e.action==='known'&&e.before==='NEW'&&e.after==='PASSIVE').length;
+  const pace={samples:timed.length,minutes:Math.round(milliseconds/6000)/10,promoted,recognition:timed.length?Math.round(promoted/timed.length*100):null,secondsPerAction:timed.length>=10&&milliseconds>=120000?milliseconds/timed.length/1000:null};
   const events=history.filter(e=>e.createdAt>=start);
   const {budget,left,handled}=dailyBudget(history,now);
   const states=await tx.wordBreadthState.findMany({where:{dueAt:{not:null},word:{mastery:'NEW'}},select:{wordId:true,dueAt:true,deferCount:true}});
-  return {date,timeZone:'Asia/Shanghai',asOf:now,today:summarizeBreadth(events),recommended:{budget,left,handledIds:[...handled]},deferred:states.filter(s=>s.dueAt&&s.dueAt>now).length,due:states.filter(s=>s.dueAt&&s.dueAt<=now).length,states};
+  return {date,timeZone:'Asia/Shanghai',asOf:now,today:summarizeBreadth(events),pace,recommended:{budget,left,handledIds:[...handled]},deferred:states.filter(s=>s.dueAt&&s.dueAt>now).length,due:states.filter(s=>s.dueAt&&s.dueAt<=now).length,states};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
