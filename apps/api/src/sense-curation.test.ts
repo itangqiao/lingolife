@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, newCurationItems } from './sense-curation';
+import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, newCurationItems, dictionaryCurationCandidates } from './sense-curation';
 
 const source={title:'Reference',version:'2026',sourceUrl:'https://example.org',attribution:'Example attribution'};
 test('reference suggestions require exact normalized headwords and retain source-specific levels',()=>{
@@ -51,6 +51,16 @@ test('summary updates group all parts by distinct word in a consistent order',()
   assert.deepEqual(grouped,[['w1',['n.','v.','n.']],['w2',['adj.']]]);
   assert.equal(grouped[0][1].reduce(mergeWordPartSummary,'adv.'),'adv.; n.; v.');
   assert.deepEqual(groupCurationParts([]),[]);
+});
+
+test('dictionary pairs reject punctuation-separated POS markers but preserve ordinary gloss groups',()=>{
+ const rows=dictionaryCurationCandidates(['n. 计划/v. 策划','n. 计划／v. 策划','n. 计划、v. 策划','n. 计划：v. 策划','n. 计划（v. 策划）','n. 计划；方案','n. 计划/方案','n. 计划、方案'].join('\n'),'s');
+ assert.deepEqual(rows.map(r=>r.meaning),['计划；方案','计划/方案','计划、方案']);
+});
+test('dictionary parsing caps interactive candidates but allows exhaustive audit',()=>{
+ const translation=Array.from({length:25},(_,i)=>'n. 释义'+i).join('\n');
+ assert.equal(dictionaryCurationCandidates(translation,'s').length,20);
+ assert.equal(dictionaryCurationCandidates(translation,'s',{uncapped:true}).length,25);
 });
 
 test('normalized duplicate guard preserves stored fingerprints and distinct senses',()=>{

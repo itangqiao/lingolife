@@ -1108,6 +1108,26 @@ model ReadingLabSession {
   @@index([passageId, finishedAt])
 }
 
+// Learner-selected interpretation of a specific reading paragraph, independent of grades.
+model ReadingSenseRecognition {
+  id String @id
+  sessionId String
+  passageId String
+  passageDigest String
+  bodyHash String
+  paragraph Int
+  term String
+  senseId String
+  senseFingerprint String
+  part String
+  meaning String
+  context String
+  result String
+  createdAt DateTime @default(now())
+  @@unique([sessionId, term, paragraph])
+  @@index([senseId, createdAt])
+}
+
 model ReadingRadarPlan {
   id String @id
   documentId String

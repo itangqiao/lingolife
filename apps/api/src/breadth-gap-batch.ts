@@ -17,7 +17,7 @@ export async function saveGapBatch(db:PrismaClient,items:GapDraft[]){
    if(!w||w.text!==item.expectedText)throw new ConflictException('词条已改名或删除，请重新审核');
    if(item.kind==='sense'){
     const source=await tx.dictionaryEntryReference.findUnique({where:{snapshotId_normalized:{snapshotId:item.snapshotId,normalized:w.normalized}},select:{translation:true}});
-    if(!source||!dictionaryCurationCandidates(source.translation,item.snapshotId).some(c=>c.sourceLine===item.sourceLine))throw new ConflictException('词典候选已变化，请重新审核');
+    if(!source||!dictionaryCurationCandidates(source.translation,item.snapshotId,{uncapped:true}).some(c=>c.sourceLine===item.sourceLine))throw new ConflictException('词典候选已变化，请重新审核');
     let data;try{[data]=normalizeCurationItems([{wordId:w.id,part:item.part??'',meaning:item.meaning,example:item.example}])}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}
     const [created]=await tx.wordSense.createManyAndReturn({data:[data],skipDuplicates:true,select:{id:true,fingerprint:true,example:true}});
     if(created){senses++;await recordSenseExample(tx,created.id,created.fingerprint,created.example,{sourceKind:'manual'})}else duplicates++;

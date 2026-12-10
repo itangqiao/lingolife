@@ -1,7 +1,7 @@
 import { BadRequestException,NotFoundException } from '@nestjs/common';
 import { Prisma,PrismaClient } from '@prisma/client';
 import { collocationSource } from './oanc-collocation-import';
-import { missingGlosses,missingAssociations } from './breadth-gap-rules';
+import { glossCoverage,summarizeGlossCoverage,missingAssociations } from './breadth-gap-rules';
 export async function readBreadthGaps(db:PrismaClient,input:{snapshotId:unknown;band?:unknown;page?:unknown;filter?:unknown;minimum?:unknown;sort?:unknown},now=new Date()){
  const {snapshotId}=input,band=Number(input.band??1),page=Number(input.page??1),filter=input.filter??'all',minimum=Number(input.minimum??10),sort=input.sort??'rank';
  if(typeof snapshotId!=='string'||!snapshotId||snapshotId.length>128||!Number.isInteger(band)||band<1||band>10||!Number.isInteger(page)||page<1||page>100||!['all','sense','collocation','unbuilt'].includes(String(filter))||![3,10,20].includes(minimum)||!['rank','reading'].includes(String(sort)))throw new BadRequestException('无效词汇缺口筛选');
@@ -23,11 +23,11 @@ export async function readBreadthGaps(db:PrismaClient,input:{snapshotId:unknown;
   const rows=ranked.flatMap(r=>{
    const w=wordMap.get(r.lexemeKey);if(!w)return [];
    const d=dictMap.get(w.normalized),gs=groupMap.get(w.normalized)??[],active=w.personalSenses.filter(s=>!s.archivedAt);
-   const glosses=d?missingGlosses(d.translation,d.snapshotId,w.personalSenses):[],associations=missingAssociations(gs,w.personalSenses,minimum);
-   return [{id:w.id,text:w.text,meaning:w.meaning,mastery:w.mastery,rank:r.rank,readingLookups:lookupCounts.get(w.id)??0,hasDictionary:!!d,hasCorpus:gs.length>0,activeSenses:active.map(s=>({id:s.id,part:s.part,meaning:s.meaning,mastery:s.mastery,fingerprint:s.fingerprint})),unlearnedSenses:active.filter(s=>s.mastery==='NEW').length,missingGlosses:glosses.length,missingAssociations:associations.length,glosses,associations:associations.slice(0,3)}];
+   const coverage=d?glossCoverage(d.translation,d.snapshotId,w.personalSenses):{candidates:0,active:0,archived:0,missing:[]},glosses=coverage.missing,associations=missingAssociations(gs,w.personalSenses,minimum);
+   return [{id:w.id,text:w.text,meaning:w.meaning,mastery:w.mastery,rank:r.rank,readingLookups:lookupCounts.get(w.id)??0,hasDictionary:!!d,hasCorpus:gs.length>0,activeSenses:active.map(s=>({id:s.id,part:s.part,meaning:s.meaning,mastery:s.mastery,fingerprint:s.fingerprint})),unlearnedSenses:active.filter(s=>s.mastery==='NEW').length,referenceCoverage:{candidates:coverage.candidates,active:coverage.active,archived:coverage.archived,missing:glosses.length},missingGlosses:glosses.length,missingAssociations:associations.length,glosses:glosses.slice(0,20),associations:associations.slice(0,3)}];
   });
   const matches=rows.filter(w=>filter==='unbuilt'?!w.activeSenses.length:filter==='sense'?w.missingGlosses>0:filter==='collocation'?w.missingAssociations>0:w.missingGlosses>0||w.missingAssociations>0||!w.activeSenses.length||w.unlearnedSenses>0);
   if(sort==='reading')matches.sort((a,b)=>b.readingLookups-a.readingLookups||a.rank-b.rank);
-  return {band,page,source,corpus,total:matches.length,summary:{ranked:ranked.length,known:rows.length,unbuilt:rows.filter(w=>!w.activeSenses.length).length,withGlossGaps:rows.filter(w=>w.missingGlosses>0).length,withAssociationGaps:rows.filter(w=>w.missingAssociations>0).length,withoutDictionary:rows.filter(w=>!w.hasDictionary).length,withoutCorpus:rows.filter(w=>!w.hasCorpus).length,unlearnedSenses:rows.reduce((n,w)=>n+w.unlearnedSenses,0)},items:matches.slice((page-1)*20,page*20)};
+  return {band,page,source,corpus,total:matches.length,summary:{ranked:ranked.length,known:rows.length,unbuilt:rows.filter(w=>!w.activeSenses.length).length,withGlossGaps:rows.filter(w=>w.missingGlosses>0).length,withAssociationGaps:rows.filter(w=>w.missingAssociations>0).length,withoutDictionary:rows.filter(w=>!w.hasDictionary).length,withoutCorpus:rows.filter(w=>!w.hasCorpus).length,referenceCoverage:summarizeGlossCoverage(rows),unlearnedSenses:rows.reduce((n,w)=>n+w.unlearnedSenses,0)},items:matches.slice((page-1)*20,page*20)};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }

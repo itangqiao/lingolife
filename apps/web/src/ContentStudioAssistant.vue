@@ -153,7 +153,7 @@ function reset(){if(locked.value||!discardCurrent())return;workspaceView.value='
 function applyCardRepair(brief:{prompt:string;level:Level;provider:'codex'|'api'}){
  if(locked.value||!brief.prompt.trim()||brief.prompt.length>3000||structuredFormDirty.value)return;
  if(!discardCurrent())return;
- currentSessionId.value=null;sourceSessionKey.value='';turns.value=[];handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';copied.value='';mode.value='cards';level.value=brief.level;provider.value=brief.provider;draft.value=brief.prompt;workspaceView.value='compose';changed();void nextTick(()=>input.value?.focus());
+ currentSessionId.value=null;sourceSessionKey.value=null;turns.value=[];handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';copied.value='';mode.value='cards';level.value=brief.level;provider.value=brief.provider;draft.value=brief.prompt;workspaceView.value='compose';changed();void nextTick(()=>input.value?.focus());
 }
 function applyProductionBrief(){
  const b=props.productionBrief;

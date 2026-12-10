@@ -1,8 +1,29 @@
 import { dictionaryCurationCandidates } from './sense-curation';
 const canonical=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu,'');
 type Sense={id:string;part:string;meaning:string;archivedAt:Date|null;fingerprint:string;mastery:string;collocations:{phrase:string;archivedAt:Date|null;senseFingerprint:string;corpusEvidence:unknown}[]};
+export function glossCoverage(translation:string,snapshotId:string,senses:Sense[]){
+ const candidates=dictionaryCurationCandidates(translation,snapshotId,{uncapped:true});
+ let active=0,archived=0;
+ const missing=candidates.filter(c=>{
+  const matches=senses.filter(s=>canonical(s.part)===canonical(c.part)&&canonical(s.meaning)===canonical(c.meaning));
+  if(matches.some(s=>!s.archivedAt)){active++;return false}
+  if(matches.length){archived++;return false}
+  return true;
+ });
+ return {candidates:candidates.length,active,archived,missing};
+}
 export function missingGlosses(translation:string,snapshotId:string,senses:Sense[]){
- return dictionaryCurationCandidates(translation,snapshotId).filter(c=>!senses.some(s=>canonical(s.part)===canonical(c.part)&&canonical(s.meaning)===canonical(c.meaning)));
+ return glossCoverage(translation,snapshotId,senses).missing;
+}
+export function summarizeGlossCoverage(rows:readonly {hasDictionary:boolean;referenceCoverage:{candidates:number;active:number;archived:number;missing:number}}[]){
+ const result={wordsWithPairs:0,wordsWithoutPairs:0,candidates:0,active:0,archived:0,missing:0};
+ for(const row of rows){
+  if(!row.hasDictionary)continue;
+  const r=row.referenceCoverage;
+  if(r.candidates)result.wordsWithPairs++;else result.wordsWithoutPairs++;
+  result.candidates+=r.candidates;result.active+=r.active;result.archived+=r.archived;result.missing+=r.missing;
+ }
+ return result;
 }
 type Group={snapshotId:string;headword:string;pos:string;partners:unknown};
 export function missingAssociations(groups:Group[],senses:Sense[],minimum=10){
