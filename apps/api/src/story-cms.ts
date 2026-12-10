@@ -1,3 +1,4 @@
+import {readStudioTopicInsights} from './studio-topic-insights';
 import {readReadingContribution} from './studio-reading-contribution';
 import {readReadingFeedback} from './studio-reading-feedback';
 import {auditStudioReading} from './studio-reading-quality';
@@ -136,6 +137,7 @@ export class StoryCmsController{
   if(requirePublishable&&issues.length)throw new BadRequestException(issues);
   return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
  }
+ @Get('reading/topics') async readingTopics(@Query('level') level:string){return readStudioTopicInsights(this.db,level)}
  @Get('reading/contribution') async readingContribution(@Query('level') level:string){return readReadingContribution(this.db,level)}
  @Get('reading/feedback') async readingFeedback(@Query('level') level:string){return readReadingFeedback(this.db,level)}
  @Post('reading/discovery') async discoverReading(@Body() raw:unknown){return scanReadingDiscovery(this.db,raw)}
