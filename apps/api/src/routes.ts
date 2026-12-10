@@ -14,6 +14,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress,parseJointIds} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
+import {readBreadthRetention} from './breadth-retention';
 import {syncActiveSamples} from './vocabulary-active-timing';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { captureReadingLookup } from './reading-auto-capture';
@@ -173,6 +174,7 @@ export class AppController {
   @Post('vocabulary/reading/queue/evidence') async readingQueueEvidence(@Body() raw:unknown){return readQueueEvidence(this.db,raw);}
   @Get('vocabulary/reading/plans') async readingPlans(@Query('page') page?:unknown){return readReadingPlans(this.db,page);}
   @Post('vocabulary/active-timing') async activeTiming(@Body() raw:unknown){return syncActiveSamples(this.db,raw);}
+  @Get('vocabulary/reading/breadth-retention') async breadthRetention(){return readBreadthRetention(this.db);}
   @Get('vocabulary/reading/learning-trend') async learningTrend(){return readLearningTrend(this.db);}
   @Get('vocabulary/reading/joint-plan') async jointPlan(){return readServerJointPlan(this.db);}
   @Post('vocabulary/reading/joint-plan') async saveJointPlan(@Body() raw:unknown){return mutateServerJointPlan(this.db,raw);}

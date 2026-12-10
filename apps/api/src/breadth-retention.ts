@@ -1,21 +1,36 @@
-export type RetentionDecision={wordId:string;action:string;before:string;after:string;createdAt:Date};
-export type RetentionLookup={wordId:string;count:number;latestAt:Date|null};
-export type RetentionSignals={deferDays:number;promotions:number;returnedNew:boolean;repeatDefer:boolean;repeatLookup:boolean;lookupAfterPromotion:boolean;flagged:boolean};
-export function retentionEvidence(decisions:readonly RetentionDecision[],lookups:readonly RetentionLookup[],now:Date){
- const cutoff=now.getTime()-30*86400000;
- const history=new Map<string,{days:Set<string>;promotions:number;latest:Date|null}>();
- for(const d of decisions){
-  if(d.createdAt.getTime()<cutoff||d.createdAt>now)continue;
-  const h=history.get(d.wordId)??{days:new Set<string>(),promotions:0,latest:null};
-  if(d.action==='later')h.days.add(new Date(d.createdAt.getTime()+8*3600000).toISOString().slice(0,10));
-  if(d.action==='known'&&d.before==='NEW'&&d.after==='PASSIVE'){h.promotions++;if(!h.latest||d.createdAt>h.latest)h.latest=d.createdAt}
-  history.set(d.wordId,h);
- }
- const lookupMap=new Map(lookups.map(l=>[l.wordId,l]));
- return (word:{id:string;mastery:string}):RetentionSignals=>{
-  const h=history.get(word.id),l=lookupMap.get(word.id),deferDays=h?.days.size??0,promotions=h?.promotions??0;
-  const returnedNew=word.mastery==='NEW'&&promotions>0,repeatDefer=deferDays>=2,repeatLookup=(l?.count??0)>=3;
-  const lookupAfterPromotion=!!(h?.latest&&l?.latestAt&&l.latestAt>h.latest&&l.latestAt<=now);
-  return {deferDays,promotions,returnedNew,repeatDefer,repeatLookup,lookupAfterPromotion,flagged:returnedNew||repeatDefer||repeatLookup||lookupAfterPromotion};
- };
+import {Prisma,type PrismaClient} from '@prisma/client';
+import {retentionDays,retentionWindowDays} from './reading-plan-retention-rules';
+import {retentionRates,type RetentionCounts} from './breadth-retention-rates';
+export async function readBreadthRetention(db:PrismaClient,now=new Date()){
+ const from=new Date(now.getTime()-90*86400000);
+ // Select the latest promotion episode per word, independently of reading plans.
+ // Count only the first actual review within each elapsed-time window.
+ const rows=await db.$queryRaw<RetentionCounts[]>(Prisma.sql`
+  WITH cohort AS (
+   SELECT "wordId",MAX("createdAt") AS promoted
+   FROM "WordBreadthDecision"
+   WHERE action='known' AND "before"='NEW' AND "after"='PASSIVE'
+    AND "createdAt">=${from}::timestamp AND "createdAt"<=${now}::timestamp GROUP BY "wordId"
+  ), bands(days) AS (VALUES ${Prisma.join(retentionDays.map(d=>Prisma.sql`(${d}::int)`))}),
+  windows AS (
+   SELECT c."wordId",b.days,c.promoted+b.days*interval '1 day' AS "startAt",
+    c.promoted+(b.days+${retentionWindowDays}::int)*interval '1 day' AS "endAt"
+   FROM cohort c CROSS JOIN bands b
+  )
+  SELECT b.days,COUNT(w."wordId")::int AS cohort,
+   COUNT(w."wordId") FILTER (WHERE w."startAt"<=${now}::timestamp)::int AS eligible,
+   COUNT(hit.correct)::int AS tested,
+   COUNT(hit.correct) FILTER (WHERE hit.correct)::int AS correct,
+   COUNT(w."wordId") FILTER (WHERE w."startAt"<=${now}::timestamp AND w."endAt">${now}::timestamp AND hit.correct IS NULL)::int AS awaiting,
+   COUNT(w."wordId") FILTER (WHERE w."endAt"<=${now}::timestamp AND hit.correct IS NULL)::int AS unobserved
+  FROM bands b LEFT JOIN windows w ON w.days=b.days
+  LEFT JOIN LATERAL (
+   SELECT a.correct FROM "PracticeAttempt" a
+   WHERE a."wordId"=w."wordId" AND a.kind='review' AND a."createdAt">=w."startAt"
+    AND a."createdAt"<w."endAt" AND a."createdAt"<=${now}::timestamp
+   ORDER BY a."createdAt",a.id LIMIT 1
+  ) hit ON w."startAt"<=${now}::timestamp
+  GROUP BY b.days ORDER BY b.days
+ `);
+ return {asOf:now.toISOString(),from:from.toISOString(),windowDays:retentionWindowDays,rows:rows.map(retentionRates)};
 }

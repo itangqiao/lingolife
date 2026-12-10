@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {ref,computed,onBeforeUnmount} from 'vue';
+import BreadthRetention from './BreadthRetention.vue';
 type Day={date:string;processed:number;promoted:number;reviewed:number;correct:number};
 type Period={days:number;processed:number;promoted:number;reviewed:number;correct:number;activeDays:number;recallRate:number|null;promotionsPerActiveDay:number|null};
 type Trend={asOf:string;through:string;rows:Day[];periods:Period[]};
@@ -29,6 +30,7 @@ onBeforeUnmount(()=>{epoch++});
    <p class="sub">累计速览 {{period.processed}} 词次 · 每活跃日认识确认 {{period.promotionsPerActiveDay??'—'}} 词。回忆成功率来自 {{period.reviewed}} 次首次词卡自评。</p>
    <p class="sub">按词条及学习日去重，跨日重复计数；认识确认是 NEW→PASSIVE 的记录词次，与净词汇增长、长期记忆保持率分别统计。空白日期表示暂无相关记录，当前日尚未纳入。</p>
   </template>
+  <BreadthRetention/>
  </details>
 </template>
 <style scoped>.learning-trend{padding:8px 0;border-top:1px solid #8883}.learning-trend summary{cursor:pointer;margin-bottom:8px}.trend-controls{justify-content:space-between}.trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trend-metrics>div{display:grid;gap:4px;padding:8px;border-radius:6px;background:#8881}.trend-metrics span{font-size:12px}.trend-metrics strong{font-size:20px}.trend-chart{height:60px;display:flex;gap:1px;align-items:flex-end;margin:8px 0}.trend-bar{flex:1;min-width:0;background:#5268d8;border-radius:2px 2px 0 0}.trend-skeleton{height:90px;background:#8882;border-radius:6px}</style>

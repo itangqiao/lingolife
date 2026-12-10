@@ -1,5 +1,7 @@
 export const retentionDays=[7,14,30] as const;
-const dayMs=86400000,windowDays=7;
+const dayMs=86400000;
+export const retentionWindowDays=7;
+const windowDays=retentionWindowDays;
 export type RetentionMember={id:string;text:string;promotionAt:string};
 export type RetentionWindow={wordId:string;days:number;start:Date;end:Date};
 export type RetentionHit={wordId:string;days:number;at:Date;correct:boolean};

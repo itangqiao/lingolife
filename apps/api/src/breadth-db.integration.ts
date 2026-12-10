@@ -25,6 +25,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
+import {readBreadthRetention} from './breadth-retention';
 import {syncActiveSamples} from './vocabulary-active-timing';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
@@ -77,9 +78,16 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');assert.equal(history.history[0].evidence[0]?.tokens,ordinary.tokenCount);assert.equal(history.history[0].evidence[0]?.lookupForms,1);assert.equal(history.history[0].vocabulary?.expressed,1);
  assert.equal(history.history[0].retentionAvailable,true);
  const seven=new Date(eventAt.getTime()+7*86400000),eight=new Date(eventAt.getTime()+8*86400000);
+ const retentionAt=new Date(eight.getTime()+2),breadthRetentionBefore=await readBreadthRetention(db,retentionAt);
  const lateIds=[randomUUID(),randomUUID()];
  await db.practiceAttempt.createMany({data:[{id:lateIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:seven},{id:lateIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(seven.getTime()+1)}]});
  try{
+  const breadthRetentionAfter=await readBreadthRetention(db,retentionAt);
+  assert.deepEqual(breadthRetentionAfter.rows.map(r=>r.days),[7,14,30]);
+  assert.equal(breadthRetentionAfter.rows[0].tested,breadthRetentionBefore.rows[0].tested+1);
+  assert.equal(breadthRetentionAfter.rows[0].missed,breadthRetentionBefore.rows[0].missed+1);
+  assert.equal(breadthRetentionAfter.rows[0].correct,breadthRetentionBefore.rows[0].correct);
+  for(const r of breadthRetentionAfter.rows){assert.equal(r.eligible,r.tested+r.awaiting+r.unobserved);assert.equal(r.cohort,r.eligible+r.notDue)}
   const retention=await readReadingPlanRetention(db,oldPlan.id,new Date(eight.getTime()+2));
   assert.ok(retention.available);assert.equal(retention.cohort,1);assert.equal(retention.rows[0].tested,1);assert.equal(retention.rows[0].rate,0);assert.equal(retention.rows[1].notDue,1);
   assert.equal(retention.reinforcement.failed,1);assert.equal(retention.reinforcement.pending,1);assert.deepEqual(retention.reinforcement.batch,[tracked.id]);
