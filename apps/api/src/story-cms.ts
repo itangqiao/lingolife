@@ -216,7 +216,7 @@ export class StoryCmsController{
   const {candidate}=this.readingInput(raw,false);
   return auditStudioReading(this.db,candidate);
  }
- @Get('reading/media-options') async readingMediaOptions(){const scan=await scanStoryMedia();const images=scan.files.filter(f=>f.kind==='image'&&safeIllustrationPath(f.path)).sort((a,b)=>a.path.localeCompare(b.path));return {items:images.slice(0,1000),limited:!scan.complete||images.length>1000,notice:scan.notice}}
+ @Get('reading/media-options') async readingMediaOptions(){const scan=await scanStoryMedia();const images=scan.files.filter(f=>f.kind==='image'&&safeIllustrationPath(f.path)).sort((a,b)=>a.path.localeCompare(b.path));const selected=images.slice(0,1000);const metadata=await this.db.studioMediaMetadata.findMany({where:{path:{in:selected.map(f=>f.path)}},select:{path:true,tags:true,note:true}});const byPath=new Map(metadata.map(m=>[m.path,m]));return {items:selected.map(f=>({...f,tags:byPath.get(f.path)?.tags??[],note:byPath.get(f.path)?.note??''})),limited:!scan.complete||images.length>1000,notice:scan.notice}}
  @Post('reading/publish') async publishReading(@Body() raw:unknown){
   const {assetId,candidate,level,confirmed}=this.readingInput(raw);
   if(!confirmed)throw new BadRequestException('需要人工确认阅读内容与答案');
