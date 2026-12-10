@@ -60,7 +60,7 @@ export function decodeGeneratedPng(raw:unknown){
  return bytes;
 }
 let running=false;
-export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof fetch=fetch,root=resolve(__dirname,'../../web/public/media/story')){
+export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof fetch=fetch,root=resolve(__dirname,'../../web/public/media/story'),reserve:()=>Promise<void>=async()=>{}){
  const prompt=parseImageRequest(raw),references=parseImageReferences(raw),url=imageEndpoint(c,references.length>0);
  if(running)throw new ConflictException('已有图片生成任务，请等待当前请求结束');
  running=true;
@@ -73,6 +73,7 @@ export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof 
   if(!folder.isDirectory()||folder.isSymbolicLink())throw new ServiceUnavailableException('生成素材目录不可用');
   const body=references.length?await imageForm(c,prompt,references,root):JSON.stringify({model:c.model,prompt,n:1,size:'1024x1024'});
   const headers:Record<string,string>={authorization:'Bearer '+c.key};if(!references.length)headers['content-type']='application/json';
+  await reserve();
   let response:Response;try{response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(120000),headers,body})}catch{throw new BadGatewayException('图片生成请求失败，服务可能已经计费，请核查后重试')}
   if(!response.ok||!response.body)throw new BadGatewayException('图片服务请求失败，请核查服务状态及费用');
   const reader=response.body.getReader(),chunks:Uint8Array[]=[];let length=0;

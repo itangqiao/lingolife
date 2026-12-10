@@ -1,4 +1,5 @@
 import {parseMediaMetadata,parseMediaBatch,parseMediaBackup} from './studio-media-metadata';
+import {reserveBudget,studioBudgetStatus} from './studio-image-budget';
 import {reviewStudioImage,visionStatus} from './studio-image-vision';
 import {generateStudioImage,studioImageStatus,generatedImageMetadata} from './studio-image-generation';
 import {safeIllustrationPath} from './studio-reading-illustrations';
@@ -279,11 +280,12 @@ export class StoryCmsController{
   const {candidate}=this.readingInput(raw,false);
   return auditStudioReading(this.db,candidate);
  }
+ @Get('reading/image-budget') async imageBudget(){return studioBudgetStatus()}
  @Get('reading/image-vision/status') imageVisionStatus(){return visionStatus()}
- @Post('reading/image-vision') async reviewReadingImage(@Body() raw:unknown){return reviewStudioImage(raw)}
+ @Post('reading/image-vision') async reviewReadingImage(@Body() raw:unknown){return reviewStudioImage(raw,undefined,undefined,undefined,()=>reserveBudget('vision'))}
  @Get('reading/image-generation/status') imageGenerationStatus(){return studioImageStatus()}
  @Post('reading/image-generation') async generateReadingImage(@Body() raw:unknown){
-  const result=await generateStudioImage(raw);
+  const result=await generateStudioImage(raw,undefined,undefined,undefined,()=>reserveBudget('image'));
   try{await this.db.studioMediaMetadata.create({data:generatedImageMetadata(raw,result)});return {...result,metadataSaved:true}}
   catch{return {...result,metadataSaved:false}}
  }

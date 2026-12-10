@@ -25,7 +25,7 @@ export function parseVisionResult(raw:unknown){
  return {items,suggestion:v.suggestion};
 }
 let running=false;
-export async function reviewStudioImage(raw:unknown,c=config(),fetcher:typeof fetch=fetch,root=resolve(__dirname,'../../web/public/media/story')){
+export async function reviewStudioImage(raw:unknown,c=config(),fetcher:typeof fetch=fetch,root=resolve(__dirname,'../../web/public/media/story'),reserve:()=>Promise<void>=async()=>{}){
  const input=parseVisionReview(raw),url=validateProviderConfig(c.base,c.model,c.key);
  if(running)throw new ConflictException('已有视觉评估请求');
  running=true;
@@ -37,6 +37,7 @@ export async function reviewStudioImage(raw:unknown,c=config(),fetcher:typeof fe
    if(total>24*1024*1024)throw new BadRequestException('评估图片总大小超限');
    content.push({type:'text',text:path===input.path?'Generated image to review':'Reference image: '+path},{type:'image_url',image_url:{url:'data:'+image.mime+';base64,'+image.bytes.toString('base64')}});
   }
+  await reserve();
   let response:Response;
   try{response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{'content-type':'application/json',authorization:'Bearer '+c.key},body:JSON.stringify({model:c.model,messages:[{role:'user',content}],stream:false})})}catch{throw new BadGatewayException('视觉评估请求失败，可能已计费，请核查后重试')}
   if(!response.ok||!response.body)throw new BadGatewayException('视觉模型请求失败');
