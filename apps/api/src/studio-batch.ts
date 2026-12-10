@@ -1,3 +1,4 @@
+import {allocateCardTargets} from './studio-card-targets';
 import {canStartSeriesChapter} from './studio-series-rules';
 import {readTopicHints} from './studio-topic-fit';
 import {readLibraryCoverageEvidence} from './studio-library-coverage';
@@ -55,7 +56,7 @@ export async function createBatchPlan(db:Database,raw:unknown){
   }
   const adjusted=tasks.map(task=>strategies[task.level]?{...task,prompt:task.prompt+'\n'+strategies[task.level].instruction}:task);
   const topicHints=plan.matchTopics?await readTopicHints(db,tasks,plan.topics,pools):undefined;
-  let allocated;try{allocated=allocateReadingTargets(adjusted,pools,plan.targetCount,history,strategies,topicHints,gapTiers)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
+  let allocated;try{allocated=plan.mode==='cards'?allocateCardTargets(adjusted,pools,plan.targetCount):allocateReadingTargets(adjusted,pools,plan.targetCount,history,strategies,topicHints,gapTiers)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
   prepared=tasks.map((task,i)=>({...task,prompt:allocated[i].prompt,targets:JSON.parse(JSON.stringify(allocated[i].targets)) as Prisma.InputJsonValue}));
  }
  try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,...(plan.seriesPremise?{seriesPremise:plan.seriesPremise}:{}),...(plan.seriesCanon?{seriesCanon:plan.seriesCanon as Prisma.InputJsonValue}:{}),...(plan.adaptiveReading?{readingStrategy:JSON.parse(JSON.stringify(strategies)) as Prisma.InputJsonValue}:{}),tasks:{create:prepared}}})}
