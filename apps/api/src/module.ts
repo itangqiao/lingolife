@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { GradedReadersController } from './graded-readers';
 import { StoryController } from './story';
 import { StoryCmsController, StoryCmsGuard } from './story-cms';
 import { LifeEventsController } from './life-events';
@@ -24,5 +25,5 @@ import { SentenceStructureController } from './sentence-structure-controller';
 import { PersonalSentenceController } from './personal-sentence-controller';
 import { ReadingObstacleController } from './reading-obstacle-controller';
 import { ChatSessions, ChatSessionsController } from './chat-sessions';
-@Module({ controllers: [AppController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, WordFormationController, FormationTransferController, VocabularyGraphController, SemanticContrastController, RegisterRewriteController, RewriteDiagnosticController, ErrorDrillController, ErrorKnowledgeController, GrammarPathController, SentenceStructureController, PersonalSentenceController, ReadingObstacleController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController], providers: [Database, ChatSessions, StoryCmsGuard] })
+@Module({ controllers: [AppController, GradedReadersController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, WordFormationController, FormationTransferController, VocabularyGraphController, SemanticContrastController, RegisterRewriteController, RewriteDiagnosticController, ErrorDrillController, ErrorKnowledgeController, GrammarPathController, SentenceStructureController, PersonalSentenceController, ReadingObstacleController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController], providers: [Database, ChatSessions, StoryCmsGuard] })
 export class AppModule {}
