@@ -158,13 +158,15 @@ if(ext==='epub'){await script('/prototype/vendor/jszip.min.js');const zip=await 
 throw Error('不支持此格式；旧版 DOC 请先另存为 DOCX')}
 async function importFile(event:Event){const input=event.target as HTMLInputElement,file=input.files?.[0];if(!file)return;if(!allowMaterialChange()){input.value='';return}busy.value=true;error.value='';notice.value='正在本机读取…';try{if(file.size>30*1024*1024)throw Error('文件超过 30 MB');const text=(await extract(file)).trim();if(!text)throw Error('未提取到文字，扫描件需要先进行 OCR');if(text.length>8000000)throw Error('正文超过 800 万字符，请拆分文件');selectMaterial(await request<Doc>('/reading',{method:'POST',body:JSON.stringify({name:file.name,text})}));await reload();notice.value='材料已保存到数据库。';selected.value=''}catch(e){error.value='导入失败：'+(e as Error).message;notice.value='原有材料未改变。'}finally{input.value='';busy.value=false}}
 onMounted(()=>{void loadTargets();window.addEventListener('keydown',onKey);window.addEventListener('resize',reposition);window.addEventListener('scroll',reposition,true);return Promise.all([reload(),request<{id:string;importedAt:string}[]>('/legacy/backups').then(items=>backups.value=items),reloadPreviewWords()]).then(()=>{if(typeof route.query.document==='string')return open(route.query.document)}).catch(e=>error.value='无法读取材料：'+e.message)});
+function openLinkedDocument(id:string){if(!id)return;if(doc.value?.id===id){switchTab('reader');return}void open(id)}
+watch(()=>route.query.document,(id,previous)=>{if(route.name==='reading'&&typeof id==='string'&&id!==previous)openLinkedDocument(id)});
 function hasUnsavedWork(){return materialLocked.value||savingEncounter.value||capturing.value||!!practice.value?.hasUnsaved()||timer.value.used&&!practice.value?.hasResult()||!!radar.value?.hasUnsavedWork()||!!sentenceCapture.value?.hasUnsavedWork()||!!previewPanel.value?.hasUnsavedWork()||!!training.value?.hasUnsavedWork()}
 function allowLeave(){return allowMaterialChange()&&!savingEncounter.value&&!capturing.value&&(radar.value?.allowLeave()??true)&&(sentenceCapture.value?.allowLeave()??true)&&(previewPanel.value?.allowLeave()??true)&&(training.value?.allowLeave()??true)}
 defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template><main class="reading-page"><header><div><h1>故事阅读</h1><p>从目标词库生成完整分级故事，在阅读中积累词汇。</p></div></header>
 <nav class="reading-tabs" aria-label="阅读中心"><button class="quiet" :class="{active:tab==='library'}" @click="switchTab('library')">我的书架</button><button class="quiet" :class="{active:tab==='reader'}" @click="switchTab('reader')">阅读器</button><button class="quiet" :class="{active:tab==='training'}" @click="switchTab('training')">信息获取训练</button></nav>
-<div v-show="tab==='training'"><ReadingLab ref="training" :active="tab==='training'" @refresh="refreshRadarWords"/></div>
+<div v-show="tab==='training'"><ReadingLab ref="training" :active="tab==='training'" @refresh="refreshRadarWords" @reopen-document="openLinkedDocument"/></div>
 <section v-show="tab==='library'" class="library-area">
  <GradedReaderGenerator :banks="banks" :current="current" @created="generated"/>
  <section class="panel bookshelf"><div class="section-title"><div><h2>我的书架</h2><p class="sub">{{shelves.length}} 本读物 · {{docs.length}} 份已保存正文</p></div></div>

@@ -12,7 +12,7 @@ export function targetHits(paragraphs:readonly string[],terms:readonly string[])
  return terms.flatMap(term=>{
   const escaped=term.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&');
   const pattern=new RegExp("(?<![\\p{L}\\p{N}_'-])"+escaped+"(?![\\p{L}\\p{N}_'-])",'gu');
-  const count=normalized.reduce((n,p)=>n+[...p.matchAll(pattern)].length,0);
+  let count=0;for(const p of normalized)for(const _ of p.matchAll(pattern))count++;
   return count?[{term,count}]:[];
  });
 }

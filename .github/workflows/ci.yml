@@ -102,6 +102,11 @@ jobs:
           BREADTH_DB_VERIFY: '1'
         run: npm run breadth:verify-db -w @lingolife/api
 
+      - name: Verify studio analytics and governance on isolated PostgreSQL
+        env:
+          STUDIO_DB_VERIFY: '1'
+        run: npm run studio:verify-db -w @lingolife/api
+
       - name: Record the tree that passed full CI
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         id: tested-tree
