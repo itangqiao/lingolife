@@ -1,7 +1,8 @@
+import {parseReadingIllustrations,type ReadingIllustration} from './studio-reading-illustrations';
 import {libraryLevels,type CreationLevel} from './studio-library-snapshot';
 export type CandidateMode='reading'|'exercise';
 export type CandidateQuestion={prompt:string;options:string[];answer:number;explanation:string};
-export type Candidate={format:1;mode:CandidateMode;level:CreationLevel;title:string;questions:CandidateQuestion[];paragraphs?:string[];vocabulary?:{text:string;meaning:string}[];mainIdea?:string};
+export type Candidate={format:1;mode:CandidateMode;level:CreationLevel;title:string;questions:CandidateQuestion[];paragraphs?:string[];vocabulary?:{text:string;meaning:string}[];mainIdea?:string;illustrations?:ReadingIllustration[]};
 export type CandidateReport={candidate:Candidate|null;issues:string[]};
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,max:number):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=max;
@@ -38,8 +39,11 @@ export function reviewStudioCandidate(raw:string,mode:CandidateMode,level:Creati
   else vocabulary=(value.vocabulary as {text:string;meaning:string}[]).map(v=>({text:v.text.trim(),meaning:v.meaning.trim()}));
   if(!text(value.mainIdea,1000))issues.push('缺少主旨或主旨过长');else mainIdea=value.mainIdea.trim();
  }
+ let illustrations:ReadingIllustration[]=[];
+ if(mode==='reading'){try{illustrations=parseReadingIllustrations(value.illustrations,paragraphs?.length??0)}catch(e){issues.push(e instanceof Error?e.message:'配图无效')}}
+ else if(value.illustrations!==undefined)issues.push('配图仅支持阅读候选');
  if(issues.length)return fail(issues);
- return {issues:[],candidate:{format:1,mode,level,title:(value.title as string).trim(),questions,...(mode==='reading'?{paragraphs,vocabulary,mainIdea}:{})}};
+ return {issues:[],candidate:{format:1,mode,level,title:(value.title as string).trim(),questions,...(mode==='reading'?{paragraphs,vocabulary,mainIdea,...(illustrations.length?{illustrations}:{})}:{})}};
 }
 
 export function readingCandidateIssues(candidate:Candidate):string[]{

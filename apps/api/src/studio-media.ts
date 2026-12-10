@@ -13,6 +13,23 @@ const extensions:Record<string,Kind>={webp:'image',avif:'image',png:'image',jpg:
 export function mediaKind(path:string):Kind{return extensions[path.slice(path.lastIndexOf('.')+1).toLowerCase()]||'unknown'}
 export function safeMediaPath(path:string){return path.length<=300&&path.startsWith('/media/story/')&&!/[\u0000-\u001f\u007f?#%\\]/u.test(path)&&!path.includes('..')&&!path.includes('//')&&!path.split('/').includes('.')&&mediaKind(path)!=='unknown'}
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
+/** Validate one selected file, independent of bounded directory traversal.
+ * Reject symlinks at the root, intermediate directories and final file. */
+export async function verifyStoryMediaFile(path:string,expected:Kind,root=resolve(__dirname,'../../web/public/media/story')):Promise<boolean>{
+ if(!safeMediaPath(path)||mediaKind(path)!==expected)return false;
+ try{
+  const rootStat=await lstat(root);if(!rootStat.isDirectory()||rootStat.isSymbolicLink())return false;
+  const parts=path.slice('/media/story/'.length).split('/');
+  let current=root;
+  for(let i=0;i<parts.length;i++){
+   if(!parts[i])return false;
+   current=join(current,parts[i]);
+   const stat=await lstat(current);
+   if(stat.isSymbolicLink()||(i===parts.length-1?!stat.isFile():!stat.isDirectory()))return false;
+  }
+  return true;
+ }catch{return false}
+}
 export async function scanStoryMedia(root=resolve(__dirname,'../../web/public/media/story')):Promise<Scan>{
  const files:FileEntry[]=[];let complete=true,visited=0;
  const walk=async(dir:string,rel:string,depth:number):Promise<void>=>{
