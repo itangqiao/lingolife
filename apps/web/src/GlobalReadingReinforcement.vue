@@ -5,6 +5,7 @@ import {readTiming} from './breadth-timing';
 import {resumeJointReview,sameSnapshotRaw} from './joint-resume';
 import {decodeJointPlanStore,type JointPlanStore,type ArchivedJointPlan} from './joint-history';
 import JointPlanHistory from './JointPlanHistory.vue';
+import LearningTrend from './LearningTrend.vue';
 import {planJointLearning,type JointReview} from './joint-learning';
 import {readReviewTiming,reviewPace} from './review-timing';
 import {REVIEW_GOAL_KEY,reviewGoals,decodeReviewGoal,effectiveReviewBudget,type ReviewGoal} from './review-goal';
@@ -187,6 +188,7 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
     </template>
     <p v-else class="sub">读取服务器计划后保存建议，开始记录实际学习表现。</p>
     <JointPlanHistory :history="history" server/>
+    <LearningTrend/>
    </section>
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>

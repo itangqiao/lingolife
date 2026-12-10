@@ -24,6 +24,7 @@ import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} f
 import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading-plan-retention';
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress} from './joint-plan-store';
+import {readLearningTrend} from './learning-trend';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -85,9 +86,13 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
   // Known-word joint candidates exclude pending risk from the ordinary stream.
   assert.ok(!global.jointReview.regular.includes(tracked.id));assert.equal(new Set([...global.jointReview.regular,...global.jointReview.reinforcement]).size,global.jointReview.regular.length+global.jointReview.reinforcement.length);
   // Repeated review attempts count as one daily word, including practice outside the joint entry.
+  const trendAt=new Date(eight.getTime()+2*86400000);
+  const trendBefore=await readLearningTrend(db,trendAt);
   const budgetIds=[randomUUID(),randomUUID(),randomUUID()];
   await db.practiceAttempt.createMany({data:[{id:budgetIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:eight},{id:budgetIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(eight.getTime()+1)},{id:budgetIds[2],wordId:knownWordId,kind:'choice',correct:true,createdAt:eight}]});
   try{
+   const trendAfter=await readLearningTrend(db,trendAt);
+   assert.equal(trendAfter.rows.length,90);assert.equal(trendAfter.periods[0].reviewed,trendBefore.periods[0].reviewed+1);assert.equal(trendAfter.periods[0].correct,trendBefore.periods[0].correct);
    const after=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
    assert.equal(after.reviewBudget.goal,global.reviewBudget.goal);assert.deepEqual(after.reviewBudget.policy,global.reviewBudget.policy);assert.equal(after.reviewBudget.processed,global.reviewBudget.processed+1);
    assert.equal(after.reviewBudget.left,Math.max(0,after.reviewBudget.goal-after.reviewBudget.processed));

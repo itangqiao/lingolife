@@ -1,0 +1,34 @@
+<script setup lang="ts">
+import {ref,computed,onBeforeUnmount} from 'vue';
+type Day={date:string;processed:number;promoted:number;reviewed:number;correct:number};
+type Period={days:number;processed:number;promoted:number;reviewed:number;correct:number;activeDays:number;recallRate:number|null;promotionsPerActiveDay:number|null};
+type Trend={asOf:string;through:string;rows:Day[];periods:Period[]};
+const data=ref<Trend|null>(null),busy=ref(false),error=ref(''),range=ref(30);
+let epoch=0;
+const period=computed(()=>data.value?.periods.find(p=>p.days===range.value));
+const rows=computed(()=>data.value?.rows.slice(-range.value)??[]);
+const peak=computed(()=>Math.max(1,...rows.value.map(r=>r.promoted)));
+async function load(){
+ if(busy.value)return;
+ const token=++epoch;busy.value=true;error.value='';
+ try{const r=await fetch('/api/vocabulary/reading/learning-trend',{cache:'no-store'});if(!r.ok)throw Error('学习趋势暂不可用');const next=await r.json() as Trend;if(token===epoch)data.value=next}
+ catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'读取失败'}
+ finally{if(token===epoch)busy.value=false}
+}
+function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open&&!data.value)void load()}
+onBeforeUnmount(()=>{epoch++});
+</script>
+<template>
+ <details class="learning-trend" @toggle="toggle"><summary>长期学习趋势</summary>
+  <div class="row trend-controls"><label>观察范围 <select v-model.number="range"><option v-for="n in [7,30,90]" :key="n" :value="n">最近{{n}}天</option></select></label><button type="button" class="quiet" :disabled="busy" @click="load">刷新</button></div>
+  <div v-if="busy&&!data" class="trend-skeleton" role="status" aria-label="正在读取学习趋势"></div><p v-if="error" class="sub" role="alert">{{error}}</p>
+  <template v-if="period&&data">
+   <p class="sub">截至 {{data.through}}（北京时间完整学习日） · {{period.activeDays}} / {{period.days}} 个活跃日</p>
+   <div class="trend-metrics"><div><span>认识确认</span><strong>{{period.promoted}}</strong></div><div><span>复习词次</span><strong>{{period.reviewed}}</strong></div><div><span>首次回忆成功率</span><strong>{{period.recallRate===null?'—':period.recallRate+'%'}}</strong></div></div>
+   <div class="trend-chart" aria-label="每日认识确认词量" role="img"><div v-for="day in rows" :key="day.date" :title="day.date+'：'+day.promoted+'词'" class="trend-bar" :style="{height:Math.max(1,day.promoted/peak*100)+'%'}"></div></div>
+   <p class="sub">累计速览 {{period.processed}} 词次 · 每活跃日认识确认 {{period.promotionsPerActiveDay??'—'}} 词。回忆成功率来自 {{period.reviewed}} 次首次词卡自评。</p>
+   <p class="sub">按词条及学习日去重，跨日重复计数；认识确认是 NEW→PASSIVE 的记录词次，与净词汇增长、长期记忆保持率分别统计。空白日期表示暂无相关记录，当前日尚未纳入。</p>
+  </template>
+ </details>
+</template>
+<style scoped>.learning-trend{padding:8px 0;border-top:1px solid #8883}.learning-trend summary{cursor:pointer;margin-bottom:8px}.trend-controls{justify-content:space-between}.trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trend-metrics>div{display:grid;gap:4px;padding:8px;border-radius:6px;background:#8881}.trend-metrics span{font-size:12px}.trend-metrics strong{font-size:20px}.trend-chart{height:60px;display:flex;gap:1px;align-items:flex-end;margin:8px 0}.trend-bar{flex:1;min-width:0;background:#5268d8;border-radius:2px 2px 0 0}.trend-skeleton{height:90px;background:#8882;border-radius:6px}</style>
