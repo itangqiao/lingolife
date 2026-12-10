@@ -199,7 +199,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
    <div class="home-primary">
     <div v-show="workspace==='vocabulary'">
      <PersonalDailyPanel :banks="banks" :current="current" @practice="emit('personalTask',$event)" @manage="emit('personalManage')"/>
-     <GlobalReadingReinforcement/>
+     <GlobalReadingReinforcement :blocked="busy||homeTask.kind==='resume'" :minutes="inventory&&homeTask.kind!=='resume'?homeMinutes:undefined" :reserve-sprint="!!homeBatch?.target"/>
      <p v-if="wordsReady&&missingMeaning" class="home-gap sub">{{missingMeaning}} 个词待补释义 <button class="text-link" @click="openVocabulary({readiness:'missing',...(bank?{source:'bank:'+bank.id}:{})})">直接补充释义 →</button></p>
     </div>
     <div v-if="storyVisited" v-show="workspace==='story'" class="story-workspace">

@@ -77,7 +77,7 @@ export function reinforcementSummary(cohort:readonly RetentionMember[],failures:
  const pending=rows.filter(r=>r.status!=='retested-success'),ready=pending.filter(r=>r.availability==='ready');
  const eligible=ready.filter(r=>r.timing==='eligible');
  const nextBatchAt=ready.filter(r=>r.timing!=='eligible').map(r=>r.nextEligibleAt).sort()[0]??null;
- return {nextBatchAt,failed:rows.length,confirmed:rows.length-pending.length,pending:pending.length,ready:ready.length,eligible:eligible.length,waitingInterval:ready.filter(r=>r.timing==='wait-interval').length,reviewedToday:ready.filter(r=>r.timing==='reviewed-today').length,reviewCooldown:ready.filter(r=>r.timing==='review-cooldown').length,needsMeaning:pending.filter(r=>r.availability==='needs-meaning').length,missing:pending.filter(r=>r.availability==='missing').length,batch:eligible.slice(0,10).map(r=>r.id),items:rows.slice(0,20)};
+ return {pendingIds:pending.map(r=>r.id),eligibleIds:eligible.map(r=>r.id),nextBatchAt,failed:rows.length,confirmed:rows.length-pending.length,pending:pending.length,ready:ready.length,eligible:eligible.length,waitingInterval:ready.filter(r=>r.timing==='wait-interval').length,reviewedToday:ready.filter(r=>r.timing==='reviewed-today').length,reviewCooldown:ready.filter(r=>r.timing==='review-cooldown').length,needsMeaning:pending.filter(r=>r.availability==='needs-meaning').length,missing:pending.filter(r=>r.availability==='missing').length,batch:eligible.slice(0,10).map(r=>r.id),items:rows.slice(0,20)};
 }
 
 export function mergeRetentionFailures(groups:readonly (readonly RetentionFailure[])[]){
@@ -87,4 +87,10 @@ export function mergeRetentionFailures(groups:readonly (readonly RetentionFailur
   merged.set(f.wordId,{wordId:f.wordId,days:[...new Set([...(old?.days??[]),...f.days])].sort((a,b)=>a-b),lastMiss:old&&old.lastMiss>f.lastMiss?old.lastMiss:f.lastMiss});
  }
  return [...merged.values()].sort((a,b)=>a.wordId.localeCompare(b.wordId));
+}
+
+export function jointReviewCandidates(risk:readonly string[],ordinary:readonly string[]){
+ const reinforcement=[...new Set(risk)].slice(0,10),riskSet=new Set(risk);
+ const regular=[...new Set(ordinary)].filter(id=>!riskSet.has(id)).slice(0,10);
+ return {reinforcement,regular};
 }

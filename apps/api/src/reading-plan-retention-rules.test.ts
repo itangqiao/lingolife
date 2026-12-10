@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,mergeRetentionFailures} from './reading-plan-retention-rules';
+import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,mergeRetentionFailures,jointReviewCandidates} from './reading-plan-retention-rules';
 const start=new Date('2026-10-01T00:00:00Z'),at=(d:number)=>new Date(start.getTime()+d*86400000);
 const member=(id:string,d=0)=>({id,text:id,promotionAt:at(d).toISOString()});
 const hit=(wordId:string,days:number,d:number,correct:boolean)=>({wordId,days,at:at(d),correct});
@@ -86,4 +86,9 @@ test('global scope merges only observed failures, taking latest miss across plan
  const r=reinforcementSummary([member('a'),member('b')],merged,[{wordId:'a',at:at(9),correct:true}],words,at(32.5));
  assert.equal(r.failed,2);assert.equal(r.waitingInterval,1);assert.equal(r.pending,2);assert.deepEqual(r.batch,['b']);
  assert.deepEqual(mergeRetentionFailures([]),[]);
+});
+
+test('joint review sources stay disjoint and respect candidate bounds',()=>{
+ const risk=Array.from({length:12},(_,i)=>'r'+i),ordinary=['r11','r0','a','a','b'];
+ assert.deepEqual(jointReviewCandidates(risk,ordinary),{reinforcement:risk.slice(0,10),regular:['a','b']});
 });

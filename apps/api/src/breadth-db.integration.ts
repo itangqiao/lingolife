@@ -80,6 +80,8 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
   assert.ok(retention.available);assert.equal(retention.cohort,1);assert.equal(retention.rows[0].tested,1);assert.equal(retention.rows[0].rate,0);assert.equal(retention.rows[1].notDue,1);
   assert.equal(retention.reinforcement.failed,1);assert.equal(retention.reinforcement.pending,1);assert.deepEqual(retention.reinforcement.batch,[tracked.id]);
   const global=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));assert.equal(global.scope.supported,1);assert.equal(global.scope.cohort,1);assert.equal(global.reinforcement.failed,1);assert.deepEqual(global.reinforcement.batch,[tracked.id]);
+  // Known-word joint candidates exclude pending risk from the ordinary stream.
+  assert.ok(!global.jointReview.regular.includes(tracked.id));assert.equal(new Set([...global.jointReview.regular,...global.jointReview.reinforcement]).size,global.jointReview.regular.length+global.jointReview.reinforcement.length);
   const frozen=await db.readingQueuePlan.findUniqueOrThrow({where:{id:oldPlan.id}}),duplicateId=randomUUID();
   assert.ok(frozen.archivedAt&&frozen.archivedEvidence);
   await db.readingQueuePlan.create({data:{id:duplicateId,createdAt:frozen.createdAt,archivedAt:frozen.archivedAt,snapshot:{...oldPlan,id:duplicateId},archivedEvidence:frozen.archivedEvidence as Prisma.InputJsonValue}});

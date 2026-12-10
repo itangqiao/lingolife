@@ -1,16 +1,24 @@
 <script setup lang="ts">
-import {ref,onBeforeUnmount} from 'vue';
+import {ref,onBeforeUnmount,computed} from 'vue';
+import {planJointLearning,type JointReview} from './joint-learning';
 import {useRouter} from 'vue-router';
-const props=withDefaults(defineProps<{blocked?:boolean}>(),{blocked:false});
+const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean}>(),{blocked:false});
 const router=useRouter();
-type Summary={asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
+type Summary={jointReview?:JointReview;asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
 const data=ref<Summary|null>(null),loading=ref(false),error=ref('');let epoch=0;
+const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview):null);
 async function load(){
  if(loading.value||props.blocked)return null;
  const token=++epoch;loading.value=true;error.value='';
  try{const r=await fetch('/api/vocabulary/reading/reinforcement');if(!r.ok)throw Error('补强计划暂不可用');const next=await r.json() as Summary;if(token===epoch){data.value=next;return next}return null}
  catch(e){if(token===epoch){data.value=null;error.value=e instanceof Error?e.message:'读取失败'}return null}
  finally{if(token===epoch)loading.value=false}
+}
+async function startJoint(){
+ if(props.blocked||loading.value||props.minutes===undefined)return;
+ const latest=await load();if(!latest?.jointReview||props.blocked||props.minutes===undefined)return;
+ const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview);
+ if(plan.ids.length)await router.push({name:'practice',query:{reviewWords:plan.ids}});
 }
 async function start(){
  if(props.blocked||loading.value)return;
@@ -28,6 +36,13 @@ onBeforeUnmount(()=>{epoch++});
   <div v-if="loading" class="reinforcement-skeleton" role="status" aria-label="正在核对补强任务"><span></span><span></span></div>
   <p v-if="error" class="sub" role="alert">{{error}}</p>
   <template v-if="data&&!loading">
+   <section v-if="joint" class="joint-plan">
+    <strong>本次联合任务 · {{joint.total}} 分钟</strong>
+    <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按30秒/词试学估计 {{joint.estimatedReviewMinutes}} 分钟。</p>
+    <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>
+    <p v-if="joint.unusedReviewMinutes>0" class="sub">余下约 {{joint.unusedReviewMinutes}} 分钟可用于阅读。每次点击重新核对候选；这是本次建议分配，实际复习时间和新词数量以学习记录为准。</p>
+    <p class="sub">常规复习覆盖全部个人词库的已认识词；风险词冷却期间暂缓进入本联合批次。独立速览、普通复习和补强仍可使用。</p>
+   </section>
    <p class="sub">最近 {{data.scope.scanned}} / {{data.scope.total}} 份归档 · {{data.scope.supported}} 份有完整证据 · {{data.scope.cohort}} 个不同词条。<template v-if="data.scope.legacy"> {{data.scope.legacy}} 份旧归档缺完整证据。</template></p>
    <template v-if="data.scope.supported">
     <div class="metrics"><div><span>可复习</span><b>{{data.reinforcement.eligible}}</b></div><div><span>间隔或冷却</span><b>{{data.reinforcement.waitingInterval+data.reinforcement.reviewedToday+data.reinforcement.reviewCooldown}}</b></div><div><span>复测成功</span><b>{{data.reinforcement.confirmed}}</b></div></div>
@@ -42,4 +57,4 @@ onBeforeUnmount(()=>{epoch++});
   <div class="row"><button type="button" class="quiet" :disabled="blocked||loading" @click="load">刷新补强</button><RouterLink :to="{name:'reading-lab'}">查看阅读计划 →</RouterLink></div>
  </details>
 </template>
-<style scoped>.global-reinforcement{padding:10px 0;border-top:1px solid #8883}.global-reinforcement summary{cursor:pointer}.global-reinforcement summary .sub{margin-left:8px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.metrics>div{display:grid;gap:4px;padding:8px;background:#8881;border-radius:6px}.metrics span{font-size:12px}.metrics b{font-size:20px}.reinforcement-skeleton{display:grid;gap:8px}.reinforcement-skeleton span{height:14px;border-radius:4px;background:#8882}.reinforcement-skeleton span:last-child{width:65%}</style>
+<style scoped>.global-reinforcement{padding:10px 0;border-top:1px solid #8883} .joint-plan{display:grid;gap:6px;padding:8px;background:#8881;border-radius:6px}.joint-plan p{margin:0}.global-reinforcement summary{cursor:pointer}.global-reinforcement summary .sub{margin-left:8px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.metrics>div{display:grid;gap:4px;padding:8px;background:#8881;border-radius:6px}.metrics span{font-size:12px}.metrics b{font-size:20px}.reinforcement-skeleton{display:grid;gap:8px}.reinforcement-skeleton span{height:14px;border-radius:4px;background:#8882}.reinforcement-skeleton span:last-child{width:65%}</style>

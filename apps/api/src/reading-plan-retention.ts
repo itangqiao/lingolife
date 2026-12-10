@@ -1,6 +1,6 @@
 import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
-import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,mergeRetentionFailures,type RetentionHit,type Retest,type RetentionMember,type RetentionFailure} from './reading-plan-retention-rules';
+import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,mergeRetentionFailures,type RetentionHit,type Retest,type RetentionMember,type RetentionFailure,jointReviewCandidates} from './reading-plan-retention-rules';
 export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new Date()){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw new BadRequestException('无效阅读计划标识');
  return db.$transaction(async tx=>{
@@ -12,7 +12,8 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
   if(!cohort)return {available:false as const,reason:'legacy' as const};
   const hits=await readRetentionHits(tx,cohort,now);
   const failures=retentionFailures(cohort,hits,now);
-  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:await readReinforcement(tx,cohort,failures,now)};
+  const {summary}=await readReinforcement(tx,cohort,failures,now);
+  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:summary};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
 }
 async function readRetentionHits(tx:Prisma.TransactionClient,cohort:readonly RetentionMember[],now:Date){
@@ -47,7 +48,7 @@ async function readReinforcement(tx:Prisma.TransactionClient,cohort:readonly Ret
      ORDER BY a."createdAt" ASC,a.id ASC LIMIT 1
     ) first ON true
    `):[],
-   failures.length?tx.word.findMany({where:{id:{in:failures.map(f=>f.wordId)}},select:{id:true,text:true,meaning:true}}):[],
+   failures.length?tx.word.findMany({where:{id:{in:failures.map(f=>f.wordId)}},select:{id:true,text:true,meaning:true,mastery:true}}):[],
    failures.length?tx.$queryRaw<{wordId:string;at:Date}[]>(Prisma.sql`
     SELECT v."wordId",latest."createdAt" AS at
     FROM (VALUES ${Prisma.join(failures.map(f=>Prisma.sql`(${f.wordId}::text,${f.lastMiss}::timestamp)`))}) AS v("wordId","lastMiss")
@@ -57,7 +58,9 @@ async function readReinforcement(tx:Prisma.TransactionClient,cohort:readonly Ret
     ) latest ON true
    `):[]
   ]);
- return reinforcementSummary(cohort,failures,retests,words,now,lastReviews);
+ const {pendingIds,eligibleIds,...summary}=reinforcementSummary(cohort,failures,retests,words,now,lastReviews);
+ const known=new Set(words.filter(w=>w.mastery!=='NEW').map(w=>w.id));
+ return {summary,pendingIds,knownEligible:eligibleIds.filter(id=>known.has(id))};
 }
 export const globalReinforcementPlanLimit=10;
 export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Date()){
@@ -81,6 +84,16 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
    groups.push(retentionFailures(cohort,hits,now));
   }
   const failures=mergeRetentionFailures(groups);
-  return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:await readReinforcement(tx,[...members.values()],failures,now)};
+  const {summary,pendingIds,knownEligible}=await readReinforcement(tx,[...members.values()],failures,now);
+  // Joint practice uses known words only, keeping the NEW-word sprint separate.
+  // All pending risk words, including cooling words, are excluded from ordinary review.
+  const excluded=pendingIds.length?Prisma.sql`AND w.id NOT IN (${Prisma.join(pendingIds)})`:Prisma.empty;
+  const ordinary=await tx.$queryRaw<{id:string}[]>(Prisma.sql`
+   SELECT w.id FROM "Word" w LEFT JOIN "ReviewSchedule" s ON s."wordId"=w.id
+   WHERE w.mastery <> 'NEW' AND w.meaning ~ '[^[:space:]]'
+    AND (s."dueAt" IS NULL OR s."dueAt"<=${now}::timestamp) ${excluded}
+   ORDER BY s."dueAt" ASC NULLS LAST,w.id ASC LIMIT 10
+  `);
+  return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:summary,jointReview:jointReviewCandidates(knownEligible,ordinary.map(w=>w.id))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }
