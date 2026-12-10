@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
 import { navigationError } from './navigation-error';
+import { routeLoadingTarget } from './router';
 import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, storyLocation, shouldCheckLeave, needsSharedVocabulary, type Page } from './route-state';
 import { provideVocabulary } from './vocabulary-state';
 import type { PersonalTask } from './personal-daily';
@@ -13,8 +14,12 @@ const route=useRoute(),router=useRouter();
 const view=computed(()=>pageFromName(route.name));
 const {banks,current,refresh,run,loaded,error:sharedError,busy:sharedBusy}=provideVocabulary();
 const waitingForVocabulary=computed(()=>needsSharedVocabulary(route.name)&&!loaded.value);
+const initialRoutePending=computed(()=>route.matched.length===0);
+const skeletonPage=computed(()=>initialRoutePending.value
+  ?pageFromName(routeLoadingTarget.value?.name??router.resolve(router.options.history.location).name??'home')
+  :view.value);
 const skeletonLayout=computed(()=>{
-  switch(view.value){
+  switch(skeletonPage.value){
     case 'home':case 'progress':case 'growth':return 'dashboard';
     case 'words':case 'banks':case 'cms':return 'list';
     case 'sprint':case 'practice':case 'mission':return 'word';
@@ -79,17 +84,21 @@ const panelEvents=computed<Record<string,Function>>(():Record<string,Function>=>
 
 <template>
   <div class="shell">
-    <AppSidebar :active="view" />
-    <aside v-if="navigationError" class="route-error panel" role="alert"><h2>页面加载失败</h2><p>{{navigationError}}</p><div class="row"><button type="button" @click="reloadPage">重新加载</button><button type="button" class="quiet" @click="navigationError=''">关闭提示</button></div></aside>
-    <main v-if="waitingForVocabulary" data-route-loading><section v-if="sharedError" class="panel" role="alert"><h2>学习数据加载失败</h2><p>{{sharedError}}</p><button type="button" :disabled="sharedBusy" @click="retryVocabulary">重新读取</button></section><LoadingSkeleton v-else :layout="skeletonLayout" page /></main>
+    <AppSidebar :active="skeletonPage" />
+    <aside v-if="navigationError&&!initialRoutePending" class="route-error panel" role="alert"><h2>页面加载失败</h2><p>{{navigationError}}</p><div class="row"><button type="button" @click="reloadPage">重新加载</button><button type="button" class="quiet" @click="navigationError=''">关闭提示</button></div></aside>
+    <main v-if="initialRoutePending" data-route-loading><section v-if="navigationError" class="panel" role="alert"><h2>页面加载失败</h2><p>{{navigationError}}</p><button type="button" @click="reloadPage">重新加载</button></section><LoadingSkeleton v-else :layout="skeletonLayout" page /></main>
+    <main v-else-if="waitingForVocabulary" data-route-loading><section v-if="sharedError" class="panel" role="alert"><h2>学习数据加载失败</h2><p>{{sharedError}}</p><button type="button" :disabled="sharedBusy" @click="retryVocabulary">重新读取</button></section><LoadingSkeleton v-else :layout="skeletonLayout" page /></main>
+    <div v-if="routeLoadingTarget&&!initialRoutePending&&!waitingForVocabulary" class="route-transition-skeleton"><LoadingSkeleton layout="lines" :rows="2" label="正在打开页面" /></div>
     <RouterView v-slot="{ Component }">
       <KeepAlive include="BanksPanel">
-        <component v-if="Component&&!waitingForVocabulary" :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
+        <component v-if="Component&&!waitingForVocabulary&&!initialRoutePending" :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
       </KeepAlive>
     </RouterView>
   </div>
 </template>
 
 <style scoped>
+.route-transition-skeleton{position:fixed;right:20px;top:12px;width:clamp(120px,20vw,210px);padding:12px 16px;background:#fff;border:1px solid #e3e7ee;border-radius:10px;box-shadow:0 4px 18px #15223c16;z-index:70;pointer-events:none}
+@media(max-width:800px){.route-transition-skeleton{top:72px;right:12px}}
 .route-error{position:fixed;right:16px;bottom:16px;z-index:1000;max-width:min(420px,calc(100vw - 32px));box-shadow:0 8px 36px #15223c33;overflow-wrap:anywhere}
 </style>

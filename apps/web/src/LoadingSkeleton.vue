@@ -40,7 +40,7 @@ withDefaults(defineProps<{
 .skeleton-content,.skeleton-card,.skeleton-header,.skeleton-bubble{display:grid;gap:12px;min-width:0}
 .page-skeleton{padding-block:8px}
 .skeleton-header{margin-bottom:12px}
-.bone{display:block;min-width:0;height:14px;border-radius:6px;background:var(--bone-color);animation:skeleton-pulse 1.8s ease-in-out infinite}
+.bone{display:block;min-width:0;height:14px;border-radius:6px;background:var(--bone-color);animation:skeleton-pulse 1.8s ease-in-out 160ms infinite}
 .title{width:min(42%,220px);height:26px}.subtitle{width:min(65%,340px)}.short{width:45%}.line{width:100%}.number{width:50%;height:34px}.button{height:38px}.cover{height:clamp(100px,20vw,180px)}
 .skeleton-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .skeleton-card{padding:20px;border:1px solid var(--bone-color);border-radius:12px}
