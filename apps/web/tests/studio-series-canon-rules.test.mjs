@@ -46,3 +46,5 @@ test('batch queue respects existing pictures, target and missing evidence',()=>{
 });
 
 test('scene reference survives normalization and is attached to every scene brief',()=>{const path='/media/story/city.webp';const c=normalizeSeriesCanon({...raw,visual:{style:'',palette:'',setting:'',referenceImage:path}});assert.equal(c.visual.referenceImage,path);assert.deepEqual(buildSeriesImageBrief(c,'One',['A city.'],1).references,[{name:'Scene reference',path}]);assert.throws(()=>normalizeSeriesCanon({...raw,visual:{style:'',palette:'',setting:'',referenceImage:'https://example.com/city.png'}}));});
+
+test('missing file repair remains eligible even when target is already met',()=>{const image={paragraph:0,src:'/media/story/missing.webp',alt:'Cover',caption:''};const rows=auditSeriesCanon(null,[{id:'a',ordinal:0,title:'One',status:'succeeded',original:['First','Second'],originalImages:[image],published:null}]);assert.equal(buildSeriesImageQueue(rows,1).length,0);const queue=buildSeriesImageQueue(rows,1,[image.src]);assert.equal(queue.length,1);assert.equal(queue[0].slot,0);assert.equal(queue[0].replaceSrc,image.src);});

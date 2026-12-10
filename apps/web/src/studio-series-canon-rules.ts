@@ -70,11 +70,13 @@ export function summarizeSeriesImages(rows:readonly CanonAuditRow[]){
  reused:[...usage].filter(([,chapters])=>chapters.size>1).map(([path,chapters])=>({path,chapters:[...chapters].sort((a,b)=>a-b)}))};
 }
 
-export function buildSeriesImageQueue(rows:readonly CanonAuditRow[],target:number){
+export function buildSeriesImageQueue(rows:readonly CanonAuditRow[],target:number,missingPaths:readonly string[]=[] ){
  if(!Number.isInteger(target)||target<1||target>4)throw Error('每章目标配图数应为1至4');
  return [...rows].sort((a,b)=>a.ordinal-b.ordinal).flatMap(r=>{
   if(r.source==='unavailable')return [];
   const images=r.images??[],occupied=new Set(images.map(i=>i.paragraph)),briefs=r.imageBriefs??[];
+  const missing=new Set(missingPaths);
+  const repairs=briefs.flatMap(b=>{const existing=images.find(i=>i.paragraph===b.slot&&missing.has(i.src));return existing?[{...b,replaceSrc:existing.src}]:[]});
   const available=briefs.filter(b=>!occupied.has(b.slot));
   // Cover first; then distribute proposed locations across the remaining article.
   const selected:typeof available=[];
@@ -88,6 +90,6 @@ export function buildSeriesImageQueue(rows:readonly CanonAuditRow[],target:numbe
    })[0];
    if(!next)break;selected.push(next);
   }
-  return selected.sort((a,b)=>a.slot-b.slot).map(b=>({id:r.id,ordinal:r.ordinal,title:r.title,source:r.source,...b}));
+  return [...repairs,...selected.map(b=>({...b,replaceSrc:undefined}))].sort((a,b)=>a.slot-b.slot).map(b=>({id:r.id,ordinal:r.ordinal,title:r.title,source:r.source,...b}));
  });
 }
