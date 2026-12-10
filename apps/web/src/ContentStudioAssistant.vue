@@ -7,6 +7,7 @@ import StudioReadingEditor from './StudioReadingEditor.vue';
 import StudioReadingDiscovery from './StudioReadingDiscovery.vue';
 import StudioExerciseEditor from './StudioExerciseEditor.vue';
 import StudioExerciseRevisions from './StudioExerciseRevisions.vue';
+import {applySeriesImageBatch,type SeriesImageBatch} from './studio-series-image-apply';
 import StudioBatchProduction from './StudioBatchProduction.vue';
 import StudioTargetPlanner from './StudioTargetPlanner.vue';
 import StudioReadingFeedback from './StudioReadingFeedback.vue';
@@ -128,6 +129,7 @@ const locked=computed(()=>props.disabled||busy.value||handoffBusy.value||backupB
 function targetStatus(value:boolean){targetBusy.value=value;emit('busy',value)}
 function applyTargetPlan(instruction:string){if(locked.value)return;const next=[draft.value.trim(),instruction].filter(Boolean).join('\n\n');if(next.length>3000){error.value='目标词指令超过3000字符，请减少选择或整理原指令。';return}draft.value=next;changed();void nextTick(()=>input.value?.focus())}
 function batchStatus(value:boolean){batchBusy.value=value;emit('busy',value)}
+function applySeriesImages(batch:SeriesImageBatch){if(locked.value||assetDirty.value||editingAsset.value)throw Error('请先保存并关闭当前候选编辑');const next=applySeriesImageBatch(library.value,batch,new Date().toISOString());if(!persistLibrary(next))throw Error(libraryError.value||'保存失败');libraryNotice.value='批量配图候选修订已保存，请逐篇审核出版';changed()}
 function archiveGenerated(task:BatchResult){try{const next=archiveBatchResult(library.value,task);if(next===library.value)return true;if(!persistLibrary(next))return false;libraryNotice.value='批量生产候选已归档';changed();return true}catch(e){libraryError.value=e instanceof Error?e.message:'归档失败';return false}}
 function backupStatus(value:boolean){backupBusy.value=value;emit('busy',value)}
 function applyBackup(next:ReturnType<typeof emptyStudioLibrary>,source:string){
@@ -176,7 +178,7 @@ async function copyCandidate(text:string){
 <section class="panel studio-assistant" aria-label="AI 内容创作助手">
  <div class="section-title"><div><h2>AI 内容创作助手</h2><p class="sub">独立创作对话 · 候选内容需人工审核</p></div><button type="button" class="quiet" :disabled="locked" @click="reset">新创作</button></div>
  <div v-if="productionBrief" class="row"><button type="button" class="quiet" :disabled="locked||!!turns.length||structuredFormDirty||handoff!==null" @click="applyProductionBrief">载入当前生产任务指令</button><p class="sub">{{turns.length?'已有创作对话，请先保存或复制候选并开启新创作。':'可先检查并编辑指令，确认发送后才调用模型。'}}</p></div>
- <StudioBatchProduction :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :archive="archiveGenerated" @busy="batchStatus" @open-asset="openCatalogAsset"/>
+ <StudioBatchProduction :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :candidate-assets="library.assets" :archive="archiveGenerated" :apply-images="applySeriesImages" @busy="batchStatus" @open-asset="openCatalogAsset"/>
  <section class="creation-library" aria-label="创作资料库">
   <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession()">保存创作</button><button v-if="sessionDiverged" type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession(true)">另存副本</button><button type="button" class="quiet" @click="historyOpen=!historyOpen" :disabled="locked||structuredFormDirty" :aria-expanded="historyOpen">{{historyOpen?'收起资料库':'打开资料库'}}</button></div></div>
   <p v-if="libraryError" class="error" role="alert">{{libraryError}}</p><p v-if="libraryNotice" class="sub" role="status">{{libraryNotice}}</p>
