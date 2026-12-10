@@ -205,12 +205,13 @@ export class AppController {
     if(dto.documentId&&!document)throw new NotFoundException('阅读材料不存在');
     const text=document?.text||sampleReading;
     if(dto.offset>=text.length||!matchVocabulary(text.slice(dto.offset,dto.offset+4000),word.text))throw new BadRequestException('当前阅读段落未匹配此词');
-    const day=new Date().toISOString().slice(0,10);
+    const now=new Date(),day=now.toISOString().slice(0,10);
+    const source=document?{readingDocumentId:document.id,readingBaselineMastery:word.mastery,readingBaselineHasMeaning:!!word.meaning.trim()}:{};
     const id=encounterId(['reading',dto.documentId||'sample',dto.offset,dto.wordId,dto.kind,day]);
     if(dto.kind==='reading_understood'){
       const lookupId=encounterId(['reading',dto.documentId||'sample',dto.offset,dto.wordId,'reading_lookup',day]);
-      await this.db.vocabularyEncounter.createMany({data:[{id:lookupId,wordId:dto.wordId,kind:'reading_lookup'},{id,wordId:dto.wordId,kind:dto.kind}],skipDuplicates:true});
-    }else await this.db.vocabularyEncounter.createMany({data:[{id,wordId:dto.wordId,kind:dto.kind}],skipDuplicates:true});
+      await this.db.vocabularyEncounter.createMany({data:[{id:lookupId,wordId:dto.wordId,kind:'reading_lookup',createdAt:now,...source},{id,wordId:dto.wordId,kind:dto.kind,createdAt:now,...source}],skipDuplicates:true});
+    }else await this.db.vocabularyEncounter.createMany({data:[{id,wordId:dto.wordId,kind:dto.kind,createdAt:now,...source}],skipDuplicates:true});
     return {ok:true};
   }
   @Get('practice') async practice() {

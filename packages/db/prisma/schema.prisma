@@ -155,7 +155,11 @@ model VocabularyEncounter {
   id String @id
   wordId String
   kind String
+  readingDocumentId String?
+  readingBaselineMastery Mastery?
+  readingBaselineHasMeaning Boolean?
   createdAt DateTime @default(now())
+  @@index([readingDocumentId,createdAt])
   word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
   @@index([wordId, createdAt])
   @@index([kind])
