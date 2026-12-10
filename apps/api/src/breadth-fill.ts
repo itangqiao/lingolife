@@ -3,16 +3,22 @@ import {Prisma,PrismaClient} from '@prisma/client';
 import {blankFill,dictionaryFill,fillFields,type FillValues} from './breadth-fill-rules';
 const wordSelect={id:true,text:true,normalized:true,mastery:true,meaning:true,part:true,phonetic:true} satisfies Prisma.WordSelect;
 const refSelect={normalized:true,snapshotId:true,translation:true,part:true,phonetic:true,snapshot:{select:{sourceUrl:true,attribution:true}}} satisfies Prisma.DictionaryEntryReferenceSelect;
-export async function readBreadthFill(db:PrismaClient,rawPage:unknown=1,now=new Date()){
+export async function readBreadthFill(db:PrismaClient,rawPage:unknown=1,now=new Date(),scope?:{snapshotId:unknown;band:unknown}){
  const page=Number(rawPage);
  if(!Number.isSafeInteger(page)||page<1||page>1000)throw new BadRequestException('无效补全页码');
+ const scoped=scope&&(scope.snapshotId!==undefined||scope.band!==undefined);
+ const band=Number(scope?.band);
+ if(scoped&&(typeof scope?.snapshotId!=='string'||!scope.snapshotId||scope.snapshotId.length>128||!Number.isInteger(band)||band<1||band>10))throw new BadRequestException('无效词频补全范围');
  return db.$transaction(async tx=>{
+  const selected=scoped?await tx.vocabularyFrequencySnapshot.findUnique({where:{id:scope!.snapshotId as string},select:{unit:true,entries:{where:{rank:{gte:(band-1)*1000+1,lte:band*1000}},select:{lexemeKey:true,rank:true}}}}):null;
+  if(scoped&&selected?.unit!=='lemma')throw new BadRequestException('请选择书面词头快照');
+  const wordWhere:Prisma.WordWhereInput={mastery:'NEW',meaning:'',...(selected?{normalized:{in:selected.entries.map(e=>e.lexemeKey)}}:{})};
   const [words,lookupRows,snapshot]=await Promise.all([
-   tx.word.findMany({where:{mastery:'NEW',meaning:''},select:wordSelect}),
-   tx.vocabularyEncounter.groupBy({by:['wordId'],where:{word:{mastery:'NEW',meaning:''},kind:{in:['reading_lookup','story_lookup']},createdAt:{gte:new Date(now.getTime()-30*86400000),lte:now}},_count:{_all:true}}),
+   tx.word.findMany({where:wordWhere,select:wordSelect}),
+   tx.vocabularyEncounter.groupBy({by:['wordId'],where:{word:wordWhere,kind:{in:['reading_lookup','story_lookup']},createdAt:{gte:new Date(now.getTime()-30*86400000),lte:now}},_count:{_all:true}}),
    tx.vocabularyFrequencySnapshot.findFirst({where:{unit:'lemma',sourceKey:'lingevo-oanc-written'},orderBy:[{importedAt:'desc'},{id:'asc'}],select:{entries:{where:{rank:{lte:10000}},select:{lexemeKey:true,rank:true}}}})
   ]);
-  const rank=new Map((snapshot?.entries??[]).map(e=>[e.lexemeKey,e.rank])),lookups=new Map(lookupRows.map(e=>[e.wordId,e._count._all]));
+  const rank=new Map((selected?.entries??snapshot?.entries??[]).map(e=>[e.lexemeKey,e.rank])),lookups=new Map(lookupRows.map(e=>[e.wordId,e._count._all]));
   const sorted=words.map(w=>({...w,rank:rank.get(w.normalized)??null,lookups:lookups.get(w.id)??0})).sort((a,b)=>b.lookups-a.lookups||(a.rank??Infinity)-(b.rank??Infinity)||a.text.localeCompare(b.text)||a.id.localeCompare(b.id));
   const rows=sorted.slice((page-1)*30,page*30);
   const refs=await tx.dictionaryEntryReference.findMany({where:{normalized:{in:rows.map(w=>w.normalized)}},orderBy:[{snapshot:{importedAt:'desc'}},{snapshotId:'asc'}],distinct:['normalized'],select:refSelect});

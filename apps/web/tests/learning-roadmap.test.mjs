@@ -5,10 +5,10 @@ const plan={left:40,reviewTarget:10,newTarget:30,due:10,fresh:100,cooling:5,miss
 const band=(band,due,ready)=>({band,start:(band-1)*1000+1,end:band*1000,total:1000,due,ready,missingMeaning:0,unrecorded:0});
 const map={snapshotId:'s',bands:[band(1,0,22),band(2,4,10)]};
 const exams=[{key:'exam:雅思',label:'雅思',fresh:100,total:500,unavailable:0},{key:'exam:both',label:'共同词汇',fresh:5,total:50,unavailable:0}];
-test('review precedes fresh, frequency prefers due and shared exam membership',()=>{
+test('one shared daily batch, frequency prefers due and shared exam membership',()=>{
  const r=learningRoadmap(plan,2300,map,exams,{completed:1,skills:[{focus:'detail',correct:1,total:3}]});
- assert.equal(r.primary.kind,'review');assert.equal(r.primary.count,10);assert.equal(r.next.goal,3000);
- assert.deepEqual(r.alternatives.map(t=>t.kind),['fresh','frequency','exam','fill','import','reading']);
+ assert.equal(r.primary.kind,'batch');assert.equal(r.primary.count,40);assert.equal(r.primary.due,10);assert.equal(r.primary.fresh,30);assert.equal(r.next.goal,3000);
+ assert.deepEqual(r.alternatives.map(t=>t.kind),['frequency','exam','fill','import','reading']);
  assert.deepEqual(r.alternatives.find(t=>t.kind==='frequency').query,{snapshot:'s',band:'2'});
  assert.equal(r.alternatives.find(t=>t.kind==='exam').query.source,'exam:both');
 });
