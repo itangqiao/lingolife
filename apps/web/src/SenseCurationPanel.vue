@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudioPagination from './StudioPagination.vue';
 import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { draftCacheChanged, updateCurrentDraft, draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, selectedDraftRows, deselectDraftAt, type DraftEntry } from './curation-drafts';
@@ -420,7 +421,7 @@ async function save(){
       </article>
       </fieldset>
       <div v-if="result" class="curation-footer">
-        <div class="row"><button class="quiet" type="button" :disabled="loading||saving||page===1" @click="changePage(page-1)">上一页</button><span class="sub">第 {{page}} / {{pageCount}} 页 · 当前匹配 {{result.matchedTotal}} 词 · 每页 {{limit}} 词</span><button class="quiet" type="button" :disabled="loading||saving||page===pageCount" @click="changePage(page+1)">下一页</button></div>
+        <StudioPagination :page="page" :pages="pageCount" :total="result.matchedTotal" :disabled="loading||saving" @change="changePage"/><p class="sub">每页 {{limit}} 词</p>
         <div class="row"><span class="sub">全词库已选择 {{selectedItems.length}} / {{batchLimit}} 条 · 本页 {{pageSelected}} 条 · 已检测无效或重复 {{invalidCount}} 条</span><button type="button" class="quiet" :disabled="loading||saving||!selectedItems.length" @click="clearBankSelection">取消跨页选择</button><button type="button" :disabled="!canSave" @click="openPreview">预览跨页批量保存</button></div>
       </div>
       <section v-if="previewOpen" class="curation-preview" aria-labelledby="curation-preview-title">
