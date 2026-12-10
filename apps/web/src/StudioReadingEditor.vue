@@ -1,0 +1,61 @@
+<script setup lang="ts">
+import {computed,ref,watch} from 'vue';
+import StudioReadingAudit,{type ReadingAudit} from './StudioReadingAudit.vue';
+import {reviewStudioCandidate,readingCandidateIssues,readingWordCount,removeReadingDistractor,type Candidate} from './studio-candidate';
+import type {CreationLevel} from './studio-library';
+const props=defineProps<{assetId:string;raw:string;level:CreationLevel;saved:boolean;disabled:boolean}>();
+const emit=defineEmits<{updateRaw:[raw:string];busy:[value:boolean];dirty:[value:boolean]}>();
+const form=ref<Candidate|null>(null),error=ref(''),notice=ref(''),busy=ref(false),confirmed=ref(false),published=ref<string|null>(null);
+const audit=ref<ReadingAudit|null>(null);
+const source= computed(()=>reviewStudioCandidate(props.raw,'reading',props.level));
+const fingerprint=computed(()=>form.value?JSON.stringify(form.value):'');
+const clean=computed(()=>reviewStudioCandidate(fingerprint.value,'reading',props.level));
+const issues=computed(()=>[...clean.value.issues,...(clean.value.candidate?readingCandidateIssues(clean.value.candidate):[])]);
+const synced=computed(()=>!!source.value.candidate&&fingerprint.value===JSON.stringify(source.value.candidate));
+const formDirty=computed(()=>!!form.value&&!synced.value);
+watch(formDirty,value=>emit('dirty',value),{immediate:true,flush:'sync'});
+const locked=computed(()=>props.disabled||busy.value);
+watch(()=>[props.assetId,props.raw,props.level],()=>{form.value=source.value.candidate?JSON.parse(JSON.stringify(source.value.candidate)):null;audit.value=null;confirmed.value=false;published.value=null;error.value='';notice.value='';},{immediate:true});
+watch(fingerprint,()=>{audit.value=null;confirmed.value=false;published.value=null;},{flush:'sync'});
+function initialize(){if(locked.value)return;if(props.raw.trim()&&!window.confirm('创建空白结构化阅读候选？原始模型回复保持不变。'))return;form.value={format:1,mode:'reading',level:props.level,title:'',paragraphs:['',''],vocabulary:[{text:'',meaning:''}],mainIdea:'',questions:[{prompt:'',options:['',''],answer:0,explanation:''},{prompt:'',options:['',''],answer:0,explanation:''}]}}
+function apply(){if(locked.value||!form.value||issues.value.length)return;form.value=clean.value.candidate;emit('updateRaw',JSON.stringify(form.value));notice.value='已更新上方候选正文，请保存修订。'}
+function discardForm(){if(locked.value||!window.confirm('放弃未应用的字段修改？'))return;form.value=source.value.candidate?JSON.parse(JSON.stringify(source.value.candidate)):null}
+async function run(path:'audit'|'publish'){
+ if(locked.value||!props.saved||!synced.value||!clean.value.candidate||path==='publish'&&issues.value.length)return;
+ if(path==='publish'&&(!confirmed.value||!audit.value||!window.confirm('将这份已保存阅读候选发布为独立阅读材料？原有文章和进度保留。')) )return;
+ busy.value=true;emit('busy',true);error.value='';notice.value='';
+ if(path==='audit'){audit.value=null;confirmed.value=false}
+ const snapshot=JSON.stringify([props.assetId,props.raw,props.level]);
+ try{
+  const response=await fetch('/api/cms/story/reading/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},body:JSON.stringify({assetId:props.assetId,raw:props.raw,level:props.level,confirmed:confirmed.value})});
+  const body=await response.json();if(!response.ok)throw Error(Array.isArray(body.message)?body.message.join('；'):body.message||'操作失败');
+  if(snapshot!==JSON.stringify([props.assetId,props.raw,props.level]))return;
+  if(path==='audit'){audit.value=body;confirmed.value=false}
+  else{published.value=body.documentId;notice.value=body.unchanged?'相同候选已发布，复用原阅读材料。':'已发布到阅读材料库。'}
+ }catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false;emit('busy',false)}
+}
+</script>
+<template>
+<section class="structured-reading">
+ <h3>结构化阅读编辑器</h3><p class="sub">分段编辑、目标词核对与理解题设置。应用字段后保存候选修订，再扫描及发布。</p>
+ <template v-if="form">
+  <label>英文标题<input v-model="form.title" maxlength="120" :disabled="locked"></label>
+  <div class="row"><strong>正文段落</strong><span class="sub">{{readingWordCount(form)}} 词次</span><button type="button" class="quiet" :disabled="locked||form.paragraphs!.length>=12" @click="form.paragraphs!.push('')">添加段落</button></div>
+  <div v-for="(_,i) in form.paragraphs" :key="i" class="edit-row"><label>段落 {{i+1}}<textarea v-model="form.paragraphs![i]" rows="4" maxlength="4000" :disabled="locked"></textarea></label><button type="button" class="quiet" :disabled="locked||form.paragraphs!.length<=2" @click="form.paragraphs!.splice(i,1)">移除</button></div>
+  <label>文章主旨<textarea v-model="form.mainIdea" rows="2" maxlength="1000" :disabled="locked"></textarea></label>
+  <div class="row"><strong>目标词汇</strong><button type="button" class="quiet" :disabled="locked||form.vocabulary!.length>=20" @click="form.vocabulary!.push({text:'',meaning:''})">添加词汇</button></div>
+  <div v-for="(v,i) in form.vocabulary" :key="i" class="word-row"><input v-model="v.text" aria-label="英文词汇" maxlength="200" :disabled="locked"><input v-model="v.meaning" aria-label="中文释义" maxlength="1000" :disabled="locked"><button type="button" class="quiet" :disabled="locked||form.vocabulary!.length<=1" @click="form.vocabulary!.splice(i,1)">移除</button></div>
+  <div class="row"><strong>理解题</strong><button type="button" class="quiet" :disabled="locked||form.questions.length>=12" @click="form.questions.push({prompt:'',options:['',''],answer:0,explanation:''})">添加题目</button></div>
+  <article v-for="(q,i) in form.questions" :key="i" class="edit-row"><label>题目 {{i+1}}<input v-model="q.prompt" maxlength="1000" :disabled="locked"></label><div v-for="(_,j) in q.options" :key="j" class="word-row"><input v-model="q.options[j]" :aria-label="'选项 '+(j+1)" maxlength="500" :disabled="locked"><button type="button" class="quiet" :disabled="locked||q.options.length<=2||j===q.answer" @click="removeReadingDistractor(q,j)">移除选项</button></div><div class="row"><button type="button" class="quiet" :disabled="locked||q.options.length>=5" @click="q.options.push('')">添加选项</button><label>正确答案<select v-model.number="q.answer" :disabled="locked"><option v-for="(_,j) in q.options" :key="j" :value="j">{{j+1}}</option></select></label><button type="button" class="quiet" :disabled="locked||form.questions.length<=2" @click="form.questions.splice(i,1)">移除题目</button></div><label>解析<textarea v-model="q.explanation" rows="2" maxlength="2000" :disabled="locked"></textarea></label></article>
+  <p v-for="issue in issues" :key="issue" class="sub">{{issue}}</p>
+  <div class="row"><button type="button" :disabled="locked||synced||!!issues.length" @click="apply">应用字段到候选正文</button><button v-if="formDirty" type="button" class="quiet" :disabled="locked" @click="discardForm">放弃字段修改</button><button type="button" class="quiet" :disabled="locked||!saved||!synced||!clean.candidate" @click="run('audit')">质量与难度扫描</button></div>
+  <p v-if="!saved||!synced" class="sub">先应用字段并保存候选修订。</p>
+  <template v-if="audit"><StudioReadingAudit :audit="audit"/><label class="review-check"><input v-model="confirmed" type="checkbox" :disabled="locked"> 已核对正文、目标等级、目标词和正确答案</label><button type="button" :disabled="locked||!confirmed||!saved||!synced||!!issues.length" @click="run('publish')">发布为阅读材料</button></template>
+ </template>
+ <template v-else><p class="sub">候选 JSON 尚未通过结构检查，可在上方修订原文或创建空白结构。</p><button type="button" class="quiet" :disabled="locked" @click="initialize">创建空白阅读结构</button></template>
+ <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="sub" role="status">{{notice}}</p><RouterLink v-if="published" :to="{name:'reading',query:{document:published}}">打开已发布阅读材料 →</RouterLink>
+</section>
+</template>
+<style scoped>
+.structured-reading{border:1px solid #9994;border-radius:8px;padding:12px;margin-top:12px}.edit-row{border-top:1px solid #9994;padding:10px 0}.word-row{display:flex;gap:8px;margin:6px 0;align-items:center}.word-row input{flex:1;min-width:0}.word-row button{flex:none}.review-check{display:flex!important;gap:8px;align-items:center}.review-check input{width:auto!important}.structured-reading .row{flex-wrap:wrap}@media(max-width:600px){.word-row{flex-wrap:wrap}}
+</style>

@@ -19,7 +19,7 @@ test('reject blank, oversized, loading and duplicate submissions',()=>{
  assert.equal(needsChatLeaveConfirmation(' ',false),false);
 });
 test('content navigation has stable sections and preview belongs to editor',()=>{
- assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','search','banks','dictionary','edit','training','assets','relations','production','cards','assistant','import','batch','lifecycle','quality','coverage','usage','efficiency','health']);
+ assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','catalog','search','banks','dictionary','edit','training','assets','relations','production','cards','assistant','import','batch','lifecycle','quality','coverage','usage','efficiency','health']);
  assert.equal(studioSection('preview'),'edit');
  assert.equal(studioSection('quality'),'quality');
 });
@@ -51,7 +51,7 @@ test('batch card production belongs to production and review, not study links',(
 
 test('grouped navigation resolves cross-module destinations and keeps every page unique',()=>{
  const ids=studioGroups.flatMap(g=>g.items.map(i=>i.id));
- assert.equal(new Set(ids).size,19);
+ assert.equal(new Set(ids).size,20);
  assert.deepEqual(studioGroups.map(g=>g.title),['总览','内容资源','生产与审核','分析与治理']);
  assert.equal(studioGroupFor('preview').title,'内容资源');
  assert.equal(studioPageLabel('preview'),'阅读与故事');

@@ -48,6 +48,9 @@ function start(){void run(async()=>{
 function submit(){void run(async()=>{if(!task.value||!answer.value.trim()||result.value)return;pending.value ||= answer.value.trim();result.value=await request<Result>('/'+encodeURIComponent(task.value.id)+'/answer',{response:pending.value});pending.value='';historyOpen.value=false})}
 function closeTask(){if(!busy.value&&(!task.value||result.value||window.confirm('退出未提交的表达任务？'))){task.value=null;result.value=null;pending.value='';answer.value=''}}
 function loadHistory(){void run(async()=>{const params=new URLSearchParams({mode:mode.value,support:support.value,...(props.bankId?{bankId:props.bankId}:{})});entries.value=(await request<{items:Entry[]}>('/history?'+params)).items;historyOpen.value=true})}
+function hasUnsavedWork(){return busy.value||!!pending.value||!!(task.value&&!result.value&&answer.value.trim())}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开未保存的综合表达？'))}
+defineExpose({hasUnsavedWork,allowLeave});
 </script>
 <template>
  <section class="composition">

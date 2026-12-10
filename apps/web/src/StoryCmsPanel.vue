@@ -2,6 +2,7 @@
 import './studio-ui.css';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ContentStudioAssistant from './ContentStudioAssistant.vue';
+import StudioContentCatalog from './StudioContentCatalog.vue';
 import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
@@ -52,12 +53,13 @@ type ProfileAudit={total:number;atOrBelow:number;above:number;ambiguous:number;u
 type DictionaryPage={total:number;page:number;pageSize:number;banks:{id:string;name:string}[];profileSources:ProfileSource[];rows:Dictionary[]};
 const connected=ref(false),busy=ref(false),error=ref(''),message=ref(''),catalog=ref<Catalog|null>(null),detail=ref<Detail|null>(null),chapter=ref<Chapter|null>(null),snapshot=ref(''),level=ref<Level>('A2'),search=ref(''),tab=ref<StudioTab>('overview'),importText=ref(''),dictionary=ref<Dictionary[]>([]),dictSearch=ref('');
 const dictionaryPage=ref(1),dictionaryTotal=ref(0),dictionaryPageSize=ref(50),dictionaryBanks=ref<{id:string;name:string}[]>([]),dictBank=ref(''),dictLevel=ref(''),dictStatus=ref(''),dictProfileLevel=ref(''),profileSources=ref<ProfileSource[]>([]),profileAudit=ref<ProfileAudit|null>(null),profileSnapshot=ref(''),learnerAudit=ref<LearnerEvidence|null>(null);
-const assistantBusy=ref(false),assistantDirty=ref(false);
+const assistantBusy=ref(false),assistantDirty=ref(false),catalogBusy=ref(false),catalogDirty=ref(false);
+const assistantPanel=ref<InstanceType<typeof ContentStudioAssistant>|null>(null);
 const vocabulary=useVocabulary();
 const {banks:cardBanks,current:currentCardBank,loaded:cardBanksLoaded}=vocabulary;
 const cardBankId=ref<string|null>(null),cardPanel=ref<InstanceType<typeof SenseCurationPanel>|null>(null);
 const batchBusy=ref(false),lifecycleBusy=ref(false),productionBusy=ref(false),governanceBusy=ref(false);
-const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value);
+const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||catalogBusy.value);
 function refreshCardVocabulary(){void vocabulary.run(vocabulary.refresh)}
 const senseDraft=ref<{lexemeKey:string;text:string;meaning:string;cefr:string;evidence:string;source:string;confirmed:boolean}|null>(null);
 function beginSense(w:Dictionary,s?:Dictionary['senses'][number]){
@@ -124,9 +126,10 @@ const draftTasks=computed(()=>recentStudioDrafts(catalog.value?.chapters||[]));
 const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>isActionableStudioDraft(c.latest)).length??0}));
 const isNew=computed(()=>detail.value?.latestId===null);
 const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt&&detail.value.selected.reviewState!=='archived');
-function allowLeave(){return !busy.value&&!assistantBusy.value&&!batchBusy.value&&!lifecycleBusy.value&&!productionBusy.value&&!governanceBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
-defineExpose({allowLeave});
-function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value){e.preventDefault();e.returnValue=''}}
+function allowLeave(){return !busy.value&&!assistantBusy.value&&!cardLocked.value&&!catalogBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value&&!catalogDirty.value)||window.confirm('离开会放弃尚未保存的编辑、创作对话或审核记录，继续？'))}
+function hasUnsavedWork(){return busy.value||assistantBusy.value||catalogBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||dirty.value||!!senseDraft.value||assistantDirty.value||catalogDirty.value||!!cardPanel.value?.hasUnsavedWork()}
+defineExpose({allowLeave,hasUnsavedWork});
+function beforeUnload(e:BeforeUnloadEvent){if(hasUnsavedWork()){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  let data;try{data=await r.json()}catch{throw Error('内容服务不可用')}
@@ -208,6 +211,10 @@ function openBankDictionary(id:string){
  changeTab('dictionary');
 }
 function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
+function refreshCatalogSources(){assistantPanel.value?.refreshCatalogAssets();void run(refresh)}
+function openCatalogCandidate(id:string){if(assistantPanel.value?.openCatalogAsset(id))changeTab('assistant')}
+function openCatalogChapter(id:string,version?:number){const target=catalog.value?.chapters.find(c=>c.id===id);if(!target||!allowLeave())return;const revision=target.latest?.version===version?target.latest:target.published?.version===version?target.published:null;if(!revision){message.value='章节版本已变化，请刷新目录。';return}void run(async()=>{await load(id,revision.id);level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''})}
+function openAiCards(id:string,count:number){openBankCards(id);message.value='已加入 '+count+' 条 AI 候选本机草稿，请在批量建卡中进行质量预检与正式保存。'}
 const training=ref<TrainingCatalog|null>(null),trainingTarget=ref<{id:string;module:string}|null>(null),exactLexeme=ref('');
 const globalResult=ref<SearchResult|null>(null),relationReport=ref<RelationReport|null>(null);
 function findRelations(q:string){void run(async()=>{relationReport.value=await api<RelationReport>('/relations?'+new URLSearchParams({q}).toString())})}
@@ -260,9 +267,11 @@ function openSearchHit(hit:SearchHit){
 }
 function loadTraining(){void run(async()=>{training.value=await api<TrainingCatalog>('/training')})}
 function changeTab(value:typeof tab.value){
- if(assistantBusy.value||busy.value||cardLocked.value)return;
+ if(assistantBusy.value||busy.value||cardLocked.value||catalogBusy.value)return;
+ if(tab.value==='catalog'&&value!=='catalog'&&catalogDirty.value&&!window.confirm('离开会放弃未保存的审核修改，继续？'))return;
+ if(value!=='catalog')catalogDirty.value=false;
  if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
- if(value==='cards'&&tab.value!=='cards'&&!cardBanksLoaded.value)refreshCardVocabulary();
+ if((value==='cards'||value==='catalog'||value==='assistant')&&!cardBanksLoaded.value)refreshCardVocabulary();
  tab.value=value;
  if(value==='dictionary')loadDictionary();
  if(value==='quality')loadQuality();
@@ -288,14 +297,15 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 </script>
 <template>
 <main class="cms">
- <header class="studio-header"><div><h1>内容管理台</h1><p class="sub">资源管理 · 内容生产 · 审核与治理</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="run(refresh)">刷新目录</button></header>
+ <header class="studio-header"><div><h1>内容管理台</h1><p class="sub">资源管理 · 内容生产 · 审核与治理</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked||catalogBusy" @click="run(refresh)">刷新目录</button></header>
  <p v-if="error" class="notice error" role="alert">{{error}}</p><p v-if="message" class="notice" role="status">{{message}}</p>
  <section v-if="!connected" class="panel login"><p class="sub">{{busy?'正在打开内容工作台…':'工作台暂时无法连接，请检查本地服务。'}}</p><button v-if="!busy" class="quiet" @click="connect">重试</button></section>
  <template v-else>
- <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked" @navigate="changeTab"/>
+ <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked||catalogBusy" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
  <section v-if="activeProductionTask&&['assistant','edit','preview'].includes(tab)" class="panel"><div class="section-title"><div><strong>当前生产任务 · {{activeProductionTask.snapshot.title}}</strong><p class="sub">{{activeProductionTask.snapshot.detail}}</p></div><div class="row"><button type="button" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="changeTab('production')">返回生产计划</button><button type="button" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="activeProductionTask=null;productionNote=''">结束当前任务上下文</button></div></div><template v-if="(tab==='edit'||tab==='preview')&&detail?.selected.id"><p class="sub">关联当前已保存版本：{{detail.selected.id}} · {{detail.selected.publishedAt?'已发布':'草稿'}}；关联为人工记录，保留原版本。</p><textarea v-model="productionNote" maxlength="2000" rows="2" placeholder="说明此版本如何对应生产任务" :disabled="busy||dirty"/><button type="button" :disabled="busy||dirty||!productionNote.trim()||!['planned','in-progress'].includes(activeProductionTask.state)" @click="attachProductionStory">关联故事版本</button></template></section>
- <ContentStudioAssistant v-show="tab==='assistant'" :production-brief="productionBrief" :disabled="busy" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab"/>
+ <ContentStudioAssistant ref="assistantPanel" v-show="tab==='assistant'" :production-brief="productionBrief" :disabled="busy" :banks="cardBanks" :current-bank-id="currentCardBank" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab" @cards="openAiCards" @refresh-banks="refreshCardVocabulary"/>
+ <StudioContentCatalog v-if="tab==='catalog'" :assets="assistantPanel?.catalogAssets||[]" :local-issue="assistantPanel?.catalogIssue||''" :chapters="catalog?.chapters||[]" :banks="cardBanks" :disabled="busy||assistantBusy||cardLocked" @busy="catalogBusy=$event" @dirty="catalogDirty=$event" @candidate="openCatalogCandidate" @bank="openBankCards" @chapter="openCatalogChapter" @refresh="refreshCatalogSources"/>
  <ContentStudioRelations v-show="tab==='relations'" :report="relationReport" :busy="busy||assistantBusy||cardLocked" @search="findRelations" @open="openRelation"/>
  <ContentStudioSearch v-show="tab==='search'" :result="globalResult" :busy="busy||assistantBusy||cardLocked" @search="executeSearch" @open="openSearchHit"/>
  <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy||assistantBusy||cardLocked" :draft-tasks="draftTasks" @navigate="changeTab" @browse="browseChapters" @open-chapter="editQualityChapter"/>

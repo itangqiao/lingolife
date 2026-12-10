@@ -105,3 +105,7 @@ CEFR 词表参考数据：迁移并生成 Prisma 客户端后运行 `npm run pro
 ### 前端路由
 
 数据库版使用 Vue Router 4 的 HTML5 History 模式。各学习模块具有独立 URL，可刷新、直接访问及使用浏览器前进/后退；练习与故事入口的初始上下文通过查询参数传递。Vite 开发服务器提供 SPA fallback。后续静态部署须将非文件前端路径回退至 `index.html`，保持 `/api`、`/prototype` 与真实静态资源的转发和 404 行为独立。App 仅维护侧栏、路由守卫和共享词汇状态，路由按需加载各学习面板；目标词库的编辑与筛选状态在模块切换时通过 KeepAlive 保留，Excel 解析库仅在选择 Excel 文件时加载。
+
+英语人生支持 `/story`、`/story/reading`、`/story/review`、`/story/listening`、`/story/topics`、`/story/usage`、`/story/role`、`/story/world`、`/story/missions`；查询参数 `level`、`chapter`、`sense` 保存入口上下文。旧的 `?destination=` 链接仍可访问。词库 URL 保存范围、星级、搜索、词性、资料完整度与页码；筛选使用 replace 更新当前历史项，返回/前进恢复对应地址，直接进入无参数词库时使用默认筛选。仅编辑草稿保留在会话缓存内，刷新不恢复未保存的表单。路由加载异常显示重载入口。
+
+万词速览 `/vocabulary/sprint`、信息获取训练 `/stories/lab`、万词成长 `/progress/growth` 为独立直达入口。兼容 `/vocabulary/breadth` 旧入口并重定向到 `/vocabulary/sprint`。词汇列表和速览共用页面实例，切换期间保留当前词头批次；浏览器本机断点保存批次与未确认请求，返回或刷新后重新核对数据库。专项义项/搭配/短语批次仍为页面状态，离开前确认，训练提交中阻止导航。阅读训练会话刷新后仍需重新开始。

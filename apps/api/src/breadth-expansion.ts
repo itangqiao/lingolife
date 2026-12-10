@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { dayWindow, nextDefer } from './breadth-learning';
-import { specialtyProgress, specialtyTarget } from './breadth-schedule-rules';
+import { specialtyDailyProgress, specialtyTarget } from './breadth-schedule-rules';
 export type ExpansionKind='sense'|'collocation'|'phrase';
 type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:ExpansionKind;category:string;rank:number|null;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:Date|null};
 export function expansionKind(raw:unknown):ExpansionKind{
@@ -48,12 +48,12 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
    const rows=await tx.word.findMany({where:{mastery:'NEW',text:{contains:' '},...(ids?{id:{in:ids}}:{})},select:{id:true,text:true,meaning:true,part:true,example:true,breadthState:{select:{dueAt:true}}}});
    for(const w of rows)if(w.meaning.trim()&&(!w.breadthState?.dueAt||w.breadthState.dueAt<=now))items.push({dueAt:w.breadthState?.dueAt??null,id:w.id,wordId:w.id,headword:w.text,text:w.text,meaning:w.meaning,part:w.part,example:w.example,kind,category:'独立短语',rank:null});
   }
-  let available=items,limit=100;
+  let available=items,limit=100,progress:ReturnType<typeof specialtyDailyProgress>|null=null;
   if(scheduled==='true'&&kind!=='phrase'){
-   const events=await tx.expansionBreadthDecision.findMany({where:{kind,createdAt:{gte:dayWindow(now).start,lte:now}},select:{kind:true,entityId:true,action:true}});
-   const done=new Set(events.map(e=>e.entityId));available=items.filter(i=>!done.has(i.id));limit=specialtyTarget(specialtyProgress(kind,events).left,available.length);
+   const events=await tx.expansionBreadthDecision.findMany({where:{kind,createdAt:{gte:new Date(dayWindow(now).start.getTime()-7*86400000),lte:now}},select:{kind:true,entityId:true,action:true,createdAt:true}});
+   progress=specialtyDailyProgress(kind,events,now);const done=new Set(progress.handledIds);available=items.filter(i=>!done.has(i.id));limit=specialtyTarget(progress.left,available.length);
   }
-  return {kind,total:available.length,due:available.filter(i=>!!i.dueAt).length,items:sortExpansion(available).slice(0,limit)};
+  return {kind,total:available.length,due:available.filter(i=>!!i.dueAt).length,items:sortExpansion(available).slice(0,limit),progress};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 const collocationKey=(sense:string,content:string,version:number)=>JSON.stringify([sense,content,version]);

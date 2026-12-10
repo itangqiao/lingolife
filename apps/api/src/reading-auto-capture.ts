@@ -20,7 +20,7 @@ export async function captureReadingLookup(db:PrismaClient,documentId:string,inp
   }
   // Match the existing recurrence identity: one lookup per word, page and UTC day.
   const id=encounterId(['reading',documentId,input.pageStart,word.id,'reading_lookup',now.toISOString().slice(0,10)]);
-  const event=await tx.vocabularyEncounter.createMany({data:[{id,wordId:word.id,kind:'reading_lookup',createdAt:now}],skipDuplicates:true});
+  const event=await tx.vocabularyEncounter.createMany({data:[{id,wordId:word.id,kind:'reading_lookup',createdAt:now,readingDocumentId:documentId,readingBaselineMastery:word.mastery,readingBaselineHasMeaning:!!word.meaning.trim()}],skipDuplicates:true});
   return {word,created:created===1,recorded:event.count===1};
  });
 }

@@ -34,6 +34,9 @@ async function recheck(){
  }catch(e){error.value=e instanceof Error?e.message:'复检失败'}finally{busy.value=false}
 }
 onMounted(load);
+function hasUnsavedWork(){return busy.value||!!pending.value||(!saved.value&&text.value!==props.original)}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开未保存的表达改写？'))}
+defineExpose({hasUnsavedWork,allowLeave});
 </script>
 <template>
  <section class="revision-panel">

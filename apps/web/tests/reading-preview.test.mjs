@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyzeReadingPreview,previewProjection,MAX_PREVIEW_CHARS} from '../src/reading-preview.ts';
+import {analyzeReadingPreview,previewProjection,previewPassage,MAX_PREVIEW_CHARS} from '../src/reading-preview.ts';
 const words=[{id:'1',text:'work',meaning:'工作',mastery:'PASSIVE'},{id:'2',text:'challenge',meaning:'挑战',mastery:'NEW'},{id:'3',text:"don't",meaning:'不要',mastery:'ACTIVE'}];
 test('counts exact normalized word occurrences and keeps unassessed separate',()=>{
  const result=analyzeReadingPreview("Work, work! Challenge challenges. Don’t give up.",words);
@@ -24,4 +24,20 @@ test('does not infer mastery from ambiguous duplicate records or phrases',()=>{
 test('empty and oversized input',()=>{
  assert.equal(analyzeReadingPreview('123 中文!',words).tokens,0);
  assert.throws(()=>analyzeReadingPreview('x'.repeat(MAX_PREVIEW_CHARS+1),words),/30,000/);
+});
+test('passage preserves every character and aligns repeated gap offsets and states',()=>{
+ const text='😀 Work, CHALLENGE!\n\nDon’t stop. challenge — co‑operate.';
+ const r=analyzeReadingPreview(text,words);
+ const parts=previewPassage(text,r.gaps);
+ assert.equal(parts.map(p=>p.text).join(''),text);
+ assert.deepEqual(r.gaps.map(g=>[g.token,g.state,text.slice(g.start,g.end)]),[
+  ['challenge','recorded','CHALLENGE'],['stop','unassessed','stop'],['challenge','recorded','challenge'],['co-operate','unassessed','co‑operate']
+ ]);
+ assert.equal(r.gaps.length,r.counts.recorded+r.counts.unassessed);
+ assert.equal(parts.filter(p=>p.gap?.token==='challenge').length,2);
+ assert.equal(r.gaps[0].start,text.indexOf('CHALLENGE'));
+});
+test('no gap and no text produce intact plain passage or empty parts',()=>{
+ assert.deepEqual(previewPassage('Work!',analyzeReadingPreview('Work!',words).gaps),[{text:'Work!',start:0,gap:null}]);
+ assert.deepEqual(previewPassage('',[]),[]);
 });

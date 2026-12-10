@@ -49,8 +49,14 @@ async function save(){
   if(!active)return;
   notice.value=saved.created?'语境已收藏。':'该语境已有收藏记录。';emit('saved');
   try{await load();existingId.value=saved.wordId}catch{notice.value+=' 词库刷新失败，可重新打开。'}
+  savedForm.value=formKey();
  }catch(e){if(active)error.value=e instanceof Error?e.message:'保存失败'}finally{busy.value=false}
 }
+const savedForm=ref('');
+function formKey(){return JSON.stringify([term.value,meaning.value,part.value,title.value,existingId.value,bankId.value])}
+function hasUnsavedWork(){return busy.value||!!((term.value.trim()||meaning.value.trim()||part.value.trim()||title.value!==(props.mediaName||props.subtitleName).slice(0,200))&&formKey()!==savedForm.value)}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('放弃尚未收藏的词汇和语境？'))}
+defineExpose({hasUnsavedWork,allowLeave});
 </script>
 <template>
 <section class="media-vocab" aria-label="字幕词汇收藏">
