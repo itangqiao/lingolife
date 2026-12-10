@@ -15,5 +15,7 @@ export function vocabularyStockTrend(history:readonly StockSnapshot[],today:stri
  const recent=periods[0],remaining=Math.max(0,10000-current),shortfall=Math.max(0,remaining-available);
  const reason=remaining===0?'reached':shortfall>0?'inventory':recent.imported?'import':!recent.adequate?'samples':recent.delta===null||recent.delta<=0?'nonpositive':'estimate';
  const days=reason==='reached'?0:reason==='estimate'?Math.ceil(remaining*recent.span/recent.delta!):null;
- return {current,periods,forecast:{goal:10000,remaining,shortfall,days,reason}};
+ const observed=recent.adequate&&recent.delta!==null?recent.delta/recent.span:null;
+ const scenarios=[180,365,730].map(targetDays=>({targetDays,requiredPerDay:Math.ceil(remaining*10/targetDays)/10,additionalPerDay:observed===null||remaining===0?null:Math.ceil(Math.max(0,remaining/targetDays-observed)*10)/10}));
+ return {current,periods,forecast:{goal:10000,remaining,shortfall,days,reason},planning:{observedPerDay:observed===null?null:Math.round(observed*100)/100,scenarios}};
 }

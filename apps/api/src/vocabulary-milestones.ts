@@ -124,9 +124,9 @@ export async function readVocabularyMilestones(db:PrismaClient,now=new Date()){
    tx.wordSense.findMany({where:{archivedAt:null},select:{id:true,fingerprint:true,mastery:true}}),
    tx.wordSenseCollocation.findMany({where:{archivedAt:null,sense:{archivedAt:null}},select:{senseId:true,senseFingerprint:true,mastery:true}}),
    tx.wordBreadthDecision.findMany({where:{createdAt:{gte:new Date(dayWindow(now).start.getTime()-29*86400000),lte:now}},select:{wordId:true,action:true,before:true,after:true,createdAt:true}}),
-   tx.knownVocabularyImport.findMany({orderBy:{createdAt:'desc'},take:10,select:{id:true,sourceName:true,itemCount:true,createdAt:true}}),
+   tx.knownVocabularyImport.findMany({where:{createdAt:{lte:now}},orderBy:{createdAt:'desc'},take:10,select:{id:true,sourceName:true,itemCount:true,createdAt:true}}),
    tx.wordBreadthState.findMany({where:{word:{mastery:'NEW'}},select:{wordId:true,dueAt:true}}),
-   tx.vocabularyDailySnapshot.findMany({where:{date:{lte:dayWindow(now).date},method:snapshotMethod},orderBy:{date:'desc'},take:90})
+   tx.vocabularyDailySnapshot.findMany({where:{date:{lte:dayWindow(now).date},capturedAt:{lte:now},method:snapshotMethod},orderBy:{date:'desc'},take:90})
   ]);
   const active=new Map(senses.map(s=>[s.id,s.fingerprint])),valid=collocations.filter(c=>active.get(c.senseId)===c.senseFingerprint);
   const latest=new Map<string,typeof snapshots[number]>();
