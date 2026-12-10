@@ -6,11 +6,11 @@ import { getRecurrence, encounterLabels, type RecurrenceSummary } from './recurr
 const recurrence=ref<RecurrenceSummary|null>(null),recurrenceError=ref(''),lifeStats=ref<{completed:number;correct:number}|null>(null);
 async function refreshLife(){try{lifeStats.value=await get<{completed:number;correct:number}>('/life-events/stats')}catch{lifeStats.value=null}}
 async function refreshRecurrence(){try{recurrence.value=await getRecurrence();recurrenceError.value=''}catch(e){recurrenceError.value=(e as Error).message}}
-const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
+const props=defineProps<{banks:{id:string;name:string;words:{id:string}[]}[];current:string|null}>();
 import type { PersonalTask } from './personal-daily';
 import type { StoryLevel } from './story-dashboard';
 const emit=defineEmits<{go:[page:'banks'|'practice'];task:[task:PersonalTask];story:[target:{chapterId:string;level:StoryLevel;destination:'reading'|'role';senseId?:string}]}>();
-type Word={id:string;mastery:string;part:string};
+type Word={id:string;mastery:string;part:string;meaning:string};
 type Stats={completed:number;correct:number;schedules:{reviews:number}[]};
 type Day={date:string;practice:number;review:number};
 type Activity={days:Day[];chats:number;legacyChats:number;historyRestored:boolean};
@@ -31,7 +31,7 @@ onMounted(refresh);
 <main class="progress-page">
 <header><div><h1>学习进度</h1></div><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></header>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
-<VocabularyMilestones :words="words" :words-ready="wordsReady"/>
+<VocabularyMilestones :words="words" :words-ready="wordsReady" :banks="props.banks"/>
 <section v-if="activity" class="panel"><h2>学习记录</h2><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></section>
 <section class="panel"><div class="section-title"><h2>近七天学习活动</h2><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
 <p v-if="busy&&!activity" class="sub">正在读取学习记录…</p>
