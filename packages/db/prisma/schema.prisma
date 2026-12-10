@@ -1619,3 +1619,32 @@ model ReadingQueuePlan {
   archivedEvidence Json?
   @@index([archivedAt, id])
 }
+
+model StudioMediaMetadata {
+  path String @id
+  tags String[] @default([])
+  note String @default("")
+  version Int @default(1)
+  updatedAt DateTime @updatedAt
+}
+
+model StudioMediaOperation {
+  id String @id @default(cuid())
+  label String
+  createdAt DateTime @default(now())
+  undoneAt DateTime?
+  items StudioMediaOperationItem[]
+  @@index([createdAt, id])
+}
+model StudioMediaOperationItem {
+  operationId String
+  path String
+  beforeTags String[]
+  beforeNote String
+  beforeVersion Int
+  afterTags String[]
+  afterNote String
+  afterVersion Int
+  operation StudioMediaOperation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  @@id([operationId, path])
+}
