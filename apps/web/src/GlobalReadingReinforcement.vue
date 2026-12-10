@@ -4,9 +4,10 @@ import {planJointLearning,type JointReview} from './joint-learning';
 import {useRouter} from 'vue-router';
 const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean}>(),{blocked:false});
 const router=useRouter();
-type Summary={jointReview?:JointReview;asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
+type Summary={jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
 const data=ref<Summary|null>(null),loading=ref(false),error=ref('');let epoch=0;
-const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview):null);
+const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,data.value.reviewBudget.left):null);
+const recommendedBatch=computed(()=>data.value?.reinforcement.batch.slice(0,data.value.reviewBudget?.left??0)??[]);
 async function load(){
  if(loading.value||props.blocked)return null;
  const token=++epoch;loading.value=true;error.value='';
@@ -16,15 +17,16 @@ async function load(){
 }
 async function startJoint(){
  if(props.blocked||loading.value||props.minutes===undefined)return;
- const latest=await load();if(!latest?.jointReview||props.blocked||props.minutes===undefined)return;
- const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview);
+ const latest=await load();if(!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined)return;
+ const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,latest.reviewBudget.left);
  if(plan.ids.length)await router.push({name:'practice',query:{reviewWords:plan.ids}});
 }
 async function start(){
  if(props.blocked||loading.value)return;
  const latest=await load();
- if(!latest||props.blocked||!latest.reinforcement.batch.length)return;
- await router.push({name:'practice',query:{reviewWords:latest.reinforcement.batch}});
+ if(!latest||props.blocked||!latest.reviewBudget)return;
+ const ids=latest.reinforcement.batch.slice(0,latest.reviewBudget.left);
+ if(ids.length)await router.push({name:'practice',query:{reviewWords:ids}});
 }
 function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open)void load()}
 onBeforeUnmount(()=>{epoch++});
@@ -36,6 +38,8 @@ onBeforeUnmount(()=>{epoch++});
   <div v-if="loading" class="reinforcement-skeleton" role="status" aria-label="正在核对补强任务"><span></span><span></span></div>
   <p v-if="error" class="sub" role="alert">{{error}}</p>
   <template v-if="data&&!loading">
+   <p v-if="data.reviewBudget" class="sub">{{data.reviewBudget.date}} · 今日已复习 {{data.reviewBudget.processed}} / {{data.reviewBudget.goal}} 个不同词条 · 推荐剩余 {{data.reviewBudget.left}} 词。各入口实际 review 记录合计，重复作答按词去重。</p>
+   <p v-if="data.reviewBudget&&!data.reviewBudget.left" class="sub">今日推荐复习量已完成，优先继续积累新词；仍可从练习中心手动复习。</p>
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>
     <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按30秒/词试学估计 {{joint.estimatedReviewMinutes}} 分钟。</p>
@@ -47,7 +51,8 @@ onBeforeUnmount(()=>{epoch++});
    <template v-if="data.scope.supported">
     <div class="metrics"><div><span>可复习</span><b>{{data.reinforcement.eligible}}</b></div><div><span>间隔或冷却</span><b>{{data.reinforcement.waitingInterval+data.reinforcement.reviewedToday+data.reinforcement.reviewCooldown}}</b></div><div><span>复测成功</span><b>{{data.reinforcement.confirmed}}</b></div></div>
     <p v-if="data.reinforcement.needsMeaning||data.reinforcement.missing" class="sub">待补释义 {{data.reinforcement.needsMeaning}} · 已不存在 {{data.reinforcement.missing}}</p>
-    <button v-if="data.reinforcement.batch.length" type="button" :disabled="blocked||loading" @click="start">开始补强 {{data.reinforcement.batch.length}} 词</button>
+    <button v-if="recommendedBatch.length" type="button" :disabled="blocked||loading" @click="start">开始补强 {{recommendedBatch.length}} 词</button>
+    <p v-else-if="data.reinforcement.batch.length&&data.reviewBudget&&!data.reviewBudget.left" class="sub">剩余待补强词可在下一学习日继续。</p>
     <p v-else-if="data.reinforcement.nextBatchAt" class="sub">下一词可复习：{{new Date(data.reinforcement.nextBatchAt).toLocaleString('zh-CN')}}</p>
     <p v-else class="sub">当前范围暂无可直接补强的词。</p>
    </template>

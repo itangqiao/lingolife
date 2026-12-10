@@ -20,3 +20,12 @@ test('when sprint has no work use available time for review without inventing wo
  assert.equal(p.sprintMinutes,0);assert.equal(p.reviewMinutes,20);assert.equal(p.estimatedReviewMinutes,1);assert.equal(p.unusedReviewMinutes,19);
  assert.deepEqual(planJointLearning(5,false,{reinforcement:[],regular:[]}).ids,[]);
 });
+
+test('daily remaining budget constrains joint review without reducing the sprint reservation',()=>{
+ const p=planJointLearning(20,true,{reinforcement:risk,regular},3);
+ assert.equal(p.sprintMinutes,10);assert.equal(p.ids.length,3);assert.equal(p.reinforcement,2);assert.equal(p.regular,1);
+ const exhausted=planJointLearning(30,true,{reinforcement:risk,regular},0);
+ assert.equal(exhausted.sprintMinutes,20);assert.deepEqual(exhausted.ids,[]);
+ assert.deepEqual(planJointLearning(10,false,{reinforcement:risk,regular},-1).ids,[]);
+ assert.deepEqual(planJointLearning(10,false,{reinforcement:risk,regular},NaN).ids,[]);
+});

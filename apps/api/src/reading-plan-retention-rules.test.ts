@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,mergeRetentionFailures,jointReviewCandidates} from './reading-plan-retention-rules';
+import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,mergeRetentionFailures,jointReviewCandidates,dailyJointReviewBudget} from './reading-plan-retention-rules';
 const start=new Date('2026-10-01T00:00:00Z'),at=(d:number)=>new Date(start.getTime()+d*86400000);
 const member=(id:string,d=0)=>({id,text:id,promotionAt:at(d).toISOString()});
 const hit=(wordId:string,days:number,d:number,correct:boolean)=>({wordId,days,at:at(d),correct});
@@ -91,4 +91,11 @@ test('global scope merges only observed failures, taking latest miss across plan
 test('joint review sources stay disjoint and respect candidate bounds',()=>{
  const risk=Array.from({length:12},(_,i)=>'r'+i),ordinary=['r11','r0','a','a','b'];
  assert.deepEqual(jointReviewCandidates(risk,ordinary),{reinforcement:risk.slice(0,10),regular:['a','b']});
+});
+
+test('daily review suggestion counts actual work and preserves over-goal totals',()=>{
+ assert.deepEqual(dailyJointReviewBudget(0),{goal:20,processed:0,left:20});
+ assert.deepEqual(dailyJointReviewBudget(17),{goal:20,processed:17,left:3});
+ assert.deepEqual(dailyJointReviewBudget(20),{goal:20,processed:20,left:0});
+ assert.deepEqual(dailyJointReviewBudget(28),{goal:20,processed:28,left:0});
 });

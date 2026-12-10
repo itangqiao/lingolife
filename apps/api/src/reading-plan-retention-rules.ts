@@ -94,3 +94,9 @@ export function jointReviewCandidates(risk:readonly string[],ordinary:readonly s
  const regular=[...new Set(ordinary)].filter(id=>!riskSet.has(id)).slice(0,10);
  return {reinforcement,regular};
 }
+
+export const suggestedDailyReviewGoal=20;
+export function dailyJointReviewBudget(processed:number){
+ const count=Math.max(0,Math.floor(processed));
+ return {goal:suggestedDailyReviewGoal,processed:count,left:Math.max(0,suggestedDailyReviewGoal-count)};
+}
