@@ -1,12 +1,14 @@
 import {targetHits,type TargetHit} from './reading-targets';
+import {rankCorpusValue,type CorpusValue} from './corpus-value';
 export type CorpusMaterial={id:string;title:string;level:string|null;kind:'story'|'document';paragraphs:readonly string[]};
-export type CorpusHit=Omit<CorpusMaterial,'paragraphs'>&{hits:TargetHit[]};
-export function matchCorpus(materials:readonly CorpusMaterial[],targets:readonly string[]){
- if(!targets.length)return {total:0,items:[] as CorpusHit[]};
- const rows=materials.flatMap(({paragraphs,...m})=>{const hits=targetHits(paragraphs,targets);return hits.length?[{...m,hits}]:[]});
+export type CorpusHit=Omit<CorpusMaterial,'paragraphs'>&{hits:TargetHit[];value?:CorpusValue|null};
+export function matchCorpus(materials:readonly CorpusMaterial[],targets:readonly string[],evaluate?:(material:CorpusMaterial,hits:TargetHit[])=>CorpusValue|null){
+ if(!targets.length)return {total:0,items:[] as CorpusHit[],learningItems:[] as CorpusHit[],valued:0};
+ const rows:CorpusHit[]=materials.flatMap(({paragraphs,...m})=>{const hits=targetHits(paragraphs,targets);return hits.length?[{...m,hits}]:[]});
  const count=(r:CorpusHit)=>r.hits.reduce((n,h)=>n+h.count,0);
  rows.sort((a,b)=>b.hits.length-a.hits.length||count(b)-count(a)||a.id.localeCompare(b.id));
- return {total:rows.length,items:rows.slice(0,20)};
+ if(evaluate){const byId=new Map(materials.map(m=>[m.id,m]));for(const row of rows){const material=byId.get(row.id);row.value=material?evaluate(material,row.hits):null}}
+ return {total:rows.length,items:rows.slice(0,20),learningItems:rankCorpusValue(rows).slice(0,20),valued:rows.filter(r=>r.value).length};
 }
 export function storyParagraphs(payload:unknown):string[]{
  if(!payload||typeof payload!=='object'||!('scenes' in payload)||!Array.isArray(payload.scenes))return [];

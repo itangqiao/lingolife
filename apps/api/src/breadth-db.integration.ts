@@ -390,6 +390,9 @@ async function verify(){
   const indexed=await readPersonalCorpus(db,[term]);
   assert.equal(indexed.scope.candidateTotal,2);
   assert.equal(indexed.documents.total,1);
+  assert.equal(indexed.documents.valued,1);
+  assert.ok(indexed.documents.learningItems[0].value);
+  assert.equal(indexed.documents.learningItems[0].value?.targetOccurrences,2);
   assert.deepEqual(indexed.documents.items.find(d=>d.id===oldDoc.id)?.hits,[{term,count:2}]);
   assert.equal(indexed.documents.items.some(d=>d.id===splitDoc.id),false);
   await db.readingDocument.update({where:{id:oldDoc.id},data:{text:'unrelated revised'}});

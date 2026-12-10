@@ -1,10 +1,13 @@
 import {Prisma,PrismaClient} from '@prisma/client';
 import {publishedLevels} from './story-seasons';
+import {analyzeCoverage,loadLexicalEvidence} from './vocabulary-milestones';
+import {corpusValue,valueCharacterLimit,valueCharacterBudget} from './corpus-value';
+import type {TargetHit} from './reading-targets';
 import {accessibleStory,matchCorpus,storyParagraphs,candidateWords,selectCorpusCandidates,corpusCandidateLimit,corpusByteBudget,type CorpusMaterial} from './personal-corpus-rules';
 type CandidateRow={id:string;bytes:number;candidateTotal:number};
 type DocumentRow={id:string;name:string;text:string;level:string|null};
 const levelOf=(value:string|null)=>value&&['A1','A2','B1','B2','C1','C2'].includes(value)?value:null;
-export async function readPersonalCorpus(db:PrismaClient,targets:string[]){
+export async function readPersonalCorpus(db:PrismaClient,targets:string[],lexical?:Awaited<ReturnType<typeof loadLexicalEvidence>>){
  return db.$transaction(async tx=>{
   const keys=candidateWords(targets);
   const [candidates,documentTotal,chapters,progress]=await Promise.all([
@@ -26,6 +29,14 @@ export async function readPersonalCorpus(db:PrismaClient,targets:string[]){
    return paragraphs.length?[{id:chapter.id,title:revision.title,level:chapter.level,kind:'story',paragraphs}]:[];
   });
   const saved:CorpusMaterial[]=documents.map(d=>({id:d.id,title:d.name,level:levelOf(d.level),kind:'document',paragraphs:d.text.split(/\r?\n\s*\r?\n/u)}));
-  return {stories:matchCorpus(stories,targets),documents:matchCorpus(saved,targets),scope:{storyScanned:stories.length,storyAccessible:allowed.length,storyPublished:chapters.length,documentTotal,documentScanned:saved.length,documentSelected:candidates.length,candidateTotal:candidates[0]?.candidateTotal??0,skippedByBudget:scan.skipped,documentLimit:corpusCandidateLimit,byteBudget:corpusByteBudget,scannedBytes:scan.bytes}};
+  const lex=lexical??await loadLexicalEvidence(tx);
+  let budget=valueCharacterBudget;
+  const evaluate=(m:CorpusMaterial,hits:TargetHit[])=>{
+   const length=m.paragraphs.reduce((n,p)=>n+p.length,0)+Math.max(0,m.paragraphs.length-1)*2;
+   if(length>valueCharacterLimit||length>budget)return null;
+   budget-=length;
+   return corpusValue(analyzeCoverage(m.paragraphs.join('\n\n'),lex.evidence,lex.aliases,Number.MAX_SAFE_INTEGER),hits);
+  };
+  return {stories:matchCorpus(stories,targets,evaluate),documents:matchCorpus(saved,targets,evaluate),scope:{storyScanned:stories.length,storyAccessible:allowed.length,storyPublished:chapters.length,documentTotal,documentScanned:saved.length,documentSelected:candidates.length,candidateTotal:candidates[0]?.candidateTotal??0,skippedByBudget:scan.skipped,documentLimit:corpusCandidateLimit,byteBudget:corpusByteBudget,scannedBytes:scan.bytes,valueCharacterLimit,valueCharacterBudget}};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }
