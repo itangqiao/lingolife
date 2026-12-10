@@ -2,7 +2,7 @@ import {Prisma,type PrismaClient} from '@prisma/client';
 import {dayWindow} from './breadth-learning';
 import {fillLearningTrend,summarizeLearningTrend,summarizeTimedActivity,type LearningTrendDay,type TimingCounts} from './learning-trend-rules';
 export async function readLearningTrend(db:PrismaClient,now=new Date()){
- const {date,start}=dayWindow(now),days=90,from=new Date(start.getTime()-days*86400000);
+ const {date,start}=dayWindow(now),days=365,from=new Date(start.getTime()-days*86400000);
  return db.$transaction(async tx=>{
   const [breadth,reviews,timing]=await Promise.all([
    tx.$queryRaw<{date:string;processed:number;promoted:number}[]>(Prisma.sql`
@@ -40,7 +40,7 @@ export async function readLearningTrend(db:PrismaClient,now=new Date()){
   for(const r of breadth)map.set(r.date,{...r,reviewed:0,correct:0});
   for(const r of reviews)map.set(r.date,{processed:0,promoted:0,...map.get(r.date),...r});
   const rows=fillLearningTrend(date,days,[...map.values()]);
-  return {asOf:now.toISOString(),through:rows[rows.length-1].date,rows,periods:[7,30,90].map(days=>{
+  return {asOf:now.toISOString(),through:rows[rows.length-1].date,rows,periods:[7,30,90,365].map(days=>{
    const range=rows.slice(-days),selected=timing.filter(r=>r.date>=range[0].date);
    return {...summarizeLearningTrend(range),timing:{breadth:summarizeTimedActivity(selected.filter(r=>r.kind==='breadth')),review:summarizeTimedActivity(selected.filter(r=>r.kind==='review'))}};
   })};

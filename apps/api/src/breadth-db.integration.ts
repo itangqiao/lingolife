@@ -113,7 +113,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
   await db.practiceAttempt.createMany({data:[{id:budgetIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:eight},{id:budgetIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(eight.getTime()+1)},{id:budgetIds[2],wordId:knownWordId,kind:'choice',correct:true,createdAt:eight}]});
   try{
    const trendAfter=await readLearningTrend(db,trendAt);
-   assert.equal(trendAfter.rows.length,90);assert.equal(trendAfter.periods[0].reviewed,trendBefore.periods[0].reviewed+1);assert.equal(trendAfter.periods[0].correct,trendBefore.periods[0].correct);
+   assert.equal(trendAfter.rows.length,365);assert.deepEqual(trendAfter.periods.map(p=>p.days),[7,30,90,365]);assert.equal(trendAfter.periods[3].reviewed,trendBefore.periods[3].reviewed+1);assert.equal(trendAfter.periods[0].reviewed,trendBefore.periods[0].reviewed+1);assert.equal(trendAfter.periods[0].correct,trendBefore.periods[0].correct);
    const after=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
    assert.equal(after.reviewBudget.goal,global.reviewBudget.goal);assert.deepEqual(after.reviewBudget.policy,global.reviewBudget.policy);assert.equal(after.reviewBudget.processed,global.reviewBudget.processed+1);
    assert.equal(after.reviewBudget.left,Math.max(0,after.reviewBudget.goal-after.reviewBudget.processed));
@@ -131,6 +131,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
    assert.equal(timedTrend.periods[0].timing.review.milliseconds,trendAfter.periods[0].timing.review.milliseconds+12000);
    assert.equal(timedTrend.periods[0].timing.review.successes,trendAfter.periods[0].timing.review.successes);
    assert.equal(timedTrend.periods[0].timing.review.events,trendBefore.periods[0].timing.review.events+2);
+   assert.equal(timedTrend.periods[3].timing.review.milliseconds,trendAfter.periods[3].timing.review.milliseconds+12000);
    const jointProgress=await readJointLearningProgress(db,new Date(eight.getTime()-1).toISOString(),JSON.stringify([tracked.id,knownWordId]),new Date(eight.getTime()+2));
    assert.equal(jointProgress.reviews.length,1);assert.equal(jointProgress.reviews[0].id,budgetIds[0]);assert.equal(jointProgress.reviews[0].correct,false);assert.equal(jointProgress.reviews[0].activeMillis,12000);
    const archivedProgress=await readJointLearningProgress(db,new Date(eight.getTime()-2).toISOString(),JSON.stringify([tracked.id]),new Date(eight.getTime()+2),new Date(eight.getTime()-1).toISOString());

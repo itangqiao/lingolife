@@ -21,3 +21,18 @@ test('timing coverage and throughput use only matched events, not all learning c
  assert.equal(summarizeTimedActivity([{events:5,timed:5,milliseconds:60000,successes:0}]).successesPerHour,0);
  assert.equal(summarizeTimedActivity([]).coverage,null);
 });
+
+test('annual window spans 365 complete days without losing or duplicating dated evidence',()=>{
+ const rows=fillLearningTrend('2026-12-10',365,[
+  {date:'2025-12-09',processed:99,promoted:99,reviewed:99,correct:99},
+  {date:'2025-12-10',processed:12,promoted:8,reviewed:4,correct:3},
+  {date:'2026-12-09',processed:6,promoted:4,reviewed:2,correct:0},
+  {date:'2026-12-10',processed:99,promoted:99,reviewed:99,correct:99}
+ ]);
+ assert.equal(rows.length,365);
+ assert.equal(rows[0].date,'2025-12-10');assert.equal(rows.at(-1)?.date,'2026-12-09');
+ assert.equal(summarizeLearningTrend(rows).promoted,12);
+ assert.equal(summarizeLearningTrend(rows).recallRate,50);
+ assert.equal(summarizeLearningTrend(rows.slice(-90)).promoted,4);
+ assert.equal(summarizeLearningTrend(rows).activeDays,2);
+});
