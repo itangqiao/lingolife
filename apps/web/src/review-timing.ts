@@ -44,3 +44,9 @@ export type ReviewPace=ReturnType<typeof reviewPace>;
 export function selectReviewPace(server:ReviewPace|undefined,local:ReviewPace){
  return server?.measured?{...server,source:'server' as const}:local.measured?{...local,source:'local' as const}:{...(server??local),source:'baseline' as const};
 }
+
+// Preserve the original idempotent payload and timing across uncertain network failures.
+export function captureReviewSubmission(pending:ReviewTimingSample|null,id:string,wordId:string,correct:boolean,take:()=>number,now=()=>new Date().toISOString()):ReviewTimingSample{
+ if(pending?.id===id&&pending.wordId===wordId)return pending;
+ return {id,wordId,correct,createdAt:now(),milliseconds:take()};
+}

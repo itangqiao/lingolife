@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {REVIEW_TIMING_PREFIX,reviewTimingSample,reviewPace,readReviewTiming,saveReviewTiming} from '../src/review-timing.ts';
+import {REVIEW_TIMING_PREFIX,reviewTimingSample,reviewPace,readReviewTiming,saveReviewTiming,captureReviewSubmission} from '../src/review-timing.ts';
 const now=Date.parse('2026-12-10T09:00:00Z');
 const sample=(i,ms=20000,ago=1000,wordId='w'+i)=>({id:'12345678-1234-1234-1234-'+String(i).padStart(12,'0'),wordId,createdAt:new Date(now-ago).toISOString(),milliseconds:ms,correct:i%2===0});
 test('pace uses recent distinct words, rejects short invalid future samples and does not inflate retries',()=>{
@@ -20,4 +20,12 @@ test('invalid samples and other storage namespaces are excluded; first saved sam
  const future=sample(3,20000,-1000);assert.ok(saveReviewTiming(storage,future));
  assert.deepEqual(readReviewTiming(storage,now,true),[a]);
  assert.ok(entries.has('lingolife.breadth.timing.v1:'+a.id));assert.ok(entries.has(REVIEW_TIMING_PREFIX+future.id));assert.equal(entries.has(REVIEW_TIMING_PREFIX+old.id),false);
+});
+
+test('retry preserves first answer, identity and timing even if response was lost',()=>{
+ let calls=0;const take=()=>{calls++;return 12000};const clock=()=>new Date(now).toISOString();const original=sample(1);
+ const first=captureReviewSubmission(null,original.id,original.wordId,false,take,clock);
+ const retry=captureReviewSubmission(first,original.id,original.wordId,true,take,()=>new Date(now+60000).toISOString());
+ assert.equal(retry,first);assert.equal(retry.correct,false);assert.equal(retry.milliseconds,12000);assert.equal(calls,1);
+ const next=captureReviewSubmission(retry,sample(2).id,'w2',true,take,clock);assert.equal(next.correct,true);assert.equal(calls,2);
 });
