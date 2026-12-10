@@ -1,4 +1,4 @@
-import {allocateCardTargets,cardTargetCoverage} from './studio-card-targets';
+import {allocateCardTargets,cardTargetCoverage,cardSenseKey,historicalCardKeys} from './studio-card-targets';
 import {canStartSeriesChapter} from './studio-series-rules';
 import {readTopicHints} from './studio-topic-fit';
 import {readLibraryCoverageEvidence} from './studio-library-coverage';
@@ -37,6 +37,17 @@ export async function createBatchPlan(db:Database,raw:unknown){
  if(plan.targetBankId&&plan.targetCount){
   const pools:Record<string,Awaited<ReturnType<typeof readVerifiedTargetPool>>>={};
   for(const level of plan.levels)pools[level]=await readVerifiedTargetPool(db,plan.targetBankId,level);
+  const blocked=new Set<string>();
+  if(plan.mode==='cards'){
+   const words=[...new Map(Object.values(pools).flat().map(w=>[w.id,w])).values()];
+   const names=new Map(words.map(w=>[w.id,w.text]));
+   for(let i=0;i<words.length;i+=1000){
+    const existing=await db.wordSense.findMany({where:{wordId:{in:words.slice(i,i+1000).map(w=>w.id)}},select:{wordId:true,part:true,meaning:true}});
+    for(const sense of existing){const text=names.get(sense.wordId);if(text)blocked.add(cardSenseKey({...sense,text}));}
+   }
+   const recent=await db.studioBatchTask.findMany({where:{status:'succeeded',completedAt:{gte:new Date(Date.now()-90*86400000)},plan:{mode:'cards'}},orderBy:[{completedAt:'desc'},{id:'desc'}],take:300,select:{targets:true,result:true}});
+   for(const key of historicalCardKeys(recent))blocked.add(key);
+  }
   const gapTiers=new Map<string,number>();
   if(plan.prioritizeGaps){
    const words=[...new Map(Object.values(pools).flat().map(w=>[w.id,w])).values()];
@@ -56,7 +67,7 @@ export async function createBatchPlan(db:Database,raw:unknown){
   }
   const adjusted=tasks.map(task=>strategies[task.level]?{...task,prompt:task.prompt+'\n'+strategies[task.level].instruction}:task);
   const topicHints=plan.matchTopics?await readTopicHints(db,tasks,plan.topics,pools):undefined;
-  let allocated;try{allocated=plan.mode==='cards'?allocateCardTargets(adjusted,pools,plan.targetCount):allocateReadingTargets(adjusted,pools,plan.targetCount,history,strategies,topicHints,gapTiers)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
+  let allocated;try{allocated=plan.mode==='cards'?allocateCardTargets(adjusted,pools,plan.targetCount,blocked):allocateReadingTargets(adjusted,pools,plan.targetCount,history,strategies,topicHints,gapTiers)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
   prepared=tasks.map((task,i)=>({...task,prompt:allocated[i].prompt,targets:JSON.parse(JSON.stringify(allocated[i].targets)) as Prisma.InputJsonValue}));
  }
  try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,...(plan.seriesPremise?{seriesPremise:plan.seriesPremise}:{}),...(plan.seriesCanon?{seriesCanon:plan.seriesCanon as Prisma.InputJsonValue}:{}),...(plan.adaptiveReading?{readingStrategy:JSON.parse(JSON.stringify(strategies)) as Prisma.InputJsonValue}:{}),tasks:{create:prepared}}})}
