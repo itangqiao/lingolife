@@ -55,8 +55,8 @@ const assistantBusy=ref(false),assistantDirty=ref(false);
 const vocabulary=useVocabulary();
 const {banks:cardBanks,current:currentCardBank,loaded:cardBanksLoaded}=vocabulary;
 const cardBankId=ref<string|null>(null),cardPanel=ref<InstanceType<typeof SenseCurationPanel>|null>(null);
-const batchBusy=ref(false),lifecycleBusy=ref(false),productionBusy=ref(false);
-const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value||productionBusy.value);
+const batchBusy=ref(false),lifecycleBusy=ref(false),productionBusy=ref(false),governanceBusy=ref(false);
+const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value);
 function refreshCardVocabulary(){void vocabulary.run(vocabulary.refresh)}
 const senseDraft=ref<{lexemeKey:string;text:string;meaning:string;cefr:string;evidence:string;source:string;confirmed:boolean}|null>(null);
 function beginSense(w:Dictionary,s?:Dictionary['senses'][number]){
@@ -123,9 +123,9 @@ const draftTasks=computed(()=>recentStudioDrafts(catalog.value?.chapters||[]));
 const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>c.latest&&!c.latest.publishedAt).length??0}));
 const isNew=computed(()=>detail.value?.latestId===null);
 const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt&&detail.value.selected.reviewState!=='archived');
-function allowLeave(){return !busy.value&&!assistantBusy.value&&!batchBusy.value&&!lifecycleBusy.value&&!productionBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
+function allowLeave(){return !busy.value&&!assistantBusy.value&&!batchBusy.value&&!lifecycleBusy.value&&!productionBusy.value&&!governanceBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value)||window.confirm('离开会放弃尚未保存的编辑及创作对话，继续？'))}
 defineExpose({allowLeave});
-function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value){e.preventDefault();e.returnValue=''}}
+function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  let data;try{data=await r.json()}catch{throw Error('内容服务不可用')}
@@ -316,7 +316,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
- <ContentStudioHealth v-else-if="tab==='health'" :disabled="busy||assistantBusy" @open="openHealthTarget" @navigate="changeTab"/>
+ <ContentStudioHealth v-else-if="tab==='health'" :disabled="busy||assistantBusy" @open="openHealthTarget" @navigate="changeTab" @busy="governanceBusy=$event" @saved="refreshCardVocabulary"/>
  <ContentStudioEfficiency v-else-if="tab==='efficiency'" :disabled="busy||assistantBusy" @navigate="changeTab"/>
  <ContentStudioUsage v-else-if="tab==='usage'" :disabled="busy||assistantBusy" :target="usageTarget" @open="openUsageTarget" @navigate="changeTab"/>
  <ContentStudioCoverage v-else-if="tab==='coverage'" :disabled="busy||assistantBusy" :target="coverageTarget" @navigate="changeTab"/>

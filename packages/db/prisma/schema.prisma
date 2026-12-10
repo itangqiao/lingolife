@@ -1462,3 +1462,13 @@ model StudioProductionTaskEvent {
  @@unique([taskId,version])
  @@index([createdAt])
 }
+
+model StudioGovernanceBatch {
+ id String @id @default(cuid())
+ token String @unique
+ action String
+ plan Json
+ results Json
+ createdAt DateTime @default(now())
+ @@index([createdAt])
+}
