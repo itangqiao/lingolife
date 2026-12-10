@@ -7,3 +7,6 @@ LingoLife-backup-*.json
 dist/
 coverage/
 *.tsbuildinfo
+
+# Local AI request counters
+apps/api/.ai-budget/
