@@ -313,6 +313,12 @@ async function verify(){
   await assert.rejects(()=>recordBreadthDecision(db,b.id,{id:randomUUID(),action:'later'},now));
   const stats=await readBreadthStatus(db,now);
   assert.equal(stats.today.actions,1);assert.equal(stats.deferred,1);
+  assert.equal((await syncActiveSamples(db,[{kind:'breadth',id:later.id,wordId:b.id,milliseconds:18000}])).saved,1);
+  const timedStatus=await readBreadthStatus(db,now);
+  assert.equal(timedStatus.pace.samples,stats.pace.samples+1);
+  assert.equal(timedStatus.pace.minutes,Math.round((stats.pace.minutes+0.3)*10)/10);
+  assert.equal(timedStatus.pace.promoted,stats.pace.promoted);
+  assert.deepEqual(timedStatus.recommended,stats.recommended);
   assert.equal((await readBreadthStatus(db,new Date(now.getTime()+day))).due,1);
   const next=await recordBreadthDecision(db,b.id,{id:randomUUID(),action:'later'},new Date(now.getTime()+day));
   assert.equal(next.decision.dueAt?.getTime(),now.getTime()+4*day);
