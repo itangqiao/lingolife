@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,readFile,symlink} from 'node:fs/promises';
+import {mkdtemp,rm,readFile,symlink,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {imageEndpoint,parseImageRequest,decodeGeneratedPng,generateStudioImage} from './studio-image-generation';
+import {imageEndpoint,parseImageRequest,decodeGeneratedPng,generateStudioImage,parseImageReferences} from './studio-image-generation';
 const c={base:'https://example.com/v1',model:'test-image',key:'secret'};
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Z1sAAAAASUVORK5CYII=','base64');
 test('generation requires explicit confirmation and secure config',()=>{assert.equal(imageEndpoint(c),'https://example.com/v1/images/generations');assert.throws(()=>imageEndpoint({...c,base:'http://example.com'}));assert.throws(()=>parseImageRequest({prompt:'scene'}));assert.throws(()=>decodeGeneratedPng({data:[{url:'https://example.com/image'}]}));assert.throws(()=>decodeGeneratedPng({data:[{b64_json:'AAAA'}]}))});
@@ -16,3 +16,5 @@ test('generated metadata is bounded and excludes raw prompt and credentials',()=
  assert.deepEqual(m.tags,['AI生成','阅读配图','封面']);assert.match(m.note,/Market/);assert.match(m.note,/example/);assert.doesNotMatch(m.note,/private text/);
  const large=generatedImageMetadata({context:{title:'x'.repeat(1000),slot:-1}},{path:m.path,model:'y'.repeat(1000)});assert.ok(large.note.length<=500);assert.equal(large.tags.length,2);
 });
+
+test('reference edits require explicit transfer consent and use multipart',async()=>{const root=await mkdtemp(join(tmpdir(),'studio-image-ref-'));try{const path='/media/story/ref.png';await writeFile(join(root,'ref.png'),png);assert.throws(()=>parseImageReferences({references:[path]}));assert.throws(()=>parseImageReferences({references:['/media/story/../a.png'],referenceConfirmed:true}));const result=await generateStudioImage({prompt:'scene',confirmed:true,references:[path],referenceConfirmed:true},c,async(url,init)=>{assert.equal(url,'https://example.com/v1/images/edits');assert.ok(init?.body instanceof FormData);assert.equal(init.body.getAll('image[]').length,1);assert.equal(init.body.get('n'),'1');return new Response(JSON.stringify({data:[{b64_json:png.toString('base64')}]}))},root);assert.deepEqual(result.references,[path]);}finally{await rm(root,{recursive:true,force:true})}});
