@@ -10,6 +10,7 @@ import { useWordSpeech } from './use-word-speech';
 import MediaCaptureHistory from './MediaCaptureHistory.vue';
 import WordFamilyPanel from './WordFamilyPanel.vue';
 import WordGraphExplorer from './WordGraphExplorer.vue';
+import WordLearningProfile from './WordLearningProfile.vue';
 import {useBreadthTiming} from './use-breadth-timing';
 import {readTiming,type TimingSample} from './breadth-timing';
 import {TIME_CHOICES,strategyInventory,strategyEvidence,recommendBatch} from './breadth-strategy';
@@ -106,7 +107,16 @@ function applyLinkFilters(){
  readiness.value=state==='ready'||state==='missing'?state:'all';
  query.value=typeof q==='string'?q.slice(0,200):'';
 }
-watch(()=>route.query,()=>{if(focusActive.value)closeFocus(false);applyLinkFilters()});
+async function openLinkedProfile(){
+ const id=route.query.profile;
+ if(route.name!=='words'||typeof id!=='string'||wordsLoading.value||!id)return;
+ await nextTick();
+ const index=visible.value.findIndex(w=>w.id===id);if(index<0)return;
+ page.value=Math.floor(index/pageSize.value)+1;await nextTick();
+ if(route.name==='words'&&route.query.profile===id&&paged.value.some(w=>w.id===id))detailId.value=id;
+}
+watch(()=>route.query,()=>{if(focusActive.value)closeFocus(false);applyLinkFilters();void openLinkedProfile()});
+watch(wordsLoading,loading=>{if(!loading)void openLinkedProfile()});
 const selectable=computed(()=>paged.value.filter(w=>w.mastery==='NEW'));
 const selectedWords=computed(()=>selectable.value.filter(w=>selection.value.includes(w.id)));
 const allSelected=computed(()=>selectable.value.length>0&&selectedWords.value.length===selectable.value.length);
@@ -430,6 +440,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
         <div v-if="detailId===word.id" class="vocabulary-inline-detail">
           <div><h3>个人词条</h3><p class="sub">{{word.part||'词性待补'}} · {{word.phonetic||'音标待补'}}</p><p>{{word.meaning||'释义待补'}}</p><p v-if="word.example" class="word-example">{{word.example}}</p><p v-else class="sub">尚未添加个人例句</p><VocabularyTags :tags="tagIndex.get(word.id)"/></div>
           <div><h3>扩展资料</h3><DictionaryReference :key="'inline-dictionary:'+word.id" :word-id="word.id"/><CorpusCollocationReference :key="'inline-corpus:'+word.id" :word-id="word.id" :word-text="word.text"/></div>
+          <div class="inline-graph"><WordLearningProfile :key="word.id" :word-id="word.id" :revision="graphRevision" :disabled="busy"/></div>
           <div class="inline-graph"><WordGraphExplorer :key="word.id" :word="word.text" :disabled="busy" :revision="graphRevision"/></div>
         </div>
       </article>
