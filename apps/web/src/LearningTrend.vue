@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref,computed,onBeforeUnmount} from 'vue';
+import {ref,computed,onMounted,onBeforeUnmount,watch} from 'vue';
 import BreadthRetention from './BreadthRetention.vue';
 import JointStrategyComparison from './JointStrategyComparison.vue';
 import {learningBottlenecks} from './learning-bottlenecks';
@@ -9,6 +9,8 @@ type Day={date:string;processed:number;promoted:number;reviewed:number;correct:n
 type Timing={events:number;timed:number;milliseconds:number;successes:number;coverage:number|null;activeMinutes:number|null;secondsPerEvent:number|null;eventsPerHour:number|null;successesPerHour:number|null};
 type Period={timing?:{breadth:Timing;review:Timing};days:number;processed:number;promoted:number;reviewed:number;correct:number;activeDays:number;recallRate:number|null;promotionsPerActiveDay:number|null};
 type Trend={asOf:string;through:string;rows:Day[];periods:Period[]};
+const props=defineProps<{entry?:boolean}>();
+const region=ref<HTMLDetailsElement|null>(null);
 const data=ref<Trend|null>(null),busy=ref(false),error=ref(''),range=ref(30);
 let epoch=0;
 const period=computed(()=>data.value?.periods.find(p=>p.days===range.value));
@@ -24,10 +26,12 @@ async function load(){
  finally{if(token===epoch)busy.value=false}
 }
 function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open&&!data.value)void load()}
+function openEntry(){if(props.entry&&region.value){region.value.open=true;if(!data.value)void load()}}
+onMounted(openEntry);watch(()=>props.entry,openEntry);
 onBeforeUnmount(()=>{epoch++});
 </script>
 <template>
- <details class="learning-trend" @toggle="toggle"><summary>长期学习趋势</summary>
+ <details ref="region" class="learning-trend" @toggle="toggle"><summary>长期学习趋势</summary>
   <div class="row trend-controls"><label>观察范围 <select v-model.number="range"><option v-for="n in [7,30,90,365]" :key="n" :value="n">最近{{n}}天</option></select></label><button type="button" class="quiet" :disabled="busy" @click="load">刷新</button></div>
   <div v-if="busy&&!data" class="trend-skeleton" role="status" aria-label="正在读取学习趋势"></div><p v-if="error" class="sub" role="alert">{{error}}</p>
   <template v-if="period&&data">

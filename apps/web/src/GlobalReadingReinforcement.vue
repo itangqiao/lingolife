@@ -14,6 +14,11 @@ import {useRouter} from 'vue-router';
 const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean;sprintTargets?:Record<number,number>;entry?:boolean}>(),{blocked:false});
 const router=useRouter();
 const panel=ref<HTMLDetailsElement|null>(null);
+type ReinforcementView='today'|'plans'|'analysis';
+const view=ref<ReinforcementView>('today'),visitedAnalysis=ref(false);
+const views=[{id:'today',label:'本次学习'},{id:'plans',label:'计划与记录'},{id:'analysis',label:'长期分析'}] as const;
+function selectView(next:ReinforcementView){view.value=next;if(next==='analysis')visitedAnalysis.value=true;if(next==='plans'&&!snapshotReadable.value&&!planBusy.value)void syncPlan()}
+watch(()=>props.sprintTargets,targets=>{if(!targets)view.value='today'});
 type Summary={reviewPace?:ReviewPace;observationCandidates?:{id:string;days:number;end:string}[];jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number;policy?:{mode:'baseline'|'focus'|'balanced'|'steady';activeDays:number;tested:number;correct:number;rate:number|null;median:number|null}};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
 const data=ref<Summary|null>(null),loading=ref(false),error=ref('');let epoch=0;
 const localPace=ref(reviewPace([],Date.now())),timingUnavailable=ref(false);
@@ -164,7 +169,7 @@ async function start(){
  if(ids.length)await router.push({name:'practice',query:{reviewWords:ids}});
 }
 function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open){void load();if(props.sprintTargets)void syncPlan()}}
-function openEntry(){if(props.entry&&panel.value)panel.value.open=true}
+function openEntry(){if(props.entry&&panel.value){view.value='today';panel.value.open=true}}
 onMounted(openEntry);watch(()=>props.entry,openEntry);watch(()=>props.blocked,blocked=>{if(!blocked&&panel.value?.open&&props.entry&&!data.value)void load()});
 onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisiblePlan);epoch++;progressEpoch++;resumeEpoch++;planEpoch++;window.removeEventListener('storage',goalStorage);window.removeEventListener('storage',planStorage)});
 </script>
@@ -175,13 +180,41 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
   <div v-if="loading" class="reinforcement-skeleton" role="status" aria-label="正在核对补强任务"><span></span><span></span></div>
   <p v-if="blocked&&entry" class="sub">当前学习批次或资料操作尚未结束。完成后即可核对补强任务。</p>
   <p v-if="error" class="sub" role="alert">{{error}}</p>
+  <div v-if="sprintTargets" class="reinforcement-switch" role="group" aria-label="补强学习视图"><button v-for="item in views" :key="item.id" type="button" :aria-pressed="view===item.id" @click="selectView(item.id)">{{item.label}}</button></div>
+  <div v-show="!sprintTargets||view==='today'" class="reinforcement-today">
   <template v-if="data&&!loading">
+   <div v-if="sprintTargets&&snapshot" class="row saved-plan-entry"><span class="sub">已保存 {{snapshot.total}} 分钟联合计划</span><button type="button" class="quiet" @click="selectView('plans')">查看执行记录 →</button></div>
    <div v-if="budget&&data.reviewBudget" class="row"><label>每日建议复习量 <select :value="String(reviewGoal)" :disabled="blocked||loading||planBusy||progressBusy||resuming" @change="changeGoal"><option value="auto">自动（{{data.reviewBudget.goal}}词）</option><option v-for="goal in reviewGoals" :key="goal" :value="String(goal)">{{goal}}词/天</option></select></label></div>
    <p v-if="goalError" class="sub" role="alert">{{goalError}}</p>
    <p v-if="budget" class="sub">{{budget.date}} · 今日已复习 {{budget.processed}} / {{budget.goal}} 个不同词条 · 推荐剩余 {{budget.left}} 词。各入口实际 review 记录合计，重复作答按词去重。设置仅保存在本浏览器；已保存计划和新词预算保持原样。</p>
    <p v-if="data.reviewBudget?.policy" class="sub">近7个完整学习日：{{data.reviewBudget.policy.activeDays}} 个活跃日 · 首次回忆 {{data.reviewBudget.policy.tested}} 次<template v-if="data.reviewBudget.policy.rate!==null"> · 自评成功率 {{data.reviewBudget.policy.rate}}%</template>。{{data.reviewBudget.policy.mode==='baseline'?'至少3个活跃日且30次回忆后启用个人配额。':data.reviewBudget.policy.mode==='focus'?'降低单日复习负担，集中巩固。':data.reviewBudget.policy.mode==='balanced'?'按近期学习量稳步安排。':'按近期学习量安排，最多30词。'}}<template v-if="reviewGoal!=='auto'"> 当前使用手动配额；自动建议 {{data.reviewBudget.goal}} 词。</template> 新词预算保持独立。</p>
    <p v-if="budget&&!budget.left" class="sub">今日推荐复习量已完成，优先继续积累新词；仍可从练习中心手动复习。</p>
-   <section v-if="sprintTargets" class="joint-plan">
+   <section v-if="joint" class="joint-plan">
+    <strong>本次联合任务 · {{joint.total}} 分钟</strong>
+    <p v-if="joint.allocation!=='baseline'||joint.focus" class="sub">{{joint.allocation==='sprint'?'将剩余时间用于更多速览目标，保留原可完成的复习词数。':joint.allocation==='review'?'较短速览时间已可满足原目标，余量用于复习或阅读。':joint.allocation==='inventory'?'当前时长暂无可执行速览目标，保留复习安排。':'保持新词预留时间。'}}<template v-if="joint.focus"> 近期自评回忆偏低，专项补强优先占约三分之二复习容量（不足时由普通词补齐）。</template></p>
+    <p v-if="jointObservationCount" class="sub">含 {{jointObservationCount}} 个即将失去延迟回忆观察机会的到期词，优先填补开放窗口；与常规复习共享原有配额。</p>
+    <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.source==='server'?'（跨设备实测与缓冲）':pace.source==='local'?'（本机实测与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>
+    <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>
+    <p v-if="joint.unusedReviewMinutes>0" class="sub">余下约 {{joint.unusedReviewMinutes.toFixed(1)}} 分钟可用于阅读。每次点击重新核对候选；这是本次建议分配，实际复习时间和新词数量以学习记录为准。</p>
+    <p class="sub">近7天{{pace.source==='local'?'本机':data.reviewPace?'服务器':'本机'}} {{pace.samples}} 个不同词条有效计时样本，累计 {{pace.minutes}} 分钟。{{pace.measured?'使用较慢四分位耗时加20%缓冲。':'至少10个不同词且累计120秒后使用个人估计。'}}<template v-if="timingUnavailable&&pace.source!=='server'"> 本机样本暂不可读取。</template>计时仅覆盖词卡作答前台活动，实际总用时仍可能更长。</p>
+    <p class="sub">常规复习覆盖全部个人词库的已认识词，优先开放且尚未观察的延迟回忆窗口；其余按到期顺序安排。风险词冷却期间暂缓进入本联合批次。独立速览、普通复习和补强仍可使用。</p>
+    <button v-if="sprintTargets&&(joint.ids.length||(joint.sprintMinutes&&sprintTargets[joint.sprintMinutes]))" type="button" class="quiet" @click="selectView('plans')">保存或继续联合计划 →</button>
+   </section>
+   <p class="sub">最近 {{data.scope.scanned}} / {{data.scope.total}} 份归档 · {{data.scope.supported}} 份有完整证据 · {{data.scope.cohort}} 个不同词条。<template v-if="data.scope.legacy"> {{data.scope.legacy}} 份旧归档缺完整证据。</template></p>
+   <template v-if="data.scope.supported">
+    <div class="metrics"><div><span>可复习</span><b>{{data.reinforcement.eligible}}</b></div><div><span>间隔或冷却</span><b>{{data.reinforcement.waitingInterval+data.reinforcement.reviewedToday+data.reinforcement.reviewCooldown}}</b></div><div><span>复测成功</span><b>{{data.reinforcement.confirmed}}</b></div></div>
+    <p v-if="data.reinforcement.needsMeaning||data.reinforcement.missing" class="sub">待补释义 {{data.reinforcement.needsMeaning}} · 已不存在 {{data.reinforcement.missing}}</p>
+    <button v-if="recommendedBatch.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming" @click="start">开始补强 {{recommendedBatch.length}} 词</button>
+    <p v-else-if="data.reinforcement.batch.length&&budget&&!budget.left" class="sub">剩余待补强词可在下一学习日继续。</p>
+    <p v-else-if="data.reinforcement.nextBatchAt" class="sub">下一词可复习：{{new Date(data.reinforcement.nextBatchAt).toLocaleString('zh-CN')}}</p>
+    <p v-else class="sub">当前范围暂无可直接补强的词。</p>
+   </template>
+   <p v-else class="sub">完成并归档含词汇证据的阅读计划后，此处可核对延迟回忆失败。</p>
+   <p class="sub">仅核查最近 {{data.scope.limit}} 份归档；更新于 {{new Date(data.asOf).toLocaleString('zh-CN')}}。</p>
+  </template>
+  <div class="row"><button type="button" class="quiet" :disabled="blocked||loading" @click="load">刷新补强</button><RouterLink :to="{name:'reading-lab'}">查看阅读计划 →</RouterLink></div>
+  </div>
+   <section v-if="sprintTargets" v-show="view==='plans'" class="joint-plan" aria-label="计划与记录">
     <div class="row"><strong>本次计划执行记录</strong><button v-if="joint&&(joint.ids.length||(joint.sprintMinutes&&sprintTargets[joint.sprintMinutes]))" type="button" class="quiet" :disabled="blocked||loading||planBusy||progressBusy||resuming||!snapshotReadable||(serverRevision===null&&legacyAvailable)" @click="savePlan">{{snapshot?'替换为当前建议':'保存当前建议'}}</button></div>
     <p v-if="progressError" class="sub" role="alert">{{progressError}}</p>
     <p v-if="legacyError" class="sub" role="alert">{{legacyError}}</p>
@@ -204,31 +237,8 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
     <div class="row"><button class="quiet" type="button" :disabled="blocked||planBusy||progressBusy||resuming||timingSyncBusy" @click="syncTiming">{{timingSyncBusy?'同步中…':'同步本机学习计时'}}</button></div>
     <p v-if="timingSyncMessage" class="sub" role="status">{{timingSyncMessage}}</p>
     <JointPlanHistory :history="history" server/>
-    <LearningTrend/>
    </section>
-   <section v-if="joint" class="joint-plan">
-    <strong>本次联合任务 · {{joint.total}} 分钟</strong>
-    <p v-if="joint.allocation!=='baseline'||joint.focus" class="sub">{{joint.allocation==='sprint'?'将剩余时间用于更多速览目标，保留原可完成的复习词数。':joint.allocation==='review'?'较短速览时间已可满足原目标，余量用于复习或阅读。':joint.allocation==='inventory'?'当前时长暂无可执行速览目标，保留复习安排。':'保持新词预留时间。'}}<template v-if="joint.focus"> 近期自评回忆偏低，专项补强优先占约三分之二复习容量（不足时由普通词补齐）。</template></p>
-    <p v-if="jointObservationCount" class="sub">含 {{jointObservationCount}} 个即将失去延迟回忆观察机会的到期词，优先填补开放窗口；与常规复习共享原有配额。</p>
-    <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.source==='server'?'（跨设备实测与缓冲）':pace.source==='local'?'（本机实测与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>
-    <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>
-    <p v-if="joint.unusedReviewMinutes>0" class="sub">余下约 {{joint.unusedReviewMinutes.toFixed(1)}} 分钟可用于阅读。每次点击重新核对候选；这是本次建议分配，实际复习时间和新词数量以学习记录为准。</p>
-    <p class="sub">近7天{{pace.source==='local'?'本机':data.reviewPace?'服务器':'本机'}} {{pace.samples}} 个不同词条有效计时样本，累计 {{pace.minutes}} 分钟。{{pace.measured?'使用较慢四分位耗时加20%缓冲。':'至少10个不同词且累计120秒后使用个人估计。'}}<template v-if="timingUnavailable&&pace.source!=='server'"> 本机样本暂不可读取。</template>计时仅覆盖词卡作答前台活动，实际总用时仍可能更长。</p>
-    <p class="sub">常规复习覆盖全部个人词库的已认识词，优先开放且尚未观察的延迟回忆窗口；其余按到期顺序安排。风险词冷却期间暂缓进入本联合批次。独立速览、普通复习和补强仍可使用。</p>
-   </section>
-   <p class="sub">最近 {{data.scope.scanned}} / {{data.scope.total}} 份归档 · {{data.scope.supported}} 份有完整证据 · {{data.scope.cohort}} 个不同词条。<template v-if="data.scope.legacy"> {{data.scope.legacy}} 份旧归档缺完整证据。</template></p>
-   <template v-if="data.scope.supported">
-    <div class="metrics"><div><span>可复习</span><b>{{data.reinforcement.eligible}}</b></div><div><span>间隔或冷却</span><b>{{data.reinforcement.waitingInterval+data.reinforcement.reviewedToday+data.reinforcement.reviewCooldown}}</b></div><div><span>复测成功</span><b>{{data.reinforcement.confirmed}}</b></div></div>
-    <p v-if="data.reinforcement.needsMeaning||data.reinforcement.missing" class="sub">待补释义 {{data.reinforcement.needsMeaning}} · 已不存在 {{data.reinforcement.missing}}</p>
-    <button v-if="recommendedBatch.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming" @click="start">开始补强 {{recommendedBatch.length}} 词</button>
-    <p v-else-if="data.reinforcement.batch.length&&budget&&!budget.left" class="sub">剩余待补强词可在下一学习日继续。</p>
-    <p v-else-if="data.reinforcement.nextBatchAt" class="sub">下一词可复习：{{new Date(data.reinforcement.nextBatchAt).toLocaleString('zh-CN')}}</p>
-    <p v-else class="sub">当前范围暂无可直接补强的词。</p>
-   </template>
-   <p v-else class="sub">完成并归档含词汇证据的阅读计划后，此处可核对延迟回忆失败。</p>
-   <p class="sub">仅核查最近 {{data.scope.limit}} 份归档；更新于 {{new Date(data.asOf).toLocaleString('zh-CN')}}。</p>
-  </template>
-  <div class="row"><button type="button" class="quiet" :disabled="blocked||loading" @click="load">刷新补强</button><RouterLink :to="{name:'reading-lab'}">查看阅读计划 →</RouterLink></div>
+  <section v-if="sprintTargets&&visitedAnalysis" v-show="view==='analysis'" class="reinforcement-analysis" aria-label="长期分析"><LearningTrend :entry="view==='analysis'"/></section>
  </details>
 </template>
-<style scoped>.global-reinforcement{padding:10px 0;border-top:1px solid #8883} .joint-plan{display:grid;gap:6px;padding:8px;background:#8881;border-radius:6px}.joint-plan p{margin:0}.global-reinforcement summary{cursor:pointer}.global-reinforcement summary .sub{margin-left:8px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.metrics>div{display:grid;gap:4px;padding:8px;background:#8881;border-radius:6px}.metrics span{font-size:12px}.metrics b{font-size:20px}.reinforcement-skeleton{display:grid;gap:8px}.reinforcement-skeleton span{height:14px;border-radius:4px;background:#8882}.reinforcement-skeleton span:last-child{width:65%}</style>
+<style scoped>.global-reinforcement{padding:10px 0;border-top:1px solid #8883} .joint-plan{display:grid;gap:6px;padding:8px;background:#8881;border-radius:6px}.joint-plan p{margin:0}.global-reinforcement summary{cursor:pointer}.global-reinforcement summary .sub{margin-left:8px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.metrics>div{display:grid;gap:4px;padding:8px;background:#8881;border-radius:6px}.metrics span{font-size:12px}.metrics b{font-size:20px}.reinforcement-skeleton{display:grid;gap:8px}.reinforcement-skeleton span{height:14px;border-radius:4px;background:#8882}.reinforcement-skeleton span:last-child{width:65%}.reinforcement-switch{display:flex;gap:3px;flex-wrap:wrap;background:#8881;border:1px solid #8883;border-radius:8px;padding:3px;margin:10px 0}.reinforcement-switch button{flex:1 1 auto;background:transparent;border:0;border-radius:5px;padding:7px 10px;color:inherit;font-size:13px}.reinforcement-switch button[aria-pressed="true"]{background:#5268d81a;color:inherit;font-weight:600;box-shadow:inset 0 0 0 1px #5268d855}.reinforcement-switch button:focus-visible{outline:2px solid #5268d8;outline-offset:1px}.reinforcement-today,.reinforcement-analysis{display:grid;gap:8px}.saved-plan-entry{justify-content:space-between;flex-wrap:wrap}</style>
