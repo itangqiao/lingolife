@@ -5,7 +5,7 @@ import CorpusMatchResults,{type CorpusResult} from './CorpusMatchResults.vue';
 import CorpusValueSummary,{type CorpusValue} from './CorpusValueSummary.vue';
 import ReadingPortfolio,{type ReadingPlan,type TimePlanning} from './ReadingPortfolio.vue';
 import {readAssessmentRoute} from './assessment-route';
-import {readingDraftKey,decodeReadingDraft,restoreDraftAnswers,draftElapsed,type ReadingDraft} from './reading-lab-draft';
+import {readingDraftKey,decodeReadingDraft,restoreDraftAnswers,draftElapsed,pauseReadingClock,type ReadingDraft} from './reading-lab-draft';
 import { LEVELS, READING_TARGETS, recommendReading, recommendTargetReading, type ReadingTargetHit, type ReadingMode } from './reading-match';
 type Coverage={tokens:number;exactPercent:number;withFormsPercent:number;recordedNew:number;unassessed:number;unknown:{token:string;count:number;state:string}[]};
 type Item={id:string;title:string;zh:string;level:string;theme:string;source:string;coverage:Coverage;value?:CorpusValue|null;targetHits?:ReadingTargetHit[];questions:number;locateQuestions?:number;previous:{correct:number|null;total:number|null}|null};
@@ -57,12 +57,12 @@ const catalogItems=computed(()=>assessment.value&&strategy.value==='scan'?items.
 const duration=computed(()=>Math.floor(seconds.value/60)+':'+String(seconds.value%60).padStart(2,'0'));
 function activeMillis(){return elapsed+(startAt===null?0:performance.now()-startAt)}
 function updateClock(){seconds.value=Math.min(3600,Math.floor(activeMillis()/1000))}
-function pause(){if(startAt!==null){elapsed+=performance.now()-startAt;startAt=null}updateClock()}
+function pause(){const snapshot=pauseReadingClock(elapsed,startAt,performance.now(),phase.value,seconds.value);elapsed=snapshot.elapsedMs;startAt=null;seconds.value=snapshot.seconds}
 function resume(){if(startAt===null&&phase.value==='reading'&&props.active&&!document.hidden&&(!timedScan.value||scanStart.value!==null))startAt=performance.now()}
 function visibility(){if(document.hidden||!props.active){pause();checkpoint()}else resume()}
 watch(()=>props.active,visibility,{flush:'sync'});
 function stopClock(){pause();if(ticker!==undefined)clearInterval(ticker);ticker=undefined;document.removeEventListener('visibilitychange',visibility)}
-function clockTick(){updateClock();if(!session.value?.assessment&&Date.now()-lastDraftWrite>=5000)checkpoint()}
+function clockTick(){if(startAt===null)return;updateClock();if(!session.value?.assessment&&Date.now()-lastDraftWrite>=5000)checkpoint()}
 function startClock(initialMs=0){stopClock();elapsed=initialMs;updateClock();resume();ticker=setInterval(clockTick,250);document.addEventListener('visibilitychange',visibility)}
 function readDraft(){
  try{draftRaw=localStorage.getItem(readingDraftKey);savedDraft.value=decodeReadingDraft(draftRaw);draftError.value=''}catch(e){savedDraft.value=null;draftError.value=e instanceof Error?e.message:'无法读取本机草稿'}
@@ -86,9 +86,10 @@ function discardDraft(){
  readDraft();writeDraft(null);
 }
 function pageHide(){pause();checkpoint()}
+function pageShow(event:PageTransitionEvent){if(event.persisted)visibility()}
 function draftStorage(e:StorageEvent){if(e.key!==readingDraftKey&&e.key!==null)return;if(phase.value==='catalog'&&!pendingStart.value)readDraft();else draftError.value='其他标签页已更新草稿，本页不会覆盖它。'}
 watch(answers,()=>{if(phase.value==='questions'&&!busy.value)checkpoint()},{deep:true,flush:'sync'});
-onBeforeUnmount(()=>{pause();checkpoint();stopClock();window.removeEventListener('pagehide',pageHide);window.removeEventListener('storage',draftStorage)});
+onBeforeUnmount(()=>{pause();checkpoint();stopClock();window.removeEventListener('pagehide',pageHide);window.removeEventListener('pageshow',pageShow);window.removeEventListener('storage',draftStorage)});
 async function restoreDraft(){
  if(assessment.value||busy.value||pendingStart.value)return;
  readDraft();const d=savedDraft.value;if(!d)return;
@@ -114,7 +115,7 @@ function openFromHash(){
  if(phase.value==='catalog'&&!catalogLoaded.value&&!pendingStart.value)void load();
  void nextTick(()=>labRegion.value?.scrollIntoView({block:'start'}));
 }
-onMounted(()=>{readDraft();window.addEventListener('pagehide',pageHide);window.addEventListener('storage',draftStorage);if(route.hash==='#reading-lab')openFromHash();else if(open.value)void load()});
+onMounted(()=>{readDraft();window.addEventListener('pagehide',pageHide);window.addEventListener('pageshow',pageShow);window.addEventListener('storage',draftStorage);if(route.hash==='#reading-lab')openFromHash();else if(open.value)void load()});
 watch(()=>route.hash,openFromHash);
 function chooseLevel(next:string){if(busy.value||next===level.value)return;level.value=next;void load()}
 function allowLeave(){if(busy.value||lookupBusy.value)return false;if(session.value&&!session.value.assessment&&['reading','questions'].includes(phase.value)){if(checkpoint())return true}return !pendingStart.value&&!['reading','questions'].includes(phase.value)||window.confirm('离开未完成或待确认的阅读训练？已查词及收藏记录保留。')}

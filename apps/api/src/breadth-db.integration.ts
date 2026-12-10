@@ -20,6 +20,7 @@ import { readWordProfile } from './word-profile';
 import {readPersonalCorpus} from './personal-corpus';
 import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
+import {readReadingPlanRetention} from './reading-plan-retention';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -46,12 +47,20 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const resumed=await resumeReadingLab(db,ordinary.id);assert.equal(resumed.session.id,ordinary.id);assert.equal(resumed.grade,null);assert.deepEqual(resumed.session.passage,ordinary.passage);
  assert.equal((await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]})).items.length,0);
  await assert.rejects(()=>startReadingLab(db,randomUUID(),practice.id,'full',true),/已有开始记录/);
+ const tracked=await db.word.upsert({where:{normalized:'every'},create:{text:'every',normalized:'every',meaning:'每个'},update:{}});
  await lookupReadingLab(db,ordinary.id,'every');await lookupReadingLab(db,ordinary.id,'every');
  const ordinaryInput={readingSeconds:1,answers:practice.questions.map(q=>q.correct)};
  const normal=await finishReadingLab(db,ordinary.id,ordinaryInput);
  const recoveredResult=await resumeReadingLab(db,ordinary.id);assert.equal(recoveredResult.grade?.correct,normal.correct);assert.equal(recoveredResult.grade?.session.id,ordinary.id);
- const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]});
+ const linkedEncounter=await db.vocabularyEncounter.findUniqueOrThrow({where:{id:hash(JSON.stringify(['reading-lab',ordinary.id,tracked.id]))}});
+ const eventAt=new Date(linkedEncounter.createdAt.getTime()+1),recallAt=new Date(linkedEncounter.createdAt.getTime()+2),outputAt=new Date(linkedEncounter.createdAt.getTime()+3);
+ await db.wordBreadthDecision.create({data:{id:randomUUID(),wordId:tracked.id,action:'known',before:'NEW',after:'PASSIVE',createdAt:eventAt}});
+ await db.practiceAttempt.create({data:{id:randomUUID(),wordId:tracked.id,kind:'review',correct:true,createdAt:recallAt}});
+ await db.vocabularyEncounter.create({data:{id:randomUUID(),wordId:tracked.id,kind:'chat_used',createdAt:outputAt}});
+ const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]},new Date(Math.max(Date.now(),outputAt.getTime())));
+ assert.equal(queueEvidence.vocabulary.linked,1);assert.equal(queueEvidence.vocabulary.promoted,1);assert.equal(queueEvidence.vocabulary.recalled,1);assert.equal(queueEvidence.vocabulary.expressed,1);
  assert.equal(queueEvidence.items[0]?.source,'lab');assert.equal(queueEvidence.items[0]?.correct,practice.questions.length);
+ assert.equal(queueEvidence.items[0]?.tokens,ordinary.tokenCount);assert.equal(queueEvidence.items[0]?.strategy,'full');assert.equal(queueEvidence.items[0]?.lookupForms,1);assert.equal(queueEvidence.items[0]?.captureForms,0);
  const oldPlan={version:1,id:randomUUID(),createdAt:queueCreatedAt,budget:2000,minutes:null,rows:[{kind:'lab',id:practice.id,title:practice.title,level:practice.level,tokens:ordinary.tokenCount,coverage:95,added:1,selfReportedAt:null}]};
  await saveReadingPlan(db,{queue:oldPlan,legacy:true,expected:null});
  const restored=await readReadingPlans(db);assert.equal(restored.active?.queue.id,oldPlan.id);assert.equal(restored.active?.evidence[0]?.source,'lab');
@@ -60,7 +69,23 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const replacement={...oldPlan,id:randomUUID(),rows:[{kind:'document',id:'ci-queue-doc',title:'CI self report',level:null,tokens:100,coverage:95,added:1,selfReportedAt:null}]};
  await assert.rejects(()=>saveReadingPlan(db,{queue:replacement,legacy:false,expected:null}),/其他设备更新/);
  await saveReadingPlan(db,{queue:replacement,legacy:false,expected:{id:oldPlan.id,revision:0}});
- const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');
+ const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');assert.equal(history.history[0].evidence[0]?.tokens,ordinary.tokenCount);assert.equal(history.history[0].evidence[0]?.lookupForms,1);assert.equal(history.history[0].vocabulary?.expressed,1);
+ assert.equal(history.history[0].retentionAvailable,true);
+ const seven=new Date(eventAt.getTime()+7*86400000),eight=new Date(eventAt.getTime()+8*86400000);
+ const lateIds=[randomUUID(),randomUUID()];
+ await db.practiceAttempt.createMany({data:[{id:lateIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:seven},{id:lateIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(seven.getTime()+1)}]});
+ try{
+  const retention=await readReadingPlanRetention(db,oldPlan.id,new Date(eight.getTime()+2));
+  assert.ok(retention.available);assert.equal(retention.cohort,1);assert.equal(retention.rows[0].tested,1);assert.equal(retention.rows[0].rate,0);assert.equal(retention.rows[1].notDue,1);
+  assert.equal(retention.reinforcement.failed,1);assert.equal(retention.reinforcement.pending,1);assert.deepEqual(retention.reinforcement.batch,[tracked.id]);
+  const rolling=await readReadingPlanRetention(db,oldPlan.id,eight);assert.ok(rolling.available);assert.equal(rolling.reinforcement.eligible,0);assert.equal(rolling.reinforcement.nextBatchAt,new Date(eight.getTime()+1).toISOString());
+  const early=await readReadingPlanRetention(db,oldPlan.id,new Date(seven.getTime()+2));assert.ok(early.available);assert.equal(early.reinforcement.waitingInterval,1);assert.deepEqual(early.reinforcement.batch,[]);
+  const missId=randomUUID();await db.practiceAttempt.create({data:{id:missId,wordId:tracked.id,kind:'review',correct:false,createdAt:eight}});
+  try{const cooled=await readReadingPlanRetention(db,oldPlan.id,new Date(eight.getTime()+1));assert.ok(cooled.available);assert.equal(cooled.reinforcement.pending,1);assert.equal(cooled.reinforcement.reviewedToday,1);assert.deepEqual(cooled.reinforcement.batch,[])}finally{await db.practiceAttempt.delete({where:{id:missId}})}
+  const laterId=randomUUID();await db.practiceAttempt.create({data:{id:laterId,wordId:tracked.id,kind:'review',correct:true,createdAt:eight}});
+  try{const retested=await readReadingPlanRetention(db,oldPlan.id,new Date(eight.getTime()+1));assert.ok(retested.available);assert.equal(retested.reinforcement.confirmed,1);assert.equal(retested.reinforcement.pending,0);assert.equal(retested.rows[0].rate,0)}finally{await db.practiceAttempt.delete({where:{id:laterId}})}
+  assert.equal((await readReadingPlans(db)).history[0].vocabulary?.expressed,1);
+ }finally{await db.practiceAttempt.deleteMany({where:{id:{in:lateIds}}})}
  await reportReadingPlan(db,replacement.id,{revision:0,kind:'document',id:'ci-queue-doc',done:true});
  await assert.rejects(()=>archiveReadingPlan(db,replacement.id,{revision:0}),/其他设备更新/);
  await archiveReadingPlan(db,replacement.id,{revision:1});

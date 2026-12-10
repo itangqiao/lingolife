@@ -7,6 +7,7 @@ import type {CreationAsset} from './studio-library';
 type Task=ReturnType<typeof buildSeriesImageQueue>[number];
 type Draft={path:string;alt:string;caption:string;checked:boolean;sourceKey:string;expectedContent:string;replaceSrc?:string};
 const props=defineProps<{planId:string;tasks:Task[];rows:CanonAuditRow[];assets:readonly CreationAsset[];paths:readonly string[];suggestions:ReadonlyMap<string,{path:string}>;disabled:boolean;save:(reviews:SeriesImageReview[])=>string|null}>();
+const checking=ref(false);
 const drafts=ref<Record<string,Draft>>({}),notice=ref(''),error=ref(''),storageError=ref(''),query=ref('');
 const key=(t:Task)=>t.id+':'+t.slot;
 const storageKey=computed(()=> 'lingolife:series-image-review:v1:'+props.planId);
@@ -25,7 +26,14 @@ function approve(t:Task,checked:boolean){const d=drafts.value[key(t)];if(d&&!pro
 function remove(t:Task){if(props.disabled)return;delete drafts.value[key(t)];persist()}
 const matches=computed(()=>props.paths.filter(p=>p.toLowerCase().includes(query.value.trim().toLowerCase())).slice(0,30));
 const ready=computed(()=>props.tasks.flatMap(t=>{const d=drafts.value[key(t)];return validDraft(t,d)&&d.checked&&!!d.alt.trim()&&props.paths.includes(d.path)&&d.path!==t.replaceSrc?[{id:t.id,replaceSrc:t.replaceSrc,sourceKey:d.sourceKey,expectedContent:d.expectedContent,image:{paragraph:t.slot,src:d.path,alt:d.alt,caption:d.caption}}]:[]}));
-function save(){if(props.disabled||!ready.value.length||!window.confirm('将已审核图片写入 '+new Set(ready.value.map(r=>r.id)).size+' 个本机候选修订？正式出版版本保持不变。'))return;error.value='';notice.value='';const selected=ready.value;const problem=props.save(selected);if(problem){error.value=problem;return}for(const r of selected)delete drafts.value[r.id+':'+r.image.paragraph];persist();notice.value='已保存 '+selected.length+' 张候选配图，请重新核查并逐章出版。'}
+async function save(){if(props.disabled||checking.value||!ready.value.length||!window.confirm('将已审核图片写入 '+new Set(ready.value.map(r=>r.id)).size+' 个本机候选修订？正式出版版本保持不变。'))return;error.value='';notice.value='';const selected=ready.value;checking.value=true;
+ try{
+ const paths=[...new Set(selected.map(r=>r.image.src))];
+ const response=await fetch('/api/cms/story/reading/media-check',{method:'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},body:JSON.stringify({paths})});
+ const data=await response.json();if(!response.ok||!Array.isArray(data.items))throw Error('素材复核失败');
+ if(paths.some(path=>!data.items.some((item:{path:string;ok:boolean})=>item.path===path&&item.ok===true)))throw Error('部分素材已不可用，请刷新素材并重新选择');
+ if(props.disabled||JSON.stringify(ready.value)!==JSON.stringify(selected))throw Error('审核任务已变化，请再次确认');
+ const problem=props.save(selected);if(problem){error.value=problem;return}for(const r of selected)delete drafts.value[r.id+':'+r.image.paragraph];persist();notice.value='已保存 '+selected.length+' 张候选配图，请重新核查并逐章出版。'}catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{checking.value=false}}
 </script>
 <template>
 <details class="series-review"><summary>集中配图审核（{{ready.length}} 项可保存）</summary>
@@ -36,7 +44,7 @@ function save(){if(props.disabled||!ready.value.length||!window.confirm('将已�
 <label>替换素材<select :value="drafts[key(t)]?.path??''" :disabled="disabled" @change="choose(t,($event.target as HTMLSelectElement).value)"><option value="">选择图片</option><option v-if="drafts[key(t)]?.path&&!matches.includes(drafts[key(t)].path)" :value="drafts[key(t)].path">{{drafts[key(t)].path}}</option><option v-for="path in matches" :key="path" :value="path">{{path}}</option></select></label>
 <template v-if="validDraft(t,drafts[key(t)])"><img :src="drafts[key(t)].path" alt="待审核配图" loading="lazy"><label>替代文本<input :value="drafts[key(t)].alt" maxlength="200" :disabled="disabled" @input="edit(t,'alt',($event.target as HTMLInputElement).value)"></label><label>图注<input :value="drafts[key(t)].caption" maxlength="300" :disabled="disabled" @input="edit(t,'caption',($event.target as HTMLInputElement).value)"></label><label><input type="checkbox" :checked="drafts[key(t)].checked" :disabled="disabled||!drafts[key(t)].alt.trim()" @change="approve(t,($event.target as HTMLInputElement).checked)"> 已核对人物、场景、画风与替代文本</label><button type="button" class="quiet" :disabled="disabled" @click="remove(t)">移除选择</button></template>
 </template></article>
-<p v-if="storageError" role="alert">{{storageError}}</p><p v-if="error" role="alert">{{error}}</p><p v-if="notice" role="status">{{notice}}</p><button type="button" :disabled="disabled||!ready.length" @click="save">统一保存已审核候选（{{ready.length}}）</button>
+<p v-if="storageError" role="alert">{{storageError}}</p><p v-if="error" role="alert">{{error}}</p><p v-if="notice" role="status">{{notice}}</p><button type="button" :disabled="disabled||checking||!ready.length" @click="save">{{checking?'复核素材中…':'统一保存已审核候选（'+ready.length+'）'}}</button>
 </details>
 </template>
 <style scoped>.series-review{margin:10px 0}.review-row{border-top:1px solid #9994;padding:8px 0;overflow-wrap:anywhere}.review-row img{display:block;width:180px;max-width:100%;height:auto}.review-row select{max-width:100%}</style>
