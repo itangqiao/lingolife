@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {mediaNavigationDecision} from '../src/studio-media-navigation.ts';
+test('media writes lock navigation; unsaved edits require confirmation',()=>{assert.equal(mediaNavigationDecision(true,true),'block');assert.equal(mediaNavigationDecision(true,false),'block');assert.equal(mediaNavigationDecision(false,true),'confirm');assert.equal(mediaNavigationDecision(false,false),'allow')});
