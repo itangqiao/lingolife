@@ -7,7 +7,7 @@ import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
 import { dayWindow } from './breadth-learning';
 import { coverageSeries } from './breadth-analytics';
-import { readingDiagnostics } from './reading-diagnostics';
+import { readingDiagnostics,readingLookupExcerpt } from './reading-diagnostics';
 import { readingYield } from './reading-yield';
 import {readingWpm,wholeReadingSeconds} from './reading-speed';
 import { readingTransfer } from './reading-transfer';
@@ -74,8 +74,13 @@ async function readCatalogDiagnostics(db:PrismaClient,lex:Awaited<ReturnType<typ
   try{
    const grade=gradeReading(p,s.answers as number[]);
    if(grade.correct!==s.correct||grade.total!==s.total)return [];
-   const terms=new Set(tokenize(passageText(p)));
-   return [{id:s.id,passageId:p.id,title:p.title,level:p.level,finishedAt:s.finishedAt,lookups:s.lookups.filter(t=>terms.has(t)),questions:grade.items}];
+   const body=passageText(p),terms=new Set(tokenize(body)),lookups=s.lookups.filter(t=>terms.has(t));
+   const contexts=new Map<string,{paragraph:number;text:string}>();
+   for(const token of new Set(lookups)){
+    const excerpt=readingLookupExcerpt(p.paragraphs,token,normalizeStoryTerm);
+    if(excerpt)contexts.set(token,excerpt);
+   }
+   return [{id:s.id,passageId:p.id,title:p.title,level:p.level,finishedAt:s.finishedAt,lookups,questions:grade.items,bodyKey:createHash('sha256').update(body.trim()).digest('hex'),contexts}];
   }catch{return []}
  });
  return readingDiagnostics(valid,lex.words,lex.aliases);
