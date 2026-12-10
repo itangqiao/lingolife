@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import {ref,onBeforeUnmount,computed} from 'vue';
 import {planJointLearning,type JointReview} from './joint-learning';
+import {readReviewTiming,reviewPace} from './review-timing';
 import {useRouter} from 'vue-router';
 const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean}>(),{blocked:false});
 const router=useRouter();
 type Summary={jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
 const data=ref<Summary|null>(null),loading=ref(false),error=ref('');let epoch=0;
-const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,data.value.reviewBudget.left):null);
+const pace=ref(reviewPace([],Date.now())),timingUnavailable=ref(false);
+function refreshPace(){try{pace.value=reviewPace(readReviewTiming(localStorage),Date.now());timingUnavailable.value=false}catch{pace.value=reviewPace([],Date.now());timingUnavailable.value=true}}
+const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,data.value.reviewBudget.left,pace.value.seconds):null);
 const recommendedBatch=computed(()=>data.value?.reinforcement.batch.slice(0,data.value.reviewBudget?.left??0)??[]);
 async function load(){
  if(loading.value||props.blocked)return null;
- const token=++epoch;loading.value=true;error.value='';
+ const token=++epoch;loading.value=true;error.value='';refreshPace();
  try{const r=await fetch('/api/vocabulary/reading/reinforcement');if(!r.ok)throw Error('补强计划暂不可用');const next=await r.json() as Summary;if(token===epoch){data.value=next;return next}return null}
  catch(e){if(token===epoch){data.value=null;error.value=e instanceof Error?e.message:'读取失败'}return null}
  finally{if(token===epoch)loading.value=false}
@@ -18,7 +21,7 @@ async function load(){
 async function startJoint(){
  if(props.blocked||loading.value||props.minutes===undefined)return;
  const latest=await load();if(!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined)return;
- const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,latest.reviewBudget.left);
+ const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,latest.reviewBudget.left,pace.value.seconds);
  if(plan.ids.length)await router.push({name:'practice',query:{reviewWords:plan.ids}});
 }
 async function start(){
@@ -42,9 +45,10 @@ onBeforeUnmount(()=>{epoch++});
    <p v-if="data.reviewBudget&&!data.reviewBudget.left" class="sub">今日推荐复习量已完成，优先继续积累新词；仍可从练习中心手动复习。</p>
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>
-    <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按30秒/词试学估计 {{joint.estimatedReviewMinutes}} 分钟。</p>
+    <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.measured?'（本机实测样本与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>
     <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>
-    <p v-if="joint.unusedReviewMinutes>0" class="sub">余下约 {{joint.unusedReviewMinutes}} 分钟可用于阅读。每次点击重新核对候选；这是本次建议分配，实际复习时间和新词数量以学习记录为准。</p>
+    <p v-if="joint.unusedReviewMinutes>0" class="sub">余下约 {{joint.unusedReviewMinutes.toFixed(1)}} 分钟可用于阅读。每次点击重新核对候选；这是本次建议分配，实际复习时间和新词数量以学习记录为准。</p>
+    <p class="sub">近7天本机 {{pace.samples}} 个不同词条有效计时样本，累计 {{pace.minutes}} 分钟。{{timingUnavailable?'本机样本暂不可读取。':pace.measured?'使用较慢四分位耗时加20%缓冲。':'至少10个不同词且累计120秒后使用个人估计。'}}计时仅覆盖词卡作答前台活动，实际总用时仍可能更长。</p>
     <p class="sub">常规复习覆盖全部个人词库的已认识词；风险词冷却期间暂缓进入本联合批次。独立速览、普通复习和补强仍可使用。</p>
    </section>
    <p class="sub">最近 {{data.scope.scanned}} / {{data.scope.total}} 份归档 · {{data.scope.supported}} 份有完整证据 · {{data.scope.cohort}} 个不同词条。<template v-if="data.scope.legacy"> {{data.scope.legacy}} 份旧归档缺完整证据。</template></p>

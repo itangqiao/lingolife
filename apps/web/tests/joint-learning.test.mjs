@@ -29,3 +29,9 @@ test('daily remaining budget constrains joint review without reducing the sprint
  assert.deepEqual(planJointLearning(10,false,{reinforcement:risk,regular},-1).ids,[]);
  assert.deepEqual(planJointLearning(10,false,{reinforcement:risk,regular},NaN).ids,[]);
 });
+
+test('measured review pace reduces batch size without cutting sprint allocation',()=>{
+ const p=planJointLearning(10,true,{reinforcement:risk,regular},20,90);
+ assert.equal(p.sprintMinutes,5);assert.equal(p.ids.length,3);assert.equal(p.estimatedReviewMinutes,4.5);
+ assert.equal(planJointLearning(10,true,{reinforcement:risk,regular},20,NaN).ids.length,10);
+});
