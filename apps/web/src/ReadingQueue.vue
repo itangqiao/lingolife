@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,onBeforeUnmount,ref} from 'vue';
+import ReadingPlanReview from './ReadingPlanReview.vue';
+import {reviewHistoryPage} from './reading-plan-review';
 import {decodeQueue,queueStatus,readingQueueKey,type Queue,type QueueRow,type QueueEvidence} from './reading-queue';
 const props=defineProps<{disabled:boolean}>();
 const emit=defineEmits<{open:[row:QueueRow]}>();
@@ -8,6 +10,7 @@ type Plans={active:PlanView|null;history:PlanView[];page:number;pageSize:number;
 const data=ref<Plans|null>(null),legacy=ref<Queue|null>(null),loading=ref(false),ready=ref(false),error=ref(''),storageError=ref(''),historyOpen=ref(false);
 let disposed=false,legacyRaw:string|null=null;
 const active=computed(()=>data.value?.active??null),queue=computed(()=>active.value?.queue??null);
+const historySummary=computed(()=>reviewHistoryPage(data.value?.history??[]));
 const statuses=computed(()=>active.value?queueStatus(active.value.queue,active.value.evidence):[]);
 const completed=computed(()=>statuses.value.filter(r=>r.status!=='pending').length);
 const next=computed(()=>statuses.value.find(r=>r.status==='pending'));
@@ -87,11 +90,13 @@ defineExpose({save});
    <div class="queue-actions"><button type="button" class="quiet" :disabled="unavailable" @click="emit('open',x.row)">阅读 →</button><button v-if="x.row.kind!=='lab'&&x.status!=='recorded'" type="button" class="quiet" :disabled="unavailable" @click="report(x.row,x.status!=='self')">{{x.status==='self'?'撤销自评':'自评读完'}}</button></div>
   </article>
   <p class="sub">自评记录独立于学习历史与词汇掌握度；专项训练仍需提交理解题。</p>
+  <details v-if="active"><summary>本轮执行复盘</summary><ReadingPlanReview :input="active"/></details>
   <button type="button" class="quiet clear-queue" :disabled="unavailable" @click="archive">归档当前计划</button>
  </template>
  <button v-if="data&&data.total" type="button" class="quiet history-toggle" :aria-expanded="historyOpen" @click="historyOpen=!historyOpen">历史计划 · {{data.total}} 份 {{historyOpen?'收起':'查看'}}</button>
  <template v-if="historyOpen&&data">
-  <details v-for="h in data.history" :key="h.queue.id"><summary>{{new Date(h.queue.createdAt).toLocaleDateString('zh-CN')}} · {{confirmed(h)}} / {{h.queue.rows.length}} 项 · {{h.queue.budget}} 词<template v-if="h.queue.minutes"> / {{h.queue.minutes}} 分钟</template></summary><p class="sub">归档于 {{h.archivedAt?new Date(h.archivedAt).toLocaleString('zh-CN'):'—'}} · 完成记录已冻结</p><p v-for="x in historyStatus(h)" :key="x.row.kind+':'+x.row.id" class="sub">{{x.row.title}} · {{x.status==='recorded'?'数据库记录':x.status==='self'?'自评':'未完成'}}<template v-if="x.record?.total"> · {{x.record.correct}}/{{x.record.total}}</template><template v-if="x.record?.seconds"> · {{x.record.seconds}} 秒</template></p></details>
+  <p class="sub">本页 {{historySummary.plans}} 份归档 · 确认完成 {{historySummary.completion??'—'}}%（数据库 {{historySummary.recorded}} / {{historySummary.planned}} 项，自评 {{historySummary.self}} 项） · 理解题 {{historySummary.questions?historySummary.accuracy+'%':'—'}}（{{historySummary.correct}}/{{historySummary.questions}} 题） · 全文阅读 {{historySummary.fullWpm===null?'—':historySummary.fullWpm+' 词/分钟'}}（{{historySummary.fullSamples}} 项）。</p>
+  <details v-for="h in data.history" :key="h.queue.id"><summary>{{new Date(h.queue.createdAt).toLocaleDateString('zh-CN')}} · {{confirmed(h)}} / {{h.queue.rows.length}} 项 · {{h.queue.budget}} 词<template v-if="h.queue.minutes"> / {{h.queue.minutes}} 分钟</template></summary><p class="sub">归档于 {{h.archivedAt?new Date(h.archivedAt).toLocaleString('zh-CN'):'—'}} · 完成记录已冻结</p><p v-for="x in historyStatus(h)" :key="x.row.kind+':'+x.row.id" class="sub">{{x.row.title}} · {{x.status==='recorded'?'数据库记录':x.status==='self'?'自评':'未完成'}}<template v-if="x.record?.total"> · {{x.record.correct}}/{{x.record.total}}</template><template v-if="x.record?.seconds"> · {{x.record.seconds}} 秒</template></p><ReadingPlanReview :input="h"/></details>
   <div v-if="pageCount>1" class="queue-actions"><button type="button" class="quiet" :disabled="unavailable||data.page<=1" @click="refresh(data.page-1)">上一页</button><span class="sub">{{data.page}} / {{pageCount}}</span><button type="button" class="quiet" :disabled="unavailable||data.page>=pageCount" @click="refresh(data.page+1)">下一页</button></div>
  </template>
 </section>

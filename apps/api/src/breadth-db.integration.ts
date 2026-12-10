@@ -52,6 +52,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const recoveredResult=await resumeReadingLab(db,ordinary.id);assert.equal(recoveredResult.grade?.correct,normal.correct);assert.equal(recoveredResult.grade?.session.id,ordinary.id);
  const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]});
  assert.equal(queueEvidence.items[0]?.source,'lab');assert.equal(queueEvidence.items[0]?.correct,practice.questions.length);
+ assert.equal(queueEvidence.items[0]?.tokens,ordinary.tokenCount);assert.equal(queueEvidence.items[0]?.strategy,'full');assert.equal(queueEvidence.items[0]?.lookupForms,1);assert.equal(queueEvidence.items[0]?.captureForms,0);
  const oldPlan={version:1,id:randomUUID(),createdAt:queueCreatedAt,budget:2000,minutes:null,rows:[{kind:'lab',id:practice.id,title:practice.title,level:practice.level,tokens:ordinary.tokenCount,coverage:95,added:1,selfReportedAt:null}]};
  await saveReadingPlan(db,{queue:oldPlan,legacy:true,expected:null});
  const restored=await readReadingPlans(db);assert.equal(restored.active?.queue.id,oldPlan.id);assert.equal(restored.active?.evidence[0]?.source,'lab');
@@ -60,7 +61,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const replacement={...oldPlan,id:randomUUID(),rows:[{kind:'document',id:'ci-queue-doc',title:'CI self report',level:null,tokens:100,coverage:95,added:1,selfReportedAt:null}]};
  await assert.rejects(()=>saveReadingPlan(db,{queue:replacement,legacy:false,expected:null}),/其他设备更新/);
  await saveReadingPlan(db,{queue:replacement,legacy:false,expected:{id:oldPlan.id,revision:0}});
- const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');
+ const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');assert.equal(history.history[0].evidence[0]?.tokens,ordinary.tokenCount);assert.equal(history.history[0].evidence[0]?.lookupForms,1);
  await reportReadingPlan(db,replacement.id,{revision:0,kind:'document',id:'ci-queue-doc',done:true});
  await assert.rejects(()=>archiveReadingPlan(db,replacement.id,{revision:0}),/其他设备更新/);
  await archiveReadingPlan(db,replacement.id,{revision:1});
