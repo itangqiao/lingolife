@@ -58,7 +58,7 @@ test('daily reinforcement skips words awaiting interval or already reviewed toda
  const r=reinforcementSummary(cohort,failures,[],words,now,reviewed);
  assert.equal(r.pending,15);assert.equal(r.ready,15);assert.equal(r.waitingInterval,1);assert.equal(r.reviewedToday,3);assert.equal(r.eligible,11);assert.equal(r.batch.length,10);
  assert.deepEqual(r.batch,cohort.slice(4,14).map(w=>w.id));
- const next=reinforcementSummary(cohort,failures,[],words,at(16));assert.equal(next.eligible,15);assert.equal(next.batch[0],'w04');
+ const next=reinforcementSummary(cohort,failures,[],words,at(16),reviewed);assert.equal(next.eligible,15);assert.equal(next.batch[0],'w04');
 });
 
 test('rolling review cooldown crosses Beijing midnight and unlocks exactly at 24 hours',()=>{
