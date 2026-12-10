@@ -13,10 +13,11 @@ import StudioReadingFeedback from './StudioReadingFeedback.vue';
 import {archiveBatchResult,type BatchResult} from './studio-batch-archive';
 import { shouldSendOnEnter, chatRequestId } from './chat-compose';
 import { studioLibraryKey, emptyStudioLibrary, decodeStudioLibrary, encodeStudioLibrary, upsertStudioSession, upsertStudioAsset, filterStudioLibrary, studioSessionTitle, sessionContentKey, type CreationSession, type CreationAsset, type CreationMode, type CreationLevel } from './studio-library';
+import type { ProductionBrief } from './studio-production-brief';
 type Mode='cards'|'reading'|'exercise'|'story';
 type Level='A1'|'A2'|'B1'|'B2'|'C1'|'C2';
 type Turn={role:'user'|'assistant';content:string};
-const props=defineProps<{disabled:boolean;banks:{id:string;name:string}[];currentBankId:string|null}>();
+const props=defineProps<{disabled:boolean;banks:{id:string;name:string}[];currentBankId:string|null;productionBrief?:ProductionBrief|null}>();
 const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];navigate:[tab:'edit'|'banks'];cards:[bankId:string,count:number];refreshBanks:[]}>();
 const modes:{value:Mode;label:string;prompt:string}[]=[
  {value:'cards',label:'词卡',prompt:'生成 20 条职场高频词汇和搭配，每条包含词性、中文释义及自然例句。'},
@@ -143,6 +144,12 @@ const hasContent=()=>!!(draft.value.trim()||turns.value.length||pending.value);
 function changed(){emit('dirty',!!pending.value||!!handoff.value||assetDirty.value||hasContent()&&!sessionSaved.value)}
 watch([sessionSaved,assetDirty,handoff,pending],changed,{flush:'post'});
 function reset(){if(locked.value||!discardCurrent())return;currentSessionId.value=null;turns.value=[];draft.value='';handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';copied.value='';changed()}
+function applyProductionBrief(){
+ const b=props.productionBrief;
+ if(!b||locked.value||turns.value.length||structuredFormDirty.value||handoff.value!==null)return;
+ if(draft.value.trim()&&!window.confirm('替换未发送的创作指令？'))return;
+ mode.value=b.mode;level.value=b.level;draft.value=b.prompt;changed();void nextTick(()=>input.value?.focus())
+}
 function fillPrompt(){if(locked.value)return;if(draft.value.trim()&&!window.confirm('替换当前未发送指令？'))return;draft.value=modes.find(m=>m.value===mode.value)?.prompt||'';changed();void nextTick(()=>input.value?.focus())}
 async function bottom(){await nextTick();if(list.value)list.value.scrollTop=list.value.scrollHeight}
 async function send(){
@@ -168,6 +175,7 @@ async function copyCandidate(text:string){
 <template>
 <section class="panel studio-assistant" aria-label="AI 内容创作助手">
  <div class="section-title"><div><h2>AI 内容创作助手</h2><p class="sub">独立创作对话 · 候选内容需人工审核</p></div><button type="button" class="quiet" :disabled="locked" @click="reset">新创作</button></div>
+ <div v-if="productionBrief" class="row"><button type="button" class="quiet" :disabled="locked||!!turns.length||structuredFormDirty||handoff!==null" @click="applyProductionBrief">载入当前生产任务指令</button><p class="sub">{{turns.length?'已有创作对话，请先保存或复制候选并开启新创作。':'可先检查并编辑指令，确认发送后才调用模型。'}}</p></div>
  <StudioBatchProduction :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :archive="archiveGenerated" @busy="batchStatus" @open-asset="openCatalogAsset"/>
  <section class="creation-library" aria-label="创作资料库">
   <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession()">保存创作</button><button v-if="sessionDiverged" type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession(true)">另存副本</button><button type="button" class="quiet" @click="historyOpen=!historyOpen" :disabled="locked||structuredFormDirty" :aria-expanded="historyOpen">{{historyOpen?'收起资料库':'打开资料库'}}</button></div></div>
