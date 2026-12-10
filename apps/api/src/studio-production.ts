@@ -107,8 +107,11 @@ export async function listProductionTasks(db:PrismaClient,state:unknown,page:unk
  if(state!==undefined&&state!==''&&!taskStates.includes(state as TaskState))throw new BadRequestException('任务状态无效');
  const n=typeof page==='string'&&/^\d+$/.test(page)?Number(page):1,current=Number.isSafeInteger(n)?Math.max(1,Math.min(10000,n)):1;
  const where:Prisma.StudioProductionTaskWhereInput=typeof state==='string'&&state?{state}:{};
- const [total,items,counts]=await db.$transaction([db.studioProductionTask.count({where}),db.studioProductionTask.findMany({where,orderBy:[{updatedAt:'desc'},{id:'asc'}],skip:(current-1)*30,take:30}),db.studioProductionTask.groupBy({by:['state'],_count:{_all:true}})]);
- return {total,page:current,items,counts:counts.map(c=>({state:c.state,total:c._count._all}))};
+ return db.$transaction(async tx=>{
+  const [total,items]=await Promise.all([tx.studioProductionTask.count({where}),tx.studioProductionTask.findMany({where,orderBy:[{updatedAt:'desc'},{id:'asc'}],skip:(current-1)*30,take:30,include:{storyOutputs:{orderBy:[{createdAt:'desc'},{revisionId:'asc'}],select:{revisionId:true,createdAt:true,note:true,revision:{select:{chapterId:true,title:true,version:true,publishedAt:true,reviewWorkflow:{select:{state:true}}}}}}}})]);
+  const counts=await Promise.all(taskStates.map(async state=>({state,total:await tx.studioProductionTask.count({where:{state}})})));
+  return {total,page:current,items,counts};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 export function parseTaskChange(raw:unknown){
  const x=raw as Record<string,unknown>|null;

@@ -10,7 +10,8 @@ import ContentStudioQuality from './ContentStudioQuality.vue';
 import ContentStudioRelations from './ContentStudioRelations.vue';
 import ContentStudioLifecycle from './ContentStudioLifecycle.vue';
 import ContentStudioProduction from './ContentStudioProduction.vue';
-import type { ProductionTarget } from './studio-production-types';
+import type { ProductionTarget,ProductionTask } from './studio-production-types';
+import { buildProductionBrief } from './studio-production-brief';
 import type { RelationReport,Relation } from './studio-relations-types';
 import type { AuditReport, AuditRow } from './studio-quality-types';
 import ContentStudioSearch from './ContentStudioSearch.vue';
@@ -203,6 +204,15 @@ function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
 const training=ref<TrainingCatalog|null>(null),trainingTarget=ref<{id:string;module:string}|null>(null),exactLexeme=ref('');
 const globalResult=ref<SearchResult|null>(null),relationReport=ref<RelationReport|null>(null);
 function findRelations(q:string){void run(async()=>{relationReport.value=await api<RelationReport>('/relations?'+new URLSearchParams({q}).toString())})}
+const activeProductionTask=ref<ProductionTask|null>(null);
+const productionNote=ref('');
+const productionBrief=computed(()=>activeProductionTask.value?buildProductionBrief(activeProductionTask.value.snapshot):null);
+function selectProductionTask(task:ProductionTask){activeProductionTask.value=task;productionNote.value='';}
+function attachProductionStory(){
+ const task=activeProductionTask.value,d=detail.value;
+ if(!task||!d?.selected.id||dirty.value||!productionNote.value.trim()||!['planned','in-progress'].includes(task.state)||!window.confirm('关联已保存版本 '+d.selected.id+' 至任务？保留内容及发布状态。'))return;
+ void run(async()=>{const result=await api<{unchanged:boolean}>('/production/tasks/'+encodeURIComponent(task.id)+'/story-output',{revisionId:d.selected.id,note:productionNote.value,expectedVersion:task.version,confirmed:true});if(!result.unchanged)activeProductionTask.value={...task,version:task.version+1};productionNote.value='';message.value=result.unchanged?'该版本已有任务关联':'故事版本已关联生产任务；可在生产计划查看实际发布状态。'});
+}
 function openProductionTarget(t:ProductionTarget){
  if(busy.value||assistantBusy.value||cardLocked.value)return;
  if(t.type==='bank'){openBankCards(t.id);return}
@@ -258,7 +268,8 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  <template v-else>
  <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
- <ContentStudioAssistant v-show="tab==='assistant'" :disabled="busy" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab"/>
+ <section v-if="activeProductionTask&&['assistant','edit','preview'].includes(tab)" class="panel"><div class="section-title"><div><strong>当前生产任务 · {{activeProductionTask.snapshot.title}}</strong><p class="sub">{{activeProductionTask.snapshot.detail}}</p></div><div class="row"><button type="button" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="changeTab('production')">返回生产计划</button><button type="button" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="activeProductionTask=null;productionNote=''">结束当前任务上下文</button></div></div><template v-if="(tab==='edit'||tab==='preview')&&detail?.selected.id"><p class="sub">关联当前已保存版本：{{detail.selected.id}} · {{detail.selected.publishedAt?'已发布':'草稿'}}；关联为人工记录，保留原版本。</p><textarea v-model="productionNote" maxlength="2000" rows="2" placeholder="说明此版本如何对应生产任务" :disabled="busy||dirty"/><button type="button" :disabled="busy||dirty||!productionNote.trim()||!['planned','in-progress'].includes(activeProductionTask.state)" @click="attachProductionStory">关联故事版本</button></template></section>
+ <ContentStudioAssistant v-show="tab==='assistant'" :production-brief="productionBrief" :disabled="busy" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab"/>
  <ContentStudioRelations v-show="tab==='relations'" :report="relationReport" :busy="busy||assistantBusy||cardLocked" @search="findRelations" @open="openRelation"/>
  <ContentStudioSearch v-show="tab==='search'" :result="globalResult" :busy="busy||assistantBusy||cardLocked" @search="executeSearch" @open="openSearchHit"/>
  <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy" :draft-tasks="draftTasks" @navigate="changeTab" @browse="browseChapters" @open-chapter="editQualityChapter"/>
@@ -280,7 +291,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
- <ContentStudioProduction v-else-if="tab==='production'" :disabled="busy||assistantBusy" @busy="productionBusy=$event" @open="openProductionTarget"/>
+ <ContentStudioProduction v-else-if="tab==='production'" :disabled="busy||assistantBusy" @busy="productionBusy=$event" @open="openProductionTarget" @activate="selectProductionTask" @create="task=>{selectProductionTask(task);changeTab('assistant')}" @open-revision="openLifecycleRevision"/>
  <ContentStudioLifecycle v-else-if="tab==='lifecycle'" :disabled="busy||assistantBusy" @busy="lifecycleBusy=$event" @open="openLifecycleRevision"/>
  <ContentStudioBatch v-else-if="tab==='batch'" :disabled="busy||assistantBusy" @busy="batchBusy=$event" @navigate="changeTab" @saved="run(refresh)" @vocabulary-saved="refreshCardVocabulary"/>
  <ContentStudioTraining v-else-if="tab==='training'"  :catalog="training" :busy="busy" :target="trainingTarget" @refresh="loadTraining"/>

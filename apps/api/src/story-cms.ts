@@ -19,6 +19,7 @@ import { studioSearch } from './studio-search';
 import { studioQuality } from './studio-quality';
 import { studioRelations } from './studio-relations';
 import { productionSuggestions, adoptProductionTasks, listProductionTasks, changeProductionTask } from './studio-production';
+import { attachStoryOutput } from './studio-production-output';
 import { lifecycleCatalog, lifecycleDetail, transitionStoryReview, compareStoryVersions } from './studio-lifecycle';
 import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './studio-repair-batch';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
@@ -67,6 +68,7 @@ export class StoryCmsController{
  @Post('production/adopt') adoptProduction(@Body() raw:unknown){return adoptProductionTasks(this.db,raw)}
  @Get('production/tasks') productionTasks(@Query('state') state:unknown,@Query('page') page:unknown){return listProductionTasks(this.db,state,page)}
  @Post('production/tasks/:id') updateProduction(@Param('id') id:string,@Body() raw:unknown){return changeProductionTask(this.db,id,raw)}
+ @Post('production/tasks/:id/story-output') productionOutput(@Param('id') id:string,@Body() raw:unknown){return attachStoryOutput(this.db,id,raw)}
  @Get('lifecycle') lifecycle(){return lifecycleCatalog(this.db)}
  @Get('lifecycle/:id') lifecycleChapter(@Param('id') id:string){return lifecycleDetail(this.db,id)}
  @Post('lifecycle/:id/transition') lifecycleTransition(@Param('id') id:string,@Body() raw:unknown){return transitionStoryReview(this.db,id,raw)}

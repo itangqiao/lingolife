@@ -242,6 +242,7 @@ model StoryRevision {
   listeningLessons StoryListeningLesson[]
   reviewWorkflow StudioStoryReview?
   reviewEvents StudioStoryReviewEvent[]
+  productionOutputs StudioProductionStoryOutput[]
   @@unique([chapterId, version])
   @@index([chapterId, publishedAt])
 }
@@ -1433,5 +1434,17 @@ model StudioProductionTask {
  note String @default("")
  createdAt DateTime @default(now())
  updatedAt DateTime @updatedAt
+ storyOutputs StudioProductionStoryOutput[]
  @@index([state,updatedAt])
+}
+
+model StudioProductionStoryOutput {
+ taskId String
+ revisionId String
+ note String
+ createdAt DateTime @default(now())
+ task StudioProductionTask @relation(fields:[taskId],references:[id],onDelete:Restrict)
+ revision StoryRevision @relation(fields:[revisionId],references:[id],onDelete:Restrict)
+ @@id([taskId,revisionId])
+ @@index([revisionId])
 }
