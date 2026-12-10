@@ -16,3 +16,13 @@ test('map-only deep links defer reading, while dependent views request reading e
  assert.equal(needsReadingGrowth(growthViewForHash('#vocabulary-ability')),false);
  for(const view of ['overview','review','trend','reading'])assert.equal(needsReadingGrowth(view),true);
 });
+
+import {readFileSync} from 'node:fs';
+test('growth and reading retries are independently guarded in the dashboard',()=>{
+ const source=readFileSync(new URL('../src/VocabularyMilestones.vue',import.meta.url),'utf8');
+ assert.match(source,/:disabled="busy" @click="refreshBoard"/);
+ assert.match(source,/:disabled="busy" @click="refreshGrowth">重试词汇统计/);
+ assert.match(source,/:disabled="readingBusy" @click="refreshReading">重试阅读分析/);
+ assert.match(source,/if\(busy\.value\|\|disposed\)return/);
+ assert.match(source,/if\(readingBusy\.value\|\|disposed\)return/);
+});
