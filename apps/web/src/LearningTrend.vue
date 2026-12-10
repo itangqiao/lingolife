@@ -2,7 +2,8 @@
 import {ref,computed,onBeforeUnmount} from 'vue';
 import BreadthRetention from './BreadthRetention.vue';
 type Day={date:string;processed:number;promoted:number;reviewed:number;correct:number};
-type Period={days:number;processed:number;promoted:number;reviewed:number;correct:number;activeDays:number;recallRate:number|null;promotionsPerActiveDay:number|null};
+type Timing={events:number;timed:number;milliseconds:number;successes:number;coverage:number|null;activeMinutes:number|null;secondsPerEvent:number|null;eventsPerHour:number|null;successesPerHour:number|null};
+type Period={timing?:{breadth:Timing;review:Timing};days:number;processed:number;promoted:number;reviewed:number;correct:number;activeDays:number;recallRate:number|null;promotionsPerActiveDay:number|null};
 type Trend={asOf:string;through:string;rows:Day[];periods:Period[]};
 const data=ref<Trend|null>(null),busy=ref(false),error=ref(''),range=ref(30);
 let epoch=0;
@@ -28,9 +29,18 @@ onBeforeUnmount(()=>{epoch++});
    <div class="trend-metrics"><div><span>认识确认</span><strong>{{period.promoted}}</strong></div><div><span>复习词次</span><strong>{{period.reviewed}}</strong></div><div><span>首次回忆成功率</span><strong>{{period.recallRate===null?'—':period.recallRate+'%'}}</strong></div></div>
    <div class="trend-chart" aria-label="每日认识确认词量" role="img"><div v-for="day in rows" :key="day.date" :title="day.date+'：'+day.promoted+'词'" class="trend-bar" :style="{height:Math.max(1,day.promoted/peak*100)+'%'}"></div></div>
    <p class="sub">累计速览 {{period.processed}} 词次 · 每活跃日认识确认 {{period.promotionsPerActiveDay??'—'}} 词。回忆成功率来自 {{period.reviewed}} 次首次词卡自评。</p>
+   <details v-if="period.timing" class="timing-details"><summary>有效学习效率 · 服务器计时</summary>
+    <div v-for="item in [{label:'词头速览',stats:period.timing.breadth,success:'认识确认'},{label:'词卡复习',stats:period.timing.review,success:'自评成功'}]" :key="item.label" class="timing-item">
+     <strong>{{item.label}}</strong>
+     <p class="sub">有效时长 {{item.stats.activeMinutes??'—'}} 分钟 · 计时 {{item.stats.timed}} / {{item.stats.events}} 次（{{item.stats.coverage===null?'—':item.stats.coverage+'%'}}）</p>
+     <p class="sub">平均 {{item.stats.secondsPerEvent??'—'}} 秒/次 · {{item.stats.eventsPerHour??'—'}} 次/小时 · {{item.success}} {{item.stats.successesPerHour??'—'}} 次/小时</p>
+     <p v-if="item.stats.eventsPerHour===null" class="sub">至少5条有效计时且累计1分钟后显示每小时速率。</p>
+    </div>
+    <p class="sub">只用有计时的事件计算速率，重复操作按事件计数；未同步记录与其他学习活动不计入时长。不同设备同时学习时，累计时长可能重叠。计时覆盖偏低时速率代表部分样本。</p>
+   </details>
    <p class="sub">按词条及学习日去重，跨日重复计数；认识确认是 NEW→PASSIVE 的记录词次，与净词汇增长、长期记忆保持率分别统计。空白日期表示暂无相关记录，当前日尚未纳入。</p>
   </template>
   <BreadthRetention/>
  </details>
 </template>
-<style scoped>.learning-trend{padding:8px 0;border-top:1px solid #8883}.learning-trend summary{cursor:pointer;margin-bottom:8px}.trend-controls{justify-content:space-between}.trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trend-metrics>div{display:grid;gap:4px;padding:8px;border-radius:6px;background:#8881}.trend-metrics span{font-size:12px}.trend-metrics strong{font-size:20px}.trend-chart{height:60px;display:flex;gap:1px;align-items:flex-end;margin:8px 0}.trend-bar{flex:1;min-width:0;background:#5268d8;border-radius:2px 2px 0 0}.trend-skeleton{height:90px;background:#8882;border-radius:6px}</style>
+<style scoped>.learning-trend{padding:8px 0;border-top:1px solid #8883}.learning-trend summary{cursor:pointer;margin-bottom:8px}.trend-controls{justify-content:space-between}.trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trend-metrics>div{display:grid;gap:4px;padding:8px;border-radius:6px;background:#8881}.trend-metrics span{font-size:12px}.trend-metrics strong{font-size:20px}.trend-chart{height:60px;display:flex;gap:1px;align-items:flex-end;margin:8px 0}.trend-bar{flex:1;min-width:0;background:#5268d8;border-radius:2px 2px 0 0}.trend-skeleton{height:90px;background:#8882;border-radius:6px}.timing-details{margin:8px 0}.timing-item{padding:8px 0;border-top:1px solid #8882}.timing-item p{margin:4px 0}</style>

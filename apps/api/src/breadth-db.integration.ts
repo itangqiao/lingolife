@@ -25,7 +25,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
-import {readBreadthRetention} from './breadth-retention';
+import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
@@ -111,6 +111,11 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
    assert.equal((await syncActiveSamples(db,[{...timedSample,milliseconds:24000}])).conflicting,1);
    assert.equal((await syncActiveSamples(db,[{...timedSample,id:budgetIds[2],wordId:knownWordId}])).unmatched,1);
    await assert.rejects(()=>syncActiveSamples(db,[{...timedSample,milliseconds:0}]),/无效计时样本/);
+   const timedTrend=await readLearningTrend(db,trendAt);
+   assert.equal(timedTrend.periods[0].timing.review.timed,trendAfter.periods[0].timing.review.timed+1);
+   assert.equal(timedTrend.periods[0].timing.review.milliseconds,trendAfter.periods[0].timing.review.milliseconds+12000);
+   assert.equal(timedTrend.periods[0].timing.review.successes,trendAfter.periods[0].timing.review.successes);
+   assert.equal(timedTrend.periods[0].timing.review.events,trendBefore.periods[0].timing.review.events+2);
    const jointProgress=await readJointLearningProgress(db,new Date(eight.getTime()-1).toISOString(),JSON.stringify([tracked.id,knownWordId]),new Date(eight.getTime()+2));
    assert.equal(jointProgress.reviews.length,1);assert.equal(jointProgress.reviews[0].id,budgetIds[0]);assert.equal(jointProgress.reviews[0].correct,false);assert.equal(jointProgress.reviews[0].activeMillis,12000);
    const archivedProgress=await readJointLearningProgress(db,new Date(eight.getTime()-2).toISOString(),JSON.stringify([tracked.id]),new Date(eight.getTime()+2),new Date(eight.getTime()-1).toISOString());
