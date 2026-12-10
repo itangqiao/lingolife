@@ -186,7 +186,7 @@ function changeTab(value:typeof tab.value){
  if(tab.value==='catalog'&&value!=='catalog'&&catalogDirty.value&&!window.confirm('离开会放弃未保存的审核修改，继续？'))return;
  if(value!=='catalog')catalogDirty.value=false;
  if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
- if((value==='cards'||value==='catalog')&&!cardBanksLoaded.value)refreshCardVocabulary();
+ if((value==='cards'||value==='catalog'||value==='assistant')&&!cardBanksLoaded.value)refreshCardVocabulary();
  tab.value=value;
  if(value==='dictionary')loadDictionary();
  if(value==='quality')loadQuality();

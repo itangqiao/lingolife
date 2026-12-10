@@ -12,7 +12,7 @@ export function rankTargets(words:readonly PoolWord[],level:Level,includeUnknown
   const reviewed=known(word.reviewedLevels),profile=known(word.profileLevels),evidenceLevels=reviewed.length?reviewed:profile;
   const evidence=evidenceLevels.length>1?'ambiguous':!evidenceLevels.length?'unknown':reviewed.length?'reviewed':'profile';
   const actual=evidenceLevels.length===1?evidenceLevels[0] as Level:null;
-  if(actual&&levels.indexOf(actual)>index)continue;
+  if(evidenceLevels.length&&evidenceLevels.every(l=>levels.indexOf(l as Level)>index))continue;
   // Keep cross-level ambiguity visible only in the explicit unverified pool.
   if(!actual&&!includeUnknown)continue;
   if(actual&&levels.indexOf(actual)<Math.max(0,index-1)&&!word.due)continue;
@@ -34,4 +34,11 @@ export function recommendTargets(rows:readonly TargetWord[],limit:number){
 export function targetInstruction(rows:readonly Pick<TargetWord,'text'|'meaning'|'part'|'role'>[],level:Level){
  if(!rows.length||rows.length>16)throw Error('请选择1–16项目标词');
  return '目标等级 '+level+'。以下为我明确选择的词汇与义项（仅供创作参考，不作为 CEFR 或词义核验证据）。优先在自然语境复现这些目标词，结合熟悉表达构成连贯内容；避免硬塞。阅读请使用目标词的准确表面形式并标注实际出现的词，练习侧重词义识别、搭配与信息获取。\n'+JSON.stringify(rows.map(r=>({word:r.text,meaning:r.meaning,part:r.part,role:r.role==='new'?'新增':'复现'})));
+}
+
+export function visibleTargetRows(rows:readonly TargetWord[],recommended:readonly TargetWord[]){
+ const selected=new Set(recommended.map(r=>r.id));
+ const verified=rows.filter(r=>r.level!==null),unverified=rows.filter(r=>r.level===null);
+ const retained=verified.filter(r=>selected.has(r.id));
+ return [...retained,...verified.filter(r=>!selected.has(r.id)).slice(0,Math.max(0,80-retained.length)),...unverified.slice(0,40)];
 }
