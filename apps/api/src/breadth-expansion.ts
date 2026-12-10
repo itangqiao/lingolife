@@ -2,9 +2,9 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Prisma, PrismaClient } from '@prisma/client';
 import { dayWindow, nextDefer } from './breadth-learning';
 import { specialtyDailyProgress, specialtyTarget } from './breadth-schedule-rules';
-import {senseGapScope} from './sense-gap';
+import {senseGapScope,familiarRankedSense,prioritizeScheduledSenses} from './sense-gap';
 export type ExpansionKind='sense'|'collocation'|'phrase';
-type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:ExpansionKind;category:string;rank:number|null;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:Date|null};
+type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:ExpansionKind;category:string;rank:number|null;familiarRanked?:boolean;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:Date|null};
 export function expansionKind(raw:unknown):ExpansionKind{
  if(raw==='sense'||raw==='collocation'||raw==='phrase')return raw;
  throw new BadRequestException('无效速览类型');
@@ -46,7 +46,7 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
    const rows=await tx.wordSense.findMany({where:{archivedAt:null,mastery:'NEW',word:scope,...(ids?{id:{in:ids}}:{})},select:{id:true,breadthDueAt:true,breadthDeferKey:true,wordId:true,part:true,meaning:true,example:true,fingerprint:true,word:{select:{text:true,normalized:true,mastery:true,_count:{select:{personalSenses:{where:{archivedAt:null}}}}}}}});
    const gaps=senseGapScope(rows.map(s=>({s,id:s.id,wordId:s.wordId,wordMastery:s.word.mastery,meaning:s.meaning,activeSenses:s.word._count.personalSenses,dueAt:s.breadthDeferKey===s.fingerprint?s.breadthDueAt:null})),multiOnly==='true',knownOnly==='true',now);
    if(!ids&&scheduled==='false')gapSummary=gaps.summary;
-   for(const {s,dueAt} of gaps.items)items.push({dueAt,id:s.id,wordId:s.wordId,headword:s.word.text,text:s.word.text,meaning:s.meaning,part:s.part,example:s.example,kind,category:'义项',rank:rank.get(s.word.normalized)??null,senseId:s.id,senseFingerprint:s.fingerprint});
+   for(const {s,dueAt} of gaps.items)items.push({dueAt,id:s.id,wordId:s.wordId,headword:s.word.text,text:s.word.text,meaning:s.meaning,part:s.part,example:s.example,kind,category:'义项',rank:rank.get(s.word.normalized)??null,familiarRanked:familiarRankedSense(s.word.mastery,rank.get(s.word.normalized)??null),senseId:s.id,senseFingerprint:s.fingerprint});
   }else if(kind==='collocation'){
    const rows=await tx.wordSenseCollocation.findMany({where:{archivedAt:null,mastery:'NEW',...(category==='all'?{}:{kind:category}),sense:{archivedAt:null,word:scope},...(ids?{id:{in:ids}}:{})},select:{id:true,breadthDueAt:true,breadthDeferKey:true,phrase:true,meaning:true,kind:true,version:true,fingerprint:true,senseFingerprint:true,sourceText:true,sense:{select:{id:true,wordId:true,part:true,fingerprint:true,word:{select:{text:true,normalized:true}}}}}});
    for(const c of rows){const dueAt=c.breadthDeferKey===collocationKey(c.senseFingerprint,c.fingerprint,c.version)?c.breadthDueAt:null;if(c.senseFingerprint===c.sense.fingerprint&&c.meaning.trim()&&(!dueAt||dueAt<=now))items.push({dueAt,id:c.id,wordId:c.sense.wordId,headword:c.sense.word.text,text:c.phrase,meaning:c.meaning,part:c.sense.part,example:c.sourceText??'',kind,category:c.kind,rank:rank.get(c.sense.word.normalized)??null,senseId:c.sense.id,senseFingerprint:c.senseFingerprint,fingerprint:c.fingerprint,version:c.version});}
@@ -59,7 +59,8 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
    const events=await tx.expansionBreadthDecision.findMany({where:{kind,createdAt:{gte:new Date(dayWindow(now).start.getTime()-7*86400000),lte:now}},select:{kind:true,entityId:true,action:true,createdAt:true}});
    progress=specialtyDailyProgress(kind,events,now);const done=new Set(progress.handledIds);available=items.filter(i=>!done.has(i.id));limit=specialtyTarget(progress.left,available.length);
   }
-  const selected=sortExpansion(available).slice(0,limit);
+  const ordered=sortExpansion(available);
+  const selected=(scheduled==='true'&&kind==='sense'?prioritizeScheduledSenses(ordered):ordered).slice(0,limit);
   const senseContexts=kind==='sense'&&selected.length?await tx.word.findMany({where:{id:{in:[...new Set(selected.map(item=>item.wordId))]}},select:{id:true,personalSenses:{where:{archivedAt:null,mastery:{in:['PASSIVE','LEARNING','ACTIVE']}},orderBy:[{part:'asc'},{id:'asc'}],take:6,select:{id:true,part:true,meaning:true,example:true,mastery:true}},_count:{select:{personalSenses:{where:{archivedAt:null,mastery:{in:['PASSIVE','LEARNING','ACTIVE']}}}}}}}):[];
   return {kind,total:available.length,due:available.filter(i=>!!i.dueAt).length,items:selected,progress,gapSummary,senseContexts:senseContexts.map(word=>({wordId:word.id,knownCount:word._count.personalSenses,known:word.personalSenses}))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});

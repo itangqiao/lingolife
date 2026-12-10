@@ -411,7 +411,7 @@ async function verify(){
   assert.ok(!multi.items.some(row=>row.id===s2.id));
   const knownGaps=await expansionQueue(db,{kind:'sense',...range,knownOnly:'true'});
   assert.ok(knownGaps.gapSummary&&knownGaps.gapSummary.headwords>=1&&knownGaps.gapSummary.ready>=1);
-  assert.ok(knownGaps.items.some(row=>row.id===s1.id));
+  assert.ok(knownGaps.items.some(row=>row.id===s1.id&&row.familiarRanked===true));
   assert.deepEqual(knownGaps.gapSummary,multi.gapSummary);
   assert.equal((await expansionQueue(db,{kind:'sense',...range,knownOnly:'true',ids:s1.id})).gapSummary,null);
   await assert.rejects(()=>expansionQueue(db,{kind:'collocation',knownOnly:'true'}));
@@ -421,6 +421,13 @@ async function verify(){
   assert.equal((await expansionQueue(db,{kind:'collocation',category:'fixed',...range})).items.find(x=>x.id===chunk.id)?.fingerprint,chunk.fingerprint);
   const a={senseId:s1.id,senseFingerprint:s1.fingerprint};
   const deferAt=new Date('2026-12-09T01:00:00Z'),deferId=randomUUID();
+  const scheduledBefore=await expansionQueue(db,{kind:'sense',multiOnly:'false',scheduled:'true'},deferAt);
+  assert.ok(scheduledBefore.items.some(row=>row.id===s1.id&&row.familiarRanked===true));
+  const planBefore=await readDailyBreadthSchedule(db,deferAt);
+  const sensePlanBefore=planBefore.specialties.find(row=>row.kind==='sense');assert.ok(sensePlanBefore);
+  assert.deepEqual(sensePlanBefore.ids,scheduledBefore.items.map(row=>row.id));
+  assert.equal(sensePlanBefore.familiarFresh,scheduledBefore.items.filter(row=>!row.dueAt&&row.familiarRanked===true).length);
+  assert.ok((sensePlanBefore.familiarFresh??0)>=1);
   const beforeGap=await expansionQueue(db,{kind:'sense',...range,knownOnly:'true'},deferAt);
   const firstDefer=await deferExpansion(db,'sense',s1.id,{...a,requestId:deferId},deferAt);
   const afterGap=await expansionQueue(db,{kind:'sense',...range,knownOnly:'true'},deferAt);

@@ -5,7 +5,7 @@ import {useWordSpeech} from './use-word-speech';
 import {groupSenseBatch,orderSenseBatch,type SenseContext} from './sense-batch';
 import {collocationReadingLocation,expansionReadingSelection,type ExpansionReadingResult} from './collocation-reading';
 type Kind='sense'|'collocation'|'phrase';
-type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:Kind;category:string;rank:number|null;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:string|null};
+type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:Kind;category:string;rank:number|null;familiarRanked?:boolean;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:string|null};
 type Snapshot={id:string;unit:string;_count:{entries:number}};
 const props=defineProps<{snapshots:Snapshot[];blocked:boolean}>();
 const emit=defineEmits<{refresh:[]}>();
@@ -123,7 +123,7 @@ function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('
   <article v-for="item in visibleRows" :key="item.id" class="expansion-row">
    <div><strong>{{item.text}}</strong> <span class="sub">{{item.kind==='collocation'?labels[item.category]||item.category:item.category}} · {{item.part}}</span> <button v-if="supported" class="quiet" type="button" @click="playing&&spokenText===item.text?stop():play(item.text)">朗读</button>
     <p>{{item.meaning}}</p><p v-if="requests.has(item.id)" class="sub">上次提交尚未确认，请重试{{requests.get(item.id)?.action==='later'?'暂缓':'确认理解'}}。</p><p v-if="item.example" class="sub">{{item.example}}</p>
-    <p v-if="item.dueAt" class="sub">到期复现</p><p v-if="item.rank!==null" class="sub">词头 {{item.headword}} · 排名 #{{item.rank}}（词头词频）</p>
+    <p v-if="item.dueAt" class="sub">到期复现</p><p v-else-if="item.kind==='sense'&&item.familiarRanked" class="sub">已认识词头 · 词频前一万 · 待学义项</p><p v-if="item.rank!==null" class="sub">词头 {{item.headword}} · 排名 #{{item.rank}}（词头词频）</p>
    </div><div class="row"><button class="quiet" :disabled="busy" @click="skip(item)">跳过</button><button class="quiet" :disabled="busy||blocked||requests.get(item.id)?.action==='known'" @click="confirm(item,'later')">暂缓</button><button :disabled="busy||blocked||requests.get(item.id)?.action==='later'" @click="confirm(item)">确认理解 · 1 星</button></div>
   </article>
  </template>
