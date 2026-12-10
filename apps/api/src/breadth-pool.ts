@@ -1,13 +1,13 @@
 import {BadRequestException} from '@nestjs/common';
 import {Prisma,PrismaClient} from '@prisma/client';
 import {dailyBudget} from './breadth-plan';
-import {poolCandidates} from './breadth-pool-rules';
+import {poolCandidates,readingRelated,readingPoolBatch} from './breadth-pool-rules';
 import {retentionEvidence} from './breadth-retention';
 import {readingSampleEvidence,potentialReadingCoverage,readingSampleLimit,readingCharacterLimit,type ReadingSample} from './breadth-reading-evidence';
 import {tokenize} from './vocabulary-milestones';
 export async function readBreadthPool(db:PrismaClient,input:{filter?:unknown;page?:unknown}={},now=new Date()){
  const filter=input.filter??'all',page=Number(input.page??1);
- if(typeof filter!=='string'||!['all','reading','ready','depth','missing','cooling','retention','crossReading'].includes(filter)||!Number.isSafeInteger(page)||page<1||page>1000)throw new BadRequestException('无效词汇池筛选');
+ if(typeof filter!=='string'||!['all','reading','ready','depth','missing','cooling','retention','crossReading','readingRelated'].includes(filter)||!Number.isSafeInteger(page)||page<1||page>1000)throw new BadRequestException('无效词汇池筛选');
  const cutoff=new Date(now.getTime()-30*86400000);
  return db.$transaction(async tx=>{
   const [words,snapshot,encounters,history,documents]=await Promise.all([
@@ -22,8 +22,9 @@ export async function readBreadthPool(db:PrismaClient,input:{filter?:unknown;pag
   const reading=readingSampleEvidence(documents,new Set(words.filter(w=>w.mastery==='NEW').map(w=>w.normalized)),tokenize);
   const rows=poolCandidates(words.map(w=>({id:w.id,text:w.text,mastery:w.mastery,meaning:w.meaning,part:w.part,dueAt:w.breadthState?.dueAt??null,rank:rank.get(w.normalized)??null,lookups:lookups.get(w.id)??0,retention:retention(w),reading:reading.evidence.get(w.normalized)??{documents:0,positions:0},pendingSenses:w.personalSenses.filter(s=>s.mastery==='NEW'&&s.meaning.trim()).length,pendingCollocations:w.personalSenses.reduce((n,s)=>n+s.collocations.filter(c=>c.senseFingerprint===s.fingerprint&&c.meaning.trim()).length,0)})),budget.handled,now);
   const ready=rows.filter(w=>w.state==='ready'||w.state==='due');
-  const selected=rows.filter(w=>filter==='all'||filter==='reading'&&w.lookups>0||filter==='ready'&&(w.state==='ready'||w.state==='due')||filter==='depth'&&(w.pendingSenses+w.pendingCollocations>0)||filter==='missing'&&w.state==='missing'||filter==='cooling'&&w.state==='cooling'||filter==='retention'&&w.retention.flagged||filter==='crossReading'&&w.reading.documents>=2);
+  const selected=rows.filter(w=>filter==='all'||filter==='readingRelated'&&readingRelated(w)||filter==='reading'&&w.lookups>0||filter==='ready'&&(w.state==='ready'||w.state==='due')||filter==='depth'&&(w.pendingSenses+w.pendingCollocations>0)||filter==='missing'&&w.state==='missing'||filter==='cooling'&&w.state==='cooling'||filter==='retention'&&w.retention.flagged||filter==='crossReading'&&w.reading.documents>=2);
   const recommended=ready.slice(0,Math.min(100,budget.left));
-  return {readingScope:reading.scope,readingPotential:potentialReadingCoverage(recommended,reading.scope.tokens),asOf:now,snapshotId:snapshot?.id??null,budget:budget.budget,processed:budget.handled.size,left:budget.left,summary:{crossReading:rows.filter(w=>w.reading.documents>=2).length,retention:rows.filter(w=>w.retention.flagged).length,returnedNew:rows.filter(w=>w.retention.returnedNew).length,repeatDefer:rows.filter(w=>w.retention.repeatDefer).length,repeatLookup:rows.filter(w=>w.retention.repeatLookup).length,lookupAfterPromotion:rows.filter(w=>w.retention.lookupAfterPromotion).length,total:rows.length,reading:rows.filter(w=>w.lookups>0).length,ready:ready.length,due:rows.filter(w=>w.state==='due').length,depth:rows.filter(w=>w.pendingSenses+w.pendingCollocations>0).length,missing:rows.filter(w=>w.state==='missing').length,cooling:rows.filter(w=>w.state==='cooling').length},total:selected.length,items:selected.slice((page-1)*30,page*30),recommendedIds:recommended.map(w=>w.id)};
+  const readingBatch=readingPoolBatch(rows,budget.left);
+  return {readingRecommendation:{eligible:readingBatch.eligible,ids:readingBatch.rows.map(w=>w.id),potential:potentialReadingCoverage(readingBatch.rows,reading.scope.tokens)},readingScope:reading.scope,readingPotential:potentialReadingCoverage(recommended,reading.scope.tokens),asOf:now,snapshotId:snapshot?.id??null,budget:budget.budget,processed:budget.handled.size,left:budget.left,summary:{crossReading:rows.filter(w=>w.reading.documents>=2).length,retention:rows.filter(w=>w.retention.flagged).length,returnedNew:rows.filter(w=>w.retention.returnedNew).length,repeatDefer:rows.filter(w=>w.retention.repeatDefer).length,repeatLookup:rows.filter(w=>w.retention.repeatLookup).length,lookupAfterPromotion:rows.filter(w=>w.retention.lookupAfterPromotion).length,total:rows.length,reading:rows.filter(w=>w.lookups>0).length,ready:ready.length,due:rows.filter(w=>w.state==='due').length,depth:rows.filter(w=>w.pendingSenses+w.pendingCollocations>0).length,missing:rows.filter(w=>w.state==='missing').length,cooling:rows.filter(w=>w.state==='cooling').length},total:selected.length,items:selected.slice((page-1)*30,page*30),recommendedIds:recommended.map(w=>w.id)};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }
