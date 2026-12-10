@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fillLearningTrend,summarizeLearningTrend,summarizeTimedActivity,summarizeLearningWeeks} from './learning-trend-rules';
+import {fillLearningTrend,summarizeLearningTrend,summarizeTimedActivity,summarizeLearningWeeks,summarizeStrategyWindow,strategyWindowEnd} from './learning-trend-rules';
 test('fills complete calendar days including inactive days and excludes today',()=>{
  const rows=fillLearningTrend('2026-12-10',3,[{date:'2026-12-08',processed:12,promoted:8,reviewed:4,correct:3},{date:'2026-12-10',processed:99,promoted:99,reviewed:99,correct:99}]);
  assert.deepEqual(rows.map(r=>r.date),['2026-12-07','2026-12-08','2026-12-09']);
@@ -43,4 +43,23 @@ test('weekly windows isolate actual first recalls and timed evidence at both bou
  const r=summarizeLearningWeeks(rows,[timed('2026-11-25','breadth',99000),timed('2026-12-02','review',12000),timed('2026-12-03','breadth',24000),timed('2026-12-10','review',99000)]);
  assert.equal(r.previous.start,'2026-11-26');assert.equal(r.previous.end,'2026-12-02');assert.equal(r.recent.start,'2026-12-03');assert.equal(r.recent.end,'2026-12-09');
  assert.equal(r.previous.recallRate,66.7);assert.equal(r.recent.recallRate,50);assert.equal(r.previous.timing.review.milliseconds,12000);assert.equal(r.recent.timing.breadth.milliseconds,24000);assert.equal(r.recent.timing.review.activeMinutes,null);assert.equal(r.previous.timing.breadth.coverage,null);
+});
+
+test('strategy snapshot excludes adjustment day from both counts and timing',()=>{
+ const rows=fillLearningTrend('2026-12-18',15,[
+  {date:'2026-12-09',processed:4,promoted:3,reviewed:4,correct:2},
+  {date:'2026-12-10',processed:999,promoted:999,reviewed:999,correct:999},
+  {date:'2026-12-11',processed:5,promoted:4,reviewed:5,correct:4}
+ ]);
+ const timed=(date:string,milliseconds:number)=>({date,kind:'breadth' as const,events:5,timed:5,milliseconds,successes:3});
+ const result=summarizeStrategyWindow(rows,[timed('2026-12-09',60000),timed('2026-12-10',999999),timed('2026-12-11',120000)]);
+ assert.equal(result.baseline.start,'2026-12-03');assert.equal(result.baseline.end,'2026-12-09');
+ assert.equal(result.followup.start,'2026-12-11');assert.equal(result.followup.end,'2026-12-17');
+ assert.equal(result.baseline.promoted,3);assert.equal(result.followup.promoted,4);
+ assert.equal(result.baseline.timing.breadth.milliseconds,60000);assert.equal(result.followup.timing.breadth.milliseconds,120000);
+ assert.equal(result.followup.timing.breadth.successesPerHour,90);
+ assert.equal(result.baseline.timing.review.coverage,null);
+ assert.equal(strategyWindowEnd('2026-12-10').toISOString(),'2026-12-17T16:00:00.000Z');
+ assert.throws(()=>summarizeStrategyWindow(rows.slice(1),[]));
+ assert.throws(()=>strategyWindowEnd('2026-02-30'));
 });

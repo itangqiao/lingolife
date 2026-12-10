@@ -25,7 +25,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
-import {readStrategyObservations,saveStrategyObservation} from './strategy-observation';
+import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation} from './strategy-observation';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
 import { readDailyBreadthSchedule } from './breadth-schedule';
@@ -574,6 +574,14 @@ async function verify(){
    const report=await readStrategyObservations(db);assert.equal(report.total,observationBefore.total+2);
    assert.ok(report.items.some(x=>x.id===a.id));assert.ok(report.items.some(x=>x.id===b.id));
    await assert.rejects(()=>saveStrategyObservation(db,{...strategyInput,date:'2026-12-11'},strategyNow),/无效策略调整/);
+   const end=new Date('2026-12-17T16:00:00Z');
+   await assert.rejects(()=>freezeStrategyObservation(db,a.id,new Date(end.getTime()-1)),/观察期尚未结束/);
+   const expected=await readLearningTrend(db,end,15);
+   const frozen=await freezeStrategyObservation(db,a.id,end);
+   assert.deepEqual(frozen.snapshot,{version:1,...expected.observation});assert.equal(frozen.frozenAt?.toISOString(),end.toISOString());
+   const repeated=await freezeStrategyObservation(db,a.id,new Date('2028-01-01T00:00:00Z'));
+   assert.deepEqual(repeated,frozen);
+   assert.deepEqual((await readStrategyObservations(db)).items.find(x=>x.id===a.id),frozen);
   }finally{await db.strategyObservation.deleteMany({where:{id:{in:strategyIds}}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.

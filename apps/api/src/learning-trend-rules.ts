@@ -33,3 +33,14 @@ export function summarizeLearningWindow(rows:readonly LearningTrendDay[],timing:
 export function summarizeLearningWeeks(rows:readonly LearningTrendDay[],timing:readonly (TimingCounts&{date:string;kind:'breadth'|'review'})[]){
  return {recent:summarizeLearningWindow(rows.slice(-7),timing),previous:summarizeLearningWindow(rows.slice(-14,-7),timing)};
 }
+
+export function summarizeStrategyWindow(rows:readonly LearningTrendDay[],timing:readonly (TimingCounts&{date:string;kind:'breadth'|'review'})[]){
+ if(rows.length!==15)throw Error('Strategy observation requires exactly 15 complete days');
+ return {baseline:summarizeLearningWindow(rows.slice(0,7),timing),followup:summarizeLearningWindow(rows.slice(8),timing)};
+}
+export function strategyWindowEnd(date:string){
+ // Beijing midnight after the seventh complete day following the adjustment.
+ const at=Date.parse(date+'T00:00:00Z');
+ if(!Number.isFinite(at)||new Date(at).toISOString().slice(0,10)!==date)throw Error('Invalid strategy date');
+ return new Date(at+8*dayMs-8*3600000);
+}

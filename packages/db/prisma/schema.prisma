@@ -1671,6 +1671,8 @@ model StrategyObservation {
   date String
   label String
   createdAt DateTime @default(now())
+  frozenAt DateTime?
+  snapshot Json?
   @@unique([date,label])
   @@index([date,createdAt,id])
 }

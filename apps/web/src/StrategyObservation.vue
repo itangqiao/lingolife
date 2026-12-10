@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import {computed,ref,onMounted,onBeforeUnmount} from 'vue';
 import {STRATEGY_OBSERVATION_KEY,decodeObservation,compareObservation,type ObservationMarker,type ObservationDay} from './learning-strategy-observation';
-type Entry=ObservationMarker&{id:string;createdAt:string};
+type Timing={events:number;timed:number;coverage:number|null;activeMinutes:number|null;successesPerHour:number|null};
+type WindowSummary={start:string;end:string;activeDays:number;promoted:number;reviewed:number;recallRate:number|null;timing:{breadth:Timing;review:Timing}};
+type FrozenSnapshot={version:1;baseline:WindowSummary;followup:WindowSummary};
+type Entry=ObservationMarker&{id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
 type Archive={items:Entry[];total:number;limit:number};
 const props=defineProps<{rows:readonly ObservationDay[];asOf:string;stale:boolean}>();
 const archive=ref<Archive|null>(null),selected=ref(''),legacy=ref<ObservationMarker|null>(null),date=ref(''),label=ref(''),error=ref(''),localError=ref(''),busy=ref(false),saving=ref(false);
 let epoch=0;
 const today=computed(()=>new Date(Date.parse(props.asOf)+8*3600000).toISOString().slice(0,10));
 const first=computed(()=>props.rows[7]?.date??today.value);
-const marker=computed(()=>archive.value?.items.find(r=>r.id===selected.value)??(selected.value==='local'?legacy.value:null));
+const serverMarker=computed(()=>archive.value?.items.find(r=>r.id===selected.value));
+const marker=computed(()=>serverMarker.value??(selected.value==='local'?legacy.value:null));
+const frozen=computed(()=>serverMarker.value?.snapshot?.version===1&&serverMarker.value.frozenAt?serverMarker.value.snapshot:null);
+const canFreeze=computed(()=>!!serverMarker.value&&!serverMarker.value.frozenAt&&Date.parse(props.asOf)>=Date.parse(serverMarker.value.date+'T00:00:00Z')+8*86400000-8*3600000);
 const result=computed(()=>marker.value?compareObservation(props.rows,marker.value):null);
 const legacySaved=computed(()=>!!legacy.value&&!!archive.value?.items.some(r=>r.date===legacy.value?.date&&r.label===legacy.value?.label));
 function readLegacy(){try{const raw=localStorage.getItem(STRATEGY_OBSERVATION_KEY);legacy.value=decodeObservation(raw);localError.value=raw&&!legacy.value?'本机旧记录无法解析。':'';if(!selected.value&&legacy.value)selected.value='local'}catch{localError.value='本机旧观察记录不可读取。'}}
@@ -30,6 +36,15 @@ async function save(input:ObservationMarker={date:date.value,label:label.value.t
  if(!r.ok)throw Error('服务器策略记录保存失败，可安全重试。');const item=await r.json() as Entry;if(token!==epoch)return;label.value='';await load(item.id)
  }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'保存失败'}finally{saving.value=false}
 }
+async function freeze(){
+ const entry=serverMarker.value;if(!entry||!canFreeze.value||busy.value||saving.value||props.stale)return;
+ if(!window.confirm('将当前服务器观察结果永久归档？归档后的计时与统计将保留当时的数据，不再自动更新。'))return;
+ saving.value=true;error.value='';const token=epoch;
+ try{const r=await fetch('/api/vocabulary/reading/strategy-observations/'+encodeURIComponent(entry.id)+'/freeze',{method:'POST'});
+ if(!r.ok)throw Error('归档失败，请刷新后重试。');const saved=await r.json() as Entry;
+ if(token!==epoch)return;if(archive.value)archive.value={...archive.value,items:archive.value.items.map(x=>x.id===saved.id?saved:x)};
+ }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'归档失败'}finally{saving.value=false}
+}
 onMounted(()=>{date.value=today.value;readLegacy();window.addEventListener('storage',onStorage)});
 onBeforeUnmount(()=>{epoch++;window.removeEventListener('storage',onStorage)});
 const fmt=(n:number|null)=>n===null?'—':n+'%';
@@ -43,7 +58,25 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
   <p v-if="error" class="sub" role="alert">{{error}}</p><p v-if="localError" class="sub">{{localError}}</p>
   <div v-if="legacy" class="row"><span class="sub">本机旧记录：{{legacy.date}} · {{legacy.label}}</span><button class="quiet" type="button" :disabled="stale||busy||saving||legacySaved||legacy.date<first||legacy.date>today" @click="save(legacy)">{{legacySaved?'已收录':'迁入服务器'}}</button></div>
   <label v-if="archive?.items.length||legacy">查看观察 <select v-model="selected"><option v-for="item in archive?.items??[]" :key="item.id" :value="item.id">{{item.date}} · {{item.label}}</option><option v-if="legacy" value="local">本机旧记录</option></select></label>
-  <template v-if="marker&&result">
+  <div v-if="canFreeze" class="row"><button type="button" class="quiet" :disabled="busy||saving||stale" @click="freeze">永久归档观察结果</button><span class="sub">建议先同步本机计时，再归档。</span></div>
+  <template v-if="frozen&&serverMarker">
+   <p class="sub">已归档：{{serverMarker.date}} · {{serverMarker.label}} · {{new Date(serverMarker.frozenAt!).toLocaleString()}}</p>
+   <p class="sub">调整前 {{frozen.baseline.start}} 至 {{frozen.baseline.end}} · 调整后 {{frozen.followup.start}} 至 {{frozen.followup.end}}</p>
+   <table><thead><tr><th>指标</th><th>调整前</th><th>调整后</th></tr></thead><tbody>
+    <tr><td>活跃日</td><td>{{frozen.baseline.activeDays}}</td><td>{{frozen.followup.activeDays}}</td></tr>
+    <tr><td>认识确认词次</td><td>{{frozen.baseline.promoted}}</td><td>{{frozen.followup.promoted}}</td></tr>
+    <tr><td>复习词次</td><td>{{frozen.baseline.reviewed}}</td><td>{{frozen.followup.reviewed}}</td></tr>
+    <tr><td>首次自评成功率</td><td>{{fmt(frozen.baseline.recallRate)}}</td><td>{{fmt(frozen.followup.recallRate)}}</td></tr>
+    <template v-for="kind in (['breadth','review'] as const)" :key="kind">
+     <tr><td>{{kind==='breadth'?'速览':'复习'}}有效分钟</td><td>{{frozen.baseline.timing[kind].activeMinutes??'—'}}</td><td>{{frozen.followup.timing[kind].activeMinutes??'—'}}</td></tr>
+     <tr><td>计时覆盖</td><td>{{frozen.baseline.timing[kind].timed}}/{{frozen.baseline.timing[kind].events}} · {{fmt(frozen.baseline.timing[kind].coverage)}}</td><td>{{frozen.followup.timing[kind].timed}}/{{frozen.followup.timing[kind].events}} · {{fmt(frozen.followup.timing[kind].coverage)}}</td></tr>
+     <tr><td>{{kind==='breadth'?'认识确认':'自评成功'}}/小时</td><td>{{frozen.baseline.timing[kind].successesPerHour??'—'}}</td><td>{{frozen.followup.timing[kind].successesPerHour??'—'}}</td></tr>
+    </template>
+   </tbody></table>
+   <p v-if="frozen.baseline.activeDays<3||frozen.followup.activeDays<3||frozen.baseline.reviewed<20||frozen.followup.reviewed<20" class="sub">两侧各至少3个活跃日、20次首次复习后才具备初步参考价值。</p>
+   <p class="sub">每小时结果仅基于已计时事件，至少5条且累计60秒；覆盖偏低时谨慎比较。后续补录及修改不会覆盖归档。</p>
+  </template>
+  <template v-else-if="marker&&result">
    <p class="sub">已保存：{{marker.date}} · {{marker.label}}</p>
    <p v-if="result.state==='unavailable'" class="sub">前置7日已超出可用趋势范围，请选择较近期的调整日期。</p>
    <template v-else>
@@ -60,6 +93,6 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
     </template>
    </template>
   </template>
-  <p class="sub">服务器追加保存日期及说明，重复提交同一日期与说明复用已有记录；本机旧记录保留。结果按当前365日趋势动态计算，较早观察可能超出范围。统计反映同期学习变化，可能受词汇难度、投入时间、库存和其他学习影响；不自动改变配额。</p>
+  <p class="sub">服务器追加保存日期及说明，重复提交同一日期与说明复用已有记录；本机旧记录保留。未归档结果按当前365日趋势动态计算；观察期结束后可永久归档固定窗口，包括超出年度趋势范围的旧服务器档案。统计反映同期学习变化，可能受词汇难度、投入时间、库存和其他学习影响；不自动改变配额。</p>
  </details>
 </template><style scoped>.observation{border-top:1px solid #8883;padding:8px 0}.observation summary{cursor:pointer;margin-bottom:8px}.observe-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.observe-form label{display:grid;gap:3px}.observe-form input{max-width:100%}.observation table{width:100%;font-size:.85rem;text-align:left}.observation td,.observation th{padding:5px;border-bottom:1px solid #8883}.observation-skeleton{height:64px;border-radius:6px;background:#8882}.observation select{max-width:100%}</style>

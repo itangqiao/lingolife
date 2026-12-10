@@ -1,7 +1,7 @@
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {dayWindow} from './breadth-learning';
-import {fillLearningTrend,summarizeLearningWindow,summarizeLearningWeeks,type LearningTrendDay,type TimingCounts} from './learning-trend-rules';
-export async function readLearningTrend(db:PrismaClient,now=new Date(),days:14|365=365){
+import {fillLearningTrend,summarizeLearningWindow,summarizeLearningWeeks,summarizeStrategyWindow,type LearningTrendDay,type TimingCounts} from './learning-trend-rules';
+export async function readLearningTrend(db:PrismaClient,now=new Date(),days:14|15|365=365){
  const {date,start}=dayWindow(now),from=new Date(start.getTime()-days*86400000);
  return db.$transaction(async tx=>{
   const [breadth,reviews,timing]=await Promise.all([
@@ -40,6 +40,6 @@ export async function readLearningTrend(db:PrismaClient,now=new Date(),days:14|3
   for(const r of breadth)map.set(r.date,{...r,reviewed:0,correct:0});
   for(const r of reviews)map.set(r.date,{processed:0,promoted:0,...map.get(r.date),...r});
   const rows=fillLearningTrend(date,days,[...map.values()]);
-  return {asOf:now.toISOString(),through:rows[rows.length-1].date,rows,weeks:summarizeLearningWeeks(rows,timing),periods:(days===365?[7,30,90,365]:[7,14]).map(n=>summarizeLearningWindow(rows.slice(-n),timing))};
+  return {asOf:now.toISOString(),through:rows[rows.length-1].date,rows,weeks:summarizeLearningWeeks(rows,timing),observation:days===15?summarizeStrategyWindow(rows,timing):undefined,periods:(days===365?[7,30,90,365]:[7,14]).map(n=>summarizeLearningWindow(rows.slice(-n),timing))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
 }
