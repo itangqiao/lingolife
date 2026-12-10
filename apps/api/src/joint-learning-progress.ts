@@ -5,9 +5,7 @@ export async function readJointLearningProgress(db:PrismaClient,since:unknown,ra
  if(typeof since!=='string'||!Number.isFinite(Date.parse(since))||new Date(since).toISOString()!==since)throw new BadRequestException('无效计划开始时间');
  const start=new Date(since),end=dayWindow(start).end;
  if(start>now||start.getTime()<now.getTime()-31*86400000)throw new BadRequestException('计划观察范围已过期');
- if(typeof rawIds!=='string'||rawIds.length>2500)throw new BadRequestException('无效复习范围');
- let ids:unknown;try{ids=JSON.parse(rawIds)}catch{throw new BadRequestException('无效复习范围')}
- if(!Array.isArray(ids)||ids.length>10||ids.some(id=>typeof id!=='string'||!id.trim()||id.length>200)||new Set(ids).size!==ids.length)throw new BadRequestException('无效复习范围');
+ const ids=parseJointIds(rawIds);
  const cutoff=new Date(Math.min(now.getTime(),end.getTime()));
  return db.$transaction(async tx=>{
   const createdAt={gt:start,lte:cutoff,lt:end};
@@ -17,4 +15,11 @@ export async function readJointLearningProgress(db:PrismaClient,since:unknown,ra
   ]);
   return {since,asOf:cutoff.toISOString(),closed:now>=end,reviews,breadth:breadth.slice(0,2000),truncated:breadth.length>2000};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
+}
+
+export function parseJointIds(rawIds:unknown):string[]{
+ if(typeof rawIds!=='string'||rawIds.length>2500)throw new BadRequestException('无效复习范围');
+ let ids:unknown;try{ids=JSON.parse(rawIds)}catch{throw new BadRequestException('无效复习范围')}
+ if(!Array.isArray(ids)||ids.length>10||ids.some(id=>typeof id!=='string'||!id.trim()||id.length>200)||new Set(ids).size!==ids.length)throw new BadRequestException('无效复习范围');
+ return ids;
 }

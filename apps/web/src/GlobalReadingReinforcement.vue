@@ -2,6 +2,7 @@
 import {ref,onBeforeUnmount,computed,onMounted} from 'vue';
 import {JOINT_PLAN_KEY,decodeJointSnapshot,summarizeJointProgress,type JointSnapshot,type JointProgress} from './joint-progress';
 import {readTiming} from './breadth-timing';
+import {resumeJointReview,sameSnapshotRaw} from './joint-resume';
 import {planJointLearning,type JointReview} from './joint-learning';
 import {readReviewTiming,reviewPace} from './review-timing';
 import {REVIEW_GOAL_KEY,reviewGoals,decodeReviewGoal,effectiveReviewBudget,type ReviewGoal} from './review-goal';
@@ -26,25 +27,50 @@ function refreshPace(){try{pace.value=reviewPace(readReviewTiming(localStorage),
 const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,budget.value?.left??0,pace.value.seconds):null);
 const snapshot=ref<JointSnapshot|null>(null),progress=ref<JointProgress|null>(null),progressBusy=ref(false),progressError=ref('');
 const observed=ref<ReturnType<typeof summarizeJointProgress>|null>(null);
-let progressEpoch=0;
-function readSnapshot(){try{snapshot.value=decodeJointSnapshot(localStorage.getItem(JOINT_PLAN_KEY));progressError.value=''}catch{snapshot.value=null;progressError.value='本机联合计划无法读取。'}}
+let progressEpoch=0,snapshotRaw:string|null=null,snapshotReadable=false;
+const resuming=ref(false);
+function readSnapshot(){
+ progressEpoch++;progressBusy.value=false;resuming.value=false;progress.value=null;observed.value=null;
+ try{snapshotRaw=localStorage.getItem(JOINT_PLAN_KEY);snapshot.value=decodeJointSnapshot(snapshotRaw);snapshotReadable=true;progressError.value=''}catch{snapshotReadable=false;snapshot.value=null;progressError.value='本机联合计划无法读取，原记录保留。'}
+}
+function snapshotUnchanged(raw:string|null){try{return snapshotReadable&&sameSnapshotRaw(raw,localStorage.getItem(JOINT_PLAN_KEY))}catch{return false}}
+function planStorage(e:StorageEvent){if(props.sprintTargets&&(e.key===null||e.key===JOINT_PLAN_KEY)){readSnapshot();void refreshProgress()}}
 async function refreshProgress(){
- const saved=snapshot.value;if(!saved||progressBusy.value)return;
+ const saved=snapshot.value,raw=snapshotRaw;if(!saved||progressBusy.value)return null;
  const token=++progressEpoch;progressBusy.value=true;progressError.value='';progress.value=null;observed.value=null;
  try{const q=new URLSearchParams({since:saved.since,ids:JSON.stringify(saved.ids)});const r=await fetch('/api/vocabulary/reading/joint-progress?'+q);if(!r.ok)throw Error('计划观察不可用（最多保留31天查询范围）');const next=await r.json() as JointProgress;
  let reviews:ReturnType<typeof readReviewTiming>=[],sprint:ReturnType<typeof readTiming>=[];try{reviews=readReviewTiming(localStorage);sprint=readTiming(localStorage)}catch{}
- if(token===progressEpoch){observed.value=summarizeJointProgress(saved,next,reviews,sprint);progress.value=next}}
- catch(e){if(token===progressEpoch)progressError.value=e instanceof Error?e.message:'计划观察失败'}
+ if(token===progressEpoch&&snapshotUnchanged(raw)){observed.value=summarizeJointProgress(saved,next,reviews,sprint);progress.value=next;return next}return null}
+ catch(e){if(token===progressEpoch)progressError.value=e instanceof Error?e.message:'计划观察失败';return null}
  finally{if(token===progressEpoch)progressBusy.value=false}
 }
 async function savePlan(){
- if(props.blocked||loading.value||progressBusy.value||props.minutes===undefined)return;
+ if(props.blocked||loading.value||progressBusy.value||resuming.value||props.minutes===undefined)return;
+ const raw=snapshotRaw;
+ if(!snapshotUnchanged(raw)){readSnapshot();progressError.value='计划已在其他标签页更新，请重新核对后保存。';return}
  if(snapshot.value&&!window.confirm('替换本机上一份联合计划？实际学习记录仍保留。'))return;
  const latest=await load();if(!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined)return;
  const next=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,pace.value.seconds);
- try{const s=decodeJointSnapshot(JSON.stringify({version:1,since:latest.asOf,total:next.total,sprintMinutes:next.sprintMinutes,sprintTarget:next.sprintMinutes?props.sprintTargets?.[next.sprintMinutes]??0:0,ids:next.ids,reinforcement:next.reinforcement,secondsPerWord:next.secondsPerWord}));if(!s)throw Error('暂无计划');localStorage.setItem(JOINT_PLAN_KEY,JSON.stringify(s));snapshot.value=s;await refreshProgress()}catch(e){progressError.value=e instanceof Error?e.message:'保存计划失败'}
+ try{const s=decodeJointSnapshot(JSON.stringify({version:1,since:latest.asOf,total:next.total,sprintMinutes:next.sprintMinutes,sprintTarget:next.sprintMinutes?props.sprintTargets?.[next.sprintMinutes]??0:0,ids:next.ids,reinforcement:next.reinforcement,secondsPerWord:next.secondsPerWord}));if(!s)throw Error('暂无计划');if(!snapshotUnchanged(raw)){readSnapshot();throw Error('计划已在其他标签页更新，请重新核对后保存。')}const encoded=JSON.stringify(s);localStorage.setItem(JOINT_PLAN_KEY,encoded);readSnapshot();await refreshProgress()}catch(e){progressError.value=e instanceof Error?e.message:'保存计划失败'}
 }
-onMounted(()=>{readGoal();window.addEventListener('storage',goalStorage);if(props.sprintTargets)readSnapshot()});
+onMounted(()=>{readGoal();window.addEventListener('storage',goalStorage);window.addEventListener('storage',planStorage);if(props.sprintTargets)readSnapshot()});
+async function resumeSaved(){
+ const saved=snapshot.value,raw=snapshotRaw;
+ if(!saved||props.blocked||loading.value||progressBusy.value||resuming.value)return;
+ if(!snapshotUnchanged(raw)){readSnapshot();return}
+ resuming.value=true;progressError.value='';
+ try{
+  const current=await refreshProgress();if(!current||current.closed||props.blocked||!snapshotUnchanged(raw))return;
+  const remaining=observed.value?.remaining??[];if(!remaining.length)return;
+  const token=progressEpoch,q=new URLSearchParams({resumeIds:JSON.stringify(remaining)});
+  const response=await fetch('/api/vocabulary/reading/reinforcement?'+q);if(!response.ok)throw Error('无法重新核验原计划复习词');
+  const latest=await response.json() as Summary;
+  if(token!==progressEpoch||props.blocked||!snapshotUnchanged(raw)||!latest.jointReview||!latest.reviewBudget)return;
+  readGoal();const result=resumeJointReview(saved,current,{asOf:latest.asOf,jointReview:latest.jointReview},effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left);
+  if(result.ids.length){await router.push({name:'practice',query:{reviewWords:result.ids}});return}
+  progressError.value=result.closed?'该学习日已结束，请保存新计划。':result.budgetDeferred?'今日推荐复习额度已用完。':'剩余词暂不符合当前复习资格（冷却、排程或词条变化），原计划保留。';
+ }catch(e){if(snapshotUnchanged(raw))progressError.value=e instanceof Error?e.message:'续学失败'}finally{resuming.value=false}
+}
 const recommendedBatch=computed(()=>data.value?.reinforcement.batch.slice(0,budget.value?.left??0)??[]);
 async function load(){
  if(loading.value||props.blocked)return null;
@@ -67,7 +93,7 @@ async function start(){
  if(ids.length)await router.push({name:'practice',query:{reviewWords:ids}});
 }
 function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open){void load();if(props.sprintTargets){readSnapshot();void refreshProgress()}}}
-onBeforeUnmount(()=>{epoch++;progressEpoch++;window.removeEventListener('storage',goalStorage)});
+onBeforeUnmount(()=>{epoch++;progressEpoch++;window.removeEventListener('storage',goalStorage);window.removeEventListener('storage',planStorage)});
 </script>
 <template>
  <details class="global-reinforcement" @toggle="toggle">
@@ -82,7 +108,7 @@ onBeforeUnmount(()=>{epoch++;progressEpoch++;window.removeEventListener('storage
    <p v-if="data.reviewBudget?.policy" class="sub">近7个完整学习日：{{data.reviewBudget.policy.activeDays}} 个活跃日 · 首次回忆 {{data.reviewBudget.policy.tested}} 次<template v-if="data.reviewBudget.policy.rate!==null"> · 自评成功率 {{data.reviewBudget.policy.rate}}%</template>。{{data.reviewBudget.policy.mode==='baseline'?'至少3个活跃日且30次回忆后启用个人配额。':data.reviewBudget.policy.mode==='focus'?'降低单日复习负担，集中巩固。':data.reviewBudget.policy.mode==='balanced'?'按近期学习量稳步安排。':'按近期学习量安排，最多30词。'}}<template v-if="reviewGoal!=='auto'"> 当前使用手动配额；自动建议 {{data.reviewBudget.goal}} 词。</template> 新词预算保持独立。</p>
    <p v-if="budget&&!budget.left" class="sub">今日推荐复习量已完成，优先继续积累新词；仍可从练习中心手动复习。</p>
    <section v-if="sprintTargets" class="joint-plan">
-    <div class="row"><strong>本次计划执行记录</strong><button v-if="joint&&(joint.ids.length||(joint.sprintMinutes&&sprintTargets[joint.sprintMinutes]))" type="button" class="quiet" :disabled="blocked||loading||progressBusy" @click="savePlan">{{snapshot?'替换为当前建议':'保存当前建议'}}</button></div>
+    <div class="row"><strong>本次计划执行记录</strong><button v-if="joint&&(joint.ids.length||(joint.sprintMinutes&&sprintTargets[joint.sprintMinutes]))" type="button" class="quiet" :disabled="blocked||loading||progressBusy||resuming||!snapshotReadable" @click="savePlan">{{snapshot?'替换为当前建议':'保存当前建议'}}</button></div>
     <p v-if="progressError" class="sub" role="alert">{{progressError}}</p>
     <div v-if="progressBusy" class="reinforcement-skeleton" role="status" aria-label="正在核对计划记录"><span></span><span></span></div>
     <template v-if="snapshot">
@@ -91,10 +117,10 @@ onBeforeUnmount(()=>{epoch++;progressEpoch++;window.removeEventListener('storage
       <p class="sub">计划开始后：速览处理 {{observed.sprintWords}} 词<template v-if="progress.truncated">（仅前2000条操作）</template> · 实际认识确认 {{observed.promoted}} 词；目标复习 {{observed.reviewed}} / {{snapshot.ids.length}}（首次成功 {{observed.correct}}，补强 {{observed.reinforced}}）。</p>
       <p class="sub">本机有效计时：速览 {{observed.sprintTime.milliseconds===null?'—':(observed.sprintTime.milliseconds/60000).toFixed(1)+' 分'}}（{{observed.sprintTime.timed}}/{{observed.sprintTime.records}} 条）；目标首次复习 {{observed.reviewTime.milliseconds===null?'—':(observed.reviewTime.milliseconds/60000).toFixed(1)+' 分'}}（{{observed.reviewTime.timed}}/{{observed.reviewTime.records}} 条）；合计 {{observed.totalMilliseconds===null?'—':(observed.totalMilliseconds/60000).toFixed(1)+' 分'}}。</p>
       <p v-if="progress.closed" class="sub">该计划已到北京时间学习日结束，观察截止于当日。</p>
-      <div v-else class="row"><RouterLink v-if="snapshot.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(snapshot.sprintMinutes)},hash:'#breadth-time'}">继续速览 →</RouterLink></div>
+      <div v-else class="row"><RouterLink v-if="snapshot.sprintMinutes&&!blocked&&observed.sprintWords<snapshot.sprintTarget" :to="{name:'sprint',query:{minutes:String(snapshot.sprintMinutes)},hash:'#breadth-time'}">继续速览 →</RouterLink><button v-if="observed.remaining.length" type="button" :disabled="blocked||loading||progressBusy||resuming" @click="resumeSaved">核验并继续剩余 {{observed.remaining.length}} 词</button><span v-else class="sub">目标复习已处理完成。</span></div>
      </template>
-     <button class="quiet" type="button" :disabled="progressBusy" @click="refreshProgress">刷新执行记录</button>
-     <p class="sub">只保存一份本机计划；观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
+     <button class="quiet" type="button" :disabled="progressBusy||resuming" @click="refreshProgress">刷新执行记录</button>
+     <p class="sub">只保存一份本机计划；跨标签页更新后重新核对，续学保留原目标顺序并核查当前资格与配额。观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
     </template>
     <p v-else class="sub">保存建议后开始记录计划范围与实际学习表现。</p>
    </section>

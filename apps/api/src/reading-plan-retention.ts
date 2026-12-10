@@ -65,7 +65,7 @@ async function readReinforcement(tx:Prisma.TransactionClient,cohort:readonly Ret
  return {summary,pendingIds,knownEligible:eligibleIds.filter(id=>known.has(id))};
 }
 export const globalReinforcementPlanLimit=10;
-export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Date()){
+export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Date(),resumeIds?:readonly string[]){
  return db.$transaction(async tx=>{
   const where={archivedAt:{not:null,lte:now}};
   const [total,plans]=await Promise.all([
@@ -91,10 +91,11 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
   // All pending risk words, including cooling words, are excluded from ordinary review.
   const excluded=pendingIds.length?Prisma.sql`AND w.id NOT IN (${Prisma.join(pendingIds)})`:Prisma.empty;
   const {date,start}=dayWindow(now);
+  const targetScope=resumeIds===undefined?Prisma.empty:resumeIds.length?Prisma.sql`AND w.id IN (${Prisma.join(resumeIds)})`:Prisma.sql`AND false`;
   const [ordinary,reviewed,history]=await Promise.all([tx.$queryRaw<{id:string}[]>(Prisma.sql`
    SELECT w.id FROM "Word" w LEFT JOIN "ReviewSchedule" s ON s."wordId"=w.id
    WHERE w.mastery <> 'NEW' AND w.meaning ~ '[^[:space:]]'
-    AND (s."dueAt" IS NULL OR s."dueAt"<=${now}::timestamp) ${excluded}
+    AND (s."dueAt" IS NULL OR s."dueAt"<=${now}::timestamp) ${excluded} ${targetScope}
     AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=w.id AND a.kind='review' AND a."createdAt">=${start}::timestamp AND a."createdAt"<=${now}::timestamp)
    ORDER BY s."dueAt" ASC NULLS LAST,w.id ASC LIMIT 10
   `),tx.$queryRaw<{count:number}[]>(Prisma.sql`
@@ -111,6 +112,6 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
   `)]);
   const policy=jointReviewPolicy(history);
   const reviewBudget={date,...dailyJointReviewBudget(reviewed[0]?.count??0,policy.goal),policy};
-  return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:summary,reviewBudget,jointReview:jointReviewCandidates(knownEligible,ordinary.map(w=>w.id))};
+  return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:summary,reviewBudget,jointReview:jointReviewCandidates(resumeIds===undefined?knownEligible:knownEligible.filter(id=>resumeIds.includes(id)),ordinary.map(w=>w.id))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }

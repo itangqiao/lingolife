@@ -94,6 +94,8 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
    assert.equal(jointProgress.reviews.length,1);assert.equal(jointProgress.reviews[0].id,budgetIds[0]);assert.equal(jointProgress.reviews[0].correct,false);
    await assert.rejects(()=>readJointLearningProgress(db,eight.toISOString(),JSON.stringify([tracked.id,tracked.id]),new Date(eight.getTime()+2)),/无效复习范围/);
    assert.ok(!after.jointReview.reinforcement.includes(tracked.id));assert.ok(!after.jointReview.regular.includes(tracked.id));
+   const restricted=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2),[tracked.id,knownWordId]);assert.ok([...restricted.jointReview.reinforcement,...restricted.jointReview.regular].every(id=>id===knownWordId));
+   const emptyScope=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2),[]);assert.deepEqual(emptyScope.jointReview,{reinforcement:[],regular:[]});
   }finally{await db.practiceAttempt.deleteMany({where:{id:{in:budgetIds}}})}
   const frozen=await db.readingQueuePlan.findUniqueOrThrow({where:{id:oldPlan.id}}),duplicateId=randomUUID();
   assert.ok(frozen.archivedAt&&frozen.archivedEvidence);
