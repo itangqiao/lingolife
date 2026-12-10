@@ -1,0 +1,1 @@
+ALTER TABLE "ReadingLabSession" ADD COLUMN "scanMillis" INTEGER[] NOT NULL DEFAULT ARRAY[]::INTEGER[];

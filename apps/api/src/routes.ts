@@ -111,9 +111,9 @@ class KnownWordsDto { @IsString() @MaxLength(2000000) text!:string; @IsIn(['txt'
 class KnownApplyDto extends KnownWordsDto { @IsString() @MaxLength(64) id!:string; @IsBoolean() confirmed!:boolean; }
 class RadarPlanDto { @IsString() @MaxLength(64) digest!:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @IsString({each:true}) @MaxLength(200,{each:true}) tokens!:string[]; }
 class RadarMeaningDto { @IsString() @MaxLength(200) token!:string; @IsString() @MaxLength(2000) meaning!:string; }
-class ReadingLabStartDto { @IsUUID() id!:string; @IsString() @MaxLength(200) passageId!:string; @IsIn(['full','skim','scan']) strategy!:'full'|'skim'|'scan'; }
+class ReadingLabStartDto { @IsUUID() id!:string; @IsString() @MaxLength(200) passageId!:string; @IsIn(['full','skim','scan']) strategy!:'full'|'skim'|'scan'; @IsOptional() @IsBoolean() assessment?:boolean; }
 class ReadingLabLookupDto { @IsString() @MaxLength(200) token!:string; @IsBoolean() capture!:boolean; }
-class ReadingLabFinishDto { @IsInt() @Min(1) @Max(3600) readingSeconds!:number; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) answers!:number[]; }
+class ReadingLabFinishDto { @IsInt() @Min(1) @Max(3600) readingSeconds!:number; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) answers!:number[]; @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) @Min(1,{each:true}) @Max(3600000,{each:true}) scanMillis?:number[]; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
 class AttemptDto { @IsUUID() id!:string; @IsString() @MaxLength(100) wordId!:string; @IsIn(['choice','meaning','listen','mistakes','review']) kind!:string; @IsBoolean() correct!:boolean; }
 class SpatialDto { @IsInt() @Min(0) @Max(6) expected!:number; }
@@ -156,8 +156,8 @@ export class AppController {
   @Get('vocabulary/milestones') async milestones(){return readVocabularyMilestones(this.db);}
   @Post('vocabulary/known-import/preview') async knownPreview(@Body() dto:KnownWordsDto){return previewKnownWords(this.db,dto);}
   @Post('vocabulary/known-import/apply') async knownApply(@Body() dto:KnownApplyDto){return applyKnownWords(this.db,dto);}
-  @Get('vocabulary/reading/catalog') async readingCatalog(@Query('level') level='B1'){return readReadingCatalog(this.db,level);}
-  @Post('vocabulary/reading/start') async readingLabStart(@Body() dto:ReadingLabStartDto){return startReadingLab(this.db,dto.id,dto.passageId,dto.strategy);}
+  @Get('vocabulary/reading/catalog') async readingCatalog(@Query('level') level='B1',@Query('assessment') assessment='false'){return readReadingCatalog(this.db,level,assessment==='true');}
+  @Post('vocabulary/reading/start') async readingLabStart(@Body() dto:ReadingLabStartDto){return startReadingLab(this.db,dto.id,dto.passageId,dto.strategy,dto.assessment??false);}
   @Post('vocabulary/reading/:id/lookup') async readingLabLookup(@Param('id') id:string,@Body() dto:ReadingLabLookupDto){return lookupReadingLab(this.db,id,dto.token,dto.capture);}
   @Post('vocabulary/reading/:id/finish') async readingLabFinish(@Param('id') id:string,@Body() dto:ReadingLabFinishDto){return finishReadingLab(this.db,id,dto);}
   @Get('vocabulary/reading/growth') async readingLabGrowth(){return readReadingGrowth(this.db);}
