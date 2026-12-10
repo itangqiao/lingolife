@@ -16,6 +16,7 @@ import { assessmentGrowth, countKnownVocabulary, vocabularySnapshotMethod } from
 import {isLocationQuestion,validateScanMillis,scanResult} from './reading-scan-timing';
 import {assessmentGuidance,type Level,type AssessmentEvidence} from './assessment-guidance';
 import {parseReadingTargets,targetHits} from './reading-targets';
+import {readPersonalCorpus} from './personal-corpus';
 export type ReadingStrategy='full'|'skim'|'scan';
 const passageText=(p:Passage)=>p.paragraphs.join('\n\n');
 export function passageDigest(p:Passage){return createHash('sha256').update(JSON.stringify(p)).digest('hex')}
@@ -45,8 +46,8 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
   const score=(previous?previous.correct!==null&&previous.total&&previous.correct/previous.total<0.8?5:-15:15)-distance/3+Math.min(5,coverage.unknown.filter(t=>t.state==='new').length)+(p.id.includes(':long-')?4:0);
   return {id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,coverage,targetHits:targets.length?targetHits(p.paragraphs,targets):[],questions:p.questions.length,previous:previous?{correct:previous.correct,total:previous.total}:null,score};
  }).sort((a,b)=>b.score-a.score||b.coverage.tokens-a.coverage.tokens||a.id.localeCompare(b.id));
- const diagnostics=level==='all'?await readCatalogDiagnostics(db,lex):null;
- return {level,items:rows,diagnostics,targets,notice:'推荐优先考虑个人词形覆盖约 95%、待学词复现与最近理解题证据。未登记词保留未知；95% 为本项目选材启发式，并非保证理解的阈值。'};
+ const [diagnostics,corpus]=await Promise.all([level==='all'&&!targets.length?readCatalogDiagnostics(db,lex):Promise.resolve(null),targets.length?readPersonalCorpus(db,targets):Promise.resolve(null)]);
+ return {level,items:rows,diagnostics,targets,corpus,notice:'推荐优先考虑个人词形覆盖约 95%、待学词复现与最近理解题证据。未登记词保留未知；95% 为本项目选材启发式，并非保证理解的阈值。'};
 }
 async function readCatalogDiagnostics(db:PrismaClient,lex:Awaited<ReturnType<typeof loadLexicalEvidence>>){
  const sessions=await db.readingLabSession.findMany({where:{finishedAt:{not:null}},orderBy:[{finishedAt:'desc'},{id:'asc'}],take:200,select:{id:true,passageId:true,passageDigest:true,finishedAt:true,answers:true,correct:true,total:true,lookups:true}});
