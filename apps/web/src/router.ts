@@ -1,4 +1,6 @@
-import { createRouter, createWebHistory, type RouteRecordRaw, type Router } from 'vue-router';
+import { shallowRef } from 'vue';
+import { createRouter, createWebHistory, isNavigationFailure, NavigationFailureType, type RouteLocationNormalized, type RouteRecordRaw, type Router } from 'vue-router';
+import { createDelayedPending } from './route-loading';
 import { buildRouteRecords, routeViewKey, routeDocumentTitle, type Page } from './route-state';
 import { navigationError, reportNavigationError } from './navigation-error';
 import { resolveScroll, scrollIntent, setExplicitScroll, navigationScrollRequest } from './router-scroll';
@@ -24,6 +26,9 @@ const loaders={
   'not-found':()=>import('./NotFoundPanel.vue'),
 } satisfies Record<Page|'not-found',()=>Promise<unknown>>;
 const routes:RouteRecordRaw[]=buildRouteRecords<(typeof loaders)[keyof typeof loaders]>(loaders);
+
+export const routeLoadingTarget=shallowRef<RouteLocationNormalized|null>(null);
+const routeLoading=createDelayedPending<RouteLocationNormalized>(target=>{routeLoadingTarget.value=target});
 
 let scrollGeneration=0;
 let cancelPendingScroll: (()=>void)|undefined;
@@ -66,9 +71,14 @@ export const router:Router=createRouter({
   },
 });
 
-router.beforeEach(()=>{cancelPendingScroll?.()});
-router.onError(reportNavigationError);
+router.beforeEach((to,from)=>{
+  cancelPendingScroll?.();
+  if(to.name!==from.name||!from.matched.length)routeLoading.start(to);
+  else routeLoading.clear();
+});
+router.onError((error,to)=>{routeLoading.finish(to);reportNavigationError(error)});
 router.afterEach((to,_from,failure)=>{
+  routeLoading.finish(to,isNavigationFailure(failure,NavigationFailureType.duplicated)&&router.currentRoute.value.fullPath===to.fullPath);
   if(failure)return;
   navigationError.value='';
   document.title=routeDocumentTitle(to.name,to.query,to.params.destination);

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 import TrainingModuleHeader from './TrainingModuleHeader.vue';
 import CoreVocabularyGrowth from './CoreVocabularyGrowth.vue';
@@ -124,7 +125,7 @@ defineExpose({allowLeave,hasUnsavedWork});
 </div>
 <div v-else-if="result"><h3>本次搭配答对 {{result.correct}} / {{result.total}}</h3><section v-if="result.argument" class="argument-result training-practice-card"><h3>{{result.argument.title}} · {{result.argument.correct}} / {{result.argument.total}}</h3><article v-for="q in result.argument.questions" :key="q.id" class="topic-card"><small>{{focusLabels[q.focus]}}</small><blockquote lang="en">{{q.quote}}</blockquote><strong>{{q.selected===q.correct?'判断正确':'需要复习'}}</strong><p>正确理解：{{q.options[q.correct]}}</p><p v-if="q.selected!==q.correct">你的选择：{{q.options[q.selected]}}</p><p>{{q.explanation}}</p></article></section><article v-for="i in result.items" :key="i.id" class="topic-card"><strong>{{i.selected===i.correct?'答对':'待复习'}} · {{i.phrase}}</strong><p>正确选项：{{i.options[i.correct]}}</p><p v-if="i.selected!==i.correct">你的答案：{{i.options[i.selected]}}</p><p>{{i.explanation}}</p><p v-if="i.core" class="sub">义项辨析：{{i.core.contrast}}</p><p lang="en">{{i.example}}</p><p class="sub">{{i.translation}}</p></article><article class="topic-card"><h3>表达参考</h3><p class="sub">你的回答（已保存）</p><p lang="en">{{result.expression}}</p><p class="sub">参考表达 · 可采用其他合理答案</p><p lang="en">{{result.reference}}</p><p class="sub">表达采用自评；此处没有自动语法或能力评分。</p></article><button @click="open(unit.id)">重新练习</button> <button class="quiet" @click="back">返回目录</button></div>
 </template>
-<p v-else-if="busy" class="sub">读取主题课程…</p>
+<LoadingSkeleton v-else-if="busy" layout="cards" label="读取主题课程" />
 </section>
 </template>
 <style scoped>

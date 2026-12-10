@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { StoryLevel } from './story-dashboard';
 type TransferEvidence={questionId:string;domain:string;attempts:number;correct:number;latestCorrect:boolean|null};
@@ -30,7 +31,7 @@ defineExpose({refresh});
 <section v-for="sense in word.senses" :key="sense.id" class="growth-sense"><h4>{{sense.pos}} {{sense.meaning}}</h4>
 <div v-for="e in sense.expressions" :key="e.id" class="growth-expression"><div><strong lang="en">{{e.phrase}}</strong><p>{{e.meaning}}</p><p class="sub">{{e.level}} · {{statusLabels[e.status]}} · {{e.correct}} / {{e.attempts}} 次答对 · 输出原样命中 {{e.expressionMatches}} 次</p><p class="sub">查词 {{e.lookupContexts}} 个语境 · 自评理解 {{e.understoodContexts}} 个语境</p><div v-if="e.transfer.length" class="growth-tags"><span v-for="t in e.transfer" :key="t.questionId">{{t.domain}} · {{t.latestCorrect===null?'未练':t.latestCorrect?'最近答对':'最近答错'}} · {{t.correct}}/{{t.attempts}}</span></div><div v-if="e.relations.length" class="growth-tags"><span v-for="t in e.relations" :key="t.questionId">{{t.domain}} · {{t.latestCorrect===null?'未练':t.latestCorrect?'最近答对':'最近答错'}}</span></div><p v-if="e.lastAttempt" class="sub">最近练习 {{new Date(e.lastAttempt).toLocaleDateString('zh-CN')}}</p></div><button class="quiet" v-if="e.level===level" @click="emit('open',e.unitId)">{{e.attempts?'回练':'学习'}}</button><span v-else class="sub">切换至 {{e.level}} 学习</span></div></section>
 </details>
-</template><p v-else-if="busy" class="sub">读取成长证据…</p>
+</template><LoadingSkeleton v-else-if="busy" layout="list" label="读取成长证据" />
 </section>
 </template>
 <style scoped>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {ref,watch} from 'vue';
 import CollocationCompositionFeedback from './CollocationCompositionFeedback.vue';
 const props=defineProps<{bankId?:string}>();
@@ -67,7 +68,7 @@ defineExpose({hasUnsavedWork,allowLeave});
    </template>
    <section v-if="!task||result" class="support-advice">
     <div class="row"><strong>提示等级建议</strong><button type="button" class="quiet" :disabled="recommendationBusy||busy" @click="refreshRecommendation">刷新</button></div>
-    <p v-if="recommendationBusy" role="status" class="sub">正在读取近期练习证据…</p><p v-if="recommendationError" role="alert">{{recommendationError}}</p>
+    <LoadingSkeleton v-if="recommendationBusy&&!recommendation" layout="lines" label="正在读取近期练习证据" /><p v-if="recommendationError" role="alert">{{recommendationError}}</p>
     <template v-if="recommendation">
      <p>建议：<strong>{{supports[recommendation.recommended]}}</strong> · {{reasons[recommendation.reason]}}</p>
      <p class="sub">近 {{recommendation.windowDays}} 天当前类型、提示等级及所选难度，最多三个不同主题；匹配当前词块版本。{{recommendation.sampleCount}} 个可比较主题 · {{recommendation.hitCount}} / {{recommendation.targetCount}} 个目标原形命中。</p>

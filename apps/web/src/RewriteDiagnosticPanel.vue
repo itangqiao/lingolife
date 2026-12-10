@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import ErrorDrillPanel from './ErrorDrillPanel.vue';
 type Kind='grammar'|'collocation'|'meaning'|'register'|'spelling';
@@ -42,7 +43,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',fal
 <ErrorDrillPanel v-if="drillsOpen" @back="drillsOpen=false" @busy="drillBusy=$event"/>
 <section v-else class="diagnostic-panel" :aria-label="attemptId?'智能改写诊断':'个人表达错误档案'">
  <div class="row diagnostic-controls"><h3>{{attemptId?'智能改写诊断':'个人表达错误档案'}}</h3><button type="button" class="quiet" :disabled="busy" @click="emit('back')">返回</button><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
- <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p><p v-if="loading" role="status" class="sub">正在读取诊断记录…</p>
+ <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p><LoadingSkeleton v-if="loading&&!diagnosis&&!archive" layout="list" label="正在读取诊断记录" /><LoadingSkeleton v-else-if="loading" layout="lines" :rows="1" label="正在刷新诊断记录，保留上次结果"/>
  <template v-if="attemptId">
   <p v-if="original" class="original" lang="en">{{original}}</p>
   <template v-if="!diagnosis&&!loading">

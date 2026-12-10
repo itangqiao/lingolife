@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onUnmounted,ref,watch} from 'vue';
 import {assessMediaCues,type AdaptiveWord,type FitBand} from './media-adaptive';
 import {formatMediaTime,type SubtitleCue} from './local-subtitles';
@@ -40,8 +41,8 @@ onUnmounted(()=>{active=false;request++});
  <template v-if="open">
   <p class="sub">以全库单词星级和已有释义估算熟悉词位置；新词、待补释义和未收录词单独统计。未收录词状态未知，短语只作为学习目标信号。此规则是可调的教学启发式，未评估语法、语速、口音或 CEFR。</p>
   <p v-if="error" role="alert" class="error">{{error}}</p>
-  <div class="row controls"><button type="button" class="quiet" :disabled="loading||disabled" @click="load">{{loading?'读取中…':'刷新词汇状态'}}</button><span v-if="loading" class="sub">正在读取个人词汇…</span></div>
-  <template v-if="ready">
+  <div class="row controls"><button type="button" class="quiet" :disabled="loading||disabled" @click="load">{{loading?'读取中…':'刷新词汇状态'}}</button></div>
+  <LoadingSkeleton v-if="loading&&!ready" layout="list" :rows="3" label="正在读取个人词汇" /><template v-if="ready">
    <div class="row controls"><label>优先目标词库 <select v-model="scope"><option value="">全部个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label><label>最低熟悉词比例 <select v-model.number="minimum"><option :value=".7">70%</option><option :value=".8">80%</option><option :value=".9">90%</option><option :value=".95">95%</option></select></label><label>最多不同挑战词 <select v-model.number="maximum"><option :value="1">1</option><option :value="2">2</option><option :value="3">3</option></select></label></div>
    <p class="sub"><label><input v-model="includeRecorded" type="checkbox"> 将唯一的已记录词形关联纳入熟悉度估算（独立标注）</label></p><div class="fit-summary"><button v-for="band in (['fit','review','stretch','insufficient'] as const)" :key="band" type="button" class="quiet" :aria-pressed="filter===band" @click="filter=band"><strong>{{counts[band]}}</strong><span>{{labels[band]}}</span></button></div>
    <div class="row controls"><label>查看 <select v-model="filter"><option value="all">全部片段</option><option value="fit">适量挑战</option><option value="review">巩固复习</option><option value="stretch">较高词汇负担</option><option value="insufficient">过短、过长或越界</option></select></label><span class="sub">当前 {{filtered.length}} 个片段</span></div>

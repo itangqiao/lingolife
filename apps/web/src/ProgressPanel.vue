@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted, ref } from 'vue';
 import PersonalSenseDiagnostics from './PersonalSenseDiagnostics.vue';
 import VocabularyTransferPanel from './VocabularyTransferPanel.vue';
@@ -30,7 +31,7 @@ async function refresh(){
  try{
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
   const [w,s,a,j]=await Promise.allSettled([get<Word[]>('/words'),get<Stats>('/practice'),get<Activity>('/activity?timeZone='+encodeURIComponent(zone)),get<{choices:number}>('/journey')]);
-  wordsReady.value=w.status==='fulfilled';words.value=w.status==='fulfilled'?w.value:[];
+  if(w.status==='fulfilled'){wordsReady.value=true;words.value=w.value}
   if(s.status==='fulfilled')stats.value=s.value;
   if(a.status==='fulfilled')activity.value=a.value;
   if(j.status==='fulfilled')choices.value=j.value.choices;
@@ -47,7 +48,7 @@ onMounted(refresh);
 <section class="panel"><div class="section-title"><div><h2>万词突破 · 成长看板</h2><p class="sub">词头、义项、搭配、频率梯度与真实阅读能力趋势。</p></div><RouterLink :to="{name:'growth'}">查看成长看板</RouterLink></div></section>
 <section v-if="activity" class="panel"><h2>学习记录</h2><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></section>
 <section class="panel"><div class="section-title"><h2>近七天学习活动</h2><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
-<p v-if="busy&&!activity" class="sub">正在读取学习记录…</p>
+<LoadingSkeleton v-if="busy&&!activity" layout="chart" label="正在读取学习记录" />
 <div v-else-if="activity" class="week">
 <div v-for="day in days" :key="day.date" class="day">
   <span class="sub">{{day.practice+day.review}}</span>

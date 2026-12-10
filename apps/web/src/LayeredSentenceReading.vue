@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import {readingLayers,type ReadingAnalysis} from './sentence-reading-layers';
 type Rating='retry'|'partial'|'comfortable';
@@ -63,7 +64,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;emit('busy',false)});
   </template>
   <div class="layer-controls"><button type="button" class="quiet" :disabled="stage===0||busy||pending||!!saved" @click="stage--">上一步</button><button v-if="stage<3" type="button" :disabled="busy" @click="stage++">下一步 · {{steps[stage+1]}}</button><button v-if="stage===3&&(saved||archived)" type="button" class="quiet" @click="restart">重新精读</button></div>
  </div>
- <details class="reading-history"><summary>当前解析版本自评记录 · {{total}} 次</summary><p v-if="loading" class="sub">读取记录中…</p><p v-if="historyError" role="alert" class="reading-error">{{historyError}} <button type="button" class="quiet" :disabled="loading||busy" @click="load">重试</button></p><template v-if="progress"><p class="sub">仍有困难 {{progress.counts.retry}} · 基本理解 {{progress.counts.partial}} · 独立理解 {{progress.counts.comfortable}}</p><p v-if="!progress.recent.length" class="sub">此版本暂无自评。</p><div v-for="row in progress.recent" :key="row.id" class="history-row"><strong>{{ratings[row.rating]}} · {{focuses[row.focus]}}</strong><small>{{new Date(row.createdAt).toLocaleString()}}</small></div><p class="sub">最近 20 次；每个解析版本独立统计。</p></template></details>
+ <details class="reading-history"><summary>当前解析版本自评记录 · {{total}} 次</summary><LoadingSkeleton v-if="loading" layout="lines" :rows="2" label="读取自评记录" /><p v-if="historyError" role="alert" class="reading-error">{{historyError}} <button type="button" class="quiet" :disabled="loading||busy" @click="load">重试</button></p><template v-if="progress"><p class="sub">仍有困难 {{progress.counts.retry}} · 基本理解 {{progress.counts.partial}} · 独立理解 {{progress.counts.comfortable}}</p><p v-if="!progress.recent.length" class="sub">此版本暂无自评。</p><div v-for="row in progress.recent" :key="row.id" class="history-row"><strong>{{ratings[row.rating]}} · {{focuses[row.focus]}}</strong><small>{{new Date(row.createdAt).toLocaleString()}}</small></div><p class="sub">最近 20 次；每个解析版本独立统计。</p></template></details>
  <p class="sub">自评独立保存，不自动评分、调用模型或调整词汇星级和 FSRS。</p>
 </section>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import ReadingSentenceCapture from './ReadingSentenceCapture.vue';
 import VocabularyTags from './VocabularyTags.vue';
 import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
@@ -180,7 +181,7 @@ onBeforeUnmount(()=>{disposed=true;captureReaderPosition();window.removeEventLis
 <button v-if="!busy&&(!board||error&&props.initialChapterId&&!focusedChapterId)" class="quiet retry-board" @click="openInitialChapter">重新载入故事</button>
 <DailyRoutePanel v-if="destination==='overview'" :level="level" :season-art="board?.art" :navigation-busy="busy" @go="goDestination" @resume="resumeChapter" /><StoryMissionPanel v-else-if="destination==='missions'" ref="modulePanel" :level="level" /><template v-else-if="destination==='review'"><SenseReviewPanel ref="modulePanel" :level="level" /><section v-if="senseQueue" class="panel"><h2>义项复现清单 · {{level}}</h2><p class="sub">共 {{senseQueue.total}} 项有遗漏反馈的具体义项（最多显示30项）。{{senseQueue.notice}}</p><p v-if="!senseQueue.items.length" class="sub">当前没有义项遗漏记录。</p><div v-for="w in senseQueue.items" :key="w.senseId" class="vocab-item"><strong>{{w.text}} · {{w.meaning}}</strong><small>{{w.cefr||'等级待核查'}} · {{senseLabels[w.progress.status]}} · {{w.progress.contexts}} 个章节语境 · 自评记得 {{w.progress.known}} / 遗漏 {{w.progress.missed}}</small></div></section><p v-else-if="senseQueueError" class="sub">{{senseQueueError}}</p></template><TopicVocabularyPanel v-else-if="destination==='topics'" ref="modulePanel" :level="level" @saved="emit('saved')" /><StoryListeningPanel v-else-if="destination==='listening'" ref="modulePanel" :level="level" /><SenseUsagePanel v-else-if="destination==='usage'" ref="modulePanel" :level="level" /><StoryWorldPanel v-else-if="destination==='world'" ref="modulePanel" :level="level" /><StoryRolePanel v-else-if="destination==='role'" ref="modulePanel" :level="level" :initial-chapter-id="props.initialChapterId" :initial-sense-id="props.initialSenseId" /><template v-else-if="destination==='reading'">
 <StoryChapterLibrary v-if="board" :level="level" :title="board.title" :summary="board.summary" :art="board.art" :completed="board.completed" :total="board.chapters.length" :volumes="volumes" :current="current" :busy="busy" :focused-chapter-id="focusedChapterId" @open="openLibraryChapter"/>
-<p v-else-if="busy" role="status" class="sub">正在读取故事章节…</p>
+<LoadingSkeleton v-else-if="busy" layout="reader" label="正在读取故事章节" />
 </template>
 </template>
 <template v-else>

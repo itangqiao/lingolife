@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { draftCacheChanged, updateCurrentDraft, draftCacheKey, decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave, selectedBankDrafts, countInvalidSelection, selectedDraftRows, deselectDraftAt, type DraftEntry } from './curation-drafts';
 import SenseExampleQueue from './SenseExampleQueue.vue';
@@ -337,7 +338,7 @@ async function save(){
           </article>
         </div>
       </details>
-      <p v-if="loading" class="sub" aria-live="polite">正在读取词库资料…</p>
+      <LoadingSkeleton v-if="loading&&!result" layout="list" :rows="5" label="正在读取词库资料" />
       <p v-if="result" class="sub" aria-live="polite">当前队列：{{filterOptions.find(option=>option.value===filter)?.label}} · 匹配 {{result.matchedTotal}} / {{result.total}} 词。原词条资料与个人义项分别维护，原词条释义、音标和例句可在全量词汇列表中编辑。</p>
       <div v-if="result&&!loading&&!result.items.length" class="empty">当前筛选范围没有待整理词条。</div>
       <div v-if="result?.items.length" class="row curation-batch-actions"><button type="button" class="quiet" :aria-pressed="denseMode" :disabled="loading||saving||exampleQueueOpen" @click="denseMode=!denseMode">{{denseMode?'切换详细编辑':'切换密集审核'}}</button><button type="button" class="quiet" :disabled="loading||saving||exampleQueueOpen||!reviewRows.length" @click="startReview">逐条快捷审核（{{reviewRows.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!result.items.some(i=>i.dictionaryCandidates?.length)" @click="stagePageDictionary">本页词典候选加入草稿</button><button type="button" class="quiet" :disabled="loading||saving||!selectable.length" @click="selectComplete">选中本页可用草稿（{{selectable.length}}）</button><button type="button" class="quiet" :disabled="loading||saving||!pageSelected" @click="clearSelection">取消本页选择</button><span class="sub">仅检查字段和重复记录；词性与释义是否对应仍需核对。</span></div>

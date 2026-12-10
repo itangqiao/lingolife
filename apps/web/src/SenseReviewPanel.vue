@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted,onUnmounted, ref, watch } from 'vue';
 import TrainingModuleHeader from './TrainingModuleHeader.vue';
 type Level='A2'|'B1'|'B2';
@@ -50,7 +51,7 @@ defineExpose({allowLeave,hasUnsavedWork});
    <template v-else><div class="srs-answer"><strong>{{current.meaning}}</strong><small>{{current.cefr||'等级待核查'}}</small></div><p class="srs-note">根据刚才独立回忆的表现评分，系统保存实际评分并计算下次复习。</p><div class="srs-ratings training-option-grid"><button v-for="rating in ratings" :key="rating.value" class="quiet training-choice" :disabled="busy||(ratingPending!==null&&ratingPending!==rating.value)" @click="rate(rating.value)"><strong>{{rating.label}}</strong><small>{{rating.note}}</small></button></div></template>
   </div>
   <div v-else><h3>本组完成</h3><p class="srs-note">最近一张卡的下次复习：{{format(lastDue)}}。刷新后可查看新的到期清单。</p><button :disabled="busy" @click="finish">返回复习清单</button></div>
- </template><p v-else class="srs-note">正在读取复习计划…</p>
+ </template><LoadingSkeleton v-else-if="busy" layout="word" label="正在读取复习计划" />
 </section>
 </template>
 <style scoped>
