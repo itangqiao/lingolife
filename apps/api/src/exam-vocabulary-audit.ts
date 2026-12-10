@@ -3,10 +3,11 @@ import { config } from 'dotenv';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { examSources } from './exam-wordlist-import';
 import { normalizeStoryTerm } from './story-forms';
+import {dictionaryCurationCandidates} from './sense-curation';
 
 type AuditWord = {
  id:string; text:string; normalized:string; part:string; meaning:string; phonetic:string; example:string;
- personalSenses:{part:string; archivedAt:Date|null}[];
+ personalSenses:{part:string; meaning:string; archivedAt:Date|null}[];
  lexeme:{profiles:{pos:string}[]; senses:{reviewedAt:Date|null}[]}|null;
 };
 type AuditBank = {name:string; words:AuditWord[]};
@@ -24,6 +25,19 @@ const aliases:Record<string,string>={
 };
 export function explicitPosGroups(labels:readonly string[]){
  return new Set(labels.flatMap(s=>s.toLowerCase().split(/[\s;,/、，；|]+/u).map(x=>x.replace(/\.$/u,'')).filter(x=>Object.prototype.hasOwnProperty.call(aliases,x)).map(x=>aliases[x])));
+}
+// Compare literal POS/gloss pairs conservatively; do not equate synonyms or split gloss groups.
+const pairKey=(part:string,meaning:string)=>JSON.stringify([part.normalize('NFKC').trim().toLowerCase().replace(/\.$/u,''),meaning.normalize('NFKC').trim().replace(/\s+/gu,' ')]);
+export function auditReferencePairs(senses:AuditWord['personalSenses'],refs:readonly DictionaryRef[]){
+ const candidates=new Map<string,{part:string;meaning:string;snapshotIds:string[]}>();
+ for(const ref of refs)for(const row of dictionaryCurationCandidates(ref.translation,ref.snapshotId)){
+  const key=pairKey(row.part,row.meaning),prior=candidates.get(key);
+  if(prior){if(!prior.snapshotIds.includes(row.snapshotId))prior.snapshotIds.push(row.snapshotId)}
+  else candidates.set(key,{part:row.part,meaning:row.meaning,snapshotIds:[row.snapshotId]});
+ }
+ const active=new Set(senses.filter(s=>s.archivedAt===null).map(s=>pairKey(s.part,s.meaning)));
+ const archived=new Set(senses.filter(s=>s.archivedAt!==null).map(s=>pairKey(s.part,s.meaning)));
+ return [...candidates].map(([key,row])=>({...row,status:active.has(key)?'active' as const:archived.has(key)?'archived' as const:'unmatched' as const}));
 }
 export function auditExamVocabulary(banks:readonly AuditBank[],snapshots:readonly DictionarySnapshot[],refs:readonly DictionaryRef[],details=false){
  const references=new Map<string,DictionaryRef[]>();
@@ -43,6 +57,15 @@ export function auditExamVocabulary(banks:readonly AuditBank[],snapshots:readonl
   const multiPos=words.filter(w=>explicitPosGroups([w.part,...w.personalSenses.filter(s=>s.archivedAt===null).map(s=>s.part)]).size>1);
   const referenceWords=words.filter(w=>(references.get(w.normalized)?.length??0)>0);
   const referencePartPending=missingPart.filter(w=>references.get(w.normalized)?.some(r=>explicitPosGroups([r.part]).size>0));
+  const pairRows=words.map(w=>({word:w,pairs:auditReferencePairs(w.personalSenses,references.get(w.normalized)??[])}));
+  const pairCounts={wordsWithCandidates:0,wordsWithUnmatched:0,wordsWithArchivedOnly:0,candidates:0,active:0,archived:0,unmatched:0};
+  for(const {pairs} of pairRows){
+   if(pairs.length)pairCounts.wordsWithCandidates++;
+   if(pairs.some(p=>p.status==='unmatched'))pairCounts.wordsWithUnmatched++;
+   if(pairs.some(p=>p.status==='archived'))pairCounts.wordsWithArchivedOnly++;
+   pairCounts.candidates+=pairs.length;
+   for(const p of pairs)pairCounts[p.status]++;
+  }
   const snapshotCoverage=snapshots.map(s=>{
    const entries=words.flatMap(w=>(references.get(w.normalized)??[]).filter(r=>r.snapshotId===s.id));
    return {...s,matched:entries.length,explicitPart:entries.filter(r=>explicitPosGroups([r.part]).size>0).length,
@@ -54,8 +77,8 @@ export function auditExamVocabulary(banks:readonly AuditBank[],snapshots:readonl
    withSharedProfilePos:words.filter(w=>w.lexeme?.profiles.some(p=>present(p.pos))).length,
    withReviewedSharedSense:words.filter(w=>w.lexeme?.senses.some(s=>s.reviewedAt!==null)).length,
    withDictionaryReference:referenceWords.length,missingPartWithExplicitDictionaryLabel:referencePartPending.length,
-   canonicalCollisionGroups:collisions.length,canonicalCollisionWords:collisions.reduce((n,[,group])=>n+group.length,0),snapshotCoverage,
-   ...(details?{details:{missingPart:missingPart.map(w=>w.text),missingMeaning:missingMeaning.map(w=>w.text),noActivePersonalSense:noActiveSense.map(w=>w.text),
+   canonicalCollisionGroups:collisions.length,canonicalCollisionWords:collisions.reduce((n,[,group])=>n+group.length,0),snapshotCoverage,referencePairs:pairCounts,
+   ...(details?{details:{missingPart:missingPart.map(w=>w.text),missingMeaning:missingMeaning.map(w=>w.text),noActivePersonalSense:noActiveSense.map(w=>w.text),referencePairReview:pairRows.filter(r=>r.pairs.some(p=>p.status!=='active')).map(({word,pairs})=>({wordId:word.id,text:word.text,pairs:pairs.filter(p=>p.status!=='active')})),
     canonicalCollisions:collisions.map(([key,group])=>({key,words:group.map(w=>({id:w.id,text:w.text,normalized:w.normalized}))}))}}:{})};
  }
  const sourceRows=examSources.map(source=>{
@@ -75,7 +98,8 @@ export function auditExamVocabulary(banks:readonly AuditBank[],snapshots:readonl
   limitations:['Only the exact pinned exam source bank names are included; custom and derived banks are excluded.',
    'Matching member counts do not prove snapshot membership integrity; compare against verified original TXT files separately.',
    'POS counts reflect recorded explicit labels; they do not establish correct contextual usage or complete dictionary coverage.',
-   'Dictionary references and historical filledFields are separate from current personal fields.']};
+   'Dictionary references and historical filledFields are separate from current personal fields.',
+   'Reference pairs use explicit same-line POS/gloss candidates, deduplicated across imported snapshots per personal word. Literal matching does not establish semantic equivalence or dictionary completeness. Archived-only pairs are review references, not automatic restoration candidates.']};
 }
 
 export async function readExamAudit(db:PrismaClient,details=false){
@@ -87,7 +111,7 @@ export async function readExamAudit(db:PrismaClient,details=false){
     name:true,
     words:{select:{word:{select:{
      id:true,text:true,normalized:true,part:true,meaning:true,phonetic:true,example:true,
-     personalSenses:{select:{part:true,archivedAt:true}},
+     personalSenses:{select:{part:true,meaning:true,archivedAt:true}},
      lexeme:{select:{profiles:{select:{pos:true}},senses:{select:{reviewedAt:true}}}}
     }}}}
    },
