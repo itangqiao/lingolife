@@ -4,6 +4,7 @@ import BreadthRetention from './BreadthRetention.vue';
 import JointStrategyComparison from './JointStrategyComparison.vue';
 import {learningBottlenecks} from './learning-bottlenecks';
 import {trendBars} from './learning-trend-chart';
+import StrategyObservation from './StrategyObservation.vue';
 type Day={date:string;processed:number;promoted:number;reviewed:number;correct:number};
 type Timing={events:number;timed:number;milliseconds:number;successes:number;coverage:number|null;activeMinutes:number|null;secondsPerEvent:number|null;eventsPerHour:number|null;successesPerHour:number|null};
 type Period={timing?:{breadth:Timing;review:Timing};days:number;processed:number;promoted:number;reviewed:number;correct:number;activeDays:number;recallRate:number|null;promotionsPerActiveDay:number|null};
@@ -52,6 +53,7 @@ onBeforeUnmount(()=>{epoch++});
   </details>
   <BreadthRetention/>
   <JointStrategyComparison/>
+  <StrategyObservation v-if="data" :rows="data.rows" :as-of="data.asOf" :stale="busy||!!error"/>
  </details>
 </template>
 <style scoped>.learning-trend{padding:8px 0;border-top:1px solid #8883}.learning-trend summary{cursor:pointer;margin-bottom:8px}.trend-controls{justify-content:space-between}.trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trend-metrics>div{display:grid;gap:4px;padding:8px;border-radius:6px;background:#8881}.trend-metrics span{font-size:12px}.trend-metrics strong{font-size:20px}.trend-chart{height:60px;display:flex;gap:1px;align-items:flex-end;margin:8px 0}.trend-bar{flex:1;min-width:0;background:#5268d8;border-radius:2px 2px 0 0}.trend-skeleton{height:90px;background:#8882;border-radius:6px}.timing-details{margin:8px 0}.timing-item{padding:8px 0;border-top:1px solid #8882}.timing-item p{margin:4px 0}.bottlenecks{border-top:1px solid #8883;padding:8px 0}.bottleneck{padding:6px 0}.bottleneck p{margin:3px 0}</style>
