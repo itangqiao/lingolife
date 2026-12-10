@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {strategyRetestAdvice} from '../src/strategy-benefit.ts';
 const timing={events:30,timed:27,coverage:90,activeMinutes:5,successesPerHour:100};
 const baseline={start:'2026-01-01',end:'2026-01-07',activeDays:5,processed:100,promoted:50,reviewed:40,recallRate:75,timing:{breadth:timing,review:timing}};
-const entry=(id,date,promoted=65)=>({id,date,label:'先复习',frozenAt:'2026-06-01',snapshot:{version:1,baseline,followup:{...baseline,promoted}}});
+const executionDays=date=>Array.from({length:5},(_,i)=>({date:new Date(Date.parse(date+'T00:00:00Z')+(i+1)*86400000).toISOString().slice(0,10),status:'done'}));
+const entry=(id,date,promoted=65)=>({id,date,executionDays:executionDays(date),label:'先复习',frozenAt:'2026-06-01',snapshot:{version:1,baseline,followup:{...baseline,promoted}}});
 const a=entry('a','2026-01-10'),b=entry('b','2026-02-10');
 const advice=(items=[a,b],counts={a:0,b:0},total=items.length,earliest='2026-03-01')=>strategyRetestAdvice(a,items,counts,total,'2026-03-01',earliest);
 test('complete repeated improvement permits preparation only after the separation date',()=>{
@@ -18,4 +19,15 @@ test('truncation, pending and excluded evidence prevent a recommendation',()=>{
 });
 test('mixed outcomes remain observation only',()=>{
  assert.equal(advice([a,entry('b','2026-02-10',35)]).reason,'observe');
+});
+
+test('historical outcomes remain visible but low implementation evidence prevents a recommendation',()=>{
+ const result=advice([a,{...b,executionDays:[]}]);
+ assert.equal(result.report.status,'repeated');assert.equal(result.reason,'implementation');assert.equal(result.ready,false);
+ assert.equal(result.implementationCount,1);
+});
+test('legacy low-feedback records do not hide an adverse result or block sufficient independent positive evidence',()=>{
+ const c={...entry('c','2026-04-10'),executionDays:[]};
+ assert.equal(advice([a,b,c],{a:0,b:0,c:0}).reason,'candidate');
+ assert.equal(advice([a,b,{...entry('c','2026-04-10',35),executionDays:[]}],{a:0,b:0,c:0}).reason,'observe');
 });

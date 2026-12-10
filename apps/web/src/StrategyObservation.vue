@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue';
 import {STRATEGY_OBSERVATION_KEY,decodeObservation,compareObservation,type ObservationMarker,type ObservationDay} from './learning-strategy-observation';
-import {assessStrategy,evidenceKinds,indexStrategyEvidence,repeatedStrategyEvidence,strategyRetestAdvice,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
+import {assessStrategy,evidenceKinds,indexStrategyEvidence,repeatedStrategyEvidence,strategyRetestAdvice,summarizeExecution,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
 type ExecutionStatus='done'|'partial'|'skipped';
 const executionLabels:Record<ExecutionStatus,string>={done:'已执行',partial:'部分执行',skipped:'未执行'};
 type Entry=ObservationMarker&{executionDays?:{date:string;status:ExecutionStatus}[];id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
@@ -29,6 +29,7 @@ const executionRows=computed(()=>{
  const at=Date.parse(entry.date+'T00:00:00Z');
  return Array.from({length:7},(_,i)=>{const date=new Date(at+(i+1)*86400000).toISOString().slice(0,10);const status=entry.executionDays?.find(row=>row.date===date)?.status;return {date,label:status?executionLabels[status]:date>today.value?'待观察':'未记录'}});
 });
+const executionSummary=computed(()=>serverMarker.value?summarizeExecution(serverMarker.value.date,serverMarker.value.executionDays):null);
 const canReportExecution=computed(()=>!!serverMarker.value&&!serverMarker.value.frozenAt&&serverMarker.value.date<today.value&&executionRows.value.some(row=>row.date===today.value)&&!serverMarker.value.executionDays?.some(row=>row.date===today.value));
 async function reportExecution(status:ExecutionStatus){
  const entry=serverMarker.value;
@@ -53,7 +54,7 @@ function invalidateRepeat(){repeatEpoch++;repeatData.value=null;repeatBusy.value
 watch(selected,invalidateRepeat);
 watch(()=>props.asOf,invalidateRepeat);
 const advice=computed(()=>serverMarker.value&&repeatData.value?.label===serverMarker.value.label?strategyRetestAdvice(serverMarker.value,repeatData.value.items,repeatData.value.overlapCounts,repeatData.value.total,repeatData.value.today,repeatData.value.earliest):null);
-const adviceLabels={partial:'证据超出单次查询范围，暂缓推荐',pending:'同策略还有未归档观察，先完成已有实验',excluded:'存在不可比较的实验，先核对证据',candidate:'值得安排一次独立复测',observe:'继续观察，暂维持现有策略'};
+const adviceLabels={implementation:'重复改善已观察到，实施证据仍需补充',partial:'证据超出单次查询范围，暂缓推荐',pending:'同策略还有未归档观察，先完成已有实验',excluded:'存在不可比较的实验，先核对证据',candidate:'值得安排一次独立复测',observe:'继续观察，暂维持现有策略'};
 async function loadRepeat(){
  const entry=serverMarker.value;if(!entry||repeatBusy.value||busy.value||saving.value)return;
  const token=++repeatEpoch;repeatBusy.value=true;repeatData.value=null;repeatError.value='';
@@ -134,6 +135,7 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
   <p v-else-if="archive&&evidenceFilter!=='all'" class="sub">当前已加载档案中暂无该类证据。</p>
   <details v-if="serverMarker" class="repeat-evidence"><summary>每日执行自评</summary>
    <p class="sub">自评反馈与实际学习成果分开；缺少反馈的日期显示未记录。仅当日可提交一次。</p>
+   <p v-if="executionSummary" class="sub">七日反馈 {{executionSummary.recorded}}/7（{{executionSummary.coverage}}%） · 完整执行 {{executionSummary.done}} 日 · 部分 {{executionSummary.partial}} 日 · 未执行 {{executionSummary.skipped}} 日 · 其余 {{executionSummary.missing}} 日暂无反馈。<template v-if="executionSummary.fullRate!==null"> 已反馈日期中完整执行占 {{executionSummary.fullRate}}%。</template></p>
    <div v-if="canReportExecution" class="row"><button v-for="status in (['done','partial','skipped'] as const)" :key="status" type="button" class="quiet" :disabled="stale||busy||saving" @click="reportExecution(status)">{{executionLabels[status]}}</button></div>
    <table><thead><tr><th>日期</th><th>执行反馈</th></tr></thead><tbody><tr v-for="row in executionRows" :key="row.date"><td>{{row.date}}</td><td>{{row.label}}</td></tr></tbody></table>
   </details>
@@ -149,6 +151,9 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
    <template v-if="advice&&repeatData">
     <p><strong>{{adviceLabels[advice.reason]}}</strong></p>
     <p class="sub">服务器同说明 {{repeatData.items.length}} / {{repeatData.total}} 份 · 可比较 {{advice.report.comparable}} 份 · 核对时间 {{new Date(repeatData.asOf).toLocaleString()}}</p>
+    <p class="sub">实施证据充分 {{advice.implementationCount}} 份 · 其中可比较 {{advice.implementationReport.comparable}} 份。至少5个完整执行自评日才进入实施证据组；旧记录与低反馈记录仍保留在全部收益观察中。</p>
+    <table v-if="advice.implementationReport.metrics.length"><thead><tr><th>指标</th><th>全部实验上升/下降</th><th>实施充分组上升/下降</th></tr></thead><tbody><tr v-for="(m,i) in advice.implementationReport.metrics" :key="m.label"><td>{{m.label}}</td><td>{{advice.report.metrics[i]?.up??0}} / {{advice.report.metrics[i]?.down??0}}</td><td>{{m.up}} / {{m.down}}</td></tr></tbody></table>
+    <p class="sub">复测建议还需实施充分组内至少两次同项改善；全部可比较实验中的下降仍保留警示。自评覆盖与同期收益为描述性证据，不能确认因果关系。</p>
     <p v-if="advice.reason==='candidate'" class="sub">最早建议调整日：{{advice.earliest}}（北京时间；与最近一次全局调整相隔至少15日）。</p>
     <button v-if="advice.ready" type="button" class="quiet" :disabled="stale||busy||saving" @click="prepareRetest">填入新增观察表单</button>
     <p class="sub">建议仅依据本次服务器快照；其他设备可能新增记录，请在实际实施前重新核对。填入表单后由你确认保存，原学习任务和配额保持不变。</p>

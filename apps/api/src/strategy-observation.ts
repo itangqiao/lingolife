@@ -57,7 +57,7 @@ export async function readStrategyRepeatEvidence(db:PrismaClient,id:string,now=n
   const where={label:selected.label};
   const [total,items,latest]=await Promise.all([
    tx.strategyObservation.count({where}),
-   tx.strategyObservation.findMany({where,orderBy:[{date:'desc'},{createdAt:'desc'},{id:'asc'}],take:repeatLimit}),
+   tx.strategyObservation.findMany({where,orderBy:[{date:'desc'},{createdAt:'desc'},{id:'asc'}],take:repeatLimit,include:{executionDays:{orderBy:{date:'asc'}}}}),
    tx.strategyObservation.findFirst({orderBy:{date:'desc'},select:{date:true}})
   ]);
   const shift=(date:string,n:number)=>new Date(Date.parse(date+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);

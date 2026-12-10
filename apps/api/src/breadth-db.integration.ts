@@ -598,6 +598,7 @@ async function verify(){
    const reportAt=new Date('2026-12-11T04:00:00Z'),execution={date:'2026-12-11',status:'partial'};
    await assert.rejects(()=>saveStrategyExecution(db,b.id,{...execution,date:'2026-12-10'},strategyNow),/只能记录/);
    const feedback=await saveStrategyExecution(db,b.id,execution,reportAt);
+   const executionEvidence=await readStrategyRepeatEvidence(db,b.id,reportAt);assert.deepEqual(executionEvidence.items[0].executionDays,[feedback]);
    assert.deepEqual(await saveStrategyExecution(db,b.id,execution,reportAt),feedback);
    await assert.rejects(()=>saveStrategyExecution(db,b.id,{...execution,status:'done'},reportAt),/已记录/);
    await assert.rejects(()=>saveStrategyExecution(db,a.id,execution,reportAt),/只能记录/);
