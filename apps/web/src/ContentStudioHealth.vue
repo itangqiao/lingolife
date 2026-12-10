@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import StudioPagination from './StudioPagination.vue';
 import {computed,onMounted,ref,watch} from 'vue';
 import StudioGovernance from './StudioGovernance.vue';
@@ -32,7 +33,7 @@ onMounted(refresh);
  <div class="row"><button type="button" class="quiet" :disabled="locked" :aria-pressed="mode==='check'" @click="mode='check'">健康检查与治理</button><button type="button" class="quiet" :disabled="locked" :aria-pressed="mode==='history'" @click="mode='history'">治理历史</button></div>
  <StudioGovernance v-if="mode==='history'" mode="history" :disabled="disabled||busy" :action="null" :ids="[]" @busy="governanceBusy=$event" @saved="saved"/>
  <template v-else>
- <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><p v-if="busy" class="studio-feedback studio-feedback-loading" role="status">正在执行全量规则查询…</p>
+ <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><LoadingSkeleton v-if="busy&&!overview" layout="list" :rows="5" label="正在执行全量规则查询" />
  <template v-if="overview">
   <p class="sub">{{new Date(overview.generatedAt).toLocaleString()}} · {{overview.rules.filter(r=>r.status==='ok').length}} / {{overview.rules.length}} 项规则可用 · 规则之间可能重复命中同一资源</p>
   <div class="row studio-filterbar"><select v-model="category" aria-label="治理分类"><option value="">全部分类</option><option v-for="(label,key) in categories" :key="key" :value="key">{{label}}</option></select><label class="row"><input v-model="showZero" type="checkbox">显示零命中规则</label><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','quality')">质量审核</button><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','production')">生产计划</button></div>

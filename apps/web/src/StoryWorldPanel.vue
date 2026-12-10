@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 type Level='A2'|'B1'|'B2';
 type Relationship={trust:number;closeness:number;cooperation:number;relationship:'acquaintance'|'familiar'|'collaborator'|'friends'|'dating'|'study-partners';events:number};
@@ -79,7 +80,7 @@ defineExpose({allowLeave,hasUnsavedWork});
  </div>
  <div v-else-if="tab==='people'" class="world-grid"><article v-for="c in world.characters" :key="c.id" class="event-card"><div class="person-head"><div class="initial">{{c.name[0]}}</div><div><h3>{{c.name}}</h3><small>{{c.profile.role}} · {{places[c.profile.place]||c.profile.place}}</small></div></div><p class="note">{{c.profile.description}}</p><p><strong>{{relationshipNames[c.relationship.relationship]}}</strong> · {{c.relationship.events}} 次生活互动</p><div class="relations"><span>信任 <strong>{{c.relationship.trust}}</strong></span><span>亲近 <strong>{{c.relationship.closeness}}</strong></span><span>合作 <strong>{{c.relationship.cooperation}}</strong></span></div><p v-if="c.relationship.events" class="note">最近互动：{{world.history.find(h=>h.characterId===c.id)?.outcome}}</p></article><p v-if="!world.characters.length" class="note">完成主线章节后相识人物。</p></div>
  <div v-else><article v-for="h in world.history" :key="h.id" class="diary"><small>Day {{h.day}} · {{h.characterName}}</small><h3>{{h.title}}</h3><p lang="en">{{h.reply}}</p><p>{{h.outcome}}</p></article><p v-if="!world.history.length" class="note">尚无支线选择记录。</p></div>
- </template><p v-else class="note">正在读取开放世界…</p>
+ </template><LoadingSkeleton v-else-if="busy" layout="cards" label="正在读取开放世界" />
 </section>
 </template>
 <style scoped>

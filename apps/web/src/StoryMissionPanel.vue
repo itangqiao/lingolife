@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 type Level='A2'|'B1'|'B2';
 type Mission={id:string;title:string;description:string;category:'learning'|'world';period:'daily'|'lifetime'|'sim-day';periodKey:string;current:number;target:number;points:number;after?:string;status:'claimed'|'locked'|'ready'|'in-progress'};
@@ -33,7 +34,7 @@ defineExpose({allowLeave,hasUnsavedWork:()=>busy.value||!!pending.value});
 </div>
 <div v-if="tab!=='history'" class="mission-grid"><article v-for="m in visible" :key="m.id" class="mission-card"><div class="mission-head mission-card-head"><strong>{{m.title}}</strong><small class="mission-status">{{labels[m.status]}}</small></div><div class="mission-description"><p class="note">{{m.description}}</p><p v-if="m.after&&m.status==='locked'" class="note">前置：{{board.items.find(x=>x.id===m.after)?.title}}</p></div><div class="mission-progress"><progress :aria-label="m.title+'进度'" :value="Math.min(m.current,m.target)" :max="m.target"/><div class="mission-head mission-card-footer"><small>{{Math.min(m.current,m.target)}} / {{m.target}} · {{m.period==='sim-day'?'模拟日':m.period==='daily'?'今日':'长期'}}</small><button class="quiet" :disabled="m.status!=='ready'||busy||!!pending" @click="claim(m)">{{m.status==='claimed'?'已领取':'领取 '+m.points+' 积分'}}</button></div></div></article></div>
 <div v-else><article v-for="r in board.recent" :key="r.missionId+'|'+r.period" class="reward"><strong>{{board.items.find(m=>m.id===r.missionId)?.title||r.missionId}}</strong><small>{{r.period}} · {{r.category==='learning'?'学习':'生活'}} · +{{r.points}} 积分</small><small>{{new Date(r.claimedAt).toLocaleString('zh-CN',{timeZone:'Asia/Singapore',hour12:false})}}</small></article><p v-if="!board.recent.length" class="note">暂无奖励记录。</p></div>
-</template><p v-else class="note">正在读取任务…</p>
+</template><LoadingSkeleton v-else-if="busy" layout="list" label="正在读取任务" />
 </section>
 </template>
 <style scoped>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 withDefaults(defineProps<{
-  layout?:'dashboard'|'list'|'reader'|'word'|'chat'|'cards'|'lines';
+  layout?:'dashboard'|'list'|'reader'|'word'|'chat'|'cards'|'lines'|'chart';
   rows?:number;
   page?:boolean;
   label?:string;
@@ -15,6 +15,7 @@ withDefaults(defineProps<{
         <div class="skeleton-grid"><div v-for="i in 3" :key="i" class="skeleton-card"><span class="bone short"></span><span class="bone number"></span><span class="bone line"></span></div></div>
         <div class="skeleton-card"><span class="bone title"></span><div class="chart"><span v-for="(h,i) in [42,65,51,80,61,90,72,96]" :key="i" class="bone" :style="{height:h+'%'}"></span></div></div>
       </template>
+      <div v-else-if="layout==='chart'" class="chart"><span v-for="(h,i) in [42,65,51,80,61,90,72]" :key="i" class="bone" :style="{height:h+'%'}"></span></div>
       <template v-else-if="layout==='list'">
         <div v-if="page" class="skeleton-toolbar"><span class="bone search"></span><span class="bone button"></span></div>
         <div v-for="i in rows" :key="i" class="skeleton-row"><span class="bone checkbox"></span><span class="bone"></span><span class="bone"></span><span class="bone"></span></div>
