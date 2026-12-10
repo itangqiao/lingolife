@@ -1,4 +1,5 @@
 import {saveReadingAttempt,readingAttemptHistory} from './studio-reading-attempt';
+import {readStudioSeriesForDocument} from './studio-reading-series';
 import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
@@ -172,6 +173,7 @@ export class AppController {
   @Post('reading/:id/radar/:planId/meaning') async radarMeaning(@Param('id') id:string,@Param('planId') planId:string,@Body() dto:RadarMeaningDto){return fillRadarMeaning(this.db,id,planId,dto);}
   @Get('reading/:id/coverage') async documentCoverage(@Param('id') id:string){return readDocumentCoverage(this.db,id);}
   @Get('reading') async readingList() { return this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true,generation:true,seriesKey:true,chapterIndex:true,completedAt:true},orderBy:{updatedAt:'desc'}}); }
+  @Get('reading/:id/studio-series') async studioReadingSeries(@Param('id') id:string){return readStudioSeriesForDocument(this.db,id)}
   @Get('reading/:id/studio-attempts') async studioReadingHistory(@Param('id') id:string){return readingAttemptHistory(this.db,id)}
   @Post('reading/:id/studio-attempts') async studioReadingAttempt(@Param('id') id:string,@Body() raw:unknown){return saveReadingAttempt(this.db,id,raw)}
   @Get('reading/:id') async readingGet(@Param('id') id:string) { const document=await this.db.readingDocument.findUnique({where:{id},include:{studioContent:{select:{level:true,candidate:true}}}}); if(!document)throw new NotFoundException('阅读材料不存在'); return document; }

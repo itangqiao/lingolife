@@ -1490,6 +1490,8 @@ model StudioBatchPlan {
  mode String
  digest String
  readingStrategy Json?
+ seriesPremise String?
+ seriesCanon Json?
  createdAt DateTime @default(now())
  tasks StudioBatchTask[]
  @@index([createdAt])
