@@ -1,3 +1,4 @@
+import {readTopicHints} from './studio-topic-fit';
 import {readLibraryCoverageEvidence} from './studio-library-coverage';
 import {prioritizeCoverageGaps} from './studio-library-coverage-rules';
 import {readReadingFeedback} from './studio-reading-feedback';
@@ -32,9 +33,11 @@ export async function createBatchPlan(db:Database,raw:unknown){
  if(plan.targetBankId&&plan.targetCount){
   const pools:Record<string,Awaited<ReturnType<typeof readVerifiedTargetPool>>>={};
   for(const level of plan.levels)pools[level]=await readVerifiedTargetPool(db,plan.targetBankId,level);
+  const gapTiers=new Map<string,number>();
   if(plan.prioritizeGaps){
    const words=[...new Map(Object.values(pools).flat().map(w=>[w.id,w])).values()];
    const {metrics}=await readLibraryCoverageEvidence(db,words);
+   for(const w of words){const m=metrics.get(w.id);gapTiers.set(w.id,!m?.matchable?3:m.bodyAssets?2:m.generated?1:0)}
    for(const level of plan.levels)pools[level]=prioritizeCoverageGaps(pools[level],metrics);
   }
   const history:HistoricalTask[]=[];
@@ -48,7 +51,8 @@ export async function createBatchPlan(db:Database,raw:unknown){
    for(const level of plan.levels)strategies[level]=buildReadingStrategy(level,plan.targetCount,await readReadingFeedback(db,level));
   }
   const adjusted=tasks.map(task=>strategies[task.level]?{...task,prompt:task.prompt+'\n'+strategies[task.level].instruction}:task);
-  let allocated;try{allocated=allocateReadingTargets(adjusted,pools,plan.targetCount,history,strategies)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
+  const topicHints=plan.matchTopics?await readTopicHints(db,tasks,plan.topics,pools):undefined;
+  let allocated;try{allocated=allocateReadingTargets(adjusted,pools,plan.targetCount,history,strategies,topicHints,gapTiers)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
   prepared=tasks.map((task,i)=>({...task,prompt:allocated[i].prompt,targets:JSON.parse(JSON.stringify(allocated[i].targets)) as Prisma.InputJsonValue}));
  }
  try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,...(plan.adaptiveReading?{readingStrategy:JSON.parse(JSON.stringify(strategies)) as Prisma.InputJsonValue}:{}),tasks:{create:prepared}}})}

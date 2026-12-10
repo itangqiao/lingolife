@@ -2,7 +2,7 @@ export const modes=['cards','reading','exercise','story'] as const;
 export const levels=['A1','A2','B1','B2','C1','C2'] as const;
 export type Mode=typeof modes[number];
 export type Level=typeof levels[number];
-export type PlanInput={id:string;title:string;provider:'codex'|'api';mode:Mode;levels:Level[];topics:string[];requirements:string;targetBankId?:string;targetCount?:number;reuseHistory?:boolean;adaptiveReading?:boolean;prioritizeGaps?:boolean};
+export type PlanInput={id:string;title:string;provider:'codex'|'api';mode:Mode;levels:Level[];topics:string[];requirements:string;targetBankId?:string;targetCount?:number;reuseHistory?:boolean;adaptiveReading?:boolean;prioritizeGaps?:boolean;matchTopics?:boolean};
 export type TaskSpec={ordinal:number;level:Level;title:string;prompt:string};
 export const maxTasks=12,maxAttempts=5,staleAfterMs=600000;
 export function buildBatchPlan(raw:unknown):{plan:PlanInput;tasks:TaskSpec[]}{
@@ -13,10 +13,11 @@ export function buildBatchPlan(raw:unknown):{plan:PlanInput;tasks:TaskSpec[]}{
  if(x.reuseHistory!==undefined&&(typeof x.reuseHistory!=='boolean'||x.mode!=='reading'||!x.targetBankId||!x.targetCount))throw Error('跨计划复现须启用阅读目标词分配');
  if(x.adaptiveReading!==undefined&&(typeof x.adaptiveReading!=='boolean'||x.mode!=='reading'||!x.targetBankId||!x.targetCount))throw Error('自适应生产须启用阅读目标词分配');
  if(x.prioritizeGaps!==undefined&&(typeof x.prioritizeGaps!=='boolean'||x.mode!=='reading'||!x.targetBankId||!x.targetCount))throw Error('覆盖缺口优先须启用阅读目标词分配');
+ if(x.matchTopics!==undefined&&(typeof x.matchTopics!=='boolean'||x.mode!=='reading'||!x.targetBankId||!x.targetCount))throw Error('题材匹配须启用阅读目标词分配');
  const topics=x.topics.map(t=>t.trim());
  if(new Set(topics.map(t=>t.normalize('NFKC').toLowerCase())).size!==topics.length)throw Error('主题重复，请整理后再创建');
  if(topics.length*x.levels.length>maxTasks)throw Error('每个计划最多12个生成任务');
- const plan:PlanInput={id:x.id,title:x.title.trim(),provider:x.provider!,mode:x.mode!,levels:[...x.levels],topics,requirements:x.requirements.trim(),...(x.targetBankId?{targetBankId:x.targetBankId,targetCount:x.targetCount,...(x.reuseHistory===undefined?{}:{reuseHistory:x.reuseHistory}),...(x.adaptiveReading===undefined?{}:{adaptiveReading:x.adaptiveReading}),...(x.prioritizeGaps===undefined?{}:{prioritizeGaps:x.prioritizeGaps})}: {})};
+ const plan:PlanInput={id:x.id,title:x.title.trim(),provider:x.provider!,mode:x.mode!,levels:[...x.levels],topics,requirements:x.requirements.trim(),...(x.targetBankId?{targetBankId:x.targetBankId,targetCount:x.targetCount,...(x.reuseHistory===undefined?{}:{reuseHistory:x.reuseHistory}),...(x.adaptiveReading===undefined?{}:{adaptiveReading:x.adaptiveReading}),...(x.prioritizeGaps===undefined?{}:{prioritizeGaps:x.prioritizeGaps}),...(x.matchTopics===undefined?{}:{matchTopics:x.matchTopics})}: {})};
  const tasks=plan.levels.flatMap(level=>topics.map(topic=>({level,title:(level+' · '+topic).slice(0,120),prompt:'主题：'+topic+'\n目标等级：'+level+'\n'+plan.requirements+'\n只生成当前主题的一份独立候选，保持内容连贯、符合等级，优先高频词汇和搭配。'}))).map((task,ordinal)=>({...task,ordinal}));
  return {plan,tasks};
 }
