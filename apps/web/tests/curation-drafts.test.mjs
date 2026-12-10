@@ -51,3 +51,15 @@ test('individual deselection preserves other drafts and refuses stale rows',()=>
   assert.equal(deselectDraftAt(next,1,rows[1]),null);
   assert.equal(deselectDraftAt(rows,99,rows[0]),null);
 });
+
+import {planDraftPaste,stageStudioCards} from '../src/curation-drafts.ts';
+test('card handoff filters normalized duplicates while retaining distinct senses',()=>{
+ const targets=[{wordId:'w',text:'plan',existing:[{part:'n.',meaning:'计划'}],drafts:[{part:'v.',meaning:'安排  时间',example:'',selected:false}]}];
+ const raw=['plan\tＮ．\t计划','plan\tV.\t安排 时间','plan\tn.\t方案','plan\tN.\t方案','plan\tv.\t计划','Plan\tn.\t方案'].join('\n');
+ const result=planDraftPaste(raw,targets);
+ assert.deepEqual(result.rows.map(r=>r.line),[3,5]);
+ assert.deepEqual(result.issues.filter(i=>i.kind==='duplicate').map(i=>i.line),[1,2,4]);
+ assert.equal(result.issues[3].line,6);
+ assert.equal(countInvalidSelection([{wordId:'w',expectedText:'plan',part:'n.',meaning:'方案',example:''},{wordId:'w',expectedText:'plan',part:'Ｎ．',meaning:'方案',example:''}]),1);
+ assert.throws(()=>stageStudioCards([], 'a',targets,raw,[1],true));
+});
