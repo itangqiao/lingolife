@@ -1,4 +1,4 @@
-import {parseMediaMetadata} from './studio-media-metadata';
+import {parseMediaMetadata,parseMediaBatch} from './studio-media-metadata';
 import {safeIllustrationPath} from './studio-reading-illustrations';
 import {readSeriesCanonAudit} from './studio-series-canon';
 import {readStudioRoadmap} from './studio-roadmap';
@@ -129,6 +129,43 @@ export class StoryCmsController{
   const changed=await this.db.studioMediaMetadata.updateMany({where:{path,version},data:{tags,note,version:{increment:1}}});
   if(!changed.count)throw new ConflictException('素材标签已更新，请刷新');
   return {path,tags,note,version:version+1};
+ }
+ @Get('media/operations') async mediaOperations(){
+  return this.db.studioMediaOperation.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:20,include:{items:{orderBy:{path:'asc'}}}});
+ }
+ @Post('media/operations') async executeMediaOperation(@Body() raw:unknown){
+  let input:ReturnType<typeof parseMediaBatch>;
+  try{input=parseMediaBatch(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'批次无效')}
+  for(const item of input.items)if(!safeMediaPath(item.path)||!await verifyStoryMediaFile(item.path,mediaKind(item.path)))throw new BadRequestException('素材文件不可用：'+item.path);
+  try{return await this.db.$transaction(async tx=>{
+   const operation=await tx.studioMediaOperation.create({data:{label:input.label}});
+   for(const item of input.items){
+    const {path,tags,note,version}=item;
+    const before=await tx.studioMediaMetadata.findUnique({where:{path}});
+    if((before?.version??0)!==version)throw new ConflictException('素材已更新：'+path);
+    if(version===0)await tx.studioMediaMetadata.create({data:{path,tags,note}});
+    else{const changed=await tx.studioMediaMetadata.updateMany({where:{path,version},data:{tags,note,version:{increment:1}}});if(!changed.count)throw new ConflictException('素材已更新：'+path)}
+    await tx.studioMediaOperationItem.create({data:{operationId:operation.id,path,beforeTags:before?.tags??[],beforeNote:before?.note??'',beforeVersion:version,afterTags:tags,afterNote:note,afterVersion:version+1}});
+   }
+   return tx.studioMediaOperation.findUniqueOrThrow({where:{id:operation.id},include:{items:{orderBy:{path:'asc'}}}});
+  })}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('素材已更新，请刷新');throw e}
+ }
+ @Post('media/operations/:id/undo') async undoMediaOperation(@Param('id') id:string){
+  return this.db.$transaction(async tx=>{
+   const operation=await tx.studioMediaOperation.findUnique({where:{id},include:{items:{orderBy:{path:'asc'}}}});
+   if(!operation)throw new NotFoundException('批次不存在');
+   if(operation.undoneAt)throw new ConflictException('批次已撤销');
+   const claimed=await tx.studioMediaOperation.updateMany({where:{id,undoneAt:null},data:{undoneAt:new Date()}});
+   if(!claimed.count)throw new ConflictException('批次已撤销');
+   const items=[];
+   for(const row of operation.items){
+    if(!safeMediaPath(row.path)||!await verifyStoryMediaFile(row.path,mediaKind(row.path)))throw new ConflictException('素材文件不可用：'+row.path);
+    const changed=await tx.studioMediaMetadata.updateMany({where:{path:row.path,version:row.afterVersion,tags:{equals:row.afterTags},note:row.afterNote},data:{tags:row.beforeTags,note:row.beforeNote,version:{increment:1}}});
+    if(!changed.count)throw new ConflictException('素材已发生后续修改：'+row.path);
+    items.push({path:row.path,tags:row.beforeTags,note:row.beforeNote,version:row.afterVersion+1});
+   }
+   return {id,items};
+  });
  }
  @Get('quality/overview') async qualityOverview(){return studioQuality(this.db)}
  @Get('relations') relations(@Query('q') q:unknown){return studioRelations(this.db,q)}
