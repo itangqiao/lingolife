@@ -2,9 +2,10 @@
 import {computed,ref,watch,onMounted} from 'vue';
 import {visualSubjects,visualReviewRows} from './studio-series-visual-review';
 import type {CanonAuditRow,SeriesCanon,SeriesMediaCheck} from './studio-series-canon-rules';
+import {currentReview,type VisualReviewEntry} from './studio-visual-review-state';
 import {safeIllustrationPath} from './studio-reading-illustrations';
-const props=defineProps<{planId:string;disabled:boolean;canon:SeriesCanon|null;rows:(CanonAuditRow&{localState?:string})[];checks:SeriesMediaCheck[]}>();
-const emit=defineEmits<{review:[id:string]}>();
+const props=defineProps<{planId:string;disabled:boolean;canon:SeriesCanon|null;rows:(CanonAuditRow&{localState?:string})[];checks:SeriesMediaCheck[];initialReviews?:VisualReviewEntry[]}>();
+const emit=defineEmits<{review:[id:string];reviews:[entries:VisualReviewEntry[]]}>();
 const selected=ref('all'),source=ref('all'),failed=ref<string[]>([]);
 const subjects=computed(()=>visualSubjects(props.canon));
 const subject=computed(()=>subjects.value.find(s=>s.id===selected.value));
@@ -13,17 +14,16 @@ const referenceStatus=computed(()=>props.checks.find(c=>c.path===subject.value?.
 const excluded=computed(()=>props.rows.filter(r=>r.localState==='conflict'||r.source==='unavailable').length);
 watch(subjects,values=>{if(selected.value!=='all'&&!values.some(s=>s.id===selected.value))selected.value='all'});
 watch(()=>props.checks,()=>{failed.value=[]});
-type ReviewEntry={taskId:string;slot:number;path:string;bodySnapshot:string|null;source:string;image:{paragraph:number;src:string;alt:string;caption:string};evidence:string|null;review:{status:string;categories:string[];note:string}|null;stale:boolean};
-const reviewEntries=ref<ReviewEntry[]>([]),picks=ref<string[]>([]),saving=ref(false),reviewError=ref(''),reviewNotice=ref(''),decision=ref<'passed'|'revision'>('passed'),problemTags=ref<string[]>([]),note=ref('');
+const reviewEntries=ref<VisualReviewEntry[]>(props.initialReviews??[]),picks=ref<string[]>([]),saving=ref(false),reviewError=ref(''),reviewNotice=ref(''),decision=ref<'passed'|'revision'>('passed'),problemTags=ref<string[]>([]),note=ref('');
 const categories=[{id:'appearance',label:'人物外貌'},{id:'wardrobe',label:'服饰'},{id:'setting',label:'场景'},{id:'style',label:'画风'},{id:'context',label:'正文关联'},{id:'other',label:'其他'}];
 type Row=typeof rows.value[number];
-function entry(r:Row){const sourceRow=props.rows.find(x=>x.id===r.chapterId);return reviewEntries.value.find(e=>e.taskId===r.chapterId&&e.slot===r.image.paragraph&&e.source===r.source&&e.bodySnapshot===sourceRow?.bodySnapshot&&e.path===r.image.src&&e.image.alt===r.image.alt&&e.image.caption===r.image.caption)}
-async function request(body?:unknown){const response=await fetch('/api/cms/story/batch-plans/'+encodeURIComponent(props.planId)+'/visual-reviews',{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});const data=await response.json();if(!response.ok)throw Error(Array.isArray(data.message)?data.message.join('；'):data.message||'审核记录读取失败');reviewEntries.value=data.items}
+function entry(r:Row){const sourceRow=props.rows.find(x=>x.id===r.chapterId);return sourceRow?currentReview(reviewEntries.value,sourceRow,r.image):undefined}
+async function request(body?:unknown){const response=await fetch('/api/cms/story/batch-plans/'+encodeURIComponent(props.planId)+'/visual-reviews',{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});const data=await response.json();if(!response.ok)throw Error(Array.isArray(data.message)?data.message.join('；'):data.message||'审核记录读取失败');reviewEntries.value=data.items;emit('reviews',data.items)}
 async function refreshReviews(){if(saving.value)return;saving.value=true;reviewError.value='';try{await request()}catch(e){reviewError.value=e instanceof Error?e.message:'读取失败'}finally{saving.value=false}}
 onMounted(()=>void refreshReviews());
 watch([selected,source],()=>{picks.value=[]});
 const chosen=computed(()=>rows.value.filter(r=>picks.value.includes(r.id)));
-const canSave=computed(()=>!props.disabled&&!saving.value&&chosen.value.length>0&&chosen.value.every(r=>!!entry(r)?.evidence&&(decision.value!=='passed'||r.availability==='available'&&!failed.value.includes(r.image.src)))&&(decision.value==='passed'||problemTags.value.length>0&&!!note.value.trim()));
+const canSave=computed(()=>!props.disabled&&!saving.value&&chosen.value.length>0&&chosen.value.every(r=>!!entry(r)?.evidence&&(decision.value!=='passed'||r.availability==='available'&&entry(r)?.fileVerified&&!failed.value.includes(r.image.src)))&&(decision.value==='passed'||problemTags.value.length>0&&!!note.value.trim()));
 async function saveReviews(){if(!canSave.value)return;saving.value=true;reviewError.value='';reviewNotice.value='';try{await request({status:decision.value,categories:decision.value==='passed'?[]:problemTags.value,note:note.value,items:chosen.value.map(r=>({taskId:r.chapterId,slot:r.image.paragraph,evidence:entry(r)!.evidence}))});reviewNotice.value='已保存 '+chosen.value.length+' 项人工审核记录';picks.value=[];note.value='';problemTags.value=[]}catch(e){reviewError.value=e instanceof Error?e.message:'保存失败'}finally{saving.value=false}}
 function broken(path:string){if(!failed.value.includes(path))failed.value.push(path)}
 </script>
