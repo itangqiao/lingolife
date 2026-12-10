@@ -9,3 +9,15 @@ export function parseStrategyObservation(raw:unknown,now:Date){
  if(v.date<first||v.date>today)return null;
  return {date:v.date,label:v.label.trim()};
 }
+
+export type StrategyFilter={status:'all'|'pending'|'frozen';q:string;cursor:string|null};
+export function parseStrategyFilter(status:unknown='all',q:unknown='',cursor:unknown=null):StrategyFilter|null{
+ if(status!=='all'&&status!=='pending'&&status!=='frozen')return null;
+ if(typeof q!=='string'||q.length>80||/[\u0000-\u001f\u007f]/.test(q))return null;
+ if(cursor!==null&&(typeof cursor!=='string'||!cursor||cursor.length>100||!/^[a-zA-Z0-9_-]+$/.test(cursor)))return null;
+ return {status,q:q.trim(),cursor};
+}
+export function strategyOverlapCounts(items:readonly {id:string;date:string}[],counts:readonly {date:string;count:number}[]){
+ const dates=counts.map(r=>({at:Date.parse(r.date+'T00:00:00Z'),count:r.count}));
+ return Object.fromEntries(items.map(item=>{const at=Date.parse(item.date+'T00:00:00Z');return [item.id,Math.max(0,dates.reduce((n,r)=>n+(Math.abs(at-r.at)<=14*86400000?r.count:0),0)-1)]}));
+}

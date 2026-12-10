@@ -176,7 +176,7 @@ export class AppController {
   @Get('vocabulary/reading/plans') async readingPlans(@Query('page') page?:unknown){return readReadingPlans(this.db,page);}
   @Post('vocabulary/active-timing') async activeTiming(@Body() raw:unknown){return syncActiveSamples(this.db,raw);}
   @Get('vocabulary/reading/breadth-retention') async breadthRetention(){return readBreadthRetention(this.db);}
-  @Get('vocabulary/reading/strategy-observations') async strategyObservations(){return readStrategyObservations(this.db);}
+  @Get('vocabulary/reading/strategy-observations') async strategyObservations(@Query('status') status?:string,@Query('q') q?:string,@Query('cursor') cursor?:string){return readStrategyObservations(this.db,status,q,cursor??null);}
   @Post('vocabulary/reading/strategy-observations') async createStrategyObservation(@Body() raw:unknown){return saveStrategyObservation(this.db,raw);}
   @Post('vocabulary/reading/strategy-observations/:id/freeze') async freezeObservation(@Param('id') id:string){return freezeStrategyObservation(this.db,id);}
   @Get('vocabulary/reading/learning-trend') async learningTrend(){return readLearningTrend(this.db);}

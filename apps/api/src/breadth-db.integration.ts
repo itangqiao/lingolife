@@ -582,6 +582,15 @@ async function verify(){
    const repeated=await freezeStrategyObservation(db,a.id,new Date('2028-01-01T00:00:00Z'));
    assert.deepEqual(repeated,frozen);
    assert.deepEqual((await readStrategyObservations(db)).items.find(x=>x.id===a.id),frozen);
+   const prefix=strategyInput.label;
+   for(let i=0;i<31;i++){const item=await saveStrategyObservation(db,{...strategyInput,label:prefix+' extra '+i},strategyNow);strategyIds.push(item.id)}
+   const filtered=await readStrategyObservations(db,'all',prefix);assert.equal(filtered.matched,33);assert.equal(filtered.items.length,30);assert.ok(filtered.nextCursor);
+   const second=await readStrategyObservations(db,'all',prefix,filtered.nextCursor);assert.equal(second.items.length,3);assert.equal(second.nextCursor,null);
+   assert.equal(new Set([...filtered.items,...second.items].map(x=>x.id)).size,33);
+   assert.ok(filtered.overlapCounts[filtered.items[0].id]>=32);
+   const onlyFrozen=await readStrategyObservations(db,'frozen',prefix);assert.equal(onlyFrozen.matched,1);assert.equal(onlyFrozen.items[0].id,a.id);assert.ok(onlyFrozen.overlapCounts[a.id]>=32);
+   const onlyPending=await readStrategyObservations(db,'pending',prefix);assert.equal(onlyPending.matched,32);assert.ok(onlyPending.items.every(x=>!x.frozenAt));
+   await assert.rejects(()=>readStrategyObservations(db,'all',prefix,'missingcursor'),/分页位置失效/);
   }finally{await db.strategyObservation.deleteMany({where:{id:{in:strategyIds}}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.
