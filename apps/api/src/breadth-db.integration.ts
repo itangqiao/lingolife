@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
 import 'reflect-metadata';
+import type {Prisma} from '@prisma/client';
 import { AppController, Database } from './routes';
 import { planSpoken } from './oanc-spoken-import';
 import { parseOancWritten, importOancBanks, oancSource } from './oanc-frequency-import';
@@ -79,6 +80,15 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
   assert.ok(retention.available);assert.equal(retention.cohort,1);assert.equal(retention.rows[0].tested,1);assert.equal(retention.rows[0].rate,0);assert.equal(retention.rows[1].notDue,1);
   assert.equal(retention.reinforcement.failed,1);assert.equal(retention.reinforcement.pending,1);assert.deepEqual(retention.reinforcement.batch,[tracked.id]);
   const global=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));assert.equal(global.scope.supported,1);assert.equal(global.scope.cohort,1);assert.equal(global.reinforcement.failed,1);assert.deepEqual(global.reinforcement.batch,[tracked.id]);
+  const frozen=await db.readingQueuePlan.findUniqueOrThrow({where:{id:oldPlan.id}}),duplicateId=randomUUID();
+  assert.ok(frozen.archivedAt&&frozen.archivedEvidence);
+  await db.readingQueuePlan.create({data:{id:duplicateId,createdAt:frozen.createdAt,archivedAt:frozen.archivedAt,snapshot:{...oldPlan,id:duplicateId},archivedEvidence:frozen.archivedEvidence as Prisma.InputJsonValue}});
+  try{
+   const merged=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
+   assert.equal(merged.scope.supported,2);assert.equal(merged.scope.cohort,1);assert.equal(merged.reinforcement.failed,1);
+   assert.deepEqual(merged.reinforcement.batch,[tracked.id]);
+  }finally{await db.readingQueuePlan.delete({where:{id:duplicateId}})}
+
   const rolling=await readReadingPlanRetention(db,oldPlan.id,eight);assert.ok(rolling.available);assert.equal(rolling.reinforcement.eligible,0);assert.equal(rolling.reinforcement.nextBatchAt,new Date(eight.getTime()+1).toISOString());
   const early=await readReadingPlanRetention(db,oldPlan.id,new Date(seven.getTime()+2));assert.ok(early.available);assert.equal(early.reinforcement.waitingInterval,1);assert.deepEqual(early.reinforcement.batch,[]);
   const missId=randomUUID();await db.practiceAttempt.create({data:{id:missId,wordId:tracked.id,kind:'review',correct:false,createdAt:eight}});
