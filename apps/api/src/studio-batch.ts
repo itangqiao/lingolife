@@ -1,5 +1,5 @@
 import {readVerifiedTargetPool} from './studio-target-pool';
-import {allocateReadingTargets,coverageReport,type ScheduledTarget,type TargetPoolItem} from './studio-reading-sequence';
+import {allocateReadingTargets,coverageReport,type ScheduledTarget,type TargetPoolItem,type HistoricalTask} from './studio-reading-sequence';
 import {reviewStudioCandidate,readingCandidateIssues} from './studio-reading-candidate';
 import type {CreationLevel} from './studio-library-snapshot';
 import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
@@ -27,7 +27,14 @@ export async function createBatchPlan(db:Database,raw:unknown){
  if(plan.targetBankId&&plan.targetCount){
   const pools:Record<string,readonly TargetPoolItem[]>={};
   for(const level of plan.levels)pools[level]=await readVerifiedTargetPool(db,plan.targetBankId,level);
-  let allocated;try{allocated=allocateReadingTargets(tasks,pools,plan.targetCount)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
+  const history:HistoricalTask[]=[];
+  if(plan.reuseHistory){
+   for(const level of plan.levels){
+    const recent=await db.studioBatchTask.findMany({where:{level,status:'succeeded',completedAt:{gte:new Date(Date.now()-90*86400000)},plan:{mode:'reading'}},orderBy:[{completedAt:'desc'},{id:'desc'}],take:120,select:{id:true,title:true,level:true,completedAt:true,targets:true,coverage:true}});
+    history.push(...recent.flatMap(t=>t.completedAt?[{...t,completedAt:t.completedAt.toISOString()}]:[]));
+   }
+  }
+  let allocated;try{allocated=allocateReadingTargets(tasks,pools,plan.targetCount,history)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
   prepared=tasks.map((task,i)=>({...task,prompt:allocated[i].prompt,targets:JSON.parse(JSON.stringify(allocated[i].targets)) as Prisma.InputJsonValue}));
  }
  try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,tasks:{create:prepared}}})}

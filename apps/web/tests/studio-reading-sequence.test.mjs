@@ -27,3 +27,13 @@ test('coverage respects word boundaries and paragraph boundaries, reports vocabu
  const report=coverageReport(['Apply now. Take part.'],[{text:'apply'}],targets);
  assert.equal(report.present,2);assert.equal(report.listed,1);assert.equal(report.rows[1].listed,false);
 });
+
+test('cross-plan repeats require actual covered target, matching current sense and level',()=>{
+ const historical=(id,level,targets,rows,valid=true)=>({id,title:id,level,completedAt:'2026-12-01T00:00:00Z',targets,coverage:{valid,rows}});
+ const row=w=>({id:w.id,text:w.text,count:1,listed:true});
+ const history=[historical('old','B1',[pool[0],pool[1],{...pool[2],meaning:'旧义项'},pool[3]],[row(pool[0]),{...row(pool[1]),listed:false},row(pool[2]),{...row(pool[3]),count:0}]),historical('invalid','B1',[pool[4]],[row(pool[4])],false),historical('other','A2',[pool[5]],[row(pool[5])])];
+ const r=allocateReadingTargets(tasks.slice(0,2),{B1:pool},8,history);
+ const repeats=r[0].targets.filter(t=>t.role==='repeat');assert.equal(repeats.length,1);assert.equal(repeats[0].id,pool[0].id);assert.equal(repeats[0].previousTaskId,'old');assert.equal(repeats[0].previousOrdinal,null);
+ assert.equal(r[0].targets.length,8);assert.ok(r[0].targets.every(t=>t.id!==pool[0].id||t.role==='repeat'));
+ const a=allocateReadingTargets(tasks.slice(0,1),{B1:pool.filter(w=>w.id!==pool[0].id)},8,history);assert.equal(a[0].targets.filter(t=>t.role==='repeat').length,0);
+});
