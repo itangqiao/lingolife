@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildMediaCatalog,safeMediaPath,mediaKind,scanStoryMedia} from './studio-media';
+import {buildMediaCatalog,safeMediaPath,mediaKind,scanStoryMedia,verifyStoryMediaFile} from './studio-media';
 import {mkdtemp,mkdir,writeFile,symlink,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -22,4 +22,22 @@ test('scanner lists supported real files and skips symlinks and unsafe paths',as
  const root=await mkdtemp(join(tmpdir(),'studio-media-'));
  try{await mkdir(join(root,'a2'));await writeFile(join(root,'a2','clip.mp4'),'abc');await writeFile(join(root,'a2','clip.srt'),'text');await symlink(join(root,'a2'),join(root,'alias'));const scan=await scanStoryMedia(root);assert.equal(scan.complete,true);assert.deepEqual(scan.files.map(f=>f.path).sort(),['/media/story/a2/clip.mp4','/media/story/a2/clip.srt']);}
  finally{await rm(root,{recursive:true,force:true})}
+});
+
+test('direct publication file check is independent of scan depth and rejects symlinks, wrong types and missing paths',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'studio-media-direct-'));
+ try{
+  const deep=Array.from({length:14},(_,i)=>'d'+i).join('/');
+  await mkdir(join(root,deep),{recursive:true});
+  await writeFile(join(root,deep,'cover.png'),'fixture');
+  await symlink(join(root,deep),join(root,'alias'));
+  await symlink(join(root,deep,'cover.png'),join(root,'link.png'));
+  assert.equal((await scanStoryMedia(root)).complete,false);
+  assert.equal(await verifyStoryMediaFile('/media/story/'+deep+'/cover.png','image',root),true);
+  assert.equal(await verifyStoryMediaFile('/media/story/alias/cover.png','image',root),false);
+  assert.equal(await verifyStoryMediaFile('/media/story/link.png','image',root),false);
+  assert.equal(await verifyStoryMediaFile('/media/story/'+deep+'/cover.png','video',root),false);
+  assert.equal(await verifyStoryMediaFile('/media/story/missing.png','image',root),false);
+  assert.equal(await verifyStoryMediaFile('/media/story/../cover.png','image',root),false);
+ }finally{await rm(root,{recursive:true,force:true})}
 });

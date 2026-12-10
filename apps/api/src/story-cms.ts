@@ -31,7 +31,7 @@ import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
-import { buildMediaCatalog, scanStoryMedia } from './studio-media';
+import { buildMediaCatalog, scanStoryMedia, verifyStoryMediaFile } from './studio-media';
 import { trainingCatalog } from './studio-training';
 import { studioSearch } from './studio-search';
 import { studioQuality } from './studio-quality';
@@ -207,7 +207,11 @@ export class StoryCmsController{
   const where={assetId_digest:{assetId,digest}};
   const existing=await this.db.studioReadingPublication.findUnique({where});
   if(existing)return {documentId:existing.documentId,unchanged:true};
-  if(candidate.illustrations?.length){const scan=await scanStoryMedia();const available=new Set(scan.files.filter(f=>f.kind==='image').map(f=>f.path));const missing=candidate.illustrations.filter(i=>!available.has(i.src));if(missing.length)throw new BadRequestException(['配图文件未在本地素材扫描中确认，请检查素材目录：',...missing.map(i=>i.src)]);}
+  if(candidate.illustrations?.length){
+   const verified=await Promise.all(candidate.illustrations.map(async i=>({src:i.src,ok:safeIllustrationPath(i.src)&&await verifyStoryMediaFile(i.src,'image')})));
+   const missing=verified.filter(i=>!i.ok);
+   if(missing.length)throw new BadRequestException(['配图文件无法安全确认，请检查本地素材目录与权限：',...missing.map(i=>i.src)]);
+  }
   try{
    return await this.db.$transaction(async tx=>{
     const document=await tx.readingDocument.create({data:{name:candidate.title,text:candidate.paragraphs!.join('\n\n')}});
