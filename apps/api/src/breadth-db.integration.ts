@@ -14,6 +14,7 @@ import { captureVocabularySnapshot, readVocabularyMilestones } from './vocabular
 import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
 import { readBreadthPool } from './breadth-pool';
+import { readVocabularyTransfer } from './vocabulary-transfer-report';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -68,8 +69,10 @@ async function verify(){
   await db.vocabularyEncounter.create({data:{id:encounterId,wordId:readingFixtureWord.id,kind:'reading_lookup'}});
   const poolAfter=await readBreadthPool(db,{filter:'reading'});assert.equal(poolAfter.items.find(x=>x.id===readingFixtureWord.id)?.lookups,1);assert.equal(poolAfter.recommendedIds[0],readingFixtureWord.id);
   await db.vocabularyEncounter.delete({where:{id:encounterId}});
-  const sample1=await db.readingDocument.create({data:{name:'CI sample 1',text:gamma+' '+gamma+' '+beta}}),sample2=await db.readingDocument.create({data:{name:'CI sample 2',text:gamma+' '+alpha}}),sampleDuplicate=await db.readingDocument.create({data:{name:'CI duplicate',text:sample1.text}});
-  const cross=await readBreadthPool(db,{filter:'crossReading'});const matched=cross.items.find(w=>w.id===readingFixtureWord.id);assert.ok(matched);assert.equal(matched.reading.documents,2);assert.equal(matched.reading.positions,3);assert.ok(cross.readingScope.duplicate>=1);assert.equal(cross.recommendedIds[0],readingFixtureWord.id);
+  // Use an explicit shared observation time so clock/rounding differences cannot exclude the last inserted document.
+  const sampleAt=new Date(Date.now()-60000),sampleNow=new Date(sampleAt.getTime()+60000);
+  const sample1=await db.readingDocument.create({data:{name:'CI sample 1',text:gamma+' '+gamma+' '+beta,updatedAt:sampleAt}}),sample2=await db.readingDocument.create({data:{name:'CI sample 2',text:gamma+' '+alpha,updatedAt:sampleAt}}),sampleDuplicate=await db.readingDocument.create({data:{name:'CI duplicate',text:sample1.text,updatedAt:sampleAt}});
+  const cross=await readBreadthPool(db,{filter:'crossReading'},sampleNow);const matched=cross.items.find(w=>w.id===readingFixtureWord.id);assert.ok(matched);assert.equal(matched.reading.documents,2);assert.equal(matched.reading.positions,3);assert.ok(cross.readingScope.duplicate>=1);assert.equal(cross.recommendedIds[0],readingFixtureWord.id);
   await db.readingDocument.deleteMany({where:{id:{in:[sample1.id,sample2.id,sampleDuplicate.id]}}});
   const gaps=await readBreadthGaps(db,{snapshotId:first.snapshotId,band:1,minimum:3});
   const gap=gaps.items.find(x=>x.id===original.id);assert.ok(gap);assert.equal(gap.missingGlosses,1);assert.equal(gap.missingAssociations,1);assert.equal(gap.associations[0].partner,beta);
@@ -259,6 +262,30 @@ async function verify(){
   assert.ok(repeatedQuality.rows[1].issues.some(x=>x.code==='existing'));
   assert.equal((await controller.saveBankSenseCuration(bank.id,{items})).duplicates,2);
   assert.ok((await db.wordSense.findUniqueOrThrow({where:{id:stored.id}})).archivedAt);
+  // Real persistence and read-only transfer report verification, with fixed event times.
+  const transferNow=new Date('2026-12-10T00:00:00Z'),transferWord=await db.word.create({data:{text:'zztransferfixture',normalized:'zztransferfixture',meaning:'迁移验证',mastery:'NEW'}});
+  const transferId=transferWord.id;
+  await recordBreadthDecision(db,transferId,{id:randomUUID(),action:'known'},new Date('2026-12-01T00:00:00Z'));
+  await db.vocabularyEncounter.createMany({data:[
+   {id:randomUUID(),wordId:transferId,kind:'reading_lookup',createdAt:new Date('2026-12-02T00:00:00Z')},
+   {id:randomUUID(),wordId:transferId,kind:'chat_seen',createdAt:new Date('2026-12-03T00:00:00Z')},
+   {id:randomUUID(),wordId:transferId,kind:'chat_used',createdAt:new Date('2026-08-01T00:00:00Z')}
+  ]});
+  const contextReport=await readVocabularyTransfer(db,{filter:'needsContext'},transferNow);
+  const contextRow=contextReport.items.find(w=>w.id===transferId);assert.ok(contextRow);assert.equal(contextRow.counts.chat_used,0);assert.equal(contextRow.counts.chat_seen,1);
+  await db.practiceAttempt.create({data:{id:randomUUID(),wordId:transferId,kind:'review',correct:true,createdAt:new Date('2026-12-04T00:00:00Z')}});
+  assert.ok((await readVocabularyTransfer(db,{filter:'needsOutput'},transferNow)).items.some(w=>w.id===transferId));
+  await db.vocabularyEncounter.create({data:{id:randomUUID(),wordId:transferId,kind:'chat_used',createdAt:new Date('2026-12-05T00:00:00Z')}});
+  await db.practiceAttempt.create({data:{id:randomUUID(),wordId:transferId,kind:'review',correct:false,createdAt:new Date('2026-12-06T00:00:00Z')}});
+  const beforeTransfer=await db.word.findUniqueOrThrow({where:{id:transferId}});
+  const ordered=await readVocabularyTransfer(db,{filter:'ordered'},transferNow);
+  const transferRow=ordered.items.find(w=>w.id===transferId);assert.ok(transferRow);assert.equal(transferRow.recallRisk,true);
+  assert.deepEqual(transferRow.scenes,['reading','chat']);assert.equal(transferRow.counts.recall_success,1);assert.equal(transferRow.counts.recall_miss,1);
+  assert.ok((await readVocabularyTransfer(db,{filter:'recallRisk'},transferNow)).items.some(w=>w.id===transferId));
+  assert.ok((await readVocabularyTransfer(db,{filter:'multiScene'},transferNow)).items.some(w=>w.id===transferId));
+  await assert.rejects(()=>readVocabularyTransfer(db,{filter:'bad'},transferNow));
+  await assert.rejects(()=>readVocabularyTransfer(db,{page:0},transferNow));
+  assert.deepEqual(await db.word.findUniqueOrThrow({where:{id:transferId}}),beforeTransfer);
   console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ReadingSentenceCapture from './ReadingSentenceCapture.vue';
-import { computed, nextTick, onMounted, onUnmounted, ref, type CSSProperties } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
+import {useRoute} from 'vue-router';
 import VocabularyTags from './VocabularyTags.vue';
 import ReadingLab from './ReadingLab.vue';
 import GradedReaderGenerator from './GradedReaderGenerator.vue';
@@ -23,7 +24,8 @@ const emit=defineEmits<{refresh:[]}>();
 const backups=ref<{id:string;importedAt:string}[]>([]);
 const docs=ref<Summary[]>([]),doc=ref<Doc|null>(null),error=ref(''),notice=ref(''),busy=ref(false),selected=ref('');
 const allWords=ref<Word[]>([]);
-const tab=ref<'library'|'reader'|'training'>('library'),levelFilter=ref('all'),query=ref('');
+const route=useRoute();
+const tab=ref<'library'|'reader'|'training'>(route.hash==='#reading-lab'?'training':'library'),levelFilter=ref('all'),query=ref('');
 const shelves=computed(()=>buildReadingShelves(docs.value));
 const books=computed(()=>shelves.value.filter(({item:d,chapters})=>(levelFilter.value==='all'||(levelFilter.value==='imported'?!d.generation:d.generation?.level===levelFilter.value))&&[...chapters.map(c=>c.name),d.generation?.series?.bookTitle,d.generation?.series?.bookZh,d.generation?.zh,d.generation?.theme].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())));
 const seriesChapters=computed(()=>doc.value?.seriesKey?docs.value.filter(d=>d.seriesKey===doc.value?.seriesKey).sort((a,b)=>(a.chapterIndex??0)-(b.chapterIndex??0)):[]);
@@ -47,6 +49,7 @@ async function nextChapter(){
  finally{continuing.value=false}
 }
 function switchTab(value:typeof tab.value){closeCard();tab.value=value}
+watch(()=>route.hash,hash=>{if(hash==='#reading-lab')switchTab('training')});
 async function generated(id:string){await open(id);await reload().catch(e=>error.value=(e as Error).message)}
 
 const materialLocked=computed(()=>busy.value||previewSaving.value||completionBusy.value);
