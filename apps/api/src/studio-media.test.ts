@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildMediaCatalog,safeMediaPath,mediaKind,scanStoryMedia} from './studio-media';
+import {mkdtemp,mkdir,writeFile,symlink,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+test('media catalog tracks historical and draft references and missing posters',()=>{
+ const rev={id:'r1',chapterId:'a2-01',version:1,title:'Chapter',publishedAt:new Date(),chapter:{level:'A2'},payload:{scenes:[{art:'arrival',media:{type:'gif',src:'/media/story/a.gif',poster:'/media/story/a.png',alt:'Scene'}}]}};
+ const result=buildMediaCatalog([{key:'arrival',kind:'builtin-svg',locator:'arrival'}],[{level:'A2',title:'Season',coverAssetKey:'arrival'}],[rev,{...rev,id:'r2',version:2,publishedAt:null}],{files:[{path:'/media/story/a.gif',kind:'gif',bytes:100}],complete:true,notice:''});
+ assert.equal(result.items.find(r=>r.id==='asset:arrival')?.references.length,3);
+ assert.equal(result.items.find(r=>r.locator==='/media/story/a.gif')?.references.length,2);
+ assert.equal(result.items.find(r=>r.locator==='/media/story/a.png')?.status,'missing');
+ assert.equal(result.referenceComplete,true);
+ const partial=buildMediaCatalog([],[],[rev],{files:[],complete:false,notice:''},false);
+ assert.equal(partial.items.find(r=>r.locator==='/media/story/a.png')?.status,'unknown');
+ assert.equal(partial.referenceComplete,false);
+});
+test('scanner lists supported real files and skips symlinks and unsafe paths',async()=>{
+ assert.equal(mediaKind('/media/story/lesson.vtt'),'subtitle');
+ assert.equal(safeMediaPath('/media/story/../private.mp3'),false);
+ assert.equal(safeMediaPath('/media/story/%2e%2e/private.mp3'),false);
+ const root=await mkdtemp(join(tmpdir(),'studio-media-'));
+ try{await mkdir(join(root,'a2'));await writeFile(join(root,'a2','clip.mp4'),'abc');await writeFile(join(root,'a2','clip.srt'),'text');await symlink(join(root,'a2'),join(root,'alias'));const scan=await scanStoryMedia(root);assert.equal(scan.complete,true);assert.deepEqual(scan.files.map(f=>f.path).sort(),['/media/story/a2/clip.mp4','/media/story/a2/clip.srt']);}
+ finally{await rm(root,{recursive:true,force:true})}
+});

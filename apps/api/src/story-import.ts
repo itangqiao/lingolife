@@ -89,6 +89,10 @@ export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=fals
    }
    const previous=await tx.storyRevision.findFirst({where:{chapterId:c.id},orderBy:{version:'desc'},include:revisionInclude});
    if(expectedLatest&&Object.prototype.hasOwnProperty.call(expectedLatest,c.id))requireValue((previous?.id??null)===expectedLatest[c.id],c.id+' 已有更新版本，请重新载入');
+   if(publish&&previous&&!previous.publishedAt){
+    const workflow=await tx.studioStoryReview.findUnique({where:{revisionId:previous.id},select:{state:true}});
+    requireValue(workflow?.state!=='archived',c.id+' 最新草稿已归档，请恢复或先保存新草稿');
+   }
    const next=canonical(c);
    for(const [position,t] of next.targets.entries()){
     const key=normalizeStoryTerm(t.text),existing=await tx.lexeme.findUnique({where:{normalized:key}});
