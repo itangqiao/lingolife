@@ -527,6 +527,26 @@ async function verify(){
   assert.equal(await db.vocabularyDailySnapshot.count({where:{date:'2026-12-09'}}),1);
   await captureVocabularySnapshot(db,snapshotTime);
   assert.equal((await db.vocabularyDailySnapshot.findUniqueOrThrow({where:{date:'2026-12-09'}})).capturedAt.getTime(),decreased.capturedAt.getTime());
+  // Daily sense counts are genuine current observations, including empty states.
+  const activeScope={archivedAt:null};
+  const activeRows=await db.wordSense.findMany({where:activeScope,select:{wordId:true,mastery:true}});
+  assert.equal(decreased.senseTotal,activeRows.length);
+  assert.equal(decreased.senseKnown,activeRows.filter(s=>['PASSIVE','LEARNING','ACTIVE'].includes(s.mastery)).length);
+  assert.equal(decreased.wordsWithSenses,new Set(activeRows.map(s=>s.wordId)).size);
+  // A retained milestone outside the 90 displayed observations still appears in the archive.
+  const fixtureDates=['2020-01-01','2020-01-02','2020-01-03',...Array.from({length:91},(_,i)=>new Date(Date.UTC(2021,0,1+i)).toISOString().slice(0,10))];
+  const historical=(date:string,headwordEstimate:number,method='lexical-v1')=>({date,capturedAt:new Date(date+'T02:00:00Z'),method,recorded:headwordEstimate,knownForms:headwordEstimate,headwordEstimate,knownPhrases:0});
+  assert.equal(await db.vocabularyDailySnapshot.count({where:{date:{in:fixtureDates}}}),0);
+  try{
+   await db.vocabularyDailySnapshot.createMany({data:[historical(fixtureDates[0],10000,'unrelated-method'),historical(fixtureDates[1],2100),{...historical(fixtureDates[2],3100),senseTotal:5,senseKnown:3,wordsWithSenses:4},...fixtureDates.slice(3).map(date=>historical(date,100))]});
+   const report=await readVocabularyMilestones(db,new Date('2026-12-10T00:00:00Z'));
+   const two=report.milestones.find(m=>m.goal===2000)!,three=report.milestones.find(m=>m.goal===3000)!;
+   assert.equal(report.history.some(s=>s.date===fixtureDates[1]),false);
+   assert.equal(two.firstObserved?.date,fixtureDates[1]);assert.equal(two.firstObserved?.senseKnown,null);
+   assert.equal(three.firstObserved?.date,fixtureDates[2]);assert.equal(three.firstObserved?.senseKnown,3);
+   assert.equal(two.status,report.headwordEstimate>=2000?'reached':'previously-observed');
+   assert.equal(report.milestones.find(m=>m.goal===10000)?.firstObserved,null);
+  }finally{await db.vocabularyDailySnapshot.deleteMany({where:{date:{in:fixtureDates}}})}
   // Invoke the actual controller methods on the isolated database. DTO transport
   // validation is covered separately; this tests the real transaction and reads.
   const controller=new AppController(db);
