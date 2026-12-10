@@ -21,13 +21,19 @@ export function mergeWordPartSummary(existing:string,added:string){
   if(parts.some(x=>x.toLocaleLowerCase('en-US')===next.toLocaleLowerCase('en-US')))return existing;
   return [...parts,next].join('; ');
 }
+const normalizedSenseField=(value:string)=>value.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
+export function curationSenseKey(wordId:string,part:string,meaning:string){return JSON.stringify([wordId,normalizedSenseField(part),normalizedSenseField(meaning)])}
+export function newCurationItems<T extends {wordId:string;part:string;meaning:string}>(items:readonly T[],existing:readonly {wordId:string;part:string;meaning:string}[]){
+ const seen=new Set(existing.map(s=>curationSenseKey(s.wordId,s.part,s.meaning)));
+ return items.filter(item=>{const key=curationSenseKey(item.wordId,item.part,item.meaning);if(seen.has(key))return false;seen.add(key);return true});
+}
 export function normalizeCurationItems(items:{wordId:string;part:string;meaning:string;example?:string}[]){
   const seen=new Set<string>();
   return items.map(item=>{
     const wordId=item.wordId.trim(),part=item.part.trim(),meaning=item.meaning.trim(),example=(item.example||'').trim();
     if(!wordId||!part||!meaning)throw new Error('每条义项都需要词条、词性和具体释义');
     if(part.length>100||meaning.length>2000||example.length>4000)throw new Error('义项资料超过字段长度限制');
-    const key=wordId+'\u0000'+JSON.stringify([part,meaning]);
+    const key=curationSenseKey(wordId,part,meaning);
     const fingerprint=createHash('sha256').update(JSON.stringify([part,meaning])).digest('hex');
     if(seen.has(key))throw new Error('本批次包含重复的词性与释义');
     seen.add(key);
