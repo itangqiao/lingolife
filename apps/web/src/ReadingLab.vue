@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import {useRoute} from 'vue-router';
+import {readAssessmentRoute} from './assessment-route';
 type Coverage={tokens:number;exactPercent:number;withFormsPercent:number;recordedNew:number;unassessed:number;unknown:{token:string;count:number;state:string}[]};
 type Item={id:string;title:string;zh:string;level:string;theme:string;source:string;coverage:Coverage;questions:number;locateQuestions?:number;previous:{correct:number;total:number}|null};
 type Guidance={level:string;strategy:string;desired:string;suggested:string|null;reason:'insufficient'|'advance'|'reduce'|'maintain';samples:number;correct:number;total:number;rate:number|null;required:number;counts:{level:string;count:number}[]};
@@ -8,7 +10,9 @@ type ScanResult={total:number;correct:number;millis:number;meanSeconds:number;co
 type Grade={scan?:ScanResult|null;correct:number;total:number;session:{tokenCount:number;readingSeconds:number;lookups:string[]};items:{id:string;focus:string;correct:number;selected:number;ok:boolean;quote:string;explanation:string}[]};
 type Lookup={token:string;word:null|{text:string;meaning:string;part:string;phonetic:string;mastery:string};reference:null|{translation:string;part:string;phonetic:string};captured:boolean};
 const emit=defineEmits<{refresh:[]}>();
-const assessment=ref(false),open=ref(false),level=ref('B1'),items=ref<Item[]>([]),notice=ref(''),error=ref(''),busy=ref(false),session=ref<Session|null>(null),grade=ref<Grade|null>(null),answers=ref<Record<string,number>>({}),lookup=ref<Lookup|null>(null),lookupBusy=ref(false),seconds=ref(0),phase=ref<'catalog'|'reading'|'questions'|'result'>('catalog'),strategy=ref<'skim'|'scan'|'full'>('full');
+const route=useRoute();
+const initialAssessment=readAssessmentRoute(route.query);
+const assessment=ref(!!initialAssessment),open=ref(!!initialAssessment),level=ref(initialAssessment?.level??'B1' as string),items=ref<Item[]>([]),notice=ref(''),error=ref(''),busy=ref(false),session=ref<Session|null>(null),grade=ref<Grade|null>(null),answers=ref<Record<string,number>>({}),lookup=ref<Lookup|null>(null),lookupBusy=ref(false),seconds=ref(0),phase=ref<'catalog'|'reading'|'questions'|'result'>('catalog'),strategy=ref<'skim'|'scan'|'full'>(initialAssessment?.strategy??'full');
 let elapsed=0,startAt:number|null=null,ticker:ReturnType<typeof setInterval>|undefined;
 const focusLabels:Record<string,string>={'main-idea':'主旨',thesis:'作者观点',detail:'细节定位',evidence:'证据',inference:'推断',purpose:'目的',sequence:'顺序',cause:'因果',concession:'让步',counterargument:'反方',implication:'启示'};
 const activeQuestions=computed(()=>session.value?.passage.questions??[]);
@@ -32,6 +36,7 @@ function startClock(){stopClock();elapsed=0;seconds.value=0;resume();ticker=setI
 onBeforeUnmount(stopClock);
 async function request<T>(path:string,data?:unknown):Promise<T>{const r=await fetch('/api/vocabulary/reading/'+path,data===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await r.json();if(!r.ok)throw Error(Array.isArray(result.message)?result.message.join('；'):result.message||'阅读请求失败');return result}
 async function load(){if(busy.value)return;busy.value=true;error.value='';items.value=[];guidance.value=[];notice.value='';try{const r=await request<{items:Item[];notice:string;guidance?:Guidance[]}>('catalog?level='+level.value+'&assessment='+String(assessment.value));items.value=r.items;notice.value=r.notice;guidance.value=r.guidance??[]}catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}}
+onMounted(()=>{if(initialAssessment)void load()});
 function chooseLevel(next:string){if(busy.value||next===level.value)return;level.value=next;void load()}
 function toggle(){if(open.value&&['reading','questions'].includes(phase.value))return;open.value=!open.value;if(open.value&&phase.value==='catalog')void load()}
 async function begin(item:Item){if(busy.value)return;busy.value=true;error.value='';try{session.value=await request<Session>('start',{id:crypto.randomUUID(),passageId:item.id,strategy:strategy.value,assessment:assessment.value});answers.value={};grade.value=null;lookup.value=null;scanMillis.value=[];scanStart.value=null;scanAnswer.value=null;phase.value='reading';startClock()}catch(e){error.value=e instanceof Error?e.message:'开启失败'}finally{busy.value=false}}
@@ -44,7 +49,7 @@ function reread(){if(phase.value==='questions'&&!timedScan.value){phase.value='r
 async function submit(){if(!session.value||busy.value||activeQuestions.value.some(q=>answers.value[q.id]===undefined))return;busy.value=true;error.value='';try{grade.value=await request<Grade>(session.value.id+'/finish',{readingSeconds:seconds.value,answers:activeQuestions.value.map(q=>answers.value[q.id]),...(timedScan.value?{scanMillis:scanMillis.value}:{})});phase.value='result';emit('refresh')}catch(e){error.value=e instanceof Error?e.message:'提交失败，请重试'}finally{busy.value=false}}
 function exit(){if(['reading','questions'].includes(phase.value)&&!window.confirm('结束未完成训练？已查词及收藏记录保留。'))return;stopClock();session.value=null;lookup.value=null;phase.value='catalog';void load()}
 </script>
-<template><section class="panel reading-lab"><div class="row"><h2>信息获取训练</h2><button class="quiet" :disabled="['reading','questions'].includes(phase)" @click="toggle">{{open?'收起':'开始专项训练'}}</button></div>
+<template><section id="reading-lab" class="panel reading-lab"><div class="row"><h2>信息获取训练</h2><button class="quiet" :disabled="['reading','questions'].includes(phase)" @click="toggle">{{open?'收起':'开始专项训练'}}</button></div>
 <p class="sub">先阅读整篇英语，再做主旨、扫读定位、观点与证据题。真实记录阅读用时、查词与正确率。</p>
 <template v-if="open"><p v-if="error" role="alert" class="notice error">{{error}}</p>
 <template v-if="phase==='catalog'"><div class="row"><label>模式 <select v-model="assessment" :disabled="busy" @change="items=[];load()"><option :value="false">学习训练</option><option :value="true">独立首次测评</option></select></label><label>难度 <select v-model="level" :disabled="busy" @change="load"><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select></label><label>训练方式 <select v-model="strategy" :disabled="busy"><option value="full">全文阅读</option><option value="skim">略读主旨</option><option value="scan">扫读定位</option></select></label><button class="quiet" :disabled="busy" @click="load">更新推荐</button></div>
