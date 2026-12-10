@@ -4,6 +4,7 @@ import StudioCardHandoff from './StudioCardHandoff.vue';
 import StudioLibraryBackup from './StudioLibraryBackup.vue';
 import StudioCandidateReview from './StudioCandidateReview.vue';
 import StudioReadingEditor from './StudioReadingEditor.vue';
+import StudioReadingDiscovery from './StudioReadingDiscovery.vue';
 import StudioExerciseEditor from './StudioExerciseEditor.vue';
 import StudioExerciseRevisions from './StudioExerciseRevisions.vue';
 import StudioBatchProduction from './StudioBatchProduction.vue';
@@ -15,7 +16,7 @@ type Mode='cards'|'reading'|'exercise'|'story';
 type Level='A1'|'A2'|'B1'|'B2'|'C1'|'C2';
 type Turn={role:'user'|'assistant';content:string};
 const props=defineProps<{disabled:boolean;banks:{id:string;name:string}[];currentBankId:string|null}>();
-const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];navigate:[tab:'edit'|'banks'];cards:[bankId:string,count:number]}>();
+const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];navigate:[tab:'edit'|'banks'];cards:[bankId:string,count:number];refreshBanks:[]}>();
 const modes:{value:Mode;label:string;prompt:string}[]=[
  {value:'cards',label:'词卡',prompt:'生成 20 条职场高频词汇和搭配，每条包含词性、中文释义及自然例句。'},
  {value:'reading',label:'阅读',prompt:'创作一篇完整的日常职场故事，附主旨题、信息定位题和参考答案。'},
@@ -24,7 +25,7 @@ const modes:{value:Mode;label:string;prompt:string}[]=[
 ];
 const provider=ref<'codex'|'api'>('codex'),mode=ref<Mode>('cards'),level=ref<Level>('B1');
 const turns=ref<Turn[]>([]),draft=ref(''),pending=ref(''),busy=ref(false),error=ref(''),copied=ref(''),list=ref<HTMLElement|null>(null),input=ref<HTMLTextAreaElement|null>(null);
-const handoff=ref<string|null>(null),handoffBusy=ref(false),backupBusy=ref(false),batchBusy=ref(false),targetBusy=ref(false);
+const handoff=ref<string|null>(null),handoffBank=ref<string|null>(null),handoffBusy=ref(false),backupBusy=ref(false),batchBusy=ref(false),targetBusy=ref(false);
 const library=ref(emptyStudioLibrary()),libraryError=ref(''),libraryNotice=ref(''),historyOpen=ref(false),libraryQuery=ref(''),libraryMode=ref<CreationMode|'all'>('all'),libraryLevel=ref<CreationLevel|'all'>('all'),libraryView=ref<'sessions'|'assets'>('sessions');
 const currentSessionId=ref<string|null>(null),editingAsset=ref<CreationAsset|null>(null),assetSnapshot=ref(''),structuredFormDirty=ref(false);
 let libraryRaw:string|null=null;
@@ -130,7 +131,7 @@ function applyBackup(next:ReturnType<typeof emptyStudioLibrary>,source:string){
  if(persistLibrary(next)){if(!sessionSaved.value)currentSessionId.value=null;editingAsset.value=null;assetSnapshot.value='';libraryNotice.value=source+' 已写入本机资料库；当前聊天内容保留。';changed()}
 }
 function handoffStatus(value:boolean){handoffBusy.value=value;emit('busy',value)}
-function startHandoff(text:string){if(locked.value)return;if(handoff.value!==null&&!window.confirm('替换正在审核的词卡候选？'))return;handoff.value=text}
+function startHandoff(text:string,bankId?:string){if(locked.value)return;if(handoff.value!==null&&!window.confirm('替换正在审核的词卡候选？'))return;handoffBank.value=bankId||null;handoff.value=text}
 function finishHandoff(bankId:string,count:number){handoff.value=null;emit('cards',bankId,count)}
 const contextSize=computed(()=>turns.value.reduce((n,t)=>n+t.content.length,0)+draft.value.trim().length);
 const canSend=computed(()=>!locked.value&&!!draft.value.trim()&&draft.value.length<=3000&&turns.value.length<10&&contextSize.value<=30000);
@@ -178,7 +179,7 @@ async function copyCandidate(text:string){
     <p v-if="!filteredLibrary.assets.length" class="sub">还没有匹配的候选资产。在模型回复中点击收藏候选。</p>
     <article v-for="asset in filteredLibrary.assets" :key="asset.id" class="library-item"><div><strong>{{asset.title}}</strong><p class="sub">{{modeLabel(asset.mode)}} · {{asset.level}} · {{new Date(asset.updatedAt).toLocaleString('zh-CN')}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked" @click="openAsset(asset)">编辑</button><button type="button" class="quiet" :disabled="locked" @click="removeAsset(asset)">删除</button></div></article>
    </div>
-   <div v-if="editingAsset" class="library-editor"><div class="section-title"><strong>候选资产编辑 · {{modeLabel(editingAsset.mode)}} · {{editingAsset.level}}</strong><button type="button" class="quiet" :disabled="locked" @click="closeAsset">关闭</button></div><label>标题<input v-model="editingAsset.title" maxlength="120" :disabled="locked"></label><label>候选正文<textarea v-model="editingAsset.content" rows="8" maxlength="12000" :disabled="locked||structuredFormDirty"></textarea></label><div class="row"><button type="button" :disabled="locked||structuredFormDirty||!editingAsset.title.trim()||!editingAsset.content.trim()" @click="saveAsset">保存修订</button><button type="button" class="quiet" @click="copyCandidate(editingAsset.content)">复制正文</button><button v-if="editingAsset.mode==='cards'" type="button" class="quiet" :disabled="locked||!editingAsset.content.trim()" @click="startHandoff(editingAsset.content)">匹配并加入建卡</button></div><StudioReadingEditor v-if="editingAsset.mode==='reading'" :key="editingAsset.id" :asset-id="editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked" @update-raw="editingAsset.content=$event" @busy="handoffStatus" @dirty="structuredFormDirty=$event"/><StudioExerciseEditor v-if="editingAsset.mode==='exercise'" :key="'edit-'+editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :disabled="locked" @update-raw="editingAsset.content=$event" @dirty="structuredFormDirty=$event"/><StudioCandidateReview v-if="editingAsset.mode==='reading'||editingAsset.mode==='exercise'" :key="'review-'+editingAsset.id" :raw="editingAsset.content" :mode="editingAsset.mode" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked"/><StudioExerciseRevisions v-if="editingAsset.mode==='exercise'" :key="'versions-'+editingAsset.id" :asset-id="editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked" @busy="handoffStatus"/><p class="sub">修订只改变候选资产，原始创作回复保留。</p></div>
+   <div v-if="editingAsset" class="library-editor"><div class="section-title"><strong>候选资产编辑 · {{modeLabel(editingAsset.mode)}} · {{editingAsset.level}}</strong><button type="button" class="quiet" :disabled="locked" @click="closeAsset">关闭</button></div><label>标题<input v-model="editingAsset.title" maxlength="120" :disabled="locked"></label><label>候选正文<textarea v-model="editingAsset.content" rows="8" maxlength="12000" :disabled="locked||structuredFormDirty"></textarea></label><div class="row"><button type="button" :disabled="locked||structuredFormDirty||!editingAsset.title.trim()||!editingAsset.content.trim()" @click="saveAsset">保存修订</button><button type="button" class="quiet" @click="copyCandidate(editingAsset.content)">复制正文</button><button v-if="editingAsset.mode==='cards'" type="button" class="quiet" :disabled="locked||!editingAsset.content.trim()" @click="startHandoff(editingAsset.content)">匹配并加入建卡</button></div><StudioReadingEditor v-if="editingAsset.mode==='reading'" :key="editingAsset.id" :asset-id="editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked" @update-raw="editingAsset.content=$event" @busy="handoffStatus" @dirty="structuredFormDirty=$event"/><StudioReadingDiscovery v-if="editingAsset.mode==='reading'" :key="'discovery-'+editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked||!!handoff" :banks="banks" :current-bank-id="currentBankId" @busy="handoffStatus" @handoff="startHandoff" @refresh-banks="emit('refreshBanks')"/><StudioExerciseEditor v-if="editingAsset.mode==='exercise'" :key="'edit-'+editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :disabled="locked" @update-raw="editingAsset.content=$event" @dirty="structuredFormDirty=$event"/><StudioCandidateReview v-if="editingAsset.mode==='reading'||editingAsset.mode==='exercise'" :key="'review-'+editingAsset.id" :raw="editingAsset.content" :mode="editingAsset.mode" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked"/><StudioExerciseRevisions v-if="editingAsset.mode==='exercise'" :key="'versions-'+editingAsset.id" :asset-id="editingAsset.id" :raw="editingAsset.content" :level="editingAsset.level" :saved="!assetDirty" :disabled="locked" @busy="handoffStatus"/><p class="sub">修订只改变候选资产，原始创作回复保留。</p></div>
   </template>
   <StudioLibraryBackup :library="library" :disabled="disabled||busy||handoffBusy||batchBusy||targetBusy" @busy="backupStatus" @apply="applyBackup"/>
  </section>
@@ -194,7 +195,7 @@ async function copyCandidate(text:string){
   <article v-for="(turn,i) in turns" :key="i" class="assistant-turn" :class="turn.role"><small>{{turn.role==='user'?'你':'AI · 待审核候选'}}</small><div>{{turn.content}}</div><button v-if="turn.role==='assistant'" type="button" class="quiet" @click="copyCandidate(turn.content)">复制候选</button><button v-if="turn.role==='assistant'&&mode==='cards'" type="button" class="quiet" :disabled="locked" @click="startHandoff(turn.content)">匹配并加入建卡</button><button v-if="turn.role==='assistant'" type="button" class="quiet" :disabled="locked" @click="collectAsset(i)">{{mode==='reading'||mode==='exercise'?'收藏并审核':'收藏候选'}}</button></article>
   <article v-if="pending" class="assistant-turn user"><small>你 · 发送中</small><div>{{pending}}</div></article><p v-if="busy" class="sub">正在生成候选内容…</p>
  </div>
- <StudioCardHandoff v-if="handoff!==null" :key="handoff" :raw="handoff" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||batchBusy||targetBusy" @busy="handoffStatus" @cancel="handoff=null" @staged="finishHandoff"/>
+ <StudioCardHandoff v-if="handoff!==null" :key="handoff" :raw="handoff" :banks="banks" :current-bank-id="handoffBank||currentBankId" :disabled="disabled||busy||batchBusy||targetBusy" @busy="handoffStatus" @cancel="handoff=null" @staged="finishHandoff"/>
  <p v-if="error" class="error" role="alert">{{error}} · 可重试当前指令（可能再次消耗额度）。</p>
  <p v-if="copied" class="sub" role="status">{{copied}}</p>
  <form class="assistant-compose" @submit.prevent="send"><textarea ref="input" v-model="draft" aria-label="创作指令" placeholder="输入生成要求或修改意见…" maxlength="3000" rows="4" :disabled="locked" @input="changed" @keydown="onKey"></textarea><div class="row"><span class="sub">Enter 发送 · Shift+Enter 换行 · {{draft.length}} / 3000</span><button type="submit" :disabled="!canSend">{{busy?'生成中…':'发送'}}</button></div></form>

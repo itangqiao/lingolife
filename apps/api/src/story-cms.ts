@@ -1,3 +1,4 @@
+import {scanReadingDiscovery} from './studio-reading-discovery';
 import {readStudioTargetPool} from './studio-target-pool';
 import {listBatchPlans,getBatchPlan,createBatchPlan,runBatchTask,recoverBatchTask} from './studio-batch';
 import {lookupReviews,reviewHistory,saveReview} from './studio-review';
@@ -132,6 +133,7 @@ export class StoryCmsController{
   if(issues.length)throw new BadRequestException(issues);
   return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
  }
+ @Post('reading/discovery') async discoverReading(@Body() raw:unknown){return scanReadingDiscovery(this.db,raw)}
  @Post('reading/audit') async auditReading(@Body() raw:unknown){
   const {candidate,level}=this.readingInput(raw);
   const text=candidate.paragraphs!.join('\n\n');
