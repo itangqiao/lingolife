@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import ErrorKnowledgePanel from './ErrorKnowledgePanel.vue';
 type Kind='grammar'|'collocation'|'meaning'|'register'|'spelling';
@@ -57,7 +58,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',fal
   <button type="button" :disabled="busy||loading" @click="knowledgeOpen=true">个人知识点地图与延迟检测</button>
   <p class="sub">从人工确认的建议中优先回练上次答错、尚未练习的修改组合；同一组合在不同原改写记录中重复出现才计为重复记录。</p>
   <div class="row controls"><label>错误类别 <select v-model="kind" :disabled="busy||loading"><option value="all">全部</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label><label class="check"><input v-model="recurring" type="checkbox" :disabled="busy||loading">仅重复出现</label><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新队列</button></div>
-  <p v-if="loading" class="sub" role="status">正在读取训练记录…</p>
+  <LoadingSkeleton v-if="loading&&!catalog" layout="list" label="正在读取训练记录" />
   <template v-if="catalog">
    <div class="metrics"><article v-for="stat in catalog.stats" :key="stat.mode"><strong>{{modes[stat.mode]}}</strong><span>{{stat.correct}} / {{stat.answered}} 正确</span><small>{{stat.issued-stat.answered}} 道未答</small></article></div>
    <p class="sub">已扫描最近 {{catalog.scanned}} / {{catalog.total}} 条确认建议，当前 {{filtered.length}} 个修改组合。重复次数仅覆盖该扫描范围。</p>

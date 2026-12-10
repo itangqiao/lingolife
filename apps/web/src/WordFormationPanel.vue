@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onUnmounted,ref} from 'vue';
 import FormationTransferPanel from './FormationTransferPanel.vue';
 import FormationVocabularyPanel from './FormationVocabularyPanel.vue';
@@ -54,7 +55,7 @@ onMounted(()=>void load());onUnmounted(()=>active=false);
  <p v-if="error" role="alert" class="error">{{error}}</p>
  <template v-if="mode==='study'">
   <div class="row controls"><label>学习类别 <select v-model="kind" :disabled="busy||loading"><option value="all">全部</option><option value="prefix">前缀</option><option value="suffix">后缀</option></select></label><button type="button" :disabled="busy||loading||!filtered.length" @click="start()">开始专项练习</button><button type="button" class="quiet" :disabled="busy||loading" @click="transferOpen=true">构词迁移测试</button><button type="button" class="quiet" :disabled="busy||loading" @click="analysisOpen=true">个人词汇分析</button><button type="button" class="quiet" :disabled="loading||busy" @click="load">刷新</button></div>
-  <p v-if="loading" class="sub">正在读取课程…</p><p v-if="statsError" class="sub">{{statsError}}</p>
+  <LoadingSkeleton v-if="loading&&!lessons.length" layout="list" label="正在读取课程" /><p v-if="statsError" class="sub">{{statsError}}</p>
   <div class="row controls"><span v-for="stat in stats" :key="stat.kind" class="sub">{{labels[stat.kind]}} · 历史 {{stat.correct}} / {{stat.total}} 正确</span></div>
   <div class="formation-layout"><div class="affixes"><button v-for="lesson in filtered" :key="lesson.id" type="button" class="quiet" :aria-pressed="current?.id===lesson.id" :disabled="busy" @click="selected=lesson.id"><strong>{{lesson.affix}}</strong><small>{{lesson.base}} → {{lesson.derived}}</small></button></div>
    <article v-if="current" class="lesson"><div class="row controls"><h3>{{current.affix}}</h3><span class="sub">{{labels[current.kind]}}</span></div><p>{{current.rule}}</p><div class="structure"><strong lang="en">{{current.base}}</strong><span aria-hidden="true">→</span><strong lang="en">{{current.derived}}</strong></div><p class="sub">{{parts[current.from]||current.from}} → {{parts[current.to]||current.to}}</p><p class="breakdown" lang="en">{{current.breakdown}}</p><p>{{current.note}}</p><div class="example"><p lang="en">{{current.example}}</p><p class="sub">{{current.translation}}</p></div></article>

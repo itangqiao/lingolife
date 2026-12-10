@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import SentenceStructurePanel from './SentenceStructurePanel.vue';
 type Level='A1'|'A2'|'B1'|'B2'|'C1';
@@ -67,7 +68,7 @@ defineExpose({allowLeave,hasUnsavedWork});
  <template v-if="!quiz">
   <button type="button" :disabled="busy||loading" @click="openSentences()">长难句解析工作台</button>
   <div class="row controls"><button v-for="item in levels" :key="item" type="button" class="quiet" :disabled="busy||loading" :aria-pressed="level===item" @click="chooseLevel(item)">{{item}}</button><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
-  <p v-if="loading" role="status" class="sub">正在读取语法学习证据…</p>
+  <LoadingSkeleton v-if="loading&&!catalog" layout="list" label="正在读取语法学习证据" />
   <template v-if="catalog">
    <div class="summary-grid"><article><small>本级课程</small><strong>{{courses.length}}</strong></article><article><small>本级最近全对</small><strong>{{courses.filter(c=>c.progress.correct===c.questionCount).length}}</strong></article><article><small>本级有错题</small><strong>{{courses.filter(c=>c.progress.missed>0).length}}</strong></article></div>
    <article v-if="recommended" class="recommendation"><div class="row controls"><strong>推荐下一课：{{recommended.title}}</strong><span class="sub">{{recommended.level}}</span></div><p v-if="target&&target.id!==recommended.id">目标课：{{target.title}} · {{reasonLabels[target.recommendation.reason]}}。建议先学习前置课。</p><p v-else>{{reasonLabels[recommended.recommendation.reason]}}</p><button type="button" :disabled="busy||loading" @click="chooseCourse(recommended)">查看推荐课程</button></article>

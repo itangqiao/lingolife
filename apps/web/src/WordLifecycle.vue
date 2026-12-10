@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {ref,onMounted,onBeforeUnmount,watch} from 'vue';
 type Event={id:string;kind:string;at:string;before?:string|null;after?:string;source?:string;correct?:boolean};
 type Lifecycle={wordId:string;asOf:string;milestones:{kind:string;at:string|null}[];recent:Event[];hasMore:boolean};
@@ -25,7 +26,7 @@ function describe(e:Event){
 </script>
 <template>
  <div class="lifecycle"><div class="life-heading"><strong>习得轨迹 · 全历史</strong><button type="button" class="quiet" :disabled="busy" @click="load">刷新轨迹</button></div>
- <p v-if="busy" class="sub" role="status">正在读取学习轨迹…</p><p v-else-if="error" class="notice error" role="alert">{{error}}</p>
+ <LoadingSkeleton v-if="busy" layout="lines" label="正在读取学习轨迹" /><p v-else-if="error" class="notice error" role="alert">{{error}}</p>
  <template v-else-if="data">
   <div class="life-milestones"><div v-for="m in data.milestones" :key="m.kind"><span>{{labels[m.kind]||m.kind}}</span><strong>{{format(m.at)}}</strong></div></div>
   <p class="sub">首次记录分别取现存历史中最早的证据，可能早于词条收录时间。手动修改及旧数据未记录的过程无法还原；理解与表达含词仅为观测线索。</p>

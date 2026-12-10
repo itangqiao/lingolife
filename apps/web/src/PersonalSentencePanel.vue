@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import LayeredSentenceReading from './LayeredSentenceReading.vue';
@@ -113,7 +114,7 @@ onMounted(()=>{if(props.initialLessonId){loading.value=false;void collect(props.
   <div class="row controls"><button type="button" :disabled="busy" @click="createOpen=!createOpen">{{createOpen?'收起录入':'录入英文句子'}}</button><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
   <form v-if="createOpen" class="detail" @submit.prevent="create"><label>英文原句<textarea v-model="sentence" maxlength="2000" rows="4" :disabled="busy" required placeholder="粘贴需要精读的英文句子"></textarea></label><label>标题<input v-model="title" maxlength="120" :disabled="busy" placeholder="可选"></label><label>来源<input v-model="source" maxlength="500" :disabled="busy" placeholder="文章名称、页码或网址（自填）"></label><p class="sub">最多 2000 字符及 180 个词段；原句精确去重。</p><button type="submit" :disabled="busy||!sentence.trim()">保存收藏</button></form>
   <form class="row controls" @submit.prevent="search"><input v-model="query" maxlength="200" aria-label="搜索收藏" placeholder="搜索原句、标题、来源" :disabled="busy"><button type="submit" :disabled="busy||loading">搜索</button><label><input type="checkbox" v-model="archived" :disabled="busy||loading" @change="search">查看归档</label></form>
-  <p v-if="loading" role="status" class="sub">正在读取收藏…</p><p v-if="!items.length&&!loading&&!busy" class="sub">当前没有收藏句。</p>
+  <LoadingSkeleton v-if="loading&&!items.length" layout="list" label="正在读取收藏" /><p v-if="!items.length&&!loading&&!busy" class="sub">当前没有收藏句。</p>
   <div class="catalog"><button v-for="row in items" :key="row.id" type="button" class="quiet" :disabled="busy||loading" @click="open(row.id)"><strong>{{row.title||'未命名句子'}}</strong><span lang="en">{{row.sentence}}</span><small>{{row.source||'未填写来源'}} · {{row.version?'解析 v'+row.version:'待解析'}}</small></button></div>
   <div class="row controls"><button type="button" class="quiet" :disabled="busy||loading||page<=1" @click="changePage(page-1)">上一页</button><span>{{page}} / {{pages}} · {{total}} 条</span><button type="button" class="quiet" :disabled="busy||loading||page>=pages" @click="changePage(page+1)">下一页</button></div>
  </template>

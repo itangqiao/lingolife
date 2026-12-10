@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,ref} from 'vue';
 type Fields={meaning?:string;part?:string;phonetic?:string};
 type Reference={snapshotId:string;values:Fields;token:string;sourceUrl:string;attribution:string};
@@ -36,7 +37,7 @@ defineExpose({hasUnsavedWork:()=>busy.value||!!manual.value||selected.value.leng
 <template><section class="panel fill-panel" data-breadth-detail><div class="row"><h2>生词资料快速补全</h2><button class="quiet" :disabled="busy" :aria-expanded="open" @click="toggle">{{open?'收起':'展开补全'}}</button></div>
 <template v-if="open"><p class="sub">优先处理近30日查词较多的生词，其次书面词频。匹配已导入的精确词头词典参考，可审核后批量填入空白释义、词性与音标。无参考时手动录入；已有资料、星级及学习历史保持原样。</p>
 <div class="row fill-controls"><strong>{{total}} 个待补释义词条</strong><button class="quiet" :disabled="busy||!!manual||!!selected.length" @click="load(1)">刷新</button><button class="quiet" :disabled="busy||!!manual||!candidates.length" @click="selected=candidates.map(r=>r.id)">勾选本页全部 {{candidates.length}} 项词典候选</button><button class="quiet" :disabled="busy||!selected.length" @click="selected=[]">清空勾选</button><button :disabled="busy||!!manual||!selected.length" @click="saveSelected">确认补全 {{selected.length}} 项</button></div>
-<p v-if="busy" role="status">读取或保存中…</p><p v-if="notice" role="status">{{notice}}</p><p v-if="error" role="alert" class="notice error">{{error}}</p>
+<LoadingSkeleton v-if="busy&&!rows.length" layout="list" label="读取待补释义" /><p v-if="notice" role="status">{{notice}}</p><p v-if="error" role="alert" class="notice error">{{error}}</p>
 <p v-if="!rows.length&&!busy" class="sub">当前暂无待补释义词条。</p>
 <article v-for="row in rows" :key="row.id" class="fill-row"><div class="row"><strong>{{row.text}}</strong><span class="sub">近30日查词 {{row.lookups}} 次<template v-if="row.rank!==null"> · #{{row.rank}}</template></span></div><p v-if="row.part||row.phonetic" class="sub">已有资料 {{row.part}} {{row.phonetic}}</p>
 <label v-if="row.reference" class="candidate"><input type="checkbox" v-model="selected" :value="row.id" :disabled="busy||!!manual"><span><strong>{{row.reference.values.part||''}}</strong> {{row.reference.values.meaning}} <span class="sub">{{row.reference.values.phonetic||''}}</span></span></label><p v-if="row.reference" class="sub"><a :href="row.reference.sourceUrl" target="_blank" rel="noopener noreferrer">ECDICT 参考</a> · {{row.reference.snapshotId.slice(-8)}}</p><p v-else class="sub">暂无可用精确词头参考；可手动补充，或使用已有 ECDICT 导入工具重新匹配新增词。</p>

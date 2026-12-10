@@ -47,7 +47,7 @@ const visible=computed(()=>{
  const rows=matching.value.filter(w=>readiness.value==='all'||(readiness.value==='ready'?hasMeaning(w):!hasMeaning(w)));
  return priority.value?rows.sort((a,b)=>collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)||a.id.localeCompare(b.id)):alphabetic.value?rows.sort((a,b)=>a.text.localeCompare(b.text)||a.id.localeCompare(b.id)):rows;
 });
-const pageSize=ref(50), wordsLoading=ref(false), editorPanel=ref<HTMLElement|null>(null);
+const pageSize=ref(50), wordsLoading=ref(false), wordsLoaded=ref(false), editorPanel=ref<HTMLElement|null>(null);
 const masteryFilters=[{value:'all',label:'全部词汇',stars:''},{value:'NEW',label:'生词',stars:'☆☆☆'},{value:'PASSIVE',label:'能理解',stars:'★☆☆'},{value:'LEARNING',label:'正在运用',stars:'★★☆'},{value:'ACTIVE',label:'主动使用',stars:'★★★'}] as const;
 const masteryCounts=computed(()=>({all:words.value.length,...masteryDistribution(words.value)}));
 const hasFilters=computed(()=>!!query.value||filter.value!=='all'||tagFilter.value!=='all'||readiness.value!=='all'||posFilter.value!=='all');
@@ -166,7 +166,7 @@ async function loadWords(){wordsLoading.value=true;error.value='';try{await refr
 watch(pageCount,n=>page.value=Math.min(page.value,n));
 async function api<T>(url:string,init?:RequestInit):Promise<T>{const r=await fetch('/api'+url,{...init,headers:{'Content-Type':'application/json'}});const body=await r.json();if(!r.ok)throw Error(Array.isArray(body.message)?body.message.join('；'):body.message||'请求失败');return body}
 let wordsRequest=0;
-async function refresh(){const request=++wordsRequest;const result=await api<Word[]>('/words');if(request===wordsRequest)words.value=result}
+async function refresh(){const request=++wordsRequest;const result=await api<Word[]>('/words');if(request===wordsRequest){words.value=result;wordsLoaded.value=true}}
 const graphRevision=ref(0);
 function applyWordMastery(id:string,mastery:Mastery){wordsRequest++;graphRevision.value++;const activeWord=words.value.find(w=>w.id===id);if(activeWord)activeWord.mastery=mastery}
 function familySaved(){emit('refresh');void refresh().catch(e=>error.value=e.message)}
@@ -466,7 +466,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
   <section class="vocabulary-mastery" aria-label="词汇掌握程度">
     <button v-for="item in masteryFilters" :key="item.value" type="button" :disabled="busy" :class="{'selected':filter===item.value}" :aria-pressed="filter===item.value" @click="filter=item.value">
       <span class="mastery-filter-label">{{item.label}} <span v-if="item.stars" class="mastery-filter-stars" aria-hidden="true">{{item.stars}}</span></span>
-      <strong v-if="!wordsLoading&&!error&&(masteryCounts[item.value]>0||item.value==='all')">{{masteryCounts[item.value].toLocaleString()}}</strong><span v-else-if="wordsLoading||error" class="sub">—</span>
+      <strong v-if="wordsLoaded&&(masteryCounts[item.value]>0||item.value==='all')">{{masteryCounts[item.value].toLocaleString()}}</strong><span v-else-if="!wordsLoaded&&(wordsLoading||error)" class="sub">—</span>
     </button>
   </section>
   <section class="panel vocabulary-tools" aria-label="词汇筛选">
@@ -494,11 +494,11 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
     </form>
     <WordFamilyPanel ref="familyPanel" v-if="editing" :key="editing.id+'-family'" :word="editing.text" @saved="familySaved"/><MediaCaptureHistory v-if="editing" :key="editing.id" :word-id="editing.id"/>
   </section>
-  <div ref="detailLayout" class="vocabulary-detail-layout" :class="{'with-inspector':wideDetail&&!!detailWord&&!wordsLoading}">
+  <div ref="detailLayout" class="vocabulary-detail-layout" :class="{'with-inspector':wideDetail&&!!detailWord&&wordsLoaded}">
   <section class="panel vocabulary-list" :aria-busy="wordsLoading" aria-label="词汇列表">
-    <div class="vocabulary-list-heading"><div><h2>词汇列表 <span v-if="!wordsLoading" class="sub">{{visible.length.toLocaleString()}} 词</span></h2><p v-if="!wordsLoading" class="sub">筛选范围 {{matching.length}} · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}</p></div><div class="row list-view-actions"><label>每页 <select v-model.number="pageSize" aria-label="每页词汇数量" :disabled="busy"><option :value="25">25</option><option :value="50">50</option><option :value="100">100</option></select></label><button ref="focusStartButton" type="button" :disabled="busy||wordsLoading||!paged.length||!!editing||adding" @click="startFocus">专注浏览本页 →</button></div></div>
+    <div class="vocabulary-list-heading"><div><h2>词汇列表 <span v-if="wordsLoaded" class="sub">{{visible.length.toLocaleString()}} 词</span></h2><p v-if="wordsLoaded" class="sub">筛选范围 {{matching.length}} · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}</p></div><div class="row list-view-actions"><label>每页 <select v-model.number="pageSize" aria-label="每页词汇数量" :disabled="busy"><option :value="25">25</option><option :value="50">50</option><option :value="100">100</option></select></label><button ref="focusStartButton" type="button" :disabled="busy||wordsLoading||!paged.length||!!editing||adding" @click="startFocus">专注浏览本页 →</button></div></div>
     <p v-if="bulkNotice" class="notice" role="status">{{bulkNotice}}</p>
-    <LoadingSkeleton v-if="wordsLoading" layout="list" :rows="6" label="正在读取个人词汇" />
+    <LoadingSkeleton v-if="wordsLoading&&!wordsLoaded" layout="list" :rows="6" label="正在读取个人词汇" />
     <template v-else-if="!visible.length"><p class="empty">{{error?'词汇暂时不可用':hasFilters?'没有匹配的词汇':'词汇库暂无词汇'}}</p><div class="vocabulary-empty-actions"><button v-if="hasFilters" class="quiet" @click="resetFilters">清除筛选</button><button v-else-if="!error" @click="openEditor()">添加词汇</button></div></template>
     <template v-else>
       <div class="vocabulary-batch-bar">
@@ -525,7 +525,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
       <footer class="vocabulary-pagination"><span>显示 {{pageStart}}–{{pageEnd}} / {{visible.length}} 词</span><div class="row"><button class="quiet" :disabled="busy||page===1" @click="page--">上一页</button><label class="page-jump">第 <input type="number" min="1" :max="pageCount" :value="page" :disabled="busy" aria-label="跳转页码" @change="jumpPage"> / {{pageCount}} 页</label><button class="quiet" :disabled="busy||page===pageCount" @click="page++">下一页</button></div></footer>
     </template>
   </section>
-  <aside v-show="wideDetail&&!!detailWord&&!wordsLoading" class="vocabulary-inspector" aria-label="词汇详情工作区"><div ref="detailHost"></div></aside>
+  <aside v-show="wideDetail&&!!detailWord&&wordsLoaded" class="vocabulary-inspector" aria-label="词汇详情工作区"><div ref="detailHost"></div></aside>
   </div>
 </template></main></template>
 <style scoped>.strategy-card{scroll-margin:16px;display:grid;gap:10px;border:1px solid #dfe4ef;border-radius:10px;padding:12px;background:#f8f9fd}.strategy-heading{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}.strategy-heading h3,.strategy-card p{margin:0}.strategy-heading label{display:flex;align-items:center;gap:6px;margin:0}.strategy-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.strategy-stats>div{display:grid;gap:5px;padding:9px;border:1px solid #e3e7ee;border-radius:8px;background:white;min-width:0;overflow-wrap:anywhere}.strategy-stats span{font-size:12px;color:#59677a}.strategy-stats strong{font-size:18px;color:#27344a}.strategy-card>.row{flex-wrap:wrap;gap:8px}@media(max-width:640px){.strategy-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}.inline-graph{grid-column:1/-1;min-width:0}.breadth-panel:focus-visible{outline:2px solid #5268d8;outline-offset:3px}.breadth-compact.breadth-word{padding:8px 0;gap:8px}.breadth-compact .breadth-text{font-size:1rem}.breadth-compact p{margin:4px 0}.breadth-details{margin-top:6px}.breadth-details>button{font-size:.8rem;padding:4px 8px}.breadth-finish{display:grid;gap:6px;justify-items:start;padding:12px 0}.breadth-finish p{margin:0}.breadth-panel{display:grid;gap:14px}.breadth-controls{flex-wrap:wrap;align-items:center}.breadth-progress{display:grid;gap:6px}.breadth-progress progress{width:100%;accent-color:#5268d8}.breadth-word{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-top:1px solid #e5e8ef;padding:14px 0}.breadth-word>div:first-child{flex:1;min-width:200px}.breadth-text{font-size:1.35rem}.words-page{align-self:flex-start}.word-audio-settings{flex-wrap:wrap}.word-audio-settings label{display:flex!important;align-items:center;gap:8px}.word-audio-button{padding:3px 8px;font-size:.8rem;vertical-align:middle}.search{margin:20px 0;flex-wrap:wrap}.search .priority-toggle{display:flex;align-items:center;gap:6px;margin:0;font-size:13px}.search .priority-toggle input{width:auto;margin:0}.word-main{flex:1}.words-page label{display:block;margin:12px 0}.words-page label input{display:block;width:100%;margin-top:5px}

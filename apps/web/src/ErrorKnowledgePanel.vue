@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import GrammarPathPanel from './GrammarPathPanel.vue';
 type Stage={stage:number;correct:boolean|null;answeredAt:string|null};
@@ -62,7 +63,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',fal
   <button type="button" :disabled="busy||loading" @click="grammarOpen=true">进入语法知识树</button>
   <p class="sub">根据明确匹配的已确认建议归类，展示实际记录与延迟测试。没有证据的知识点保留为未评估。</p>
   <div class="row controls"><label>知识点范围 <select v-model="filter" :disabled="busy||loading"><option value="all">全部</option><option value="evidence">已有证据</option><option value="due">到期与待答</option></select></label><button class="quiet" type="button" :disabled="busy||loading" @click="load">刷新</button></div>
-  <p v-if="loading" role="status" class="sub">正在读取学习证据…</p>
+  <LoadingSkeleton v-if="loading&&!report" layout="list" label="正在读取学习证据" />
   <template v-if="report">
    <div class="metrics"><article><small>预设知识点</small><strong>{{report.topics.length}}</strong></article><article><small>有匹配建议</small><strong>{{report.topics.filter(t=>t.issueCount>0).length}}</strong></article><article><small>到期／待答</small><strong>{{due}}</strong></article><article><small>未匹配建议</small><strong>{{report.unmatched}}</strong></article></div>
    <p class="sub">已扫描最近 {{report.scanned}} / {{report.total}} 条确认建议。首次迁移后至少 24 小时进行第一次检测；答对后至少 7 天、答错后至少 1 天进行第二次检测。</p>

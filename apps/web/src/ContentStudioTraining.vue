@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import StudioPagination from './StudioPagination.vue';
 import {computed,ref,watch} from 'vue';
 import type { TrainingCatalog } from './studio-training-types';
@@ -24,7 +25,7 @@ function reset(){moduleId.value='';level.value='';kind.value='';query.value='';f
 <template>
  <section class="panel training-studio">
   <div class="section-title"><div><h2>训练内容管理</h2><p class="sub">固定题库只读目录 · 当前内容直接来自实际训练模块。</p></div><button type="button" class="quiet" :disabled="busy" @click="emit('refresh')">刷新目录</button></div>
-  <p v-if="!catalog" class="sub" role="status">{{busy?'正在读取训练内容…':'尚未加载题库，请刷新。'}}</p>
+  <LoadingSkeleton v-if="!catalog&&busy" layout="list" label="正在读取训练内容" /><p v-else-if="!catalog" class="sub">尚未加载题库，请刷新。</p>
   <template v-else>
    <div class="training-metrics"><button v-for="m in modules" :key="m.id" type="button" class="quiet" :class="{selected:moduleId===m.id}" :aria-pressed="moduleId===m.id" @click="moduleId=moduleId===m.id?'':m.id"><span>{{m.label}}</span><strong>{{m.total}}</strong><small>{{m.flagged}} 项结构问题</small></button></div>
    <div class="row studio-filterbar training-filters"><input v-model="query" placeholder="搜索题目、答案或解析" aria-label="搜索训练内容"><select v-model="level" aria-label="等级"><option value="">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option><option value="unassigned">未标注等级</option></select><select v-model="kind" aria-label="题型"><option value="">全部题型</option><option v-for="k in kinds" :key="k">{{k}}</option></select><label><input v-model="flagged" type="checkbox">仅结构问题</label><button type="button" class="quiet" @click="reset">重置</button></div>

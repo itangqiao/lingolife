@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 import type { TopicLevel } from './story-dashboard';
 type State='due'|'new'|'upcoming'|'missing';
@@ -52,7 +53,7 @@ onMounted(()=>void refresh());onUnmounted(()=>epoch++);defineExpose({refresh,all
 </details>
 <div v-if="pages>1" class="recurrence-head"><button class="quiet" :disabled="page===1" @click="page--">上一页</button><span class="sub">{{page}} / {{pages}}</span><button class="quiet" :disabled="page===pages" @click="page++">下一页</button></div>
 <p class="sub">{{report.notice}}</p>
-</template><p v-else-if="busy" class="sub">读取真实收藏及复习记录…</p>
+</template><LoadingSkeleton v-else-if="busy" layout="list" label="读取收藏及复习记录" />
 </section>
 </template>
 <style scoped>

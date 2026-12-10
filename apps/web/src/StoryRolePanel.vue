@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 type Level='A2'|'B1'|'B2';
 type Scenario={id:string;chapterId:string;index:number;role:string;title:string;category:string;situation:string;goals:string[];unlocked:boolean};
@@ -50,7 +51,7 @@ defineExpose({allowLeave,hasUnsavedWork});
    <div v-else class="role-goals"><h3>对话复盘</h3><p class="note">由你确认实际完成的交流任务。</p><label v-for="(g,i) in session.scenario.goals" :key="i" class="check"><input v-model="goals" type="checkbox" :value="i" :disabled="busy||!!pending"> {{g}}</label><label>自我反思（可选）<textarea v-model="reflection" rows="3" maxlength="1000" :disabled="busy||!!pending" placeholder="哪里表达顺利？哪里需要练习？"/></label><label class="check"><input v-model="aiReview" type="checkbox" :disabled="busy||!!pending"> 额外生成 AI 表达建议（一次模型调用）</label><div class="actions"><button :disabled="busy||!!pending" @click="finish">保存复盘</button><button v-if="session.rounds<session.maxRounds" class="quiet" :disabled="busy||!!pending" @click="finishing=false">继续交流</button></div></div>
   </template>
   <div v-else-if="session.review" class="role-review"><h3>已保存复盘</h3><p>自评完成 {{session.review.goals.length}} / {{session.scenario.goals.length}} 项任务</p><p v-if="session.review.reflection">{{session.review.reflection}}</p><template v-if="session.review.ai"><h4>AI 建议</h4><p>{{session.review.ai.summary}}</p><div v-for="(s,i) in session.review.ai.strengths" :key="'s'+i" class="review-item"><small>原话</small><p lang="en">{{s.quote}}</p><p>{{s.comment}}</p></div><div v-for="(s,i) in session.review.ai.improvements" :key="'i'+i" class="review-item"><small>原话</small><p lang="en">{{s.quote}}</p><small>建议表达</small><p lang="en">{{s.suggestion}}</p><p>{{s.reason}}</p></div><p><strong>下一步练习：</strong>{{session.review.ai.nextPractice}}</p></template><p class="note">{{session.review.notice}}</p></div>
- </div></template><p v-else class="note">读取角色情境…</p>
+ </div></template><LoadingSkeleton v-else-if="busy" layout="cards" label="读取角色情境" />
 </section>
 </template>
 <style scoped>

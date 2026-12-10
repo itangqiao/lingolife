@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,ref,onMounted,onBeforeUnmount} from 'vue';
 import {useVocabulary,api} from './vocabulary-state';
 import {bankLabel} from './vocabulary-tags';
@@ -38,7 +39,7 @@ async function primaryChanged(){if(wordId.value)await loadSenses(wordId.value);e
  <section class="panel context-studio">
   <div class="section-title"><div><h2>搭配与例句管理</h2><p class="sub">按词库与具体个人义项维护例句、固定搭配和原文出处。</p></div></div>
   <p v-if="bankError" role="alert">{{bankError}}</p>
-  <p v-if="!loaded" class="sub">{{bankBusy?'正在读取词库…':'词库尚未加载。'}}</p>
+  <LoadingSkeleton v-if="!loaded&&bankBusy" layout="list" label="正在读取词库" /><p v-else-if="!loaded" class="sub">词库尚未加载。</p>
   <button v-if="!loaded" type="button" class="quiet" :disabled="bankBusy" @click="vocabulary.run(vocabulary.refresh)">刷新词库</button>
   <template v-else>
    <div class="row context-controls"><label>词库 <select :value="bankId" :disabled="isStudioLocked()" @change="changeBank"><option value="">全部个人词条</option><option v-for="b in banks" :key="b.id" :value="b.id">{{bankLabel(b.name)}}</option></select></label></div>
@@ -53,7 +54,7 @@ async function primaryChanged(){if(wordId.value)await loadSenses(wordId.value);e
     </section>
     <section class="context-detail">
      <p v-if="error" role="alert">{{error}} <button v-if="wordId" type="button" class="quiet" :disabled="loading" @click="loadSenses(wordId)">重试</button></p>
-     <p v-if="loading" class="sub" role="status">读取义项…</p>
+     <LoadingSkeleton v-if="loading&&!senses.length" layout="list" :rows="3" label="读取义项" />
      <p v-else-if="!word" class="sub">选择词条查看语境资源。</p>
      <template v-else><h3>{{word.text}}</h3><label>具体义项<select :value="senseId" :disabled="isStudioLocked()" @change="pickSense"><option v-if="!sense" value="">暂无有效个人义项</option><option v-for="s in senses.filter(s=>!s.archivedAt)" :key="s.id" :value="s.id">{{s.part}} {{s.meaning}}</option></select></label>
       <p v-if="!sense" class="sub">先在批量建卡或个人义项维护中建立有效义项。</p>

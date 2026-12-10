@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed,ref,watch,onUnmounted } from 'vue';
 type Question={index:number;prompt:string;options:string[];attempts:number;latest:{correct:boolean;createdAt:string}|null};
 type Lesson={unitId:string;level:string;title:string;quote:string;note:string;questions:Question[];summary:{total:number;assessed:number;missed:number;correct:number}};
@@ -42,7 +43,7 @@ defineExpose({allowLeave,hasUnsavedWork:()=>busy.value||!!pending.value});
 <template>
 <section v-if="available" class="grammar-panel">
  <small>GRAMMAR IN CONTEXT · {{level}}</small>
- <p v-if="loading" class="sub">读取语法微课…</p><p v-if="error" role="alert">{{error}}</p>
+ <LoadingSkeleton v-if="loading&&!lesson" layout="lines" label="读取语法微课" /><p v-if="error" role="alert">{{error}}</p>
  <button v-if="!lesson&&!loading" class="quiet" @click="load">重新读取</button>
  <template v-if="lesson">
  <h3>{{lesson.title}}</h3><blockquote lang="en">{{lesson.quote}}</blockquote><p>{{lesson.note}}</p>

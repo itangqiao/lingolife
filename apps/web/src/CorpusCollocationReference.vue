@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, ref } from 'vue';
 const props=defineProps<{wordId:string;wordText:string}>();
 type Partner={partner:string;count:number;logDice:number;rank:number};
@@ -39,7 +40,7 @@ async function toggle(){
  <div class="row"><h3>语料搭配参考</h3><button type="button" class="quiet" :aria-expanded="open" @click="toggle">{{open?'收起':'扩展 '+wordText+' 的搭配'}}</button></div>
  <template v-if="open">
   <p class="sub">来自 OANC 自动语料统计；词元关联提示并非完整原句。共现次数和 logDice 强度提供独立证据。个人收藏与掌握度保持不变。</p>
-  <p v-if="busy" role="status">读取中…</p><p v-if="error" role="alert">{{error}}（收起后重试）</p>
+  <LoadingSkeleton v-if="busy&&!data" layout="list" :rows="3" label="读取搭配参考" /><p v-if="error" role="alert">{{error}}（收起后重试）</p>
   <template v-if="data">
    <p v-if="!data.snapshot" class="sub">尚未导入 OANC 搭配数据。</p>
    <p v-else-if="!data.groups.length" class="sub">当前快照暂无这个词头的搭配记录。</p>
