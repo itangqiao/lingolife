@@ -161,7 +161,7 @@ export class AppController {
   @Get('vocabulary/milestones') async milestones(){return readVocabularyMilestones(this.db);}
   @Post('vocabulary/known-import/preview') async knownPreview(@Body() dto:KnownWordsDto){return previewKnownWords(this.db,dto);}
   @Post('vocabulary/known-import/apply') async knownApply(@Body() dto:KnownApplyDto){return applyKnownWords(this.db,dto);}
-  @Get('vocabulary/reading/catalog') async readingCatalog(@Query('level') level='B1',@Query('assessment') assessment='false'){return readReadingCatalog(this.db,level,assessment==='true');}
+  @Get('vocabulary/reading/catalog') async readingCatalog(@Query('level') level='B1',@Query('assessment') assessment='false',@Query('targets') targets?:unknown){return readReadingCatalog(this.db,level,assessment==='true',targets);}
   @Post('vocabulary/reading/start') async readingLabStart(@Body() dto:ReadingLabStartDto){return startReadingLab(this.db,dto.id,dto.passageId,dto.strategy,dto.assessment??false);}
   @Post('vocabulary/reading/:id/lookup') async readingLabLookup(@Param('id') id:string,@Body() dto:ReadingLabLookupDto){return lookupReadingLab(this.db,id,dto.token,dto.capture);}
   @Post('vocabulary/reading/:id/finish') async readingLabFinish(@Param('id') id:string,@Body() dto:ReadingLabFinishDto){return finishReadingLab(this.db,id,dto);}

@@ -30,7 +30,7 @@ function gapDescription(g:Gap){
 function gapRoute(g:Gap){
  if(g.kind==='recall')return {name:'practice',query:{word:props.wordId}};
  if(g.kind==='senseReview'||g.kind==='example'||g.kind==='collocation')return {name:'practice',query:{kind:'review',limit:g.kind==='collocation'?'10':'1',sense:g.senseId,bank:null}};
- if(g.kind==='context')return {name:'reading'};
+ if(g.kind==='context')return {name:'reading-lab',query:{targets:profile.value?.word.text}};
  if(g.kind==='output')return {name:'chat'};
  return {name:'banks',query:{gaps:'1'}};
 }
@@ -47,7 +47,7 @@ function gapRoute(g:Gap){
    <p v-if="!profile.gaps" class="sub">当前服务版本暂未提供补学建议，原有档案仍可查看。</p><p v-else-if="!gaps.length" class="sub">当前规则暂无建议任务；继续日常阅读与积累。</p>
    <article v-for="g in (showAllGaps?gaps:gaps.slice(0,2))" :key="g.kind" class="gap-action"><div><strong>{{gapTitle[g.kind]}}</strong><p class="sub">{{gapDescription(g)}}</p></div><button v-if="g.kind==='meaning'" type="button" class="quiet" :disabled="disabled" @click="emit('edit')">编辑释义</button><RouterLink v-else-if="!disabled" :to="gapRoute(g)">进入 →</RouterLink></article>
    <button v-if="gaps.length>2" type="button" class="quiet gap-more" @click="showAllGaps=!showAllGaps">{{showAllGaps?'收起建议':'更多建议（'+(gaps.length-2)+'）'}}</button>
-   <p class="sub">建议使用已有训练与建卡入口，阅读及对话为模块入口；提交前由原有功能重新校验，未自动改变掌握度或复习计划。</p>
+   <p class="sub">建议使用已有训练与建卡入口，阅读按当前词条匹配现有读物，对话为模块入口；提交前由原有功能重新校验，未自动改变掌握度或复习计划。</p>
   </section>
   <div class="profile-tabs" role="group" aria-label="档案视图"><button class="quiet" :aria-pressed="tab==='knowledge'" @click="tab='knowledge'">个人义项与搭配</button><button class="quiet" :aria-pressed="tab==='evidence'" @click="tab='evidence'">学习证据</button><button class="quiet" :aria-pressed="tab==='lifecycle'" @click="tab='lifecycle'">习得轨迹</button></div>
   <template v-if="tab==='knowledge'">
