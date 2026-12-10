@@ -2,6 +2,7 @@ import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,mergeRetentionFailures,type RetentionHit,type Retest,type RetentionMember,type RetentionFailure,jointReviewCandidates,dailyJointReviewBudget} from './reading-plan-retention-rules';
 import {dayWindow} from './breadth-learning';
+import {observationWindowsSql} from './breadth-retention-observation';
 import {jointReviewPolicy,type ReviewDay} from './joint-review-budget';
 export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new Date()){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw new BadRequestException('无效阅读计划标识');
@@ -92,12 +93,18 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
   const excluded=pendingIds.length?Prisma.sql`AND w.id NOT IN (${Prisma.join(pendingIds)})`:Prisma.empty;
   const {date,start}=dayWindow(now);
   const targetScope=resumeIds===undefined?Prisma.empty:resumeIds.length?Prisma.sql`AND w.id IN (${Prisma.join(resumeIds)})`:Prisma.sql`AND false`;
-  const [ordinary,reviewed,history]=await Promise.all([tx.$queryRaw<{id:string}[]>(Prisma.sql`
-   SELECT w.id FROM "Word" w LEFT JOIN "ReviewSchedule" s ON s."wordId"=w.id
+  const [ordinary,reviewed,history]=await Promise.all([tx.$queryRaw<{id:string;observationDays:number|null;observationEnd:Date|null}[]>(Prisma.sql`
+   ${observationWindowsSql(now)}, gaps AS (
+    SELECT DISTINCT ON (v."wordId") v."wordId",v.days,v."endAt" FROM windows v
+    WHERE v."startAt"<=${now}::timestamp AND v."endAt">${now}::timestamp
+     AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."startAt" AND a."createdAt"<=${now}::timestamp)
+    ORDER BY v."wordId",v."endAt",v.days
+   )
+   SELECT w.id,g.days AS "observationDays",g."endAt" AS "observationEnd" FROM "Word" w LEFT JOIN "ReviewSchedule" s ON s."wordId"=w.id LEFT JOIN gaps g ON g."wordId"=w.id
    WHERE w.mastery <> 'NEW' AND w.meaning ~ '[^[:space:]]'
     AND (s."dueAt" IS NULL OR s."dueAt"<=${now}::timestamp) ${excluded} ${targetScope}
     AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=w.id AND a.kind='review' AND a."createdAt">=${start}::timestamp AND a."createdAt"<=${now}::timestamp)
-   ORDER BY s."dueAt" ASC NULLS LAST,w.id ASC LIMIT 10
+   ORDER BY g."endAt" ASC NULLS LAST,s."dueAt" ASC NULLS LAST,w.id ASC LIMIT 10
   `),tx.$queryRaw<{count:number}[]>(Prisma.sql`
    SELECT COUNT(DISTINCT "wordId")::int AS count FROM "PracticeAttempt"
    WHERE kind='review' AND "createdAt">=${start}::timestamp AND "createdAt"<=${now}::timestamp
@@ -112,6 +119,6 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
   `)]);
   const policy=jointReviewPolicy(history);
   const reviewBudget={date,...dailyJointReviewBudget(reviewed[0]?.count??0,policy.goal),policy};
-  return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:summary,reviewBudget,jointReview:jointReviewCandidates(resumeIds===undefined?knownEligible:knownEligible.filter(id=>resumeIds.includes(id)),ordinary.map(w=>w.id))};
+  return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:summary,reviewBudget,observationCandidates:ordinary.flatMap(w=>w.observationDays!==null&&w.observationEnd?[{id:w.id,days:w.observationDays,end:w.observationEnd.toISOString()}]:[]),jointReview:jointReviewCandidates(resumeIds===undefined?knownEligible:knownEligible.filter(id=>resumeIds.includes(id)),ordinary.map(w=>w.id))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }

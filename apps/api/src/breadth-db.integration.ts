@@ -79,6 +79,18 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  assert.equal(history.history[0].retentionAvailable,true);
  const seven=new Date(eventAt.getTime()+7*86400000),eight=new Date(eventAt.getTime()+8*86400000);
  const retentionAt=new Date(eight.getTime()+2),breadthRetentionBefore=await readBreadthRetention(db,retentionAt);
+ const coverageWord=await db.word.findUniqueOrThrow({where:{id:tracked.id},select:{mastery:true,meaning:true}});
+ const coverageSchedule=await db.reviewSchedule.findUnique({where:{wordId:tracked.id}});
+ // This fixture temporarily makes the promoted word an eligible ordinary review.
+ await db.word.update({where:{id:tracked.id},data:{mastery:'PASSIVE',meaning:'每个'}});
+ await db.reviewSchedule.deleteMany({where:{wordId:tracked.id}});
+ try{
+  const coverage=await readGlobalReadingReinforcement(db,retentionAt,[tracked.id]);
+  assert.deepEqual(coverage.jointReview.regular,[tracked.id]);assert.equal(coverage.observationCandidates[0]?.id,tracked.id);assert.equal(coverage.observationCandidates[0]?.days,7);
+ }finally{
+  await db.word.update({where:{id:tracked.id},data:coverageWord});
+  if(coverageSchedule)await db.reviewSchedule.create({data:coverageSchedule});
+ }
  const lateIds=[randomUUID(),randomUUID()];
  await db.practiceAttempt.createMany({data:[{id:lateIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:seven},{id:lateIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(seven.getTime()+1)}]});
  try{
@@ -122,7 +134,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
    assert.equal(archivedProgress.closed,true);assert.equal(archivedProgress.reviews.length,0);assert.equal(archivedProgress.asOf,new Date(eight.getTime()-1).toISOString());
    await assert.rejects(()=>readJointLearningProgress(db,eight.toISOString(),JSON.stringify([tracked.id]),new Date(eight.getTime()+2),eight.toISOString()),/无效计划截止时间/);
    await assert.rejects(()=>readJointLearningProgress(db,eight.toISOString(),JSON.stringify([tracked.id,tracked.id]),new Date(eight.getTime()+2)),/无效复习范围/);
-   assert.ok(!after.jointReview.reinforcement.includes(tracked.id));assert.ok(!after.jointReview.regular.includes(tracked.id));
+   assert.ok(!after.jointReview.reinforcement.includes(tracked.id));assert.ok(!after.jointReview.regular.includes(tracked.id));assert.ok(!after.observationCandidates.some(w=>w.id===tracked.id));
    const restricted=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2),[tracked.id,knownWordId]);assert.ok([...restricted.jointReview.reinforcement,...restricted.jointReview.regular].every(id=>id===knownWordId));
    const emptyScope=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2),[]);assert.deepEqual(emptyScope.jointReview,{reinforcement:[],regular:[]});
   }finally{await db.practiceAttempt.deleteMany({where:{id:{in:budgetIds}}})}

@@ -14,7 +14,7 @@ import {useRouter} from 'vue-router';
 const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean;sprintTargets?:Record<number,number>}>(),{blocked:false});
 const router=useRouter();
 const panel=ref<HTMLDetailsElement|null>(null);
-type Summary={jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number;policy?:{mode:'baseline'|'focus'|'balanced'|'steady';activeDays:number;tested:number;correct:number;rate:number|null;median:number|null}};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
+type Summary={observationCandidates?:{id:string;days:number;end:string}[];jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number;policy?:{mode:'baseline'|'focus'|'balanced'|'steady';activeDays:number;tested:number;correct:number;rate:number|null;median:number|null}};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
 const data=ref<Summary|null>(null),loading=ref(false),error=ref('');let epoch=0;
 const pace=ref(reviewPace([],Date.now())),timingUnavailable=ref(false);
 const reviewGoal=ref<ReviewGoal>('auto'),goalError=ref('');
@@ -30,6 +30,7 @@ function goalStorage(e:StorageEvent){if(e.key===null||e.key===REVIEW_GOAL_KEY)re
 const budget=computed(()=>data.value?.reviewBudget?effectiveReviewBudget(data.value.reviewBudget,reviewGoal.value):null);
 function refreshPace(){try{pace.value=reviewPace(readReviewTiming(localStorage),Date.now());timingUnavailable.value=false}catch{pace.value=reviewPace([],Date.now());timingUnavailable.value=true}}
 const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,budget.value?.left??0,pace.value.seconds):null);
+const jointObservationCount=computed(()=>{const ids=new Set(data.value?.observationCandidates?.map(w=>w.id)??[]);return joint.value?.ids.filter(id=>ids.has(id)).length??0});
 const snapshot=ref<JointSnapshot|null>(null),progress=ref<JointProgress|null>(null),progressBusy=ref(false),progressError=ref('');
 const observed=ref<ReturnType<typeof summarizeJointProgress>|null>(null);
 let progressEpoch=0,resumeEpoch=0,planEpoch=0,snapshotRaw:string|null=null;
@@ -202,11 +203,12 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
    </section>
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>
+    <p v-if="jointObservationCount" class="sub">含 {{jointObservationCount}} 个即将失去延迟回忆观察机会的到期词，优先填补开放窗口；与常规复习共享原有配额。</p>
     <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.measured?'（本机实测样本与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>
     <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>
     <p v-if="joint.unusedReviewMinutes>0" class="sub">余下约 {{joint.unusedReviewMinutes.toFixed(1)}} 分钟可用于阅读。每次点击重新核对候选；这是本次建议分配，实际复习时间和新词数量以学习记录为准。</p>
     <p class="sub">近7天本机 {{pace.samples}} 个不同词条有效计时样本，累计 {{pace.minutes}} 分钟。{{timingUnavailable?'本机样本暂不可读取。':pace.measured?'使用较慢四分位耗时加20%缓冲。':'至少10个不同词且累计120秒后使用个人估计。'}}计时仅覆盖词卡作答前台活动，实际总用时仍可能更长。</p>
-    <p class="sub">常规复习覆盖全部个人词库的已认识词；风险词冷却期间暂缓进入本联合批次。独立速览、普通复习和补强仍可使用。</p>
+    <p class="sub">常规复习覆盖全部个人词库的已认识词，优先开放且尚未观察的延迟回忆窗口；其余按到期顺序安排。风险词冷却期间暂缓进入本联合批次。独立速览、普通复习和补强仍可使用。</p>
    </section>
    <p class="sub">最近 {{data.scope.scanned}} / {{data.scope.total}} 份归档 · {{data.scope.supported}} 份有完整证据 · {{data.scope.cohort}} 个不同词条。<template v-if="data.scope.legacy"> {{data.scope.legacy}} 份旧归档缺完整证据。</template></p>
    <template v-if="data.scope.supported">
