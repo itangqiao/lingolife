@@ -1,3 +1,4 @@
+import {parseMediaMetadata} from './studio-media-metadata';
 import {safeIllustrationPath} from './studio-reading-illustrations';
 import {readSeriesCanonAudit} from './studio-series-canon';
 import {readStudioRoadmap} from './studio-roadmap';
@@ -31,7 +32,7 @@ import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
-import { buildMediaCatalog, scanStoryMedia, verifyStoryMediaFile } from './studio-media';
+import { buildMediaCatalog, scanStoryMedia, verifyStoryMediaFile, safeMediaPath, mediaKind } from './studio-media';
 import { trainingCatalog } from './studio-training';
 import { studioSearch } from './studio-search';
 import { studioQuality } from './studio-quality';
@@ -112,7 +113,22 @@ export class StoryCmsController{
    this.db.storyRevision.findMany({orderBy:{id:'asc'},take:5001,select:{id:true,chapterId:true,version:true,title:true,publishedAt:true,payload:true,chapter:{select:{level:true}}}}),
    this.db.studioReadingPublication.findMany({orderBy:{documentId:'asc'},take:5001,select:{documentId:true,level:true,candidate:true,document:{select:{name:true}}}})
   ]);
-  return buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000,readings.slice(0,5000),readings.length<=5000);
+  const catalog=buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000,readings.slice(0,5000),readings.length<=5000);
+  const metadata=await this.db.studioMediaMetadata.findMany({where:{path:{in:catalog.items.filter(r=>r.id.startsWith('file:')).map(r=>r.locator)}}});
+  const byPath=new Map(metadata.map(m=>[m.path,m]));
+  return {...catalog,items:catalog.items.map(r=>({...r,metadata:r.id.startsWith('file:')?byPath.get(r.locator):undefined}))};
+ }
+ @Post('media/metadata') async saveMediaMetadata(@Body() raw:unknown){
+  let input:ReturnType<typeof parseMediaMetadata>;
+  try{input=parseMediaMetadata(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'素材元数据无效')}
+  const {path,tags,note,version}=input;
+  if(!safeMediaPath(path)||!await verifyStoryMediaFile(path,mediaKind(path)))throw new BadRequestException('素材文件不可用');
+  if(version===0){
+   try{return await this.db.studioMediaMetadata.create({data:{path,tags,note}})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new ConflictException('素材标签已更新，请刷新');throw e}
+  }
+  const changed=await this.db.studioMediaMetadata.updateMany({where:{path,version},data:{tags,note,version:{increment:1}}});
+  if(!changed.count)throw new ConflictException('素材标签已更新，请刷新');
+  return {path,tags,note,version:version+1};
  }
  @Get('quality/overview') async qualityOverview(){return studioQuality(this.db)}
  @Get('relations') relations(@Query('q') q:unknown){return studioRelations(this.db,q)}
