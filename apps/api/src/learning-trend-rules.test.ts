@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fillLearningTrend,summarizeLearningTrend,summarizeTimedActivity} from './learning-trend-rules';
+import {fillLearningTrend,summarizeLearningTrend,summarizeTimedActivity,summarizeLearningWeeks} from './learning-trend-rules';
 test('fills complete calendar days including inactive days and excludes today',()=>{
  const rows=fillLearningTrend('2026-12-10',3,[{date:'2026-12-08',processed:12,promoted:8,reviewed:4,correct:3},{date:'2026-12-10',processed:99,promoted:99,reviewed:99,correct:99}]);
  assert.deepEqual(rows.map(r=>r.date),['2026-12-07','2026-12-08','2026-12-09']);
@@ -35,4 +35,12 @@ test('annual window spans 365 complete days without losing or duplicating dated 
  assert.equal(summarizeLearningTrend(rows).recallRate,50);
  assert.equal(summarizeLearningTrend(rows.slice(-90)).promoted,4);
  assert.equal(summarizeLearningTrend(rows).activeDays,2);
+});
+
+test('weekly windows isolate actual first recalls and timed evidence at both boundaries',()=>{
+ const rows=fillLearningTrend('2026-12-10',14,[{date:'2026-12-02',processed:3,promoted:2,reviewed:3,correct:2},{date:'2026-12-03',processed:4,promoted:3,reviewed:2,correct:1}]);
+ const timed=(date:string,kind:'breadth'|'review',milliseconds:number)=>({date,kind,events:2,timed:1,milliseconds,successes:1});
+ const r=summarizeLearningWeeks(rows,[timed('2026-11-25','breadth',99000),timed('2026-12-02','review',12000),timed('2026-12-03','breadth',24000),timed('2026-12-10','review',99000)]);
+ assert.equal(r.previous.start,'2026-11-26');assert.equal(r.previous.end,'2026-12-02');assert.equal(r.recent.start,'2026-12-03');assert.equal(r.recent.end,'2026-12-09');
+ assert.equal(r.previous.recallRate,66.7);assert.equal(r.recent.recallRate,50);assert.equal(r.previous.timing.review.milliseconds,12000);assert.equal(r.recent.timing.breadth.milliseconds,24000);assert.equal(r.recent.timing.review.activeMinutes,null);assert.equal(r.previous.timing.breadth.coverage,null);
 });

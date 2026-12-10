@@ -176,6 +176,7 @@ export class AppController {
   @Post('vocabulary/active-timing') async activeTiming(@Body() raw:unknown){return syncActiveSamples(this.db,raw);}
   @Get('vocabulary/reading/breadth-retention') async breadthRetention(){return readBreadthRetention(this.db);}
   @Get('vocabulary/reading/learning-trend') async learningTrend(){return readLearningTrend(this.db);}
+  @Get('vocabulary/reading/weekly-review') async weeklyLearningReview(){const data=await readLearningTrend(this.db,new Date(),14);return {asOf:data.asOf,through:data.through,...data.weeks};}
   @Get('vocabulary/reading/joint-plan') async jointPlan(){return readServerJointPlan(this.db);}
   @Post('vocabulary/reading/joint-plan') async saveJointPlan(@Body() raw:unknown){return mutateServerJointPlan(this.db,raw);}
   @Get('vocabulary/reading/joint-plan/comparison') async jointPlanComparison(){return readJointPlanComparison(this.db);}

@@ -24,3 +24,12 @@ export function summarizeTimedActivity(rows:readonly TimingCounts[]){
   eventsPerHour:sufficient?Math.round(counts.timed*36000000/counts.milliseconds)/10:null,
   successesPerHour:sufficient?Math.round(counts.successes*36000000/counts.milliseconds)/10:null};
 }
+
+export function summarizeLearningWindow(rows:readonly LearningTrendDay[],timing:readonly (TimingCounts&{date:string;kind:'breadth'|'review'})[]){
+ const start=rows[0]?.date??null,end=rows.at(-1)?.date??null;
+ const selected=start&&end?timing.filter(r=>r.date>=start&&r.date<=end):[];
+ return {start,end,...summarizeLearningTrend(rows),timing:{breadth:summarizeTimedActivity(selected.filter(r=>r.kind==='breadth')),review:summarizeTimedActivity(selected.filter(r=>r.kind==='review'))}};
+}
+export function summarizeLearningWeeks(rows:readonly LearningTrendDay[],timing:readonly (TimingCounts&{date:string;kind:'breadth'|'review'})[]){
+ return {recent:summarizeLearningWindow(rows.slice(-7),timing),previous:summarizeLearningWindow(rows.slice(-14,-7),timing)};
+}

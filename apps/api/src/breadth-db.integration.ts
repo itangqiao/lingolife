@@ -132,6 +132,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
    assert.equal(timedTrend.periods[0].timing.review.successes,trendAfter.periods[0].timing.review.successes);
    assert.equal(timedTrend.periods[0].timing.review.events,trendBefore.periods[0].timing.review.events+2);
    assert.equal(timedTrend.periods[3].timing.review.milliseconds,trendAfter.periods[3].timing.review.milliseconds+12000);
+   const weeklyTrend=await readLearningTrend(db,trendAt,14);assert.equal(weeklyTrend.rows.length,14);assert.deepEqual(weeklyTrend.weeks,timedTrend.weeks);assert.equal(weeklyTrend.weeks.recent.reviewed,timedTrend.periods[0].reviewed);
    const jointProgress=await readJointLearningProgress(db,new Date(eight.getTime()-1).toISOString(),JSON.stringify([tracked.id,knownWordId]),new Date(eight.getTime()+2));
    assert.equal(jointProgress.reviews.length,1);assert.equal(jointProgress.reviews[0].id,budgetIds[0]);assert.equal(jointProgress.reviews[0].correct,false);assert.equal(jointProgress.reviews[0].activeMillis,12000);
    const archivedProgress=await readJointLearningProgress(db,new Date(eight.getTime()-2).toISOString(),JSON.stringify([tracked.id]),new Date(eight.getTime()+2),new Date(eight.getTime()-1).toISOString());
