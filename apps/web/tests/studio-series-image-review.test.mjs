@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {applySeriesImageBatch,candidateImageSourceKey} from '../src/studio-series-image-review.ts';
+const time='2026-12-10T00:00:00.000Z';
+const raw={format:1,mode:'reading',level:'A2',title:'Market',paragraphs:['Alex went to the market in the morning. He bought fresh fruit and talked to a friend who worked near the shop.','After lunch he walked home along the river and decided to cook dinner for his family.'],vocabulary:[{text:'market',meaning:'市场'}],mainIdea:'A day at the market',questions:[{prompt:'Where did Alex go?',options:['Market','School'],answer:0,explanation:'He went to the market.'},{prompt:'When did he walk home?',options:['After lunch','Before breakfast'],answer:0,explanation:'After lunch.'}],extra:'preserved'};
+const asset={id:'batch-asset:a',sessionId:'batch-session:a',turnIndex:1,mode:'reading',level:'A2',title:'Market',content:JSON.stringify(raw),updatedAt:time};
+const lib={version:1,sessions:[],assets:[asset]};
+const review={id:'a',sourceKey:candidateImageSourceKey(asset),expectedContent:asset.content,image:{paragraph:1,src:'/media/story/market.webp',alt:'Alex at the market',caption:''}};
+test('batch applies to exact candidate, preserves original fields, and rejects stale evidence',()=>{const result=applySeriesImageBatch(lib,[review],time);assert.deepEqual(JSON.parse(result.assets[0].content),{...raw,illustrations:[review.image]});assert.equal(lib.assets[0].content,asset.content);assert.throws(()=>applySeriesImageBatch(result,[review],time));assert.throws(()=>applySeriesImageBatch(lib,[{...review,expectedContent:'stale'}],time));});
+test('batch is all or nothing on slot conflict or invalid image',()=>{assert.throws(()=>applySeriesImageBatch(lib,[review,{...review,image:{...review.image,src:'/media/story/other.webp'}}],time));assert.throws(()=>applySeriesImageBatch(lib,[review,{...review,id:'missing'}],time));assert.equal(lib.assets[0].content,asset.content)});

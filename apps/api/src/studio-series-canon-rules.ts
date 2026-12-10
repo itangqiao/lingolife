@@ -35,7 +35,7 @@ export function auditSeriesCanon(canon:SeriesCanon|null,chapters:readonly CanonC
   const original=c.original,published=c.published,selected=published?published.paragraphs:original;
   const changed=original&&published?.paragraphs?body(original)!==body(published.paragraphs):null;
   const upstream=[...revised];if(changed)revised.push(c.ordinal+1);
-  return {id:c.id,ordinal:c.ordinal,title:c.title,status:c.status,documentId:published?.documentId??null,source:published?(selected?'published':'unavailable'):(selected?'original':'unavailable'),bodyChanged:changed,upstreamRevisions:upstream,images:selected?(published?published.images??[]:c.originalImages??[]):[],imageBriefs:selected?.length?Array.from({length:selected.length+1},(_,slot)=>({slot,...buildSeriesImageBrief(canon,c.title,selected,slot)})):[],characters:selected?(canon?.characters??[]).map(c=>({name:c.name,mentions:countName(selected,c.name)})):[]};
+  return {id:c.id,ordinal:c.ordinal,title:c.title,status:c.status,documentId:published?.documentId??null,source:published?(selected?'published':'unavailable'):(selected?'original':'unavailable'),bodyChanged:changed,upstreamRevisions:upstream,sourceKey:selected?JSON.stringify([selected,published?published.images??[]:c.originalImages??[]]):null,images:selected?(published?published.images??[]:c.originalImages??[]):[],imageBriefs:selected?.length?Array.from({length:selected.length+1},(_,slot)=>({slot,...buildSeriesImageBrief(canon,c.title,selected,slot)})):[],characters:selected?(canon?.characters??[]).map(c=>({name:c.name,mentions:countName(selected,c.name)})):[]};
  });
 }
 export type CanonAuditRow=ReturnType<typeof auditSeriesCanon>[number];
