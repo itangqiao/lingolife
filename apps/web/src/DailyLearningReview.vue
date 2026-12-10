@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import {useRoute} from 'vue-router';
+import WeeklyLearningReview from './WeeklyLearningReview.vue';
+import type {WeeklyPlan} from './weekly-review';
 import {dailyReview,type DailyActivity,type DailySnapshot,type DailyReading,type DailyBudget} from './daily-review';
 import {readTiming,TIMING_PREFIX,type TimingSample} from './breadth-timing';
-const props=defineProps<{activity:DailyActivity[];snapshots:DailySnapshot[];reading:DailyReading[]|null;budget:DailyBudget;revision:number;stale:boolean}>();
+const props=defineProps<{activity:DailyActivity[];snapshots:DailySnapshot[];reading:DailyReading[]|null;budget:DailyBudget&WeeklyPlan;revision:number;stale:boolean}>();
 const route=useRoute(),region=ref<HTMLElement|null>(null);
 const selected=ref(props.budget.date),timing=ref<TimingSample[]|null>(null),now=ref(Date.now());
 const dates=computed(()=>[...new Set(props.activity.map(a=>a.date).concat(props.budget.date))].sort().reverse());
@@ -27,6 +29,7 @@ const signed=(v:number)=>v>0?'+'+v:v.toString();
  <div class="review-group"><div class="review-heading"><h4>阅读表现</h4><RouterLink :to="{name:'reading'}">进入阅读 →</RouterLink></div><p v-if="review.reading===null" class="sub">阅读数据未成功读取。</p><p v-else-if="!review.reading.length" class="sub">现有阅读样本中当天暂无完成记录。</p><template v-else><p>有效完成 {{review.readingAttempts}} 次</p><div v-for="r in review.reading" :key="r.level" class="review-reading"><strong>{{r.level}}</strong><span>{{r.attempts}} 次</span><span>{{r.wpm}} WPM</span><span>正确率 {{r.accuracy}}%</span><span>每百词查词 {{r.lookupPer100}}</span></div></template><p class="sub">按等级分别展示最近最多 200 条有效完成训练的服务端分日统计，历史样本可能不完整；不跨等级合并速度或正确率。</p></div>
  <div v-if="review.budget" class="review-group"><div class="review-heading"><h4>当前学习计划</h4><RouterLink :to="{name:'progress',hash:'#learning-roadmap'}">动态学习路线 →</RouterLink></div><div class="review-line"><strong>{{review.budget.processed}} / {{review.budget.budget}} 词条</strong><span>剩余建议 {{review.budget.left}}</span></div><progress :value="Math.min(review.budget.processed,review.budget.budget)" :max="Math.max(1,review.budget.budget)" aria-label="当前每日建议预算"></progress><div class="review-line"><RouterLink :to="{name:'breadth'}">到期可复现 {{review.budget.due}} →</RouterLink><RouterLink :to="{name:'words',query:{mastery:'NEW',readiness:'missing'}}">待补释义 {{review.budget.missing}} →</RouterLink></div><p class="sub">当前预算为查询时的建议；历史预算没有独立存档，复盘过去日期只展示实际学习成果。</p></div>
  <p v-else class="sub">历史日期仅展示实际学习成果，历史预算未存档。</p>
+ <WeeklyLearningReview :plan="budget" :activity="activity" :reading="reading" :timing="timing" :stale="stale"/>
 </section>
 </template>
 <style scoped>
