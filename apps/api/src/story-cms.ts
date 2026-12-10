@@ -1,3 +1,4 @@
+import {readNextPlan} from './studio-next-plan';
 import {readProductionEfficiency} from './studio-production-efficiency';
 import {readStudioLibraryCoverage} from './studio-library-coverage';
 import {readStudioTopicInsights} from './studio-topic-insights';
@@ -169,6 +170,7 @@ export class StoryCmsController{
  @Get('exercise/:assetId/revisions') async exerciseRevisions(@Param('assetId') assetId:string){return exerciseRevisions(this.db,assetId)}
  @Post('exercise/revisions') async saveExercise(@Body() raw:unknown){return saveExerciseRevision(this.db,raw)}
  @Post('exercise/:assetId/publish') async publishExercise(@Param('assetId') assetId:string,@Body() raw:unknown){return publishExerciseRevision(this.db,assetId,raw)}
+ @Get('reading/next-plan') async nextPlan(@Query('bankId') bankId:string,@Query('level') level:string,@Query('provider') provider:string,@Query('cap') cap:string,@Query('requested') requested:string){return readNextPlan(this.db,bankId,level,provider,cap,requested)}
  @Get('reading/production-efficiency') async productionEfficiency(){return readProductionEfficiency(this.db)}
  @Get('batch-plans') async batchPlans(){return listBatchPlans(this.db)}
  @Get('batch-plans/:id') async batchPlan(@Param('id') id:string){return getBatchPlan(this.db,id)}
