@@ -16,7 +16,7 @@ const reviewGoal=ref<ReviewGoal>('auto'),goalError=ref('');
 function readGoal(){try{reviewGoal.value=decodeReviewGoal(localStorage.getItem(REVIEW_GOAL_KEY));goalError.value=''}catch{reviewGoal.value='auto';goalError.value='本机策略设置不可读取，采用自动配额。'}}
 function changeGoal(e:Event){
  const select=e.target as HTMLSelectElement;
- if(props.blocked||loading.value||progressBusy.value){select.value=String(reviewGoal.value);return}
+ if(props.blocked||loading.value||progressBusy.value||resuming.value){select.value=String(reviewGoal.value);return}
  const goal=decodeReviewGoal(select.value);
  try{if(goal==='auto')localStorage.removeItem(REVIEW_GOAL_KEY);else localStorage.setItem(REVIEW_GOAL_KEY,String(goal));reviewGoal.value=goal;goalError.value=''}
  catch{select.value=String(reviewGoal.value);goalError.value='本机策略设置保存失败，请重试。'}
@@ -27,13 +27,13 @@ function refreshPace(){try{pace.value=reviewPace(readReviewTiming(localStorage),
 const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,budget.value?.left??0,pace.value.seconds):null);
 const snapshot=ref<JointSnapshot|null>(null),progress=ref<JointProgress|null>(null),progressBusy=ref(false),progressError=ref('');
 const observed=ref<ReturnType<typeof summarizeJointProgress>|null>(null);
-let progressEpoch=0,snapshotRaw:string|null=null,snapshotReadable=false;
-const resuming=ref(false);
+let progressEpoch=0,resumeEpoch=0,snapshotRaw:string|null=null;
+const snapshotReadable=ref(false),resuming=ref(false);
 function readSnapshot(){
- progressEpoch++;progressBusy.value=false;resuming.value=false;progress.value=null;observed.value=null;
- try{snapshotRaw=localStorage.getItem(JOINT_PLAN_KEY);snapshot.value=decodeJointSnapshot(snapshotRaw);snapshotReadable=true;progressError.value=''}catch{snapshotReadable=false;snapshot.value=null;progressError.value='本机联合计划无法读取，原记录保留。'}
+ progressEpoch++;resumeEpoch++;progressBusy.value=false;resuming.value=false;progress.value=null;observed.value=null;
+ try{snapshotRaw=localStorage.getItem(JOINT_PLAN_KEY);snapshot.value=decodeJointSnapshot(snapshotRaw);snapshotReadable.value=true;progressError.value=''}catch{snapshotReadable.value=false;snapshot.value=null;progressError.value='本机联合计划无法读取，原记录保留。'}
 }
-function snapshotUnchanged(raw:string|null){try{return snapshotReadable&&sameSnapshotRaw(raw,localStorage.getItem(JOINT_PLAN_KEY))}catch{return false}}
+function snapshotUnchanged(raw:string|null){try{return snapshotReadable.value&&sameSnapshotRaw(raw,localStorage.getItem(JOINT_PLAN_KEY))}catch{return false}}
 function planStorage(e:StorageEvent){if(props.sprintTargets&&(e.key===null||e.key===JOINT_PLAN_KEY)){readSnapshot();void refreshProgress()}}
 async function refreshProgress(){
  const saved=snapshot.value,raw=snapshotRaw;if(!saved||progressBusy.value)return null;
@@ -58,18 +58,18 @@ async function resumeSaved(){
  const saved=snapshot.value,raw=snapshotRaw;
  if(!saved||props.blocked||loading.value||progressBusy.value||resuming.value)return;
  if(!snapshotUnchanged(raw)){readSnapshot();return}
- resuming.value=true;progressError.value='';
+ const operation=++resumeEpoch;resuming.value=true;progressError.value='';
  try{
-  const current=await refreshProgress();if(!current||current.closed||props.blocked||!snapshotUnchanged(raw))return;
+  const current=await refreshProgress();if(operation!==resumeEpoch||!current||current.closed||props.blocked||!snapshotUnchanged(raw))return;
   const remaining=observed.value?.remaining??[];if(!remaining.length)return;
   const token=progressEpoch,q=new URLSearchParams({resumeIds:JSON.stringify(remaining)});
   const response=await fetch('/api/vocabulary/reading/reinforcement?'+q);if(!response.ok)throw Error('无法重新核验原计划复习词');
   const latest=await response.json() as Summary;
-  if(token!==progressEpoch||props.blocked||!snapshotUnchanged(raw)||!latest.jointReview||!latest.reviewBudget)return;
+  if(operation!==resumeEpoch||token!==progressEpoch||props.blocked||!snapshotUnchanged(raw)||!latest.jointReview||!latest.reviewBudget)return;
   readGoal();const result=resumeJointReview(saved,current,{asOf:latest.asOf,jointReview:latest.jointReview},effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left);
   if(result.ids.length){await router.push({name:'practice',query:{reviewWords:result.ids}});return}
   progressError.value=result.closed?'该学习日已结束，请保存新计划。':result.budgetDeferred?'今日推荐复习额度已用完。':'剩余词暂不符合当前复习资格（冷却、排程或词条变化），原计划保留。';
- }catch(e){if(snapshotUnchanged(raw))progressError.value=e instanceof Error?e.message:'续学失败'}finally{resuming.value=false}
+ }catch(e){if(operation===resumeEpoch&&snapshotUnchanged(raw))progressError.value=e instanceof Error?e.message:'续学失败'}finally{if(operation===resumeEpoch)resuming.value=false}
 }
 const recommendedBatch=computed(()=>data.value?.reinforcement.batch.slice(0,budget.value?.left??0)??[]);
 async function load(){
@@ -80,20 +80,20 @@ async function load(){
  finally{if(token===epoch)loading.value=false}
 }
 async function startJoint(){
- if(props.blocked||loading.value||props.minutes===undefined)return;
+ if(props.blocked||loading.value||progressBusy.value||resuming.value||props.minutes===undefined)return;
  const latest=await load();if(!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined)return;
  const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,pace.value.seconds);
  if(plan.ids.length)await router.push({name:'practice',query:{reviewWords:plan.ids}});
 }
 async function start(){
- if(props.blocked||loading.value)return;
+ if(props.blocked||loading.value||progressBusy.value||resuming.value)return;
  const latest=await load();
  if(!latest||props.blocked||!latest.reviewBudget)return;
  const ids=latest.reinforcement.batch.slice(0,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left);
  if(ids.length)await router.push({name:'practice',query:{reviewWords:ids}});
 }
 function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open){void load();if(props.sprintTargets){readSnapshot();void refreshProgress()}}}
-onBeforeUnmount(()=>{epoch++;progressEpoch++;window.removeEventListener('storage',goalStorage);window.removeEventListener('storage',planStorage)});
+onBeforeUnmount(()=>{epoch++;progressEpoch++;resumeEpoch++;window.removeEventListener('storage',goalStorage);window.removeEventListener('storage',planStorage)});
 </script>
 <template>
  <details class="global-reinforcement" @toggle="toggle">
@@ -102,7 +102,7 @@ onBeforeUnmount(()=>{epoch++;progressEpoch++;window.removeEventListener('storage
   <div v-if="loading" class="reinforcement-skeleton" role="status" aria-label="正在核对补强任务"><span></span><span></span></div>
   <p v-if="error" class="sub" role="alert">{{error}}</p>
   <template v-if="data&&!loading">
-   <div v-if="budget&&data.reviewBudget" class="row"><label>每日建议复习量 <select :value="String(reviewGoal)" :disabled="blocked||loading||progressBusy" @change="changeGoal"><option value="auto">自动（{{data.reviewBudget.goal}}词）</option><option v-for="goal in reviewGoals" :key="goal" :value="String(goal)">{{goal}}词/天</option></select></label></div>
+   <div v-if="budget&&data.reviewBudget" class="row"><label>每日建议复习量 <select :value="String(reviewGoal)" :disabled="blocked||loading||progressBusy||resuming" @change="changeGoal"><option value="auto">自动（{{data.reviewBudget.goal}}词）</option><option v-for="goal in reviewGoals" :key="goal" :value="String(goal)">{{goal}}词/天</option></select></label></div>
    <p v-if="goalError" class="sub" role="alert">{{goalError}}</p>
    <p v-if="budget" class="sub">{{budget.date}} · 今日已复习 {{budget.processed}} / {{budget.goal}} 个不同词条 · 推荐剩余 {{budget.left}} 词。各入口实际 review 记录合计，重复作答按词去重。设置仅保存在本浏览器；已保存计划和新词预算保持原样。</p>
    <p v-if="data.reviewBudget?.policy" class="sub">近7个完整学习日：{{data.reviewBudget.policy.activeDays}} 个活跃日 · 首次回忆 {{data.reviewBudget.policy.tested}} 次<template v-if="data.reviewBudget.policy.rate!==null"> · 自评成功率 {{data.reviewBudget.policy.rate}}%</template>。{{data.reviewBudget.policy.mode==='baseline'?'至少3个活跃日且30次回忆后启用个人配额。':data.reviewBudget.policy.mode==='focus'?'降低单日复习负担，集中巩固。':data.reviewBudget.policy.mode==='balanced'?'按近期学习量稳步安排。':'按近期学习量安排，最多30词。'}}<template v-if="reviewGoal!=='auto'"> 当前使用手动配额；自动建议 {{data.reviewBudget.goal}} 词。</template> 新词预算保持独立。</p>
@@ -127,7 +127,7 @@ onBeforeUnmount(()=>{epoch++;progressEpoch++;window.removeEventListener('storage
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>
     <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.measured?'（本机实测样本与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>
-    <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>
+    <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading||progressBusy||resuming" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>
     <p v-if="joint.unusedReviewMinutes>0" class="sub">余下约 {{joint.unusedReviewMinutes.toFixed(1)}} 分钟可用于阅读。每次点击重新核对候选；这是本次建议分配，实际复习时间和新词数量以学习记录为准。</p>
     <p class="sub">近7天本机 {{pace.samples}} 个不同词条有效计时样本，累计 {{pace.minutes}} 分钟。{{timingUnavailable?'本机样本暂不可读取。':pace.measured?'使用较慢四分位耗时加20%缓冲。':'至少10个不同词且累计120秒后使用个人估计。'}}计时仅覆盖词卡作答前台活动，实际总用时仍可能更长。</p>
     <p class="sub">常规复习覆盖全部个人词库的已认识词；风险词冷却期间暂缓进入本联合批次。独立速览、普通复习和补强仍可使用。</p>
@@ -136,7 +136,7 @@ onBeforeUnmount(()=>{epoch++;progressEpoch++;window.removeEventListener('storage
    <template v-if="data.scope.supported">
     <div class="metrics"><div><span>可复习</span><b>{{data.reinforcement.eligible}}</b></div><div><span>间隔或冷却</span><b>{{data.reinforcement.waitingInterval+data.reinforcement.reviewedToday+data.reinforcement.reviewCooldown}}</b></div><div><span>复测成功</span><b>{{data.reinforcement.confirmed}}</b></div></div>
     <p v-if="data.reinforcement.needsMeaning||data.reinforcement.missing" class="sub">待补释义 {{data.reinforcement.needsMeaning}} · 已不存在 {{data.reinforcement.missing}}</p>
-    <button v-if="recommendedBatch.length" type="button" :disabled="blocked||loading" @click="start">开始补强 {{recommendedBatch.length}} 词</button>
+    <button v-if="recommendedBatch.length" type="button" :disabled="blocked||loading||progressBusy||resuming" @click="start">开始补强 {{recommendedBatch.length}} 词</button>
     <p v-else-if="data.reinforcement.batch.length&&budget&&!budget.left" class="sub">剩余待补强词可在下一学习日继续。</p>
     <p v-else-if="data.reinforcement.nextBatchAt" class="sub">下一词可复习：{{new Date(data.reinforcement.nextBatchAt).toLocaleString('zh-CN')}}</p>
     <p v-else class="sub">当前范围暂无可直接补强的词。</p>
