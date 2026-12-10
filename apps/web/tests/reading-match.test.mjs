@@ -31,3 +31,11 @@ test('target reading filters nonmatches and respects level and lexical fit befor
  assert.deepEqual(recommendTargetReading(rows,'B1','growth',false).map(r=>r.item.id),['multiple','single','hard']);
  assert.deepEqual(recommendTargetReading([rows[0]],'all','growth',true),[]);
 });
+
+test('unopened targeted practice only admits explicitly unchecked-by-start-history matches',()=>{
+ const target=(id,unopened,level='B1')=>({...item(id,level,96),unopened,targetHits:[{term:'action',count:1}]});
+ const rows=[target('started',false),target('unknown',null),target('missing',undefined),target('fresh',true),target('outside',true,'C2')];
+ assert.deepEqual(recommendTargetReading(rows,'B1','growth',false,true).map(r=>r.item.id),['fresh']);
+ assert.equal(recommendTargetReading(rows,'all','growth',true,true).length,2);
+ assert.equal(recommendTargetReading(rows,'B1','growth',false).length,4);
+});

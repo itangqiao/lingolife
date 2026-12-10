@@ -14,7 +14,7 @@ const pace7=computed(()=>props.pace.find(p=>p.days===7));
 const expanded=ref(false);
 const labels:Record<string,string>={'main-idea':'主旨',thesis:'观点',detail:'细节定位',evidence:'证据',inference:'推断',purpose:'目的',sequence:'顺序',cause:'因果',concession:'让步',counterargument:'反方',implication:'启示'};
 function title(t:RoadmapTask){switch(t.kind){
- case 'batch':return t.due>0?'继续今日速览 · 到期优先':'继续新词积累';case 'frequency':return '查看高频梯度 '+t.label;case 'exam':return '查看 '+t.label;case 'fill':return '补齐生词释义';case 'import':return '补充目标词库';case 'reading':return t.focus?'阅读训练 · '+(labels[t.focus]||t.focus):'开展阅读训练';default:return '当前暂无明确待办';
+ case 'batch':return t.due>0?'继续今日速览 · 到期优先':'继续新词积累';case 'frequency':return '查看高频梯度 '+t.label;case 'exam':return '查看 '+t.label;case 'fill':return '补齐生词释义';case 'import':return '补充目标词库';case 'reading':return t.query?.targets?'新语境复现 · '+t.query.targets:t.focus?'阅读训练 · '+(labels[t.focus]||t.focus):'开展阅读训练';default:return '当前暂无明确待办';
 }}
 function description(t:RoadmapTask){switch(t.kind){
  case 'batch':return '今日建议共 '+t.count+' 词（到期 '+t.due+' · 新词 '+t.fresh+'）。按可用时间组批，启动时重新核对。';
@@ -22,7 +22,7 @@ function description(t:RoadmapTask){switch(t.kind){
  case 'exam':return '当前词库中 '+t.count+' 个生词；进入筛选查看实际释义。';
  case 'fill':return t.count+' 个生词缺少释义，可补充后纳入学习。';
  case 'import':return '按现有词头归并口径，距离万词目标尚缺 '+t.count+' 个可补充词头。';
- case 'reading':return t.focus?'最近每篇有效训练的此类题共错 '+t.count+' 题，进入信息获取训练查看材料。':'进入信息获取训练，建立词汇覆盖与理解成绩记录。';
+ case 'reading':return t.query?.targets?'已升星后在不同正文再次查词 '+t.count+' 次，最近一次仍有查词。可用一次定向阅读替代普通阅读任务；不增加词汇配额。':t.focus?'最近每篇有效训练的此类题共错 '+t.count+' 题，进入信息获取训练查看材料。':'进入信息获取训练，建立词汇覆盖与理解成绩记录。';
  default:return '可刷新概览，或待暂缓词到期后继续。';
 }}
 function destination(t:RoadmapTask){return learningTaskLocation({kind:t.kind,query:'query' in t?t.query:undefined})}

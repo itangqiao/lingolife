@@ -13,3 +13,9 @@ test('learning actions open existing route scopes without starting or writing',(
  assert.deepEqual(learningTaskLocation({kind:'import'}),{name:'banks',hash:'#bank-management'});
  assert.equal(learningTaskLocation({kind:'pause'}),null);
 });
+
+test('recurrence suggestion opens the scoped reading lab without changing generic reading entry',()=>{
+ const query={targets:'acquire',level:'B1',unopened:'1'};
+ assert.deepEqual(learningTaskLocation({kind:'reading',query}),{name:'reading-lab',query});
+ assert.deepEqual(learningTaskLocation({kind:'reading'}),{name:'reading'});
+});

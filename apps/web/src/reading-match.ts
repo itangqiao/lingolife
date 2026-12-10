@@ -22,9 +22,9 @@ export function recommendReading<T extends MatchItem>(items:readonly T[],anchor:
 }
 
 export type ReadingTargetHit={term:string;count:number};
-export function recommendTargetReading<T extends MatchItem & {targetHits?:ReadingTargetHit[]}>(items:readonly T[],anchor:string,mode:ReadingMode,adjacent:boolean){
+export function recommendTargetReading<T extends MatchItem & {targetHits?:ReadingTargetHit[];unopened?:boolean|null}>(items:readonly T[],anchor:string,mode:ReadingMode,adjacent:boolean,unopenedOnly=false){
  const hits=(item:T)=>item.targetHits??[];
- const rows=recommendReading(items.filter(item=>hits(item).length>0),anchor,mode,adjacent);
+ const rows=recommendReading(items.filter(item=>hits(item).length>0&&(!unopenedOnly||item.unopened===true)),anchor,mode,adjacent);
  const bucket=(state:typeof rows[number]['state'])=>state==='match'?0:state==='easier'?1:state==='harder'?2:3;
  const occurrences=(item:T)=>hits(item).reduce((n,h)=>n+h.count,0);
  return rows.sort((a,b)=>bucket(a.state)-bucket(b.state)||a.distance-b.distance||hits(b.item).length-hits(a.item).length||occurrences(b.item)-occurrences(a.item));
