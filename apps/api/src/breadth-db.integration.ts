@@ -22,6 +22,7 @@ import {readPersonalCorpus} from './personal-corpus';
 import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading-plan-retention';
+import {readJointLearningProgress} from './joint-learning-progress';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -89,6 +90,9 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
    const after=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
    assert.equal(after.reviewBudget.goal,global.reviewBudget.goal);assert.deepEqual(after.reviewBudget.policy,global.reviewBudget.policy);assert.equal(after.reviewBudget.processed,global.reviewBudget.processed+1);
    assert.equal(after.reviewBudget.left,Math.max(0,after.reviewBudget.goal-after.reviewBudget.processed));
+   const jointProgress=await readJointLearningProgress(db,new Date(eight.getTime()-1).toISOString(),JSON.stringify([tracked.id,knownWordId]),new Date(eight.getTime()+2));
+   assert.equal(jointProgress.reviews.length,1);assert.equal(jointProgress.reviews[0].id,budgetIds[0]);assert.equal(jointProgress.reviews[0].correct,false);
+   await assert.rejects(()=>readJointLearningProgress(db,eight.toISOString(),JSON.stringify([tracked.id,tracked.id]),new Date(eight.getTime()+2)),/无效复习范围/);
    assert.ok(!after.jointReview.reinforcement.includes(tracked.id));assert.ok(!after.jointReview.regular.includes(tracked.id));
   }finally{await db.practiceAttempt.deleteMany({where:{id:{in:budgetIds}}})}
   const frozen=await db.readingQueuePlan.findUniqueOrThrow({where:{id:oldPlan.id}}),duplicateId=randomUUID();

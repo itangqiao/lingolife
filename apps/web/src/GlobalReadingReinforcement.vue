@@ -1,15 +1,38 @@
 <script setup lang="ts">
-import {ref,onBeforeUnmount,computed} from 'vue';
+import {ref,onBeforeUnmount,computed,onMounted} from 'vue';
+import {JOINT_PLAN_KEY,decodeJointSnapshot,summarizeJointProgress,type JointSnapshot,type JointProgress} from './joint-progress';
+import {readTiming} from './breadth-timing';
 import {planJointLearning,type JointReview} from './joint-learning';
 import {readReviewTiming,reviewPace} from './review-timing';
 import {useRouter} from 'vue-router';
-const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean}>(),{blocked:false});
+const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean;sprintTargets?:Record<number,number>}>(),{blocked:false});
 const router=useRouter();
 type Summary={jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number;policy?:{mode:'baseline'|'focus'|'balanced'|'steady';activeDays:number;tested:number;correct:number;rate:number|null;median:number|null}};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
 const data=ref<Summary|null>(null),loading=ref(false),error=ref('');let epoch=0;
 const pace=ref(reviewPace([],Date.now())),timingUnavailable=ref(false);
 function refreshPace(){try{pace.value=reviewPace(readReviewTiming(localStorage),Date.now());timingUnavailable.value=false}catch{pace.value=reviewPace([],Date.now());timingUnavailable.value=true}}
 const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,data.value.reviewBudget.left,pace.value.seconds):null);
+const snapshot=ref<JointSnapshot|null>(null),progress=ref<JointProgress|null>(null),progressBusy=ref(false),progressError=ref('');
+const observed=ref<ReturnType<typeof summarizeJointProgress>|null>(null);
+let progressEpoch=0;
+function readSnapshot(){try{snapshot.value=decodeJointSnapshot(localStorage.getItem(JOINT_PLAN_KEY));progressError.value=''}catch{snapshot.value=null;progressError.value='本机联合计划无法读取。'}}
+async function refreshProgress(){
+ const saved=snapshot.value;if(!saved||progressBusy.value)return;
+ const token=++progressEpoch;progressBusy.value=true;progressError.value='';progress.value=null;observed.value=null;
+ try{const q=new URLSearchParams({since:saved.since,ids:JSON.stringify(saved.ids)});const r=await fetch('/api/vocabulary/reading/joint-progress?'+q);if(!r.ok)throw Error('计划观察不可用（最多保留31天查询范围）');const next=await r.json() as JointProgress;
+ let reviews:ReturnType<typeof readReviewTiming>=[],sprint:ReturnType<typeof readTiming>=[];try{reviews=readReviewTiming(localStorage);sprint=readTiming(localStorage)}catch{}
+ if(token===progressEpoch){observed.value=summarizeJointProgress(saved,next,reviews,sprint);progress.value=next}}
+ catch(e){if(token===progressEpoch)progressError.value=e instanceof Error?e.message:'计划观察失败'}
+ finally{if(token===progressEpoch)progressBusy.value=false}
+}
+async function savePlan(){
+ if(props.blocked||loading.value||progressBusy.value||props.minutes===undefined)return;
+ if(snapshot.value&&!window.confirm('替换本机上一份联合计划？实际学习记录仍保留。'))return;
+ const latest=await load();if(!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined)return;
+ const next=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,latest.reviewBudget.left,pace.value.seconds);
+ try{const s=decodeJointSnapshot(JSON.stringify({version:1,since:latest.asOf,total:next.total,sprintMinutes:next.sprintMinutes,sprintTarget:next.sprintMinutes?props.sprintTargets?.[next.sprintMinutes]??0:0,ids:next.ids,reinforcement:next.reinforcement,secondsPerWord:next.secondsPerWord}));if(!s)throw Error('暂无计划');localStorage.setItem(JOINT_PLAN_KEY,JSON.stringify(s));snapshot.value=s;await refreshProgress()}catch(e){progressError.value=e instanceof Error?e.message:'保存计划失败'}
+}
+onMounted(()=>{if(props.sprintTargets)readSnapshot()});
 const recommendedBatch=computed(()=>data.value?.reinforcement.batch.slice(0,data.value.reviewBudget?.left??0)??[]);
 async function load(){
  if(loading.value||props.blocked)return null;
@@ -31,8 +54,8 @@ async function start(){
  const ids=latest.reinforcement.batch.slice(0,latest.reviewBudget.left);
  if(ids.length)await router.push({name:'practice',query:{reviewWords:ids}});
 }
-function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open)void load()}
-onBeforeUnmount(()=>{epoch++});
+function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open){void load();if(props.sprintTargets){readSnapshot();void refreshProgress()}}}
+onBeforeUnmount(()=>{epoch++;progressEpoch++});
 </script>
 <template>
  <details class="global-reinforcement" @toggle="toggle">
@@ -44,6 +67,23 @@ onBeforeUnmount(()=>{epoch++});
    <p v-if="data.reviewBudget" class="sub">{{data.reviewBudget.date}} · 今日已复习 {{data.reviewBudget.processed}} / {{data.reviewBudget.goal}} 个不同词条 · 推荐剩余 {{data.reviewBudget.left}} 词。各入口实际 review 记录合计，重复作答按词去重。</p>
    <p v-if="data.reviewBudget?.policy" class="sub">近7个完整学习日：{{data.reviewBudget.policy.activeDays}} 个活跃日 · 首次回忆 {{data.reviewBudget.policy.tested}} 次<template v-if="data.reviewBudget.policy.rate!==null"> · 自评成功率 {{data.reviewBudget.policy.rate}}%</template>。{{data.reviewBudget.policy.mode==='baseline'?'至少3个活跃日且30次回忆后启用个人配额。':data.reviewBudget.policy.mode==='focus'?'降低单日复习负担，集中巩固。':data.reviewBudget.policy.mode==='balanced'?'按近期学习量稳步安排。':'按近期学习量安排，最多30词。'}} 新词预算保持独立。</p>
    <p v-if="data.reviewBudget&&!data.reviewBudget.left" class="sub">今日推荐复习量已完成，优先继续积累新词；仍可从练习中心手动复习。</p>
+   <section v-if="sprintTargets" class="joint-plan">
+    <div class="row"><strong>本次计划执行记录</strong><button v-if="joint&&(joint.ids.length||(joint.sprintMinutes&&sprintTargets[joint.sprintMinutes]))" type="button" class="quiet" :disabled="blocked||loading||progressBusy" @click="savePlan">{{snapshot?'替换为当前建议':'保存当前建议'}}</button></div>
+    <p v-if="progressError" class="sub" role="alert">{{progressError}}</p>
+    <div v-if="progressBusy" class="reinforcement-skeleton" role="status" aria-label="正在核对计划记录"><span></span><span></span></div>
+    <template v-if="snapshot">
+     <p class="sub">本机计划 {{new Date(snapshot.since).toLocaleString('zh-CN')}} · {{snapshot.total}} 分钟；速览建议 {{snapshot.sprintTarget}} 词 / {{snapshot.sprintMinutes}} 分钟，定向复习 {{snapshot.ids.length}} 词。</p>
+     <template v-if="observed&&progress">
+      <p class="sub">计划开始后：速览处理 {{observed.sprintWords}} 词<template v-if="progress.truncated">（仅前2000条操作）</template> · 实际认识确认 {{observed.promoted}} 词；目标复习 {{observed.reviewed}} / {{snapshot.ids.length}}（首次成功 {{observed.correct}}，补强 {{observed.reinforced}}）。</p>
+      <p class="sub">本机有效计时：速览 {{observed.sprintTime.milliseconds===null?'—':(observed.sprintTime.milliseconds/60000).toFixed(1)+' 分'}}（{{observed.sprintTime.timed}}/{{observed.sprintTime.records}} 条）；目标首次复习 {{observed.reviewTime.milliseconds===null?'—':(observed.reviewTime.milliseconds/60000).toFixed(1)+' 分'}}（{{observed.reviewTime.timed}}/{{observed.reviewTime.records}} 条）；合计 {{observed.totalMilliseconds===null?'—':(observed.totalMilliseconds/60000).toFixed(1)+' 分'}}。</p>
+      <p v-if="progress.closed" class="sub">该计划已到北京时间学习日结束，观察截止于当日。</p>
+      <div v-else class="row"><RouterLink v-if="snapshot.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(snapshot.sprintMinutes)},hash:'#breadth-time'}">继续速览 →</RouterLink></div>
+     </template>
+     <button class="quiet" type="button" :disabled="progressBusy" @click="refreshProgress">刷新执行记录</button>
+     <p class="sub">只保存一份本机计划；观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
+    </template>
+    <p v-else class="sub">保存建议后开始记录计划范围与实际学习表现。</p>
+   </section>
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>
     <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.measured?'（本机实测样本与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>

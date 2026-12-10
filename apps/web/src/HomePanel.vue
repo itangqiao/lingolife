@@ -50,6 +50,7 @@ const checkpointInfo=computed(()=>{
  const remaining=!busy.value&&wordsReady.value&&breadthStatus.value?restoreRows(saved,words.value,new Set(breadthStatus.value.states.filter(s=>s.dueAt&&Date.parse(s.dueAt)>Date.now()).map(s=>s.wordId))).rows.map(w=>w.id):unresolved;
  return {remaining:remaining.length,pending:remaining.filter(id=>Object.hasOwn(saved.pending,id)).length};
 });
+const sprintTargets=computed(()=>{const i=inventory.value,s=breadthStatus.value;if(!i||!s)return {};const e=strategyEvidence(homeSamples.value,Date.parse(s.asOf));return Object.fromEntries(HOME_MINUTES.map(m=>[m,recommendBatch(m,s.recommended.left,i,e).target]))});
 const homeTask=computed(()=>nextHomeTask({checkpointRemaining:checkpointInfo.value.remaining,checkpointPending:checkpointInfo.value.pending,busy:busy.value,ready:!!inventory.value,wordCount:words.value.length,batch:homeBatch.value,missing:inventory.value?.missing??0,cooling:inventory.value?.cooling??0}));
 const taskTitle=computed(()=>{switch(homeTask.value.kind){
  case 'resume':return '继续未完成的速览批次';
@@ -199,7 +200,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
    <div class="home-primary">
     <div v-show="workspace==='vocabulary'">
      <PersonalDailyPanel :banks="banks" :current="current" @practice="emit('personalTask',$event)" @manage="emit('personalManage')"/>
-     <GlobalReadingReinforcement :blocked="busy||homeTask.kind==='resume'" :minutes="inventory&&homeTask.kind!=='resume'?homeMinutes:undefined" :reserve-sprint="!!homeBatch?.target"/>
+     <GlobalReadingReinforcement :blocked="busy||homeTask.kind==='resume'" :minutes="inventory&&homeTask.kind!=='resume'?homeMinutes:undefined" :reserve-sprint="!!homeBatch?.target" :sprint-targets="sprintTargets"/>
      <p v-if="wordsReady&&missingMeaning" class="home-gap sub">{{missingMeaning}} 个词待补释义 <button class="text-link" @click="openVocabulary({readiness:'missing',...(bank?{source:'bank:'+bank.id}:{})})">直接补充释义 →</button></p>
     </div>
     <div v-if="storyVisited" v-show="workspace==='story'" class="story-workspace">
