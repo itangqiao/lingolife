@@ -1,8 +1,9 @@
+import {chapterReviewSummary,type VisualReviewEntry} from './studio-visual-review-state.ts';
 import type {CanonAuditRow,SeriesMediaCheck} from './studio-series-canon-rules.ts';
 export type ProductionStage='generation'|'blocked'|'images'|'review'|'published';
 type LocalRow=CanonAuditRow&{localState:'server'|'unarchived'|'conflict'|'local'};
 export const productionStages=[{id:'generation',label:'待生成 / 生成中'},{id:'blocked',label:'待处理'},{id:'images',label:'待补图'},{id:'review',label:'待审核出版'},{id:'published',label:'已出版且配图可用'}] as const;
-export function buildSeriesProductionBoard(rows:readonly LocalRow[],checks:readonly SeriesMediaCheck[],checksReady:boolean){
+export function buildSeriesProductionBoard(rows:readonly LocalRow[],checks:readonly SeriesMediaCheck[],checksReady:boolean,reviews:readonly VisualReviewEntry[]=[]){
  const byPath=new Map(checks.map(c=>[c.path,c.ok]));
  const entries=rows.slice().sort((a,b)=>a.ordinal-b.ordinal).map(row=>{
   let stage:ProductionStage,reason:string;
@@ -16,7 +17,8 @@ export function buildSeriesProductionBoard(rows:readonly LocalRow[],checks:reado
   else if(row.source==='published'){stage='published';reason='正式阅读材料已出版，图片文件核查通过'}
   else if(row.localState==='unarchived'){stage='blocked';reason='请先归档候选'}
   else {stage='review';reason='候选配图可用，待人工审核及出版'}
-  return {...row,stage,reason,missing,unknown};
+  const visual=chapterReviewSummary(reviews,row);if(visual.revision&&stage!=='blocked'&&stage!=='generation'){stage='review';reason=visual.revision+' 张图片待人工修订'}
+  return {...row,stage,reason,missing,unknown,visual};
  });
  return {total:entries.length,groups:productionStages.map(s=>({...s,entries:entries.filter(r=>r.stage===s.id)}))};
 }

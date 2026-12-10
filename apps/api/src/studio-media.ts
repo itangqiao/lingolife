@@ -1,6 +1,8 @@
 import {normalizeSeriesCanon} from './studio-series-canon-rules';
 import {safeIllustrationPath,parseReadingIllustrations} from './studio-reading-illustrations';
-import {readdir,lstat} from 'node:fs/promises';
+import {readdir,lstat,open} from 'node:fs/promises';
+import {constants} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {resolve,join} from 'node:path';
 import {isValidStoryMediaPath,isValidStorySceneMedia} from './story-content';
 export type Kind='builtin-svg'|'image'|'gif'|'video'|'audio'|'subtitle'|'unknown';
@@ -31,6 +33,20 @@ export async function verifyStoryMediaFile(path:string,expected:Kind,root=resolv
   }
   return true;
  }catch{return false}
+}
+/** Hash a bounded static image, rejecting symlinks and files changed during reading. */
+export async function fingerprintStoryImage(path:string,root=resolve(__dirname,'../../web/public/media/story')):Promise<string|null>{
+ if(!await verifyStoryMediaFile(path,'image',root))return null;
+ const absolute=join(root,path.slice('/media/story/'.length));
+ try{const handle=await open(absolute,constants.O_RDONLY|constants.O_NOFOLLOW);
+  try{const before=await handle.stat();if(!before.isFile()||before.size>32*1024*1024)return null;
+   const hash=createHash('sha256'),buffer=Buffer.alloc(64*1024);let position=0;
+   while(position<before.size){const {bytesRead}=await handle.read(buffer,0,Math.min(buffer.length,before.size-position),position);if(!bytesRead)return null;hash.update(buffer.subarray(0,bytesRead));position+=bytesRead}
+   const after=await handle.stat(),current=await lstat(absolute);
+   if(!current.isFile()||current.isSymbolicLink()||after.size!==before.size||after.mtimeMs!==before.mtimeMs||after.ctimeMs!==before.ctimeMs||current.ino!==after.ino||current.dev!==after.dev||current.size!==after.size||current.mtimeMs!==after.mtimeMs||current.ctimeMs!==after.ctimeMs||!await verifyStoryMediaFile(path,'image',root))return null;
+   return hash.digest('hex');
+  }finally{await handle.close()}
+ }catch{return null}
 }
 export async function scanStoryMedia(root=resolve(__dirname,'../../web/public/media/story')):Promise<Scan>{
  const files:FileEntry[]=[];let complete=true,visited=0;
