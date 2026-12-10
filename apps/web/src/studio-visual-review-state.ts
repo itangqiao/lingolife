@@ -6,3 +6,7 @@ export function currentReview(entries:readonly VisualReviewEntry[],row:CanonAudi
 export function chapterReviewSummary(entries:readonly VisualReviewEntry[],row:CanonAuditRow){
  const decisions=row.images.map(i=>currentReview(entries,row,i));return {passed:decisions.filter(e=>e?.fileVerified&&e.review?.status==='passed').length,revision:decisions.filter(e=>e?.review?.status==='revision').length,stale:decisions.filter(e=>e?.stale).length,total:row.images.length};
 }
+
+export type VisualReviewStatus='passed'|'revision'|'stale'|'pending'|'unsynced';
+export function visualReviewStatus(entry:VisualReviewEntry|undefined):VisualReviewStatus{if(!entry)return 'unsynced';if(entry.stale)return 'stale';if(entry.review?.status==='revision')return 'revision';if(entry.review?.status==='passed'&&entry.fileVerified)return 'passed';return 'pending'}
+export type VisualHistoryRow={id:string;taskId:string;slot:number;status:string;categories:string[];note:string;createdAt:string;current:boolean;chapterTitle:string};

@@ -31,7 +31,9 @@ export async function readVisualReviews(db:PrismaClient,id:string){
  const fingerprints=await reviewFingerprints(audit);
  const history=await db.studioVisualReview.findMany({where:{planId:id},orderBy:[{createdAt:'desc'},{id:'desc'}],distinct:['taskId','slot']});
  const items=audit.rows.flatMap(row=>row.images.map(image=>{const evidence=visualEvidence(audit.canon,row,image.paragraph,fingerprints);const latest=history.find(h=>h.taskId===row.id&&h.slot===image.paragraph);return {taskId:row.id,slot:image.paragraph,path:image.src,fileVerified:!!fingerprints.get(image.src),bodySnapshot:row.bodySnapshot,source:row.source,image,evidence,review:latest?.evidence===evidence?latest:null,stale:!!latest&&latest.evidence!==evidence}}));
- return {items};
+ const recent=await db.studioVisualReview.findMany({where:{planId:id},orderBy:[{createdAt:'desc'},{id:'desc'}],take:101});
+ const historyRows=recent.slice(0,100).map(h=>{const current=items.find(i=>i.taskId===h.taskId&&i.slot===h.slot);return {...h,current:current?.review?.id===h.id,chapterTitle:audit.rows.find(r=>r.id===h.taskId)?.title??h.taskId}});
+ return {items,history:historyRows,historyLimited:recent.length>100};
 }
 export async function saveVisualReviews(db:PrismaClient,id:string,raw:unknown){
  let input:ReturnType<typeof parseVisualReview>;try{input=parseVisualReview(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'审核无效')}
