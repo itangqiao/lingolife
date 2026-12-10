@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, useId } from 'vue';
+import {moveTabFocus} from './tab-navigation';
 import { useRouter } from 'vue-router';
 import { storyLocation } from './route-state';
 import { useVocabulary } from './vocabulary-state';
@@ -25,6 +26,8 @@ const words=ref<Word[]>([]),schedules=ref<{wordId:string;dueAt:string|null}[]>([
 const chapter=ref<number|null>(null),storyProgress=ref('—'),storyLevel=ref<StoryLevel>('A2'),storyTitle=ref(''),storySummary=ref('');
 const workspace=ref<'vocabulary'|'story'>('vocabulary');
 const secondaryView=ref<'coverage'|'tools'|'words'>('coverage');
+const secondaryId=useId(),secondaryTabs=['coverage','tools','words'] as const;
+function secondaryKey(event:KeyboardEvent){const next=moveTabFocus(event,secondaryTabs,secondaryView.value,secondaryId);if(next)secondaryView.value=next}
 const busy=ref(false),storyBusy=ref(false),error=ref(''),storyError=ref('');
 const wordsReady=ref(false),practiceReady=ref(false);
 type BreadthSummary=StrategyStatus&{date:string;today:{words:number;known:number;later:number;promoted:number};recommended:{budget:number;left:number;handledIds:string[]};due:number};
@@ -207,18 +210,18 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
     </div>
    </div>
    <aside class="home-secondary" aria-label="学习辅助信息">
-    <div class="workspace-switch secondary-switch" role="group" aria-label="切换辅助信息">
-     <button type="button" :class="{selected:secondaryView==='coverage'}" :aria-pressed="secondaryView==='coverage'" @click="secondaryView='coverage'">考试覆盖</button>
-     <button type="button" :class="{selected:secondaryView==='tools'}" :aria-pressed="secondaryView==='tools'" @click="secondaryView='tools'">学习工具</button>
-     <button type="button" :class="{selected:secondaryView==='words'}" :aria-pressed="secondaryView==='words'" @click="secondaryView='words'">词汇预览</button>
+    <div class="workspace-switch secondary-switch" role="tablist" aria-label="切换辅助信息" @keydown="secondaryKey">
+     <button type="button" role="tab" :id="secondaryId+'-tab-coverage'" :aria-controls="secondaryId+'-panel-coverage'" :tabindex="secondaryView==='coverage'?0:-1" :class="{selected:secondaryView==='coverage'}" :aria-selected="secondaryView==='coverage'" @click="secondaryView='coverage'">考试覆盖</button>
+     <button type="button" role="tab" :id="secondaryId+'-tab-tools'" :aria-controls="secondaryId+'-panel-tools'" :tabindex="secondaryView==='tools'?0:-1" :class="{selected:secondaryView==='tools'}" :aria-selected="secondaryView==='tools'" @click="secondaryView='tools'">学习工具</button>
+     <button type="button" role="tab" :id="secondaryId+'-tab-words'" :aria-controls="secondaryId+'-panel-words'" :tabindex="secondaryView==='words'?0:-1" :class="{selected:secondaryView==='words'}" :aria-selected="secondaryView==='words'" @click="secondaryView='words'">词汇预览</button>
     </div>
-    <div v-show="secondaryView==='coverage'">
+    <div v-show="secondaryView==='coverage'" role="tabpanel" :id="secondaryId+'-panel-coverage'" :aria-labelledby="secondaryId+'-tab-coverage'" tabindex="0">
     <ExamCoveragePanel :banks="banks" :words="words" :ready="wordsReady&&banksReady" @open="openVocabulary" @banks="emit('go','banks')"/>
     </div>
-    <section v-show="secondaryView==='tools'" class="panel home-quick" aria-label="学习工具">
+    <section v-show="secondaryView==='tools'" role="tabpanel" :id="secondaryId+'-panel-tools'" :aria-labelledby="secondaryId+'-tab-tools'" tabindex="0" class="panel home-quick" aria-label="学习工具">
      <div class="quick-grid"><button v-for="item in tools" :key="item.page" class="quick-link" @click="emit('go',item.page)"><strong>{{item.label}}</strong><span>{{item.detail}}</span><small v-if="item.page==='life'&&chapter!==null">原进度 {{chapter}} / 5</small></button></div>
     </section>
-    <section v-show="secondaryView==='words'" class="panel home-recent">
+    <section v-show="secondaryView==='words'" role="tabpanel" :id="secondaryId+'-panel-words'" :aria-labelledby="secondaryId+'-tab-words'" tabindex="0" class="panel home-recent">
      <div class="section-title"><h2>词汇预览</h2><button class="text-link" @click="emit('go','words')">全部 →</button></div>
      <p v-if="busy&&!wordsReady" class="sub" role="status">正在读取词汇…</p>
      <p v-else-if="!wordsReady" class="sub">词汇暂时无法读取。</p>

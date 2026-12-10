@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import {ref,computed} from 'vue';
+import {ref,computed,watch} from 'vue';
 type Bank={id:string;name:string};
 const props=defineProps<{banks:Bank[];current:string|null}>();
-const emit=defineEmits<{created:[id:string]}>();
+const emit=defineEmits<{created:[id:string];status:[value:{busy:boolean;error:string}]}>();
 const levels=['A1','A2','B1','B2','C1','C2'] as const;
 const level=ref<(typeof levels)[number]>('B1'),bank=ref(props.current??''),theme=ref(''),provider=ref<'codex'|'api'>('codex'),chapters=ref(5),loadMode=ref<'comfortable'|'balanced'|'intensive'>('balanced'),busy=ref(false),error=ref('');
+watch([busy,error],([running,message])=>emit('status',{busy:running,error:message}),{flush:'sync'});
 const themes=['都市生活','职场故事','悬疑冒险','科幻未来','旅行与文化','商业与社会'];
 type Preview={eligible:number;known:number;planned:number;terms:{text:string;mastery:string}[];repeat:number;anchors:number;canGenerate:boolean;budget:{targetLimit:number;maxNew:number;maxUncertain:number}};
 const preview=ref<Preview|null>(null),previewBusy=ref(false),previewError=ref(''),previewFor=ref('');

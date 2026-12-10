@@ -136,7 +136,11 @@ const selectedWords=computed(()=>selectable.value.filter(w=>selection.value.incl
 const allSelected=computed(()=>selectable.value.length>0&&selectedWords.value.length===selectable.value.length);
 function toggleSelection(id:string,checked:boolean){if(busy.value)return;bulkNotice.value='';selection.value=checked?[...new Set([...selection.value,id])]:selection.value.filter(x=>x!==id)}
 function togglePageSelection(){if(busy.value)return;bulkNotice.value='';selection.value=allSelected.value?[]:selectable.value.map(w=>w.id)}
-function toggleWordDetail(id:string){detailId.value=detailId.value===id?null:id}
+function toggleWordDetail(id:string){
+ if(detailId.value===id){closeWordDetail();return}
+ detailId.value=id;
+ if(wideDetail.value)void nextTick(()=>{if(detailId.value===id&&wideDetail.value)document.getElementById('word-inspector-heading-'+id)?.focus()});
+}
 function compactTags(id:string){const tags=tagIndex.value.get(id)??[];return tags.slice(0,3)}
 function jumpPage(event:Event){const input=event.target as HTMLInputElement;const requested=Number(input.value);if(Number.isFinite(requested))page.value=Math.max(1,Math.min(pageCount.value,Math.trunc(requested)));input.value=String(page.value)}
 async function bulkRecognize(){
@@ -509,7 +513,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
         <div class="vocabulary-row-actions"><button type="button" class="quiet" :disabled="busy" @click="openEditor(word)">编辑</button><button type="button" class="quiet" :disabled="!hasMeaning(word)||busy" :title="hasMeaning(word)?'':'先补充释义再复习'" @click="emit('review',word.id)">复习</button></div>
         <Teleport v-if="detailHost&&detailId===word.id" :to="detailHost" :disabled="!wideDetail">
         <div :id="'word-inspector-'+word.id" class="vocabulary-inline-detail" role="region" :aria-label="word.text+' 详情'">
-          <header class="inspector-heading"><h3 lang="en">{{word.text}}</h3><button type="button" class="quiet" @click="closeWordDetail">关闭详情</button></header>
+          <header class="inspector-heading"><h3 :id="'word-inspector-heading-'+word.id" tabindex="-1" lang="en">{{word.text}}</h3><button type="button" class="quiet" @click="closeWordDetail">关闭详情</button></header>
           <div><h3>个人词条</h3><p class="sub">{{word.part||'词性待补'}} · {{word.phonetic||'音标待补'}}</p><p>{{word.meaning||'释义待补'}}</p><p v-if="word.example" class="word-example">{{word.example}}</p><p v-else class="sub">尚未添加个人例句</p><VocabularyTags :tags="tagIndex.get(word.id)"/></div>
           <div><h3>扩展资料</h3><DictionaryReference :key="'inline-dictionary:'+word.id" :word-id="word.id"/><CorpusCollocationReference :key="'inline-corpus:'+word.id" :word-id="word.id" :word-text="word.text"/></div>
           <div class="inline-graph"><WordLearningProfile :key="word.id" :word-id="word.id" :revision="graphRevision" :disabled="busy" @edit="openEditor(word)"/></div>
