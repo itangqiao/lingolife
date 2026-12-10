@@ -60,6 +60,9 @@ async function submit(i:number){
  catch(e){if(active)error.value='提交未确认，请重试同一选项：'+(e instanceof Error?e.message:'请求失败')}finally{if(active)busy.value=false}
 }
 function next(){if(!feedback.value||busy.value)return;index.value++;reset()}
+function hasUnsavedWork(){return busy.value||libraryBusy.value||quickBusy.value||mode.value==='quiz'&&!!question.value&&!feedback.value}
+function allowLeave(){if(busy.value||libraryBusy.value||quickBusy.value)return false;return !hasUnsavedWork()||window.confirm('离开本轮长难句练习？已提交答案会保留。')}
+defineExpose({allowLeave,hasUnsavedWork});
 function canLeave(){return !busy.value&&(mode.value!=='quiz'||!question.value||window.confirm('结束本轮？已提交答案将保留。'))}
 function finish(){if(!canLeave())return;mode.value='study';notice.value='本轮提交 '+answered.value+' 题，答对 '+correct.value+' 题。';void load()}
 function back(){if(canLeave())emit('back')}

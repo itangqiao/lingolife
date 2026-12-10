@@ -11,6 +11,7 @@ const props=defineProps<{initialLevel?:Level}>();
 const emit=defineEmits<{back:[];busy:[value:boolean]}>();
 const levels:Level[]=['A1','A2','B1','B2','C1'];
 const level=ref<Level>(props.initialLevel||'A2'),catalog=ref<Catalog|null>(null),selected=ref(''),loading=ref(true),busy=ref(false),error=ref(''),notice=ref('');
+const sentencePanel=ref<InstanceType<typeof SentenceStructurePanel>|null>(null);
 const sentenceOpen=ref(false),sentenceCourse=ref(''),sentenceBusy=ref(false);
 watch(sentenceBusy,v=>emit('busy',v),{flush:'sync'});
 function openSentences(courseId=''){sentenceCourse.value=courseId;sentenceOpen.value=true}
@@ -54,12 +55,12 @@ function canLeave(){return !busy.value&&(!quiz.value||!question.value||window.co
 function finish(){if(!canLeave())return;quiz.value=false;notice.value='本轮提交 '+answered.value+' 题，答对 '+correct.value+' 题。';void load()}
 function back(){if(canLeave())emit('back')}
 onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',false)});
-function hasUnsavedWork(){return busy.value||quiz.value&&!!question.value&&!feedback.value}
-function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开当前练习？已提交记录会保留，未完成内容将丢失。'))}
+function hasUnsavedWork(){return busy.value||sentenceBusy.value||!!sentencePanel.value?.hasUnsavedWork()||quiz.value&&!!question.value&&!feedback.value}
+function allowLeave(){if(busy.value||sentenceBusy.value)return false;if(sentenceOpen.value)return sentencePanel.value?.allowLeave()??true;return !hasUnsavedWork()||window.confirm('离开当前练习？已提交记录会保留，未完成内容将丢失。')}
 defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
-<SentenceStructurePanel v-if="sentenceOpen" :initial-course="sentenceCourse" @back="sentenceOpen=false" @busy="sentenceBusy=$event"/>
+<SentenceStructurePanel v-if="sentenceOpen" ref="sentencePanel" :initial-course="sentenceCourse" @back="sentenceOpen=false" @busy="sentenceBusy=$event"/>
 <section v-else class="panel grammar-path" aria-label="语法知识树与学习路径">
  <div class="section-title"><div><h2>语法知识树</h2><p class="sub">从完整句子理解结构，按学习证据安排补弱课程。</p></div><button type="button" class="quiet" :disabled="busy" @click="back">返回</button></div>
  <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status" class="sub">{{notice}}</p>
