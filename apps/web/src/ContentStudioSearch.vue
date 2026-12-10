@@ -12,8 +12,8 @@ function submit(){if(!props.busy&&q.value.trim())emit('search',q.value.trim(),ki
 <template>
 <section class="panel global-search">
  <h2>全局内容搜索</h2><p class="sub">一个入口检索实际数据库资源和固定训练题。阅读材料按标题检索，故事按标题、主题及章节 ID 检索。</p>
- <form class="row search-bar" @submit.prevent="submit"><input v-model="q" placeholder="输入英文词汇、中文释义、题目或章节名称" aria-label="全局搜索关键词" maxlength="100" :disabled="busy"><select v-model="kind" aria-label="资源类型" :disabled="busy"><option value="">全部资源</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select><button type="submit" :disabled="busy||!q.trim()">搜索</button></form>
- <p v-if="busy" role="status" class="sub">正在处理…</p>
+ <form class="row studio-filterbar search-bar" @submit.prevent="submit"><input v-model="q" placeholder="输入英文词汇、中文释义、题目或章节名称" aria-label="全局搜索关键词" maxlength="100" :disabled="busy"><select v-model="kind" aria-label="资源类型" :disabled="busy"><option value="">全部资源</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select><button type="submit" :disabled="busy||!q.trim()">搜索</button></form>
+ <p v-if="busy" class="studio-feedback studio-feedback-loading" role="status">正在处理…</p>
  <template v-if="result">
   <p class="sub">“{{result.q}}” · 展示 {{count}} 条匹配记录 · 每类最多 20 条</p>
   <div class="row search-facets"><button v-for="g in groups" :key="g.kind" type="button" class="quiet" :disabled="busy" @click="q=result.q;kind=g.kind;submit()">{{labels[g.kind]}} {{g.items.length}}{{g.limited?'+':''}}</button></div>

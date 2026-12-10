@@ -25,10 +25,10 @@ function openRow(row:MatrixRow){emit('navigate',['profile','reviewed-senses','ot
 <template>
 <section class="panel coverage-matrix">
  <div class="section-title"><div><h2>CEFR 内容覆盖</h2><p class="sub">A1–C2 供给数量与等级标注情况，按资源独立统计。</p></div><button type="button" class="quiet" :disabled="locked" @click="refresh">刷新统计</button></div>
- <p v-if="error" role="alert">{{error}}</p><p v-if="busy" class="sub" role="status">正在读取课程及数据库统计…</p>
+ <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><p v-if="busy" class="studio-feedback studio-feedback-loading" role="status">正在读取课程及数据库统计…</p>
  <template v-if="report">
   <p class="sub">{{new Date(report.generatedAt).toLocaleString()}} · {{report.rows.filter(r=>r.status==='ok').length}} / {{report.rows.length}} 类资源统计成功</p>
-  <div class="row"><input v-model="q" placeholder="搜索资源或统计口径" aria-label="搜索矩阵"><select v-model="filter" aria-label="覆盖筛选"><option value="all">全部资源</option><option value="unknown">有未标级资源</option><option value="gaps">有零标注等级</option></select><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','production')">进入生产计划</button></div>
+  <div class="row studio-filterbar"><input v-model="q" placeholder="搜索资源或统计口径" aria-label="搜索矩阵"><select v-model="filter" aria-label="覆盖筛选"><option value="all">全部资源</option><option value="unknown">有未标级资源</option><option value="gaps">有零标注等级</option></select><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','production')">进入生产计划</button></div>
   <p class="sub">颜色深浅仅比较同一行的已标级数量。0 表示该等级暂无记录；— 表示统计失败。未知来源单列。</p>
   <div class="matrix-scroll"><table><thead><tr><th scope="col">资源 / 单位</th><th v-for="c in columns" :key="c" scope="col">{{c==='unknown'?'未标级':c}}</th><th scope="col">标级占比</th></tr></thead><tbody><tr v-for="r in filtered" :key="r.id"><th scope="row">{{r.label}} <small>{{r.unit}}</small></th><td v-for="c in columns" :key="c"><button type="button" class="cell" :style="cellStyle(r,c)" :class="{selected:focus?.rowId===r.id&&focus.level===c}" :aria-label="r.label+' '+c+' '+(r.counts?.[c]??'未知')" @click="choose(r,c)">{{r.counts?r.counts[c].toLocaleString():'—'}}</button></td><td>{{r.counts&&sum(r)?(100*graded(r)/sum(r)).toFixed(1)+'%':'—'}}</td></tr></tbody></table></div>
   <p v-if="!filtered.length" class="sub">当前筛选无结果。</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudioPagination from './StudioPagination.vue';
 import {computed,ref,watch} from 'vue';
 import {rowPriority,priorityOrder,type AuditReport,type AuditRow,type Domain,type Priority} from './studio-quality-types';
 import type {StudioTab} from './content-studio';
@@ -29,12 +30,12 @@ function exportQueue(){
   <div class="quality-modules"><button v-for="g in groups" :key="g.domain" type="button" class="quiet module" :class="{selected:domain===g.domain}" :aria-pressed="domain===g.domain" @click="domain=domain===g.domain?'':g.domain"><strong>{{labels[g.domain]}}</strong><span v-if="g.status==='ok'">{{g.flagged}} / {{g.checked}} 项待处理</span><span v-else>扫描失败 · 未知</span><small>{{g.limited?'扫描受限 · ':''}}{{g.returned<g.flagged?'队列已截断':''}}</small></button></div>
   <details class="coverage"><summary>检查范围与限制</summary><p v-for="g in groups" :key="g.domain"><strong>{{labels[g.domain]}}：</strong>{{g.scope}}</p><p>{{report.notice}}</p></details>
   <div class="priority-summary"><button v-for="p in (['P1','P2','P3'] as const)" :key="p" type="button" class="quiet" :class="{selected:priority===p}" @click="priority=priority===p?'':p">{{p}} · {{priorities[p]}} · {{rows.filter(r=>r.priority===p).length}}</button></div>
-  <div class="row"><input v-model="query" aria-label="筛选审核任务" placeholder="搜索词汇、标题、问题"><select v-model="domain" aria-label="资源类型"><option value="">全部模块</option><option v-for="g in groups" :key="g.domain" :value="g.domain">{{labels[g.domain]}}</option></select><select v-model="priority" aria-label="优先级"><option value="">全部优先级</option><option v-for="(label,p) in priorities" :key="p" :value="p">{{p}} · {{label}}</option></select><button class="quiet" type="button" :disabled="busy||!filtered.length" @click="exportQueue">导出审核队列</button></div>
+  <div class="row studio-filterbar"><input v-model="query" aria-label="筛选审核任务" placeholder="搜索词汇、标题、问题"><select v-model="domain" aria-label="资源类型"><option value="">全部模块</option><option v-for="g in groups" :key="g.domain" :value="g.domain">{{labels[g.domain]}}</option></select><select v-model="priority" aria-label="优先级"><option value="">全部优先级</option><option v-for="(label,p) in priorities" :key="p" :value="p">{{p}} · {{label}}</option></select><button class="quiet" type="button" :disabled="busy||!filtered.length" @click="exportQueue">导出审核队列</button></div>
   <p class="sub">当前队列 {{filtered.length}} 项 · 优先级按该资源最高问题等级计算；截断范围见上方。</p>
   <div class="row"><button type="button" class="quiet" :disabled="busy" @click="emit('navigate','batch')">批量操作中心</button><button type="button" class="quiet" :disabled="busy" @click="emit('navigate','banks')">词库资料补全</button></div>
   <p v-if="!visible.length" class="sub">当前筛选范围没有可展示问题。</p>
   <article v-for="x in visible" :key="x.domain+':'+x.row.id" class="audit-task"><div class="task-content"><span class="sub">{{x.priority}} · {{priorities[x.priority]}} · {{labels[x.domain]}}<template v-if="x.row.level"> · {{x.row.level}}</template></span><strong>{{x.row.title}}</strong><p v-for="(i,index) in x.row.issues" :key="index">{{i.detail}}</p></div><div class="row"><RouterLink v-if="x.row.target.type==='word'&&!busy" :to="{name:'words',query:{q:x.row.target.extra}}">查找关联词条</RouterLink><RouterLink v-else-if="x.row.target.type==='reading'&&!busy" :to="{name:'reading'}">阅读目录</RouterLink><button v-else-if="x.row.target.type!=='word'&&x.row.target.type!=='reading'" type="button" class="quiet" :disabled="busy" @click="emit('open',x.row)">进入审核</button></div></article>
-  <div class="row"><button type="button" class="quiet" :disabled="page<=1" @click="page--">上一页</button><span class="sub">{{page}} / {{pages}}</span><button type="button" class="quiet" :disabled="page>=pages" @click="page++">下一页</button></div>
+  <StudioPagination :page="page" :pages="pages" :total="filtered.length" :disabled="busy" @change="page=$event"/>
  </template>
 </section>
 </template>

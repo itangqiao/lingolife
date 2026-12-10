@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudioPagination from './StudioPagination.vue';
 import {computed,ref,watch} from 'vue';
 import type {RelationReport,Relation,RelationKind,Evidence} from './studio-relations-types';
 const props=defineProps<{report:RelationReport|null;busy:boolean}>();
@@ -17,8 +18,8 @@ function submit(){if(!props.busy&&q.value.trim())emit('search',q.value.trim())}
 <template>
 <section class="panel relation-studio">
  <h2>内容资源关联</h2><p class="sub">输入完整英文词头，追踪学习资源的引用、历史语境与可能的复现机会。</p>
- <form class="row" @submit.prevent="submit"><input v-model="q" aria-label="完整词头" placeholder="例如 decision 或 make a decision" maxlength="200" :disabled="busy"><button type="submit" :disabled="busy||!q.trim()">分析关联</button></form>
- <p v-if="busy" role="status" class="sub">正在分析数据库及有限语料…</p>
+ <form class="row studio-filterbar" @submit.prevent="submit"><input v-model="q" aria-label="完整词头" placeholder="例如 decision 或 make a decision" maxlength="200" :disabled="busy"><button type="submit" :disabled="busy||!q.trim()">分析关联</button></form>
+ <p v-if="busy" class="studio-feedback studio-feedback-loading" role="status">正在分析数据库及有限语料…</p>
  <template v-if="report">
   <p v-if="!report.word&&!report.lexeme" class="sub">{{report.notice}}</p>
   <template v-else>
@@ -28,10 +29,10 @@ function submit(){if(!props.busy&&q.value.trim())emit('search',q.value.trim())}
    <details><summary>扫描范围与证据限制</summary><p v-for="g in report.groups" :key="g.kind" class="sub">{{labels[g.kind]}}：{{g.scope}} · 检查 {{g.checked}} 条{{g.limited?' · 范围受限':''}}</p><p class="sub">{{report.notice}}</p></details>
    <section v-if="report.gaps.length" class="relation-notice"><h3>资料缺口与关联机会</h3><p v-for="g in report.gaps" :key="g.code">{{g.label}}</p></section>
    <section v-if="report.duplicates.length" class="relation-notice"><h3>跨义项重复例句线索</h3><p class="sub">同一例句可以适用于多个义项；这些仅供人工核对。</p><p v-for="d in report.duplicates" :key="d.examples[0].id">{{d.text}} · {{d.examples.length}} 条记录</p></section>
-   <div class="row"><input v-model="filter" aria-label="筛选关联" placeholder="筛选关联结果"><select v-model="kind" aria-label="关联类型"><option value="">全部资源</option><option v-for="g in report.groups" :key="g.kind" :value="g.kind">{{labels[g.kind]}}</option></select><select v-model="evidence" aria-label="关联证据"><option value="">全部证据</option><option v-for="(label,key) in evidenceLabels" :key="key" :value="key">{{label}}</option></select></div>
+   <div class="row studio-filterbar"><input v-model="filter" aria-label="筛选关联" placeholder="筛选关联结果"><select v-model="kind" aria-label="关联类型"><option value="">全部资源</option><option v-for="g in report.groups" :key="g.kind" :value="g.kind">{{labels[g.kind]}}</option></select><select v-model="evidence" aria-label="关联证据"><option value="">全部证据</option><option v-for="(label,key) in evidenceLabels" :key="key" :value="key">{{label}}</option></select></div>
    <p class="sub">展示 {{filtered.length}} 条关联 · 每页 30 条</p>
    <article v-for="r in visible" :key="r.kind+':'+r.id" class="relation-row"><div><span class="sub">{{labels[r.kind]}} · {{evidenceLabels[r.evidence]}}</span><strong>{{r.title}}</strong><p>{{r.detail}}</p></div><RouterLink v-if="r.target?.type==='word'&&!busy" :to="{name:'words',query:{q:r.target.extra}}">查找词条</RouterLink><RouterLink v-else-if="r.target?.type==='reading'&&!busy" :to="{name:'reading'}">阅读目录</RouterLink><button v-else-if="r.target&&r.target.type!=='word'&&r.target.type!=='reading'" type="button" class="quiet" :disabled="busy" @click="emit('open',r)">定位资源</button></article>
-   <p v-if="!visible.length" class="sub">当前范围未发现匹配记录。</p><div class="row"><button type="button" class="quiet" :disabled="page<=1" @click="page--">上一页</button><span>{{page}} / {{pages}}</span><button type="button" class="quiet" :disabled="page>=pages" @click="page++">下一页</button></div>
+   <p v-if="!visible.length" class="sub">当前范围未发现匹配记录。</p><StudioPagination :page="page" :pages="pages" :total="filtered.length" :disabled="busy" @change="page=$event"/>
   </template>
  </template>
 </section>

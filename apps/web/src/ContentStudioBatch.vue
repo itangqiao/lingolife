@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudioPagination from './StudioPagination.vue';
 import {computed,onMounted,ref,watch} from 'vue';
 import CurationHistory from './CurationHistory.vue';
 import type {StudioTab} from './content-studio';
@@ -45,16 +46,16 @@ function curationSaved(){curationRevision.value++;emit('vocabulary-saved')}
  <div class="batch-links"><button class="quiet" type="button" :disabled="locked" @click="emit('navigate','cards')"><strong>批量建卡与资料补全</strong><span>候选多选、词典匹配、质量预检及保存</span></button><button class="quiet" type="button" :disabled="locked" @click="emit('navigate','banks')"><strong>词库字段缺口</strong><span>按词库查看词性、释义、音标和例句缺口</span></button></div>
  <CurationHistory :bank-id="''" :revision="curationRevision" :disabled="disabled||busy" standalone @busy="undoBusy=$event" @archived="curationSaved"/>
  <h3>批量修复故事复现标签</h3><p class="sub">选择审核发现的问题章节。服务端会核对历史已发布版本中的相同义项，保护未发布草稿；仅改变确实缺少复现依据的标签。</p>
- <p v-if="error" role="alert">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
- <div class="row"><input v-model="query" placeholder="章节、问题词汇" aria-label="筛选问题章节" :disabled="locked"><select v-model="level" aria-label="章节等级" :disabled="locked"><option value="">全部等级</option><option v-for="l in ['A2','B1','B2']" :key="l">{{l}}</option></select></div>
- <div class="row"><button type="button" class="quiet" :disabled="locked||selected.length>=20" @click="selectVisible">选择当前筛选（最多 20）</button><button class="quiet" type="button" :disabled="locked" @click="selected=[]">清空</button><span class="sub">已选 {{selected.length}} / 20 · {{visible.length}} 个候选</span></div>
+ <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><p v-if="notice" class="studio-feedback studio-feedback-success" role="status">{{notice}}</p>
+ <div class="row studio-filterbar"><input v-model="query" placeholder="章节、问题词汇" aria-label="筛选问题章节" :disabled="locked"><select v-model="level" aria-label="章节等级" :disabled="locked"><option value="">全部等级</option><option v-for="l in ['A2','B1','B2']" :key="l">{{l}}</option></select></div>
+ <div class="row studio-selectionbar"><button type="button" class="quiet" :disabled="locked||selected.length>=20" @click="selectVisible">选择当前筛选（最多 20）</button><button class="quiet" type="button" :disabled="locked" @click="selected=[]">清空</button><span class="sub">已选 {{selected.length}} / 20 · {{visible.length}} 个候选</span></div>
  <p v-if="loaded&&!visible.length" class="sub">当前范围没有匹配的问题章节。</p>
  <div class="batch-candidates"><label v-for="c in visible" :key="c.id" class="batch-option"><input type="checkbox" :checked="selected.includes(c.id)" :disabled="locked||!selected.includes(c.id)&&selected.length>=20" @change="toggle(c.id,($event.target as HTMLInputElement).checked)"><span><strong>{{c.title}} · {{c.level}}</strong><small>{{c.revisionId}} · {{c.issues.filter(i=>i.kind==='review-without-prior').length}} 个待核对标签</small></span></label></div>
  <button type="button" :disabled="locked||!selected.length" @click="preview">预览批量操作</button>
  <section v-if="plan" class="batch-plan"><h3>执行预览</h3><p>{{plan.eligible}} 个可修复 · {{plan.rows.length-plan.eligible}} 个跳过</p><article v-for="row in plan.rows" :key="row.chapterId"><strong>{{row.title}} · V{{row.version??'—'}}</strong><p v-if="row.reason" class="sub">{{row.reason}}</p><p v-for="change in row.changes" :key="change.position">{{change.text}} · {{change.meaning}}：复现 → 新义项</p></article><label class="batch-option"><input type="checkbox" v-model="confirmed" :disabled="locked||!plan.eligible">已核对预览，确认发布新版本并保留旧版本</label><button type="button" :disabled="locked||!confirmed||!plan.eligible" @click="execute">确认执行</button></section>
  <h3>复现修复执行记录</h3><p v-if="!history.length" class="sub">暂无已记录的批次。</p>
  <article v-for="batch in history" :key="batch.id" class="batch-history"><div class="row"><div><strong>{{new Date(batch.createdAt).toLocaleString()}}</strong><p class="sub">{{batch.results.length}} 个章节 · {{batch.results.reduce((n,r)=>n+r.changed.length,0)}} 个标签</p></div><button type="button" class="quiet" :aria-expanded="opened===batch.id" @click="opened=opened===batch.id?null:batch.id">批次详情</button></div><div v-if="opened===batch.id"><p class="sub">{{batch.id}}</p><p v-for="r in batch.results" :key="r.chapterId">{{r.revisionId}} · 修复 {{r.changed.length}} 项</p><p v-for="r in batch.plan.filter(r=>r.reason)" :key="r.chapterId" class="sub">{{r.title}} · 跳过：{{r.reason}}</p></div></article>
- <div v-if="total" class="row"><button type="button" class="quiet" :disabled="locked||page<=1" @click="move(-1)">上一页</button><span>{{page}} / {{Math.ceil(total/20)}}</span><button type="button" class="quiet" :disabled="locked||page*20>=total" @click="move(1)">下一页</button></div>
+ <StudioPagination :page="page" :pages="Math.max(1,Math.ceil(total/20))" :total="total" :disabled="locked" @change="move($event-page)"/>
  <p class="sub">每批最多 20 个章节；原子提交，预览发生变化时拒绝执行。历史记录保留，已发布版本不被覆盖。</p>
 </section>
 </template>

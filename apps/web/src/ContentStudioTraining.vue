@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudioPagination from './StudioPagination.vue';
 import {computed,ref,watch} from 'vue';
 import type { TrainingCatalog } from './studio-training-types';
 const props=defineProps<{catalog:TrainingCatalog|null;busy:boolean;target?:{id:string;module:string}|null}>();
@@ -26,12 +27,12 @@ function reset(){moduleId.value='';level.value='';kind.value='';query.value='';f
   <p v-if="!catalog" class="sub" role="status">{{busy?'正在读取训练内容…':'尚未加载题库，请刷新。'}}</p>
   <template v-else>
    <div class="training-metrics"><button v-for="m in modules" :key="m.id" type="button" class="quiet" :class="{selected:moduleId===m.id}" :aria-pressed="moduleId===m.id" @click="moduleId=moduleId===m.id?'':m.id"><span>{{m.label}}</span><strong>{{m.total}}</strong><small>{{m.flagged}} 项结构问题</small></button></div>
-   <div class="row training-filters"><input v-model="query" placeholder="搜索题目、答案或解析" aria-label="搜索训练内容"><select v-model="level" aria-label="等级"><option value="">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option><option value="unassigned">未标注等级</option></select><select v-model="kind" aria-label="题型"><option value="">全部题型</option><option v-for="k in kinds" :key="k">{{k}}</option></select><label><input v-model="flagged" type="checkbox">仅结构问题</label><button type="button" class="quiet" @click="reset">重置</button></div>
+   <div class="row studio-filterbar training-filters"><input v-model="query" placeholder="搜索题目、答案或解析" aria-label="搜索训练内容"><select v-model="level" aria-label="等级"><option value="">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option><option value="unassigned">未标注等级</option></select><select v-model="kind" aria-label="题型"><option value="">全部题型</option><option v-for="k in kinds" :key="k">{{k}}</option></select><label><input v-model="flagged" type="checkbox">仅结构问题</label><button type="button" class="quiet" @click="reset">重置</button></div>
    <p class="sub">共 {{rows.length}} 条固定内容 · {{filtered.length}} 条符合筛选 · {{rows.filter(r=>r.issues.length).length}} 条存在结构问题</p>
    <div v-if="visible.length" class="training-workspace">
     <section class="training-index" aria-label="训练题目目录">
      <button v-for="r in visible" :key="key(r)" type="button" class="quiet training-item" :class="{selected:detail===r}" :aria-pressed="detail===r" @click="selected=key(r)"><strong>{{r.title}}</strong><small>{{moduleLabel(r.module)}} · {{r.level||'未标注'}} · {{r.kind}}{{r.issues.length?' · 待检查':''}}</small><span>{{r.prompt}}</span></button>
-     <div class="row"><button type="button" class="quiet" :disabled="page<=1" @click="page--">上一页</button><span class="sub">{{page}} / {{pageCount}}</span><button type="button" class="quiet" :disabled="page>=pageCount" @click="page++">下一页</button></div>
+     <StudioPagination :page="page" :pages="pageCount" :total="filtered.length" :disabled="busy" @change="page=$event"/>
     </section>
     <article v-if="detail" class="training-detail">
      <h3>{{detail.title}}</h3><p class="sub">{{moduleLabel(detail.module)}} · {{detail.level||'未标注等级'}} · {{detail.kind}}</p>

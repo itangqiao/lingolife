@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import './studio-ui.css';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ContentStudioAssistant from './ContentStudioAssistant.vue';
 import ContentStudioNav from './ContentStudioNav.vue';

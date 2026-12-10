@@ -18,8 +18,8 @@ onMounted(()=>void refresh());
 <template>
 <section class="panel studio-efficiency">
  <div class="section-title"><div><h2>内容生产效率</h2><p class="sub">实际工作流事件、任务积压及故事版本产出。</p></div><button type="button" class="quiet" :disabled="locked" @click="refresh">刷新</button></div>
- <div class="row"><select v-model="windowValue" :disabled="locked" aria-label="效率统计时间范围" @change="refresh"><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="90">最近 90 天</option><option value="all">全部记录</option></select><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','production')">生产计划</button><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','lifecycle')">版本与发布</button></div>
- <p v-if="error" role="alert">{{error}}</p><p v-if="busy" class="sub" role="status">正在汇总真实事件…</p>
+ <div class="row studio-filterbar"><select v-model="windowValue" :disabled="locked" aria-label="效率统计时间范围" @change="refresh"><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="90">最近 90 天</option><option value="all">全部记录</option></select><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','production')">生产计划</button><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','lifecycle')">版本与发布</button></div>
+ <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><p v-if="busy" class="studio-feedback studio-feedback-loading" role="status">正在汇总真实事件…</p>
  <template v-if="report">
   <p class="sub">{{report.window==='all'?'全部历史':'最近 '+report.window+' 天'}} · 截至 {{new Date(report.generatedAt).toLocaleString()}}</p>
   <div class="eff-grid">

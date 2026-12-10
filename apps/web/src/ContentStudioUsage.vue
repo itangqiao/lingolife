@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudioPagination from './StudioPagination.vue';
 import {computed,onMounted,ref,watch} from 'vue';
 import type {StudioTab} from './content-studio';
 import type {UsageReport,UsageDomain,UsageRow,UsageTarget} from './studio-usage-types';
@@ -20,17 +21,17 @@ const ratio=(n:number|null,d:number|null)=>n!==null&&d!==null&&d>0?(100*n/d).toF
 <template>
 <section class="panel content-usage">
  <div class="section-title"><div><h2>内容价值与利用率</h2><p class="sub">依据已保存学习记录，区分资源触达与客观错误。</p></div><button type="button" class="quiet" :disabled="locked" @click="refresh">刷新</button></div>
- <div class="row"><select v-model="windowValue" :disabled="locked" aria-label="统计时间范围" @change="refresh"><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="90">最近 90 天</option><option value="all">全部记录</option></select><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','production')">查看生产建议</button></div>
- <p v-if="error" role="alert">{{error}}</p><p v-if="busy" role="status" class="sub">正在汇总学习记录…</p>
+ <div class="row studio-filterbar"><select v-model="windowValue" :disabled="locked" aria-label="统计时间范围" @change="refresh"><option value="7">最近 7 天</option><option value="30">最近 30 天</option><option value="90">最近 90 天</option><option value="all">全部记录</option></select><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','production')">查看生产建议</button></div>
+ <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><p v-if="busy" class="studio-feedback studio-feedback-loading" role="status">正在汇总学习记录…</p>
  <template v-if="report">
   <p class="sub">{{report.window==='all'?'全部已保存记录':'最近 '+report.window+' 天'}} · {{new Date(report.generatedAt).toLocaleString()}} · 每类最多显示 100 条明细</p>
   <div class="usage-grid"><button v-for="g in report.groups" :key="g.domain" class="quiet usage-card" type="button" :class="{selected:domain===g.domain}" @click="domain=domain===g.domain?'':g.domain"><strong>{{g.label}}</strong><span v-if="g.status==='ok'">触达 {{num(g.touched)}} / {{num(g.total)}} · {{ratio(g.touched,g.total)}}</span><span v-else>统计暂不可用</span><span>记录 {{num(g.attempts)}} · 错误 {{ratio(g.wrong,g.graded)}}</span></button></div>
   <p class="sub" v-if="report.history">故事历史版本完成 {{report.history.historical}} 条 · 未绑定版本 {{report.history.unbound}} 条，独立于当前版本。</p><p v-else class="sub">历史版本统计暂不可用。</p>
   <details v-if="report.production"><summary>生产任务累计状态（全部时间）</summary><p v-for="p in report.production" :key="p.state">{{({'planned':'待处理','in-progress':'进行中','done':'已完成','deferred':'暂缓'} as Record<string,string>)[p.state]||p.state}}：{{p.total}}</p></details>
-  <div class="row"><input v-model="query" placeholder="搜索内容标题或 ID" aria-label="筛选内容"><select v-model="domain" aria-label="资源类型"><option value="">全部资源</option><option v-for="g in report.groups" :key="g.domain" :value="g.domain">{{g.label}}</option></select><select v-model="filter" aria-label="观察信号"><option value="all">全部记录</option><option value="review">重复错误复核</option><option value="unseen">窗口内无记录</option><option value="used">有使用记录</option></select></div>
+  <div class="row studio-filterbar"><input v-model="query" placeholder="搜索内容标题或 ID" aria-label="筛选内容"><select v-model="domain" aria-label="资源类型"><option value="">全部资源</option><option v-for="g in report.groups" :key="g.domain" :value="g.domain">{{g.label}}</option></select><select v-model="filter" aria-label="观察信号"><option value="all">全部记录</option><option value="review">重复错误复核</option><option value="unseen">窗口内无记录</option><option value="used">有使用记录</option></select></div>
   <p class="sub">{{rows.length}} 条展示记录 · 样本门槛：至少 3 次判分、2 次错误、错误率≥40%。</p>
   <article v-for="r in visible" :key="r.domain+':'+r.id" class="usage-row"><div><span class="sub">{{r.label}} · {{r.level||'未标级'}} · {{r.identity}}</span><strong>{{r.title}}</strong><span>记录 {{r.attempts}} · 判分 {{r.graded}} · 错误 {{r.wrong}}（{{ratio(r.wrong,r.graded)}}）</span><span class="sub">{{r.lastAt?'最近 '+new Date(r.lastAt).toLocaleString():'窗口内无记录'}}<template v-if="flagged(r)"> · 建议人工复核</template></span></div><button class="quiet" type="button" :disabled="locked" @click="emit('open',r.target)">{{r.target.type==='reading'?'等级覆盖':'管理入口'}}</button></article>
-  <p v-if="!visible.length" class="sub">当前展示范围无匹配记录。</p><div class="row"><button class="quiet" type="button" :disabled="page<=1" @click="page--">上一页</button><span>{{page}} / {{pages}}</span><button class="quiet" type="button" :disabled="page>=pages" @click="page++">下一页</button></div>
+  <p v-if="!visible.length" class="sub">当前展示范围无匹配记录。</p><StudioPagination :page="page" :pages="pages" :total="rows.length" :disabled="locked" @change="page=$event"/>
   <details><summary>统计口径与限制</summary><p>{{report.notice}}</p><p v-for="g in report.groups" :key="g.domain" class="sub"><strong>{{g.label}}：</strong>{{g.scope}}{{g.limited?' · 明细或总量受限':''}}</p></details>
  </template>
 </section>
