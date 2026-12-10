@@ -32,3 +32,18 @@ test('continues after bad responses without leaking response content',async()=>{
  assert.deepEqual(result.map(r=>r.ok),[false,false,false,false,true,true]);
  assert.doesNotMatch(JSON.stringify(result),/secret/);
 });
+
+test('archive first page requires exactly the expected rows and continuation cursor',()=>{
+ const validate=checks.find(c=>c[0]==='策略档案')[2];
+ const items=Array.from({length:30},(_,i)=>({id:'entry-'+i,date,executionDays:[]}));
+ const page={today:date,total:31,matched:31,limit:30,items,overlapCounts:Object.fromEntries(items.map(r=>[r.id,30])),nextCursor:items.at(-1).id};
+ assert.doesNotThrow(()=>validate(page));
+ assert.throws(()=>validate({...page,nextCursor:null}),/archive cursor/);
+ assert.throws(()=>validate({...page,nextCursor:items[0].id}),/archive cursor/);
+ assert.throws(()=>validate({...page,items:items.slice(0,29)}),/archive page/);
+ const full={...page,total:30,matched:30,nextCursor:null};
+ assert.doesNotThrow(()=>validate(full));
+ assert.throws(()=>validate({...full,nextCursor:items.at(-1).id}),/archive cursor/);
+ const short={...full,matched:1,items:items.slice(0,1)};
+ assert.doesNotThrow(()=>validate(short));
+});

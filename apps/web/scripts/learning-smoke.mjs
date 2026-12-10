@@ -47,9 +47,9 @@ function plan(x){
  for(const row of s.history){snapshot(row.plan);check(Number.isFinite(Date.parse(row.until))&&row.until>row.plan.since&&(!boundary||row.until<=boundary),'plan history bounds');boundary=row.plan.since}
 }
 function archive(x){
- check(date(x.today)&&[x.total,x.matched,x.limit].every(count)&&x.matched<=x.total&&x.limit>0&&Array.isArray(x.items)&&x.items.length<=Math.min(x.limit,x.matched),'archive page');
+ check(date(x.today)&&[x.total,x.matched,x.limit].every(count)&&x.matched<=x.total&&x.limit>0&&Array.isArray(x.items)&&x.items.length===Math.min(x.limit,x.matched),'archive page');
  check(uniqueIds(x.items.map(r=>r.id))&&x.items.every(r=>date(r.date)&&count(x.overlapCounts?.[r.id])&&Array.isArray(r.executionDays)),'archive records');
- check(x.nextCursor===null||(x.items.length===x.limit&&x.nextCursor===x.items.at(-1).id),'archive cursor');
+ check(x.nextCursor===(x.matched>x.limit?x.items.at(-1).id:null),'archive cursor');
 }
 function daily(x){
  check(date(x.today)&&count(x.active)&&count(x.ready)&&Array.isArray(x.items)&&x.items.length<=Math.min(3,x.active),'daily observations');
