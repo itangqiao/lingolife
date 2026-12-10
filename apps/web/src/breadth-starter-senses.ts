@@ -107,3 +107,19 @@ export function starterSuggestions(word:string,part:string):StarterSense[]{
  const key=word.trim().toLowerCase(),pos=part.trim().toLowerCase();
  return starterSenses.filter(s=>s.word===key&&s.part===pos);
 }
+
+type StarterPhrase=StarterSense&{phrase:string;phraseMeaning:string};
+const corpusPosByPart:Readonly<Record<string,string>>={'n.':'NOUN','v.':'VERB','adj.':'ADJ','adv.':'ADV'};
+const reviewKey=(s:string)=>s.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ');
+const phraseTokens=(s:string)=>s.toLowerCase().match(/[a-z]+(?:['’-][a-z]+)*/g)??[];
+// Only recommend a draft for the selected, exact starter sense and a compatible
+// corpus headword/POS/partner. Co-occurrence does not verify the phrase syntax.
+export function starterPhraseSuggestions(word:string,sense:{part:string;meaning:string},association:{headword:string;pos:string;partner:string}):StarterPhrase[]{
+ const head=reviewKey(word),part=reviewKey(sense.part),partner=reviewKey(association.partner);
+ if(head!==reviewKey(association.headword)||corpusPosByPart[part]!==association.pos||!partner||partner===head)return [];
+ return starterSuggestions(head,part).filter((s):s is StarterPhrase=>{
+  if(!s.phrase||!s.phraseMeaning||reviewKey(s.meaning)!==reviewKey(sense.meaning))return false;
+  const tokens=phraseTokens(s.phrase);
+  return tokens.includes(head)&&tokens.includes(partner);
+ });
+}
