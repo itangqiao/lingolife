@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue';
+import StudioReadingIllustrations from './StudioReadingIllustrations.vue';
+import {removeIllustratedParagraph,type ReadingIllustration} from './studio-reading-illustrations';
 import StudioReadingAudit,{type ReadingAudit} from './StudioReadingAudit.vue';
 import {reviewStudioCandidate,readingCandidateIssues,readingWordCount,removeReadingDistractor,type Candidate} from './studio-candidate';
 import type {CreationLevel} from './studio-library';
@@ -19,6 +21,8 @@ watch(()=>[props.assetId,props.raw,props.level],()=>{form.value=source.value.can
 watch(fingerprint,()=>{audit.value=null;confirmed.value=false;published.value=null;},{flush:'sync'});
 function initialize(){if(locked.value)return;if(props.raw.trim()&&!window.confirm('创建空白结构化阅读候选？原始模型回复保持不变。'))return;form.value={format:1,mode:'reading',level:props.level,title:'',paragraphs:['',''],vocabulary:[{text:'',meaning:''}],mainIdea:'',questions:[{prompt:'',options:['',''],answer:0,explanation:''},{prompt:'',options:['',''],answer:0,explanation:''}]}}
 function apply(){if(locked.value||!form.value||issues.value.length)return;form.value=clean.value.candidate;emit('updateRaw',JSON.stringify(form.value));notice.value='已更新上方候选正文，请保存修订。'}
+function updateIllustrations(images:ReadingIllustration[]){if(locked.value||!form.value)return;if(images.length)form.value.illustrations=images;else delete form.value.illustrations}
+function removeParagraph(index:number){if(locked.value||!form.value?.paragraphs||form.value.paragraphs.length<=2)return;try{updateIllustrations(removeIllustratedParagraph(form.value.illustrations??[],index));form.value.paragraphs.splice(index,1);error.value=''}catch(e){error.value=e instanceof Error?e.message:'段落配图需核查'}}
 function discardForm(){if(locked.value||!window.confirm('放弃未应用的字段修改？'))return;form.value=source.value.candidate?JSON.parse(JSON.stringify(source.value.candidate)):null}
 async function run(path:'audit'|'publish'){
  if(locked.value||!props.saved||!synced.value||!clean.value.candidate||path==='publish'&&issues.value.length)return;
@@ -41,7 +45,8 @@ async function run(path:'audit'|'publish'){
  <template v-if="form">
   <label>英文标题<input v-model="form.title" maxlength="120" :disabled="locked"></label>
   <div class="row"><strong>正文段落</strong><span class="sub">{{readingWordCount(form)}} 词次</span><button type="button" class="quiet" :disabled="locked||form.paragraphs!.length>=12" @click="form.paragraphs!.push('')">添加段落</button></div>
-  <div v-for="(_,i) in form.paragraphs" :key="i" class="edit-row"><label>段落 {{i+1}}<textarea v-model="form.paragraphs![i]" rows="4" maxlength="4000" :disabled="locked"></textarea></label><button type="button" class="quiet" :disabled="locked||form.paragraphs!.length<=2" @click="form.paragraphs!.splice(i,1)">移除</button></div>
+  <div v-for="(_,i) in form.paragraphs" :key="i" class="edit-row"><label>段落 {{i+1}}<textarea v-model="form.paragraphs![i]" rows="4" maxlength="4000" :disabled="locked"></textarea></label><button type="button" class="quiet" :disabled="locked||form.paragraphs!.length<=2" @click="removeParagraph(i)">移除</button></div>
+  <StudioReadingIllustrations :key="assetId" :images="form.illustrations??[]" :paragraphs="form.paragraphs??[]" :disabled="locked" @update="updateIllustrations"/>
   <label>文章主旨<textarea v-model="form.mainIdea" rows="2" maxlength="1000" :disabled="locked"></textarea></label>
   <div class="row"><strong>目标词汇</strong><button type="button" class="quiet" :disabled="locked||form.vocabulary!.length>=20" @click="form.vocabulary!.push({text:'',meaning:''})">添加词汇</button></div>
   <div v-for="(v,i) in form.vocabulary" :key="i" class="word-row"><input v-model="v.text" aria-label="英文词汇" maxlength="200" :disabled="locked"><input v-model="v.meaning" aria-label="中文释义" maxlength="1000" :disabled="locked"><button type="button" class="quiet" :disabled="locked||form.vocabulary!.length<=1" @click="form.vocabulary!.splice(i,1)">移除</button></div>
@@ -50,7 +55,7 @@ async function run(path:'audit'|'publish'){
   <p v-for="issue in issues" :key="issue" class="sub">{{issue}}</p>
   <div class="row"><button type="button" :disabled="locked||synced||!!issues.length" @click="apply">应用字段到候选正文</button><button v-if="formDirty" type="button" class="quiet" :disabled="locked" @click="discardForm">放弃字段修改</button><button type="button" class="quiet" :disabled="locked||!saved||!synced||!clean.candidate" @click="run('audit')">质量与难度扫描</button></div>
   <p v-if="!saved||!synced" class="sub">先应用字段并保存候选修订。</p>
-  <template v-if="audit"><StudioReadingAudit :audit="audit"/><label class="review-check"><input v-model="confirmed" type="checkbox" :disabled="locked"> 已核对正文、目标等级、目标词和正确答案</label><button type="button" :disabled="locked||!confirmed||!saved||!synced||!!issues.length" @click="run('publish')">发布为阅读材料</button></template>
+  <template v-if="audit"><StudioReadingAudit :audit="audit"/><label class="review-check"><input v-model="confirmed" type="checkbox" :disabled="locked"> 已核对正文、目标等级、目标词、配图和正确答案</label><button type="button" :disabled="locked||!confirmed||!saved||!synced||!!issues.length" @click="run('publish')">发布为阅读材料</button></template>
  </template>
  <template v-else><p class="sub">候选 JSON 尚未通过结构检查，可在上方修订原文或创建空白结构。</p><button type="button" class="quiet" :disabled="locked" @click="initialize">创建空白阅读结构</button></template>
  <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="sub" role="status">{{notice}}</p><RouterLink v-if="published" :to="{name:'reading',query:{document:published}}">打开已发布阅读材料 →</RouterLink>
