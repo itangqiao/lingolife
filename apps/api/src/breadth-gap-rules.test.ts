@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {missingGlosses,missingAssociations,glossCoverage,summarizeGlossCoverage} from './breadth-gap-rules';
+import {missingGlosses,missingAssociations,glossCoverage,summarizeGlossCoverage,summarizeBandQuality} from './breadth-gap-rules';
 const sense={id:'s',part:'n.',meaning:'测试；含义',archivedAt:new Date(),fingerprint:'v1',mastery:'NEW',collocations:[]};
 test('gloss gap preserves groups and excludes exact normalized archived matches',()=>{
  assert.deepEqual(missingGlosses('n. 测试;含义\nv. 测试\n不明词性','snapshot',[sense]).map(x=>[x.part,x.meaning]),[['v.','测试']]);
@@ -36,4 +36,15 @@ test('coverage summary separates absent references from references without expli
   {hasDictionary:true,referenceCoverage:{candidates:2,active:0,archived:0,missing:2}}
  ]),{wordsWithPairs:2,wordsWithoutPairs:1,candidates:6,active:2,archived:1,missing:3});
  assert.deepEqual(summarizeGlossCoverage([]),{wordsWithPairs:0,wordsWithoutPairs:0,candidates:0,active:0,archived:0,missing:0});
+});
+
+test('band quality includes unregistered and new words, excluding archived and stale personal material',()=>{
+ const base={archivedAt:null,example:'A test.',fingerprint:'current',collocations:[{archivedAt:null,senseFingerprint:'current'}]};
+ const result=summarizeBandQuality([
+  {hasDictionary:true,hasCorpus:true},
+  {hasDictionary:true,hasCorpus:false,word:{meaning:' ',mastery:'NEW',personalSenses:[{...base,archivedAt:new Date(0)}]}},
+  {hasDictionary:false,hasCorpus:true,word:{meaning:'测试',mastery:'PASSIVE',personalSenses:[base,{...base,example:' ',collocations:[{archivedAt:null,senseFingerprint:'old'},{archivedAt:new Date(0),senseFingerprint:'current'}]}]}}
+ ]);
+ assert.deepEqual(result,{ranked:3,registered:2,known:1,withMeaning:1,withSenses:1,withExamples:1,withCollocations:1,withDictionary:2,withCorpus:2,activeSenses:2,sensesWithExamples:1,sensesWithCollocations:1});
+ assert.equal(summarizeBandQuality([]).ranked,0);
 });

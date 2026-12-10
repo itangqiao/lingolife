@@ -45,3 +45,26 @@ export function missingAssociations(groups:Group[],senses:Sense[],minimum=10){
  }
  return result.sort((a,b)=>b.count-a.count||b.logDice-a.logDice||a.pos.localeCompare(b.pos)||a.relation.localeCompare(b.relation)||a.partner.localeCompare(b.partner));
 }
+
+type QualityWord={meaning:string;mastery:string;personalSenses:readonly {archivedAt:Date|null;example:string;fingerprint:string;collocations:readonly {archivedAt:Date|null;senseFingerprint:string}[]}[]};
+export function summarizeBandQuality(rows:readonly {word?:QualityWord;hasDictionary:boolean;hasCorpus:boolean}[]){
+ const result={ranked:rows.length,registered:0,known:0,withMeaning:0,withSenses:0,withExamples:0,withCollocations:0,withDictionary:0,withCorpus:0,activeSenses:0,sensesWithExamples:0,sensesWithCollocations:0};
+ for(const row of rows){
+  if(row.hasDictionary)result.withDictionary++;
+  if(row.hasCorpus)result.withCorpus++;
+  const w=row.word;if(!w)continue;
+  result.registered++;
+  if(['PASSIVE','LEARNING','ACTIVE'].includes(w.mastery))result.known++;
+  if(w.meaning.trim())result.withMeaning++;
+  const active=w.personalSenses.filter(s=>!s.archivedAt);
+  const examples=active.filter(s=>s.example.trim()).length;
+  const collocations=active.filter(s=>s.collocations.some(c=>!c.archivedAt&&c.senseFingerprint===s.fingerprint)).length;
+  if(active.length)result.withSenses++;
+  if(examples)result.withExamples++;
+  if(collocations)result.withCollocations++;
+  result.activeSenses+=active.length;
+  result.sensesWithExamples+=examples;
+  result.sensesWithCollocations+=collocations;
+ }
+ return result;
+}
