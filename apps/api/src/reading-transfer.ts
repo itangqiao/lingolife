@@ -29,7 +29,8 @@ export function readingTransferReport(sessions:readonly YieldSession[],firstStar
   const lookup=new Set(s.lookups);
   const words=[...source].map(([token,texts])=>({token,sourceTexts:texts.size,positions:counts.get(token)!,lookedUp:lookup.has(token)})).sort((a,b)=>b.sourceTexts-a.sourceTexts||b.positions-a.positions||a.token.localeCompare(b.token));
   // Only normal full reading with lookup enabled can contribute to lookup behavior rates.
-  if(s.assessment===false&&s.strategy==='full'){
+  const lookupComparable=s.assessment===false&&s.strategy==='full';
+  if(lookupComparable){
    for(const word of words){
     const old=perWord.get(word.token);
     if(old){
@@ -39,7 +40,7 @@ export function readingTransferReport(sessions:readonly YieldSession[],firstStar
    }
   }
   const positions=words.reduce((n,w)=>n+w.positions,0);
-  output.push({id:s.id,title:s.title,level:s.level,strategy:s.strategy,startedAt:s.startedAt,tokens:s.tokenCount,coverage:round(100*s.exactKnown/s.tokenCount),accuracy:round(100*s.correct!/s.total!),wpm:readingWpm(s),lookupPer100:round(100*lookup.size/s.tokenCount),matched:words.length,positions,positionShare:round(100*positions/s.tokenCount),lookedUp:words.filter(w=>w.lookedUp).length,notLookedUp:words.filter(w=>!w.lookedUp).length,words:words.slice(0,50)});
+  output.push({id:s.id,title:s.title,level:s.level,strategy:s.strategy,startedAt:s.startedAt,lookupComparable,tokens:s.tokenCount,coverage:round(100*s.exactKnown/s.tokenCount),accuracy:round(100*s.correct!/s.total!),wpm:readingWpm(s),lookupPer100:round(100*lookup.size/s.tokenCount),matched:words.length,positions,positionShare:round(100*positions/s.tokenCount),lookedUp:words.filter(w=>w.lookedUp).length,notLookedUp:words.filter(w=>!w.lookedUp).length,words:words.slice(0,50)});
  }
  const rows=output.sort((a,b)=>b.startedAt.getTime()-a.startedAt.getTime()||a.id.localeCompare(b.id));
  const words=[...perWord.values()].sort((a,b)=>b.lookedUp-a.lookedUp||b.exposures-a.exposures||b.lastAt.getTime()-a.lastAt.getTime()||a.token.localeCompare(b.token));

@@ -34,7 +34,13 @@ test('word-level recurrence rates use only lookup-enabled first full-reading sam
  const bodyMap=new Map([...bodies,['r','r'],['exam','exam'],['scan','scan'],['legacy','legacy']]);
  const tokenMap=new Map<string,readonly string[]>([...tokens,...['r','exam','scan','legacy'].map(id=>[id,['gain','gain','late']] as const)]);
  const sessions=[a,b,c,assessment,scan,legacy,duplicate];
- const report=readingTransferReport(sessions,sessions,[d('gain',2)],tokenMap,bodyMap).wordReport;
+ const result=readingTransferReport(sessions,sessions,[d('gain',2)],tokenMap,bodyMap);
+ const report=result.wordReport;
+ assert.deepEqual(result.rows.filter(r=>r.lookupComparable).map(r=>r.id),['c','b']);
+ assert.equal(result.rows.find(r=>r.id==='d')?.lookupComparable,false);
+ assert.equal(result.rows.find(r=>r.id==='d')?.matched,1);
+ assert.equal(result.rows.find(r=>r.id==='e')?.lookupComparable,false);
+ assert.equal(result.rows.find(r=>r.id==='f')?.lookupComparable,false);
  assert.equal(report.terms,1);assert.equal(report.exposures,2);assert.equal(report.lookedUp,1);assert.equal(report.notLookedUp,1);assert.equal(report.rate,50);assert.equal(report.repeated,1);
  assert.equal(report.words[0].lastLookedUp,false);assert.equal(report.words[0].lastTitle,'r');
 });
