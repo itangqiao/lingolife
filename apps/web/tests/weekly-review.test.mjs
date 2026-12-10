@@ -8,7 +8,7 @@ test('two complete weeks exclude today and retain distinct day-based counts',()=
  assert.equal(r.recent.start,'2026-12-03');assert.equal(r.recent.end,'2026-12-09');
  assert.equal(r.previous.start,'2026-11-26');assert.equal(r.previous.end,'2026-12-02');
  assert.equal(r.recent.wordDays,140);assert.equal(r.previous.wordDays,70);assert.deepEqual(r.change,{words:70,promoted:21,activeDays:0});
- assert.deepEqual(r.priorities.map(p=>p.kind),['review','fresh','fill','reading']);
+ assert.deepEqual(r.priorities.map(p=>p.kind),['batch','fill','reading']);assert.deepEqual(r.priorities[0],{kind:'batch',count:30,due:10,fresh:20});
 });
 test('incomplete activity and absent reading or timing remain unknown',()=>{
  const r=weeklyReview(plan,activity.slice(0,4),null,null);

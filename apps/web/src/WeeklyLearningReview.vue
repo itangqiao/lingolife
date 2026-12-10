@@ -2,6 +2,7 @@
 import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import {useRoute} from 'vue-router';
 import {weeklyReview,type WeeklyActivity,type WeeklyPlan,type WeeklyReading,type WeeklyTiming} from './weekly-review';
+import {learningTaskLocation} from './learning-task';
 const props=defineProps<{plan:WeeklyPlan;activity:WeeklyActivity[];reading:WeeklyReading[]|null;timing:WeeklyTiming[]|null;stale:boolean;revision?:number}>();
 const route=useRoute(),region=ref<HTMLElement|null>(null),open=ref(false);
 function locate(){if(route.hash==='#weekly-learning-review'){open.value=true;void nextTick(()=>region.value?.scrollIntoView({block:'start'}))}}
@@ -51,18 +52,14 @@ const rows=computed(()=>[
    <p v-if="serverTime&&!serverBusy&&!serverError&&!stale" class="sub">跨设备上一完整七日有效速览计时 {{serverTime.samples}} 次，平均 {{serverTime.seconds.toFixed(1)}} 秒。按当前全日预算与20%时间余量估计约 {{serverTime.minutes}} 分钟，可分为 {{serverTime.batches}} 个不超过30分钟的时间窗口。</p>
    <p v-else-if="report.time" class="sub">本浏览器上一完整七日有效计时 {{report.recent.timing?.samples}} 次，平均 {{report.recent.timing?.secondsPerAction?.toFixed(1)}} 秒。按当前全日预算及 20% 时间余量估计约 {{report.time.minutes}} 分钟，可分为约 {{report.time.batches}} 个不超过 30 分钟的时间窗口；实际组批随剩余预算调整。</p>
    <p v-else class="sub">上一完整七日需至少 10 次、累计 2 分钟计时才能估算时长；当前沿用速览小批试学。</p>
-   <article v-if="lowRecall" class="weekly-task"><div><strong>提高遗忘词补强优先级</strong><p class="sub">本期首次回忆成功 {{evidence?.recent.correct}} / {{evidence?.recent.reviewed}} 词次，低于60%。先核对已有补强建议，同时保留新词积累时间。</p></div><RouterLink :to="{name:'sprint'}">学习计划 →</RouterLink></article>
+   <article v-if="lowRecall" class="weekly-task"><div><strong>提高遗忘词补强优先级</strong><p class="sub">本期首次回忆成功 {{evidence?.recent.correct}} / {{evidence?.recent.reviewed}} 词次，低于60%。先核对已有补强建议，同时保留新词积累时间。</p></div><RouterLink :to="learningTaskLocation({kind:'reinforcement'})!">专项补强 →</RouterLink></article>
    <article v-for="p in report.priorities" :key="p.kind" class="weekly-task">
-    <div v-if="p.kind==='review'"><strong>优先复现</strong><p class="sub">今日安排 {{p.count}} 个到期词条。</p></div>
-    <div v-else-if="p.kind==='fresh'"><strong>持续积累</strong><p class="sub">今日安排 {{p.count}} 个新词候选。</p></div>
+    <div v-if="p.kind==='batch'"><strong>继续今日速览</strong><p class="sub">今日建议共 {{p.count}} 词 · 到期 {{p.due}} · 新词 {{p.fresh}}。进入后按可用时间组批。</p></div>
     <div v-else-if="p.kind==='cadence'"><strong>先提高学习连续性</strong><p class="sub">上期速览学习日少于 3 天，建议每天先完成一个 5–10 分钟批次。</p></div>
     <div v-else-if="p.kind==='fill'"><strong>补全词汇释义</strong><p class="sub">当前 {{p.count}} 个待学词条缺释义。</p></div>
     <div v-else-if="p.kind==='reading'"><strong>安排一次阅读训练</strong><p class="sub">现有样本中上期暂无有效完成记录，安排适合个人覆盖率的文章。</p></div>
     <div v-else><strong>保持当前节奏</strong><p class="sub">继续根据实际学习记录调整。</p></div>
-    <RouterLink v-if="p.kind==='review'||p.kind==='fresh'||p.kind==='cadence'" :to="{name:'sprint',query:{minutes:p.kind==='cadence'?'5':'10'},hash:'#breadth-time'}">速览 →</RouterLink>
-    <RouterLink v-else-if="p.kind==='fill'" :to="{name:'words',query:{mastery:'NEW',readiness:'missing'}}">补释义 →</RouterLink>
-    <RouterLink v-else-if="p.kind==='reading'" :to="{name:'reading'}">阅读 →</RouterLink>
-    <RouterLink v-else :to="{name:'growth',hash:'#learning-roadmap'}">路线 →</RouterLink>
+    <RouterLink v-if="learningTaskLocation(p)" :to="learningTaskLocation(p)!">{{p.kind==='batch'||p.kind==='cadence'?'速览':p.kind==='fill'?'补释义':p.kind==='reading'?'阅读':'路线'}} →</RouterLink>
    </article>
    <p class="sub">建议按当前数据生成，复现与新词共享每日词条预算。计时估算为参考，未自动修改目标、词汇星级或复习安排。</p>
   </div>

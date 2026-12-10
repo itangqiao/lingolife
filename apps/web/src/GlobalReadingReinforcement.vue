@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref,onBeforeUnmount,computed,onMounted} from 'vue';
+import {ref,onBeforeUnmount,computed,onMounted,watch} from 'vue';
 import {JOINT_PLAN_KEY,decodeJointSnapshot,summarizeJointProgress,type JointSnapshot,type JointProgress} from './joint-progress';
 import {readTiming} from './breadth-timing';
 import {syncLocalActiveTiming} from './sync-active-timing';
@@ -11,7 +11,7 @@ import {planJointLearning,type JointReview,type JointAllocationOptions} from './
 import {readReviewTiming,reviewPace,selectReviewPace,type ReviewPace} from './review-timing';
 import {REVIEW_GOAL_KEY,reviewGoals,decodeReviewGoal,effectiveReviewBudget,type ReviewGoal} from './review-goal';
 import {useRouter} from 'vue-router';
-const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean;sprintTargets?:Record<number,number>}>(),{blocked:false});
+const props=withDefaults(defineProps<{blocked?:boolean;minutes?:number;reserveSprint?:boolean;sprintTargets?:Record<number,number>;entry?:boolean}>(),{blocked:false});
 const router=useRouter();
 const panel=ref<HTMLDetailsElement|null>(null);
 type Summary={reviewPace?:ReviewPace;observationCandidates?:{id:string;days:number;end:string}[];jointReview?:JointReview;reviewBudget?:{date:string;goal:number;processed:number;left:number;policy?:{mode:'baseline'|'focus'|'balanced'|'steady';activeDays:number;tested:number;correct:number;rate:number|null;median:number|null}};asOf:string;scope:{total:number;scanned:number;supported:number;legacy:number;limit:number;cohort:number};reinforcement:{failed:number;confirmed:number;pending:number;eligible:number;waitingInterval:number;reviewedToday:number;reviewCooldown:number;needsMeaning:number;missing:number;nextBatchAt:string|null;batch:string[];items:{id:string;text:string;timing:string;availability:string;status:string}[]}};
@@ -164,13 +164,16 @@ async function start(){
  if(ids.length)await router.push({name:'practice',query:{reviewWords:ids}});
 }
 function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open){void load();if(props.sprintTargets)void syncPlan()}}
+function openEntry(){if(props.entry&&panel.value)panel.value.open=true}
+onMounted(openEntry);watch(()=>props.entry,openEntry);watch(()=>props.blocked,blocked=>{if(!blocked&&panel.value?.open&&props.entry&&!data.value)void load()});
 onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisiblePlan);epoch++;progressEpoch++;resumeEpoch++;planEpoch++;window.removeEventListener('storage',goalStorage);window.removeEventListener('storage',planStorage)});
 </script>
 <template>
- <details ref="panel" class="global-reinforcement" @toggle="toggle">
+ <details ref="panel" :id="props.entry?'breadth-reinforcement':undefined" class="global-reinforcement" @toggle="toggle">
   <summary><strong>阅读词汇补强</strong><span v-if="data&&!loading" class="sub">{{data.reinforcement.eligible}} 个可复习</span></summary>
   <p class="sub">独立于万词速览预算；优先处理实际回忆失败且已结束冷却的词。普通复习可能包含相同词条，开始前重新核对补强范围，完成后按数据库记录轮换。</p>
   <div v-if="loading" class="reinforcement-skeleton" role="status" aria-label="正在核对补强任务"><span></span><span></span></div>
+  <p v-if="blocked&&entry" class="sub">当前学习批次或资料操作尚未结束。完成后即可核对补强任务。</p>
   <p v-if="error" class="sub" role="alert">{{error}}</p>
   <template v-if="data&&!loading">
    <div v-if="budget&&data.reviewBudget" class="row"><label>每日建议复习量 <select :value="String(reviewGoal)" :disabled="blocked||loading||planBusy||progressBusy||resuming" @change="changeGoal"><option value="auto">自动（{{data.reviewBudget.goal}}词）</option><option v-for="goal in reviewGoals" :key="goal" :value="String(goal)">{{goal}}词/天</option></select></label></div>
