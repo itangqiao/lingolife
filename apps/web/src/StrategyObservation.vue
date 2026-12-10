@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue';
 import {STRATEGY_OBSERVATION_KEY,decodeObservation,compareObservation,type ObservationMarker,type ObservationDay} from './learning-strategy-observation';
-import {assessStrategy,evidenceKinds,indexStrategyEvidence,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
+import {assessStrategy,evidenceKinds,indexStrategyEvidence,repeatedStrategyEvidence,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
 type Entry=ObservationMarker&{id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
 type Archive={items:Entry[];total:number;matched:number;limit:number;nextCursor:string|null;overlapCounts:Record<string,number>};
 type Filter='all'|'pending'|'frozen';
@@ -22,6 +22,13 @@ watch(visibleOptions,rows=>{
  if(!rows.some(r=>r.id===selected.value))selected.value=rows[0]?.id??(evidenceFilter.value==='all'&&legacy.value?'local':'');
 });
 const serverMarker=computed(()=>options.value.find(r=>r.id===selected.value));
+const repeated=computed(()=>serverMarker.value?repeatedStrategyEvidence(serverMarker.value,options.value,archive.value?.overlapCounts??{}):null);
+const repeatedLabels={insufficient:'可比较实验不足',mixed:'存在改善与下降',decline:'观察到下降',repeated:'重复观察到同项改善',single:'改善尚未重复出现',stable:'变化较小'};
+const excludedLabels={pending:'未归档',unsupported:'快照版本未知',unchecked:'重叠待核对',overlap:'窗口重叠',insufficient:'指标证据不足'};
+function searchSameLabel(){
+ const entry=serverMarker.value;if(!entry||busy.value||saving.value)return;
+ filter.value='all';keyword.value=entry.label;evidenceFilter.value='all';void load(entry.id);
+}
 const marker=computed(()=>serverMarker.value??(selected.value==='local'?legacy.value:null));
 const frozen=computed(()=>serverMarker.value?.snapshot?.version===1&&serverMarker.value.frozenAt?serverMarker.value.snapshot:null);
 const overlaps=computed(()=>serverMarker.value?archive.value?.overlapCounts?.[serverMarker.value.id]??null:null);
@@ -84,6 +91,12 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
   </div>
   <label v-if="visibleOptions.length||(legacy&&evidenceFilter==='all')">查看观察 <select v-model="selected" :disabled="busy||saving"><option v-for="item in visibleOptions" :key="item.id" :value="item.id">{{item.date}} · {{item.label}} · {{item.frozenAt?'已归档':'未归档'}}</option><option v-if="legacy&&evidenceFilter==='all'" value="local">本机旧记录</option></select></label>
   <p v-else-if="archive&&evidenceFilter!=='all'" class="sub">当前已加载档案中暂无该类证据。</p>
+  <details v-if="repeated&&serverMarker" class="repeat-evidence"><summary>同策略复测 · {{repeatedLabels[repeated.status]}}</summary>
+   <div class="row"><span class="sub">同说明 {{repeated.matched}} 份 · 可比较 {{repeated.comparable}} 份</span><button class="quiet" type="button" :disabled="busy||saving" @click="searchSameLabel">检索同说明</button></div>
+   <p v-for="(count,kind) in repeated.excluded" :key="kind" v-show="count>0" class="sub">{{excludedLabels[kind]}}：{{count}} 份</p>
+   <table v-if="repeated.metrics.length"><thead><tr><th>指标</th><th>上升</th><th>下降</th><th>变化较小</th></tr></thead><tbody><tr v-for="m in repeated.metrics" :key="m.label"><td>{{m.label}}</td><td>{{m.up}}</td><td>{{m.down}}</td><td>{{m.stable}}</td></tr></tbody></table>
+   <p class="sub">按完全相同的策略说明归组，仅分析已加载的服务器档案。至少两次可比较、无重叠且四项指标均可用的实验，同一指标至少两次上升且各项均未触发下降规则时提示重复改善。不同说明暂独立分析；结果仅为描述性观察，不能确认策略因果收益。<template v-if="archive?.nextCursor">仍有更多匹配档案可加载。</template></p>
+  </details>
   <div v-if="canFreeze" class="row"><button type="button" class="quiet" :disabled="busy||saving||stale" @click="freeze">永久归档观察结果</button><span class="sub">建议先同步本机计时，再归档。</span></div>
   <template v-if="frozen&&serverMarker">
    <p class="sub">已归档：{{serverMarker.date}} · {{serverMarker.label}} · {{new Date(serverMarker.frozenAt!).toLocaleString()}}</p>
@@ -128,4 +141,4 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
   </template>
   <p class="sub">服务器追加保存日期及说明，重复提交同一日期与说明复用已有记录；本机旧记录保留。未归档结果按当前365日趋势动态计算；观察期结束后可永久归档固定窗口，包括超出年度趋势范围的旧服务器档案。统计反映同期学习变化，可能受词汇难度、投入时间、库存和其他学习影响；不自动改变配额。</p>
  </details>
-</template><style scoped>.observation{border-top:1px solid #8883;padding:8px 0}.observation summary{cursor:pointer;margin-bottom:8px}.observe-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.observe-form label{display:grid;gap:3px}.observe-form input{max-width:100%}.observation table{width:100%;font-size:.85rem;text-align:left}.observation td,.observation th{padding:5px;border-bottom:1px solid #8883}.observation-skeleton{height:64px;border-radius:6px;background:#8882}.observation select{max-width:100%}.evidence-index{margin:8px 0}.evidence-index p{margin:4px 0}</style>
+</template><style scoped>.observation{border-top:1px solid #8883;padding:8px 0}.observation summary{cursor:pointer;margin-bottom:8px}.observe-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.observe-form label{display:grid;gap:3px}.observe-form input{max-width:100%}.observation table{width:100%;font-size:.85rem;text-align:left}.observation td,.observation th{padding:5px;border-bottom:1px solid #8883}.observation-skeleton{height:64px;border-radius:6px;background:#8882}.observation select{max-width:100%}.evidence-index{margin:8px 0}.evidence-index p{margin:4px 0}.repeat-evidence{margin:8px 0;padding:8px 0;border-top:1px solid #8883}.repeat-evidence p{margin:4px 0}</style>

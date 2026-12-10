@@ -47,3 +47,29 @@ export function indexStrategyEvidence<T extends EvidenceEntry>(items:readonly T[
  for(const item of items)groups[strategyEvidenceKind(item,counts)].push(item);
  return groups;
 }
+
+export type RepeatedEvidenceEntry=EvidenceEntry&{label:string;date:string};
+export function repeatedStrategyEvidence(selected:RepeatedEvidenceEntry,items:readonly RepeatedEvidenceEntry[],counts:Readonly<Record<string,number>>){
+ const matches=[...new Map(items.filter(item=>item.label.trim()===selected.label.trim()).map(item=>[item.id,item])).values()];
+ const excluded={pending:0,unsupported:0,unchecked:0,overlap:0,insufficient:0};
+ const evaluated:ReturnType<typeof assessStrategy>[]=[];
+ for(const item of matches){
+  const kind=strategyEvidenceKind(item,counts);
+  if(kind==='pending'||kind==='unsupported'||kind==='unchecked'||kind==='overlap'||kind==='insufficient'){
+   excluded[kind]++;continue;
+  }
+  // Also check loaded dates, guarding against overlap counts fetched on older pages.
+  if(overlappingMarkers(item,items)>0){excluded.overlap++;continue}
+  const assessment=assessStrategy(item.snapshot!);
+  if(assessment.metrics.some(m=>m.direction==='unknown')){excluded.insufficient++;continue}
+  evaluated.push(assessment);
+ }
+ const metrics=(evaluated[0]?.metrics??[]).map((m,i)=>({label:m.label,
+  up:evaluated.filter(r=>r.metrics[i].direction==='up').length,
+  down:evaluated.filter(r=>r.metrics[i].direction==='down').length,
+  stable:evaluated.filter(r=>r.metrics[i].direction==='stable').length}));
+ const adverse=metrics.some(m=>m.down>0),improved=metrics.some(m=>m.up>0);
+ const repeated=metrics.some(m=>m.up>=2);
+ const status=evaluated.length<2?'insufficient':adverse?(improved?'mixed':'decline'):repeated?'repeated':improved?'single':'stable';
+ return {matched:matches.length,comparable:evaluated.length,excluded,metrics,status} as const;
+}
