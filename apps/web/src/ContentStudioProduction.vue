@@ -3,7 +3,7 @@ import {computed,onMounted,ref,watch} from 'vue';
 import type {ProductionKind,ProductionState,ProductionTarget,ProductionPlan,ProductionTask} from './studio-production-types';
 const props=defineProps<{disabled:boolean}>();
 const emit=defineEmits<{busy:[value:boolean];open:[target:ProductionTarget];activate:[task:ProductionTask];create:[task:ProductionTask];'open-revision':[chapterId:string,revisionId:string]}>();
-const kindLabels:Record<ProductionKind,string>={bank:'词库补全',quality:'质量审核',review:'草稿流程',coverage:'等级分布',recurrence:'词汇复现'};
+const kindLabels:Record<ProductionKind,string>={bank:'词库补全',quality:'质量审核',review:'草稿流程',coverage:'等级分布',recurrence:'词汇复现',feedback:'学习反馈'};
 const stateLabels:Record<ProductionState,string>={planned:'待处理','in-progress':'进行中',done:'已完成',deferred:'暂缓'};
 const transitions:Record<ProductionState,ProductionState[]>={planned:['in-progress','deferred','done'],'in-progress':['planned','done','deferred'],done:['planned'],deferred:['planned','in-progress']};
 const view=ref<'suggestions'|'tasks'>('suggestions'),plan=ref<ProductionPlan|null>(null),tasks=ref<ProductionTask[]>([]),counts=ref<{state:ProductionState;total:number}[]>([]),total=ref(0),page=ref(1),suggestionPage=ref(1),state=ref<ProductionState|''>(''),kind=ref<ProductionKind|''>(''),priority=ref(''),query=ref(''),selected=ref<string[]>([]),busy=ref(false),error=ref(''),notice=ref('');

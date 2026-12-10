@@ -4,9 +4,10 @@ import {createHash} from 'node:crypto';
 import {studioQuality,rowPriority,type Priority} from './studio-quality';
 import {lifecycleCatalog} from './studio-lifecycle';
 import {studioCoverage,matrixGaps} from './studio-coverage';
-export const planKinds=['bank','quality','review','coverage','recurrence'] as const;
+import {studioUsage,usageCandidates} from './studio-usage';
+export const planKinds=['bank','quality','review','coverage','recurrence','feedback'] as const;
 export type PlanKind=typeof planKinds[number];
-export type TaskTarget={type:'bank'|'quality'|'lifecycle'|'edit'|'relations'|'coverage';id:string;extra?:string};
+export type TaskTarget={type:'bank'|'quality'|'lifecycle'|'edit'|'relations'|'coverage'|'usage';id:string;extra?:string};
 export type Suggestion={id:string;kind:PlanKind;priority:Priority;title:string;detail:string;level:string|null;target:TaskTarget};
 export const taskStates=['planned','in-progress','done','deferred'] as const;
 export type TaskState=typeof taskStates[number];
@@ -30,7 +31,7 @@ export function coverageSuggestions(rows:Coverage[]){
  return rows.filter(r=>r.published<max||r.published===0).map(r=>suggestion('coverage',r.level,'P3',r.level+' 内容分布核对','已发布 '+r.published+' / '+r.total+' 章；当前最高等级分布 '+max+' 章。结合教学目标决定是否增补，章节数量仅作分布参考。',r.level,{type:'edit',id:r.level}));
 }
 async function generateSuggestions(db:PrismaClient){
- const [bankResult,qualityResult,lifecycleResult,coverageResult,captureResult,matrixResult]=await Promise.allSettled([
+ const [bankResult,qualityResult,lifecycleResult,coverageResult,captureResult,matrixResult,usageResult]=await Promise.allSettled([
   db.$queryRaw<BankGap[]>`WITH selected AS (SELECT "id","name" FROM "Bank" ORDER BY "id" LIMIT 101)
     SELECT b."id",b."name",COUNT(w."id")::int AS "total",
     COUNT(w."id") FILTER (WHERE w."part" !~ '[^[:space:]]')::int AS "missingPart",
@@ -47,7 +48,7 @@ async function generateSuggestions(db:PrismaClient){
     WHERE w."lexemeKey" IS NOT NULL AND NOT EXISTS (
       SELECT 1 FROM "LexemeSense" s JOIN "StoryRevisionTarget" t ON t."senseId"=s."id" JOIN "StoryRevision" r ON r."id"=t."revisionId" WHERE s."lexemeKey"=w."lexemeKey" AND r."publishedAt" IS NOT NULL)
     GROUP BY w."id",w."text" HAVING COUNT(DISTINCT c."unitId")>=2 ORDER BY "units" DESC,w."id" LIMIT 31`,
-  studioCoverage(db)
+  studioCoverage(db),studioUsage(db,'30')
  ]);
  const rows:Suggestion[]=[],coverage:{source:string;limited:boolean;detail:string}[]=[];
  if(bankResult.status==='fulfilled'){
@@ -85,6 +86,10 @@ async function generateSuggestions(db:PrismaClient){
   for(const g of matrixGaps(matrixResult.value.rows))rows.push(suggestion('coverage','matrix:'+g.rowId+':'+g.level,'P3',g.level+' · '+g.label+'供给核对','该等级当前标注数量为 0 '+g.unit+'；另有 '+g.unknown+' 个未知等级资源。结合实际学习需求核对后决定是否增补。',g.level,{type:'coverage',id:g.rowId,extra:g.level}));
   coverage.push({source:'CEFR 内容矩阵',limited:matrixResult.value.rows.some(r=>r.status!=='ok'),detail:'仅固定主题、分级阅读、表达、语流、跟读和语法中有其他等级供给的零标注格提出建议；未标级单列。'});
  }else coverage.push({source:'CEFR 内容矩阵',limited:true,detail:'扫描失败，未知'});
+ if(usageResult.status==='fulfilled'){
+  for(const r of usageCandidates(usageResult.value.groups))rows.push(suggestion('feedback',r.domain+':'+r.id,'P2',r.title+' · 学习反馈复核','近 30 天 '+r.graded+' 次客观判分、'+r.wrong+' 次错误。'+r.identity+'；请检查题意、义项、难度与语境后决定修订。',r.level,{type:'usage',id:r.id,extra:r.domain}));
+  coverage.push({source:'学习反馈',limited:usageResult.value.groups.some(g=>g.limited||g.status!=='ok'),detail:'最近 30 天、最多 20 个达到客观错误门槛的复核候选；不直接评价学习收益。'});
+ }else coverage.push({source:'学习反馈',limited:true,detail:'扫描失败，未知'});
  return {generatedAt:new Date().toISOString(),suggestions:sortSuggestions(rows),coverage};
 }
 export function parseAdopt(raw:unknown){

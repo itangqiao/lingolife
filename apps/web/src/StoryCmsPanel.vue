@@ -11,6 +11,8 @@ import ContentStudioRelations from './ContentStudioRelations.vue';
 import ContentStudioLifecycle from './ContentStudioLifecycle.vue';
 import ContentStudioProduction from './ContentStudioProduction.vue';
 import ContentStudioCoverage from './ContentStudioCoverage.vue';
+import ContentStudioUsage from './ContentStudioUsage.vue';
+import type { UsageTarget } from './studio-usage-types';
 import type { ProductionTarget,ProductionTask } from './studio-production-types';
 import { buildProductionBrief } from './studio-production-brief';
 import type { RelationReport,Relation } from './studio-relations-types';
@@ -215,8 +217,16 @@ function attachProductionStory(){
  void run(async()=>{const result=await api<{unchanged:boolean}>('/production/tasks/'+encodeURIComponent(task.id)+'/story-output',{revisionId:d.selected.id,note:productionNote.value,expectedVersion:task.version,confirmed:true});if(!result.unchanged)activeProductionTask.value={...task,version:task.version+1};productionNote.value='';message.value=result.unchanged?'该版本已有任务关联':'故事版本已关联生产任务；可在生产计划查看实际发布状态。'});
 }
 const coverageTarget=ref<{rowId:string;level:string}|null>(null);
+const usageTarget=ref<{id:string;domain:string}|null>(null);
+function openUsageTarget(t:UsageTarget){
+ if(t.type==='story'&&t.extra){openLifecycleRevision(t.id,t.extra);return}
+ if(t.type==='training'&&t.extra){openSearchHit({id:t.id,kind:'training',title:'',subtitle:'',excerpt:'',target:{type:'training',id:t.id,extra:t.extra}});return}
+ if(t.type==='word'&&t.extra){changeTab('relations');findRelations(t.extra);return}
+ if(t.type==='reading')changeTab('coverage');
+}
 function openProductionTarget(t:ProductionTarget){
  if(busy.value||assistantBusy.value||cardLocked.value)return;
+ if(t.type==='usage'){usageTarget.value={id:t.id,domain:t.extra||''};changeTab('usage');return}
  if(t.type==='coverage'){coverageTarget.value={rowId:t.id,level:t.extra||''};changeTab('coverage');return}
  if(t.type==='bank'){openBankCards(t.id);return}
  if(t.type==='quality'){qualityView.value='overview';changeTab('quality');return}
@@ -294,6 +304,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
+ <ContentStudioUsage v-else-if="tab==='usage'" :disabled="busy||assistantBusy" :target="usageTarget" @open="openUsageTarget" @navigate="changeTab"/>
  <ContentStudioCoverage v-else-if="tab==='coverage'" :disabled="busy||assistantBusy" :target="coverageTarget" @navigate="changeTab"/>
  <ContentStudioProduction v-else-if="tab==='production'" :disabled="busy||assistantBusy" @busy="productionBusy=$event" @open="openProductionTarget" @activate="selectProductionTask" @create="task=>{selectProductionTask(task);changeTab('assistant')}" @open-revision="openLifecycleRevision"/>
  <ContentStudioLifecycle v-else-if="tab==='lifecycle'" :disabled="busy||assistantBusy" @busy="lifecycleBusy=$event" @open="openLifecycleRevision"/>
