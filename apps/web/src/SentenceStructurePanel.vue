@@ -81,7 +81,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++;emit('busy',fal
   <template v-if="!lesson">
    <div class="row controls"><button type="button" :disabled="busy" @click="quickOpen=true">主干快速识别</button><button type="button" class="quiet" :disabled="busy" @click="openLibrary()">个人长难句收藏</button></div>
    <div class="row controls"><label>阅读等级 <select v-model="level" :disabled="busy||loading"><option value="all">全部</option><option v-for="item in ['A2','B1','B2','C1']" :key="item" :value="item">{{item}}</option></select></label><label v-if="initialCourse" class="check"><input type="checkbox" v-model="courseOnly" :disabled="busy||loading">仅本课程关联句</label><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
-   <LoadingSkeleton v-if="loading&&!entries.length" layout="list" label="正在读取句子目录" /><p v-if="!filtered.length&&!loading" class="sub">暂无符合条件的句子，可切换等级或取消课程筛选。</p>
+   <LoadingSkeleton v-if="loading&&!entries.length" layout="list" label="正在读取句子目录" /><LoadingSkeleton v-else-if="loading" layout="lines" :rows="1" label="正在刷新句子目录，保留上次结果"/><p v-if="!filtered.length&&!loading" class="sub">暂无符合条件的句子，可切换等级或取消课程筛选。</p>
    <div class="sentence-catalog"><article v-for="entry in filtered" :key="entry.id"><small>{{entry.level}} · {{entry.source==='story-original'?'咖啡店故事原句':'项目原创例句'}}</small><strong>{{entry.title}}</strong><small>最近正确 {{entry.progress.correct}} / {{entry.questionCount}} · 已评估 {{entry.progress.assessed}}</small><div class="row controls"><button type="button" :disabled="busy||loading" @click="open(entry)">逐层解析</button><button type="button" class="quiet" :disabled="busy||loading" @click="start(entry.id)">直接检测</button></div></article></div>
   </template>
   <article v-else class="sentence-detail">

@@ -19,8 +19,8 @@ export function createDelayedPending<T>(publish:(value:T|null)=>void,delay=150,s
       publish(target);
     },delay);
   }
-  function finish(target:T){
-    if(active?.target===target)clear();
+  function finish(target:T,cancelledByDuplicate=false){
+    if(cancelledByDuplicate||active?.target===target)clear();
   }
   return {start,finish,clear};
 }

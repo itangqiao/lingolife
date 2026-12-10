@@ -53,7 +53,7 @@ async function save(){
   <template v-if="opened">
    <p class="sub">主例句用于 FSRS 回忆，客观题可轮换有效语境；编辑辅助例句保留旧版本及出处。</p>
    <p v-if="error" role="alert">{{error}}</p>
-   <LoadingSkeleton v-if="busy&&!report&&!rows.length" layout="lines" label="正在读取例句" />
+   <LoadingSkeleton v-if="busy&&!report&&!rows.length" layout="lines" label="正在读取例句" /><LoadingSkeleton v-else-if="busy" layout="lines" :rows="1" label="正在读取或保存例句"/>
    <div v-if="report&&!managementOnly" class="context-report">
     <div class="row"><strong>语境学习诊断</strong><button type="button" class="quiet" :disabled="busy" @click="load">刷新统计</button></div>
     <div class="context-metrics"><div><strong>{{report.summary.covered}} / {{report.summary.contexts}}</strong><span>已答语境</span></div><div><strong>{{report.summary.unpracticed}}</strong><span>未作答语境</span></div><div><strong>{{report.summary.accuracy===null?'—':Math.round(report.summary.accuracy*100)+'%'}}</strong><span>累计正确率</span></div></div>

@@ -3,7 +3,7 @@ import LoadingSkeleton from './LoadingSkeleton.vue';
 import {ref,onMounted,onBeforeUnmount,watch} from 'vue';
 type Event={id:string;kind:string;at:string;before?:string|null;after?:string;source?:string;correct?:boolean};
 type Lifecycle={wordId:string;asOf:string;milestones:{kind:string;at:string|null}[];recent:Event[];hasMore:boolean};
-const props=defineProps<{wordId:string;revision?:number}>();
+const props=defineProps<{wordId:string;revision?:number;refreshKey?:number}>();
 const data=ref<Lifecycle|null>(null),busy=ref(false),error=ref('');
 let epoch=0;
 async function load(){
@@ -11,7 +11,7 @@ async function load(){
  try{const r=await fetch('/api/words/'+encodeURIComponent(props.wordId)+'/lifecycle');if(!r.ok)throw Error('学习轨迹读取失败');const result=await r.json() as Lifecycle;if(request===epoch&&result.wordId===props.wordId)data.value=result}
  catch(e){if(request===epoch)error.value=e instanceof Error?e.message:'读取失败'}finally{if(request===epoch)busy.value=false}
 }
-onMounted(load);watch(()=>[props.wordId,props.revision],load);onBeforeUnmount(()=>{epoch++});
+onMounted(load);watch([()=>props.wordId,()=>props.revision,()=>props.refreshKey],load);onBeforeUnmount(()=>{epoch++});
 const labels:Record<string,string>={collected:'词条收录记录',knownImport:'首次熟词导入记录',promotion:'首次速览升星',context:'首次语境理解或故事回忆成功',recall:'首次单词回忆成功',output:'首次用户表达含词'};
 const encounter:Record<string,string>={reading_lookup:'阅读查词',reading_understood:'阅读理解自评',story_lookup:'故事查词',story_understood:'故事理解自评',story_recall_known:'故事回忆成功自评',story_recall_missed:'故事回忆遗漏自评',chat_seen:'模型回复含词',chat_used:'对话表达含词',story_used:'故事表达含词',life_used:'人生表达含词'};
 const mastery=(s?:string|null)=>s?({NEW:'生词',PASSIVE:'能理解',LEARNING:'正在运用',ACTIVE:'主动使用'} as Record<string,string>)[s]??s:'无旧词条记录';

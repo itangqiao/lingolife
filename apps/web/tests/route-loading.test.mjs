@@ -37,3 +37,11 @@ test('superseded and stale navigation callbacks cannot hide a newer loading stat
   pending.finish(first);assert.equal(events.at(-1),second);
   pending.clear();assert.equal(events.at(-1),null);
 });
+
+test('duplicate navigation back to the current page cancels obsolete pending work',()=>{
+  const {pending,events,callbacks,fire}=fixture();
+  const old={name:'cms'},current={name:'dashboard'},next={name:'words'};
+  pending.start(old);const stale=[...callbacks.values()][0];fire();assert.equal(events.at(-1),old);
+  pending.finish(current,true);assert.equal(events.at(-1),null);stale();assert.equal(events.at(-1),null);
+  pending.start(next);pending.finish(old);fire();assert.equal(events.at(-1),next);
+});

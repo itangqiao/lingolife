@@ -3,18 +3,19 @@ import {ref,watch} from 'vue';
 const props=withDefaults(defineProps<{src:string;alt:string;ratio?:string;fit?:'cover'|'contain';maxHeight?:string;loading?:'lazy'|'eager'}>(),{ratio:'16 / 9',fit:'contain',maxHeight:'420px',loading:'lazy'});
 const emit=defineEmits<{error:[]}>();
 const state=ref<'pending'|'ready'|'failed'>('pending');
+const imageElement=ref<HTMLImageElement|null>(null);
 watch(()=>props.src,()=>{state.value='pending'},{flush:'sync'});
 function loaded(event:Event){
-  if((event.target as HTMLImageElement).getAttribute('src')===props.src)state.value='ready';
+  if(event.target===imageElement.value)state.value='ready';
 }
 function failed(event:Event){
-  if((event.target as HTMLImageElement).getAttribute('src')!==props.src)return;
+  if(event.target!==imageElement.value)return;
   state.value='failed';emit('error');
 }
 </script>
 <template>
  <span class="loading-image" :class="state" :style="{aspectRatio:ratio,maxHeight}" :aria-busy="state==='pending'">
-  <img v-if="state!=='failed'" :key="src" :src="src" :alt="alt" :loading="loading" decoding="async" :style="{objectFit:fit}" @load="loaded" @error="failed">
+  <img v-if="state!=='failed'" ref="imageElement" :key="src" :src="src" :alt="alt" :loading="loading" decoding="async" :style="{objectFit:fit}" @load="loaded" @error="failed">
   <span v-else class="image-fallback" :role="alt?'img':undefined" :aria-label="alt||undefined"><slot name="fallback">图片暂不可用<template v-if="alt"> · {{alt}}</template></slot></span>
  </span>
 </template>

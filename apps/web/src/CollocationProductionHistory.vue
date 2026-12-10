@@ -30,7 +30,7 @@ function toggle(){open.value=!open.value;if(open.value)void load(data.value?.pag
   <button type="button" class="quiet" :aria-expanded="open" :disabled="busy" @click="toggle">{{open?'收起表达档案':workbench?'跨义项错误复盘':'表达与错误档案'}}</button>
   <template v-if="open">
    <p class="sub">{{workbench?'当前词库范围的已提交造句（跨义项）':'当前义项的已提交造句'}}，包含旧版本和归档搭配。类别数量为范围内含该类模型建议的作答数，同一作答可属于多个类别；待改写仅统计已有反馈但尚无修改稿的记录。</p>
-   <p v-if="error" role="alert">{{error}}</p><LoadingSkeleton v-if="busy&&!data" layout="list" label="正在读取搭配档案" />
+   <p v-if="error" role="alert">{{error}}</p><LoadingSkeleton v-if="busy&&!data" layout="list" label="正在读取搭配档案" /><LoadingSkeleton v-else-if="busy" layout="lines" :rows="1" label="正在读取所选类别，当前显示上次结果"/>
    <button type="button" class="quiet" :disabled="busy" @click="load(data?.page??1)">刷新档案</button>
    <template v-if="data">
     <div class="history-summary"><div><strong>{{data.summary.all}}</strong><span>原始表达</span></div><div><strong>{{data.summary.reviewed}}</strong><span>已检查</span></div><div><strong>{{data.summary.pending}}</strong><span>待改写</span></div></div>

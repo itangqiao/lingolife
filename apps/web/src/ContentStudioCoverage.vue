@@ -26,7 +26,7 @@ function openRow(row:MatrixRow){emit('navigate',['profile','reviewed-senses','ot
 <template>
 <section class="panel coverage-matrix">
  <div class="section-title"><div><h2>CEFR 内容覆盖</h2><p class="sub">A1–C2 供给数量与等级标注情况，按资源独立统计。</p></div><button type="button" class="quiet" :disabled="locked" @click="refresh">刷新统计</button></div>
- <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><LoadingSkeleton v-if="busy&&!report" layout="list" :rows="5" label="正在读取课程及数据库统计" />
+ <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><LoadingSkeleton v-if="busy&&!report" layout="list" :rows="5" label="正在读取课程及数据库统计" /><LoadingSkeleton v-else-if="busy" layout="lines" :rows="1" label="正在刷新统计，保留上次结果"/>
  <template v-if="report">
   <p class="sub">{{new Date(report.generatedAt).toLocaleString()}} · {{report.rows.filter(r=>r.status==='ok').length}} / {{report.rows.length}} 类资源统计成功</p>
   <div class="row studio-filterbar"><input v-model="q" placeholder="搜索资源或统计口径" aria-label="搜索矩阵"><select v-model="filter" aria-label="覆盖筛选"><option value="all">全部资源</option><option value="unknown">有未标级资源</option><option value="gaps">有零标注等级</option></select><button type="button" class="quiet" :disabled="locked" @click="emit('navigate','production')">进入生产计划</button></div>

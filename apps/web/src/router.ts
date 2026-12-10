@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue';
-import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw, type Router } from 'vue-router';
+import { createRouter, createWebHistory, isNavigationFailure, NavigationFailureType, type RouteLocationNormalized, type RouteRecordRaw, type Router } from 'vue-router';
 import { createDelayedPending } from './route-loading';
 import { buildRouteRecords, routeViewKey, routeDocumentTitle, type Page } from './route-state';
 import { navigationError, reportNavigationError } from './navigation-error';
@@ -78,7 +78,7 @@ router.beforeEach((to,from)=>{
 });
 router.onError((error,to)=>{routeLoading.finish(to);reportNavigationError(error)});
 router.afterEach((to,_from,failure)=>{
-  routeLoading.finish(to);
+  routeLoading.finish(to,isNavigationFailure(failure,NavigationFailureType.duplicated)&&router.currentRoute.value.fullPath===to.fullPath);
   if(failure)return;
   navigationError.value='';
   document.title=routeDocumentTitle(to.name,to.query,to.params.destination);

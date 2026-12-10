@@ -6,9 +6,13 @@ import type { StoryMediaContent } from './story-media';
 const props=defineProps<{ media: StoryMediaContent; caption?: string }>();
 const videoFailed=ref(false);
 const videoReady=ref(false);
-watch(()=>[props.media.src,props.media.type,props.media.poster],()=>{videoFailed.value=false;videoReady.value=false},{flush:'sync'});
+const videoElement=ref<HTMLVideoElement|null>(null);
+watch([()=>props.media.src,()=>props.media.type],()=>{videoFailed.value=false;videoReady.value=false},{flush:'sync'});
+function videoLoaded(event:Event){if(event.target===videoElement.value)videoReady.value=true}
+function videoError(event:Event){const current=videoElement.value;if(current&&(event.target===current||(event.target instanceof HTMLSourceElement&&event.target.parentElement===current)))videoFailed.value=true}
 
 const reducedMotion = ref(false);
+watch(reducedMotion,()=>{videoReady.value=false;videoFailed.value=false},{flush:'sync'});
 let motionQuery: MediaQueryList | null = null;
 function syncMotionPreference() {
   reducedMotion.value = !!motionQuery?.matches;
@@ -26,10 +30,11 @@ onUnmounted(() => motionQuery?.removeEventListener?.('change', syncMotionPrefere
   <figure class="story-media">
     <div v-if="media.type === 'video' && !reducedMotion && !videoFailed" class="video-frame" :class="{pending:!videoReady&&!media.poster}" :aria-busy="!videoReady">
     <video
+      ref="videoElement"
       :key="media.src"
       :aria-label="media.alt"
-      @loadeddata="videoReady=true"
-      @error="videoFailed=true"
+      @loadeddata="videoLoaded"
+      @error="videoError"
       :poster="media.poster"
       autoplay
       muted
@@ -37,7 +42,7 @@ onUnmounted(() => motionQuery?.removeEventListener?.('change', syncMotionPrefere
       playsinline
       preload="metadata"
     >
-      <source :src="media.src" :type="media.src.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4'" @error="videoFailed=true">
+      <source :src="media.src" :type="media.src.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4'" @error="videoError">
     </video>
     </div>
     <LoadingImage

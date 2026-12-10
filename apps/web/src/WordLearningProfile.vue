@@ -8,9 +8,10 @@ type Sense={id:string;part:string;meaning:string;example:string;mastery:string;r
 type Profile={gaps?:Gap[];word:{id:string;text:string;meaning:string;mastery:string;createdAt:string;updatedAt:string};asOf:string;from:string;knowledge:{senseTotal:number;senseKnown:number;collocationTotal:number;collocationKnown:number;items:Sense[]};recall:{days:number;missedDays:number;latestCorrect:boolean|null;latestAt:string|null;delayedSuccesses:number;latestGapDays:number|null;flagged:boolean};transfer:null|{counts:Record<string,number>;scenes:string[];stage:string;promotionAt:string|null;understoodAt:string|null;outputAt:string|null};reviewSchedule:null|{dueAt:string|null;reviews:number};breadthState:null|{dueAt:string|null;deferCount:number};recentDecisions:{id:string;action:string;before:string;after:string;createdAt:string;dueAt:string|null}[]};
 const props=defineProps<{wordId:string;revision?:number;disabled?:boolean}>();
 const emit=defineEmits<{edit:[]}>();
+const lifecycleRefresh=ref(0);
 const profile=ref<Profile|null>(null),busy=ref(false),error=ref(''),tab=ref<'knowledge'|'evidence'|'lifecycle'>('knowledge');
 let epoch=0;
-async function load(){const request=++epoch;busy.value=true;error.value='';if(profile.value?.word.id!==props.wordId)profile.value=null;try{const r=await fetch('/api/words/'+encodeURIComponent(props.wordId)+'/profile');if(!r.ok)throw Error('学习档案读取失败');const data=await r.json() as Profile;if(request===epoch&&data.word.id===props.wordId)profile.value=data}catch(e){if(request===epoch)error.value=e instanceof Error?e.message:'读取失败'}finally{if(request===epoch)busy.value=false}}
+async function load(){const request=++epoch;busy.value=true;error.value='';if(profile.value?.word.id!==props.wordId)profile.value=null;try{const r=await fetch('/api/words/'+encodeURIComponent(props.wordId)+'/profile');if(!r.ok)throw Error('学习档案读取失败');const data=await r.json() as Profile;if(request===epoch&&data.word.id===props.wordId){profile.value=data;lifecycleRefresh.value++}}catch(e){if(request===epoch)error.value=e instanceof Error?e.message:'读取失败'}finally{if(request===epoch)busy.value=false}}
 onMounted(load);watch(()=>[props.wordId,props.revision],load);onBeforeUnmount(()=>{epoch++});
 const mastery=(key:string)=>({NEW:'生词',PASSIVE:'能理解',LEARNING:'正在运用',ACTIVE:'主动使用'} as Record<string,string>)[key]??key;
 const format=(v:string|null|undefined)=>v?new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'暂无';
@@ -40,7 +41,7 @@ function gapRoute(g:Gap){
 <section class="word-learning-profile" aria-label="个人词汇知识档案">
  <div class="profile-heading"><div><h3>个人词汇知识档案</h3><p class="sub">个人知识与实际学习证据 · 北京时间</p></div><button class="quiet" :disabled="busy||disabled" @click="load">刷新档案</button></div>
  <p v-if="error" role="alert" class="notice error">{{error}}</p>
- <LoadingSkeleton v-if="busy&&!profile" layout="list" label="正在读取档案" />
+ <LoadingSkeleton v-if="busy&&!profile" layout="list" label="正在读取档案" /><LoadingSkeleton v-else-if="busy" layout="lines" :rows="1" label="正在刷新学习档案"/>
  <template v-else-if="profile">
   <div class="profile-metrics"><div><span>当前词头</span><b>{{mastery(profile.word.mastery)}}</b></div><div><span>义项已理解 / 总数</span><b>{{profile.knowledge.senseKnown}} / {{profile.knowledge.senseTotal}}</b></div><div><span>搭配已理解 / 总数</span><b>{{profile.knowledge.collocationKnown}} / {{profile.knowledge.collocationTotal}}</b></div><div><span>90日首次回忆成功</span><b>{{profile.recall.days?(profile.recall.days-profile.recall.missedDays)+' / '+profile.recall.days:'暂无样本'}}</b></div></div>
   <p class="sub">速览复现 {{format(profile.breadthState?.dueAt)}} · 单词回忆复习 {{format(profile.reviewSchedule?.dueAt)}}。两套安排独立；词条收录于 {{format(profile.word.createdAt)}}。</p>
@@ -62,7 +63,7 @@ function gapRoute(g:Gap){
    <template v-if="profile.transfer"><div class="profile-metrics"><div><span>速览升星</span><b>{{count('promotion')}}</b></div><div><span>阅读 / 故事查词</span><b>{{count('reading_lookup')}} / {{count('story_lookup')}}</b></div><div><span>阅读 / 故事理解自评</span><b>{{count('reading_understood')}} / {{count('story_understood')}}</b></div><div><span>对话 / 故事 / 人生含词</span><b>{{count('chat_used')}} / {{count('story_used')}} / {{count('life_used')}}</b></div></div><p class="sub">升星 {{format(profile.transfer.promotionAt)}} · 理解或回忆 {{format(profile.transfer.understoodAt)}} · 用户表达 {{format(profile.transfer.outputAt)}}。表达含词与理解自评仅为观测线索。</p></template><p v-else class="sub">暂无90日跨场景学习观测。</p>
    <details v-if="profile.recentDecisions.length"><summary>最近速览操作（最多10条）</summary><p v-for="d in profile.recentDecisions" :key="d.id" class="sub">{{format(d.createdAt)}} · {{d.action==='known'?'确认理解':'暂缓'}} · {{mastery(d.before)}} → {{mastery(d.after)}}</p></details>
   </template>
-  <WordLifecycle v-else :word-id="wordId" :revision="revision"/>
+  <WordLifecycle v-else  :word-id="wordId" :revision="revision" :refresh-key="lifecycleRefresh"/>
   <div class="profile-actions"><RouterLink v-if="profile.word.meaning.trim()&&!disabled" :to="{name:'practice',query:{word:wordId}}">定向回忆 →</RouterLink><RouterLink v-if="!disabled" :to="{name:'progress',hash:'#vocabulary-transfer'}">跨场景证据总览 →</RouterLink></div>
   <p class="sub">已排除归档义项、归档及指纹失效搭配；档案只读，词头与义项、搭配掌握度分别记录。</p>
  </template>

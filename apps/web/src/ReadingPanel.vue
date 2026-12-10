@@ -142,7 +142,7 @@ function clickWord(i:number,event:Event){
 const found=computed(()=>allWords.value.find(w=>canonical(w.text)===canonical(selected.value))||words.value.find(w=>canonical(w.text)===canonical(selected.value)));
 const details=computed(()=>found.value||sampleLex[selected.value.toLowerCase()]);
 async function request<T>(path:string,init?:RequestInit):Promise<T>{const r=await fetch('/api'+path,{...init,headers:{'Content-Type':'application/json'}});const body=await r.json();if(!r.ok)throw Error(Array.isArray(body.message)?body.message.join('；'):body.message||'请求失败');return body}
-async function reload(){libraryLoading.value=true;try{docs.value=await request('/reading');libraryLoaded.value=true}finally{libraryLoading.value=false}}
+async function reload(){libraryLoading.value=true;error.value='';try{docs.value=await request('/reading');libraryLoaded.value=true}finally{libraryLoading.value=false}}
 function selectMaterial(value:Doc|null){resetTimer();doc.value=value;autoRadarId.value='';selected.value='';closeCard();continueError.value='';captureMessage.value='';captureError.value='';clickVersion++;capturing.value=false;switchTab('reader')}
 function showSample(){if(allowMaterialChange()){selectMaterial(null);switchTab('reader')}}
 async function restore(id:string){if(!allowMaterialChange())return;busy.value=true;try{error.value='';selectMaterial(await request<Doc>('/reading/from-backup/'+encodeURIComponent(id),{method:'POST'}));await reload();notice.value='已恢复备份中的阅读材料。'}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
