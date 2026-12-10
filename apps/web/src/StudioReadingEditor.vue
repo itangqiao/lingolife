@@ -59,7 +59,7 @@ async function run(path:'audit'|'publish'){
   <div v-for="(v,i) in form.vocabulary" :key="i" class="word-row"><input v-model="v.text" aria-label="英文词汇" maxlength="200" :disabled="locked"><input v-model="v.meaning" aria-label="中文释义" maxlength="1000" :disabled="locked"><button type="button" class="quiet" :disabled="locked||form.vocabulary!.length<=1" @click="form.vocabulary!.splice(i,1)">移除</button></div>
   </div>
   <div v-show="activeTab==='images'">
-  <StudioReadingIllustrations :key="assetId" :images="form.illustrations??[]" :paragraphs="form.paragraphs??[]" :disabled="locked" @update="updateIllustrations"/>
+  <StudioReadingIllustrations :key="assetId" :images="form.illustrations??[]" :paragraphs="form.paragraphs??[]" :title="form.title" :disabled="locked" @update="updateIllustrations"/>
   </div>
   <div v-show="activeTab==='questions'">
   <div class="row"><strong>理解题</strong><button type="button" class="quiet" :disabled="locked||form.questions.length>=12" @click="form.questions.push({prompt:'',options:['',''],answer:0,explanation:''})">添加题目</button></div>
