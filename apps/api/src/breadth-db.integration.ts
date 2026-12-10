@@ -10,7 +10,7 @@ import { applyDictionary, selectDictionaryEntries } from './ecdict-import';
 import { applyKnownWords, previewKnownWords } from './known-word-import';
 import { recordBreadthDecision, readBreadthStatus } from './breadth-learning';
 import { readFrequencyQueue } from './frequency-queue';
-import { captureVocabularySnapshot, readVocabularyMilestones } from './vocabulary-milestones';
+import { captureVocabularySnapshot, readVocabularyMilestones, tokenize } from './vocabulary-milestones';
 import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
 import { readBreadthPool } from './breadth-pool';
@@ -18,6 +18,7 @@ import { readVocabularyTransfer } from './vocabulary-transfer-report';
 import { readWordLifecycle } from './word-lifecycle';
 import { readWordProfile } from './word-profile';
 import {readPersonalCorpus} from './personal-corpus';
+import {readQueueEvidence} from './reading-queue-evidence';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -34,14 +35,21 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const practice=longPassages.find(p=>p.id==='a2:long-library:v1')!,target=longPassages.find(p=>p.id==='b1:long-repair:v1')!;
  assert.ok(practice&&target);
  const initial=await readReadingCatalog(db,target.level,true);
+ assert.equal('portfolios' in initial,false,'Assessment must not return portfolio hints');
+ assert.equal('timePlanning' in initial,false,'Assessment must not return time planning hints');
  const item=initial.items.find(i=>i.id===target.id);
  assert.ok(item);assert.equal(item.title,'未开启测评材料');assert.equal('unknown' in item.coverage,false);
  // Ordinary practice is still available and prevents a later first-exposure claim.
+ const queueCreatedAt=new Date(Date.now()-1000).toISOString();
  const ordinary=await startReadingLab(db,randomUUID(),practice.id,'full');
+ assert.equal((await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]})).items.length,0);
  await assert.rejects(()=>startReadingLab(db,randomUUID(),practice.id,'full',true),/已有开始记录/);
  await lookupReadingLab(db,ordinary.id,'every');await lookupReadingLab(db,ordinary.id,'every');
  const ordinaryInput={readingSeconds:1,answers:practice.questions.map(q=>q.correct)};
  const normal=await finishReadingLab(db,ordinary.id,ordinaryInput);
+ const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]});
+ assert.equal(queueEvidence.items[0]?.source,'lab');assert.equal(queueEvidence.items[0]?.correct,practice.questions.length);
+ assert.equal((await readQueueEvidence(db,{createdAt:new Date().toISOString(),items:[{kind:'lab',id:practice.id}]})).items.length,0);
  assert.equal(normal.correct,practice.questions.length);assert.deepEqual(normal.session.lookups,['every']);assert.equal(normal.scan,null);
  // Competing first starts must serialize; the losing request may not create a session.
  const starts=await Promise.allSettled([startReadingLab(db,randomUUID(),target.id,'scan',true),startReadingLab(db,randomUUID(),target.id,'scan',true)]);
@@ -61,7 +69,13 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
   assert.deepEqual([recovered.knownFormsAtStart,recovered.headwordsAtStart,recovered.exactKnown],[saved.knownFormsAtStart,saved.headwordsAtStart,saved.exactKnown]);
  }finally{await db.word.update({where:{id:word.id},data:{mastery:word.mastery}})}
  assert.ok(!(await readReadingCatalog(db,target.level,true)).items.some(i=>i.id===target.id));
- assert.ok((await readReadingCatalog(db,'all')).items.some(i=>i.id===target.id));
+ const practiceCatalog=await readReadingCatalog(db,'all');
+ assert.ok(practiceCatalog.items.some(i=>i.id===target.id));
+ assert.ok('portfolios' in practiceCatalog&&practiceCatalog.portfolios?.length===12);
+ assert.ok(practiceCatalog.portfolios.every(p=>p.tokens<=p.budget&&p.rows.length<=6));
+ assert.ok('timePlanning' in practiceCatalog&&practiceCatalog.timePlanning?.plans.length===16);
+ assert.equal(practiceCatalog.timePlanning.pace.source,'fallback');
+ assert.ok(practiceCatalog.timePlanning.plans.every(p=>p.tokens<=p.budget&&p.estimatedReadingSeconds+p.reservedSeconds<=p.minutes*60));
  const encounters=await db.vocabularyEncounter.count();
  await assert.rejects(()=>lookupReadingLab(db,first.id,'when',true),/关闭站内查词/);
  assert.equal(await db.vocabularyEncounter.count(),encounters);
@@ -401,6 +415,18 @@ async function verify(){
   assert.equal((await readPersonalCorpus(db,[term])).scope.candidateTotal,0,'Index follows deletion');
   await verifyReadingAssessment(db,original.id);
   await verifyRecallPool(db,original.id);
+  // Positive fixture: make an A2 passage eligible even for a B1 catalog request.
+  // This runs last on the explicitly isolated CI database.
+  const outside=longPassages.find(p=>p.id==='a2:long-library:v1')!;
+  const forms=[...new Set(tokenize(outside.paragraphs.join('\n\n')))];
+  await db.word.createMany({data:forms.map(normalized=>({normalized,text:normalized,meaning:'CI fixture',mastery:'PASSIVE'})),skipDuplicates:true});
+  await db.word.updateMany({where:{normalized:{in:forms}},data:{mastery:'PASSIVE'}});
+  const allLevels=await readReadingCatalog(db,'all',false,'sixteen seats');
+  const b1Only=await readReadingCatalog(db,'B1',false,'sixteen seats');
+  assert.ok('portfolios' in allLevels&&allLevels.portfolios&&'portfolios' in b1Only&&b1Only.portfolios);
+  assert.ok(allLevels.portfolios.some(plan=>plan.rows.some(row=>row.kind==='lab'&&row.id===outside.id)),'Fixture must actually select the A2 article');
+  assert.ok(b1Only.items.length>0&&b1Only.items.every(item=>item.level==='B1'),'Catalog still respects its requested level');
+  assert.deepEqual(b1Only.portfolios,allLevels.portfolios,'Portfolio scope must be independent of catalog level');
   console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }
