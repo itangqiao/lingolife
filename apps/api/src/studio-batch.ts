@@ -1,3 +1,7 @@
+import {readVerifiedTargetPool} from './studio-target-pool';
+import {allocateReadingTargets,coverageReport,type ScheduledTarget,type TargetPoolItem} from './studio-reading-sequence';
+import {reviewStudioCandidate,readingCandidateIssues} from './studio-reading-candidate';
+import type {CreationLevel} from './studio-library-snapshot';
 import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
 import {Prisma} from '@prisma/client';
 import type {Database} from './routes';
@@ -5,7 +9,7 @@ import {buildBatchPlan,canRunTask,canRecoverTask,staleAfterMs} from './studio-ba
 import {parseStudioRequest,studioInstruction,validateStudioReply} from './studio-assistant';
 import {codexReply,apiReply} from './chat';
 import {createHash} from 'node:crypto';
-const taskSelect={id:true,ordinal:true,title:true,level:true,prompt:true,status:true,attempts:true,result:true,error:true,startedAt:true,completedAt:true} satisfies Prisma.StudioBatchTaskSelect;
+const taskSelect={id:true,ordinal:true,title:true,level:true,prompt:true,status:true,attempts:true,result:true,error:true,startedAt:true,completedAt:true,targets:true,coverage:true} satisfies Prisma.StudioBatchTaskSelect;
 const planSelect={id:true,title:true,provider:true,mode:true,createdAt:true,tasks:{orderBy:{ordinal:'asc'},select:taskSelect}} satisfies Prisma.StudioBatchPlanSelect;
 export async function listBatchPlans(db:Database){
  return db.studioBatchPlan.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:30,select:{id:true,title:true,provider:true,mode:true,createdAt:true,tasks:{select:{status:true}}}});
@@ -19,7 +23,14 @@ export async function createBatchPlan(db:Database,raw:unknown){
  const {plan,tasks}=input,digest=createHash('sha256').update(JSON.stringify(plan)).digest('hex');
  const existing=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});
  if(existing){if(existing.digest!==digest)throw new ConflictException('计划标识已用于不同内容');return getBatchPlan(db,plan.id)}
- try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,tasks:{create:tasks}}})}
+ let prepared:(typeof tasks[number]&{targets?:Prisma.InputJsonValue})[]=tasks;
+ if(plan.targetBankId&&plan.targetCount){
+  const pools:Record<string,readonly TargetPoolItem[]>={};
+  for(const level of plan.levels)pools[level]=await readVerifiedTargetPool(db,plan.targetBankId,level);
+  let allocated;try{allocated=allocateReadingTargets(tasks,pools,plan.targetCount)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
+  prepared=tasks.map((task,i)=>({...task,prompt:allocated[i].prompt,targets:JSON.parse(JSON.stringify(allocated[i].targets)) as Prisma.InputJsonValue}));
+ }
+ try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,tasks:{create:prepared}}})}
  catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){const prior=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});if(prior?.digest===digest)return getBatchPlan(db,plan.id)}throw e}
  return getBatchPlan(db,plan.id);
 }
@@ -41,11 +52,18 @@ export async function runBatchTask(db:Database,id:string,raw:unknown){
  }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2034')throw new ConflictException('计划发生并发领取，请刷新');throw e}
  const attempt=row.attempts+1;
  let result:string|null=null,error:string|null=null;
+ let coverage:Prisma.InputJsonValue|undefined;
  try{
   const instruction=studioInstruction(input);
   result=validateStudioReply(input.provider==='codex'?await codexReply(input.messages,undefined,instruction):await apiReply(input.messages,undefined,undefined,instruction));
  }catch(e){error=(e instanceof Error?e.message:'模型调用失败').slice(0,1000)}
- const updated=await db.studioBatchTask.updateMany({where:{id,status:'running',attempts:attempt},data:{status:result!==null?'succeeded':'failed',result,error,completedAt:new Date()}});
+ if(result!==null&&row.plan.mode==='reading'&&Array.isArray(row.targets)&&row.targets.length){
+  const reviewed=reviewStudioCandidate(result,'reading',row.level as CreationLevel);
+  const targets=row.targets as unknown as ScheduledTarget[];
+  const report=coverageReport(reviewed.candidate?.paragraphs??[],reviewed.candidate?.vocabulary??[],targets);
+  coverage=JSON.parse(JSON.stringify({...report,valid:!!reviewed.candidate,issues:reviewed.candidate?readingCandidateIssues(reviewed.candidate):reviewed.issues})) as Prisma.InputJsonValue;
+ }
+ const updated=await db.studioBatchTask.updateMany({where:{id,status:'running',attempts:attempt},data:{status:result!==null?'succeeded':'failed',result,error,completedAt:new Date(),...(coverage===undefined?{}:{coverage})}});
  if(updated.count!==1)throw new ConflictException('任务已被恢复或状态变化，未覆盖新状态；模型可能已产生费用');
  return db.studioBatchTask.findUniqueOrThrow({where:{id},select:taskSelect});
 }

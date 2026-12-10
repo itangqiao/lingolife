@@ -163,7 +163,7 @@ async function copyCandidate(text:string){
 <template>
 <section class="panel studio-assistant" aria-label="AI 内容创作助手">
  <div class="section-title"><div><h2>AI 内容创作助手</h2><p class="sub">独立创作对话 · 候选内容需人工审核</p></div><button type="button" class="quiet" :disabled="locked" @click="reset">新创作</button></div>
- <StudioBatchProduction :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :archive="archiveGenerated" @busy="batchStatus" @open-asset="openCatalogAsset"/>
+ <StudioBatchProduction :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :archive="archiveGenerated" @busy="batchStatus" @open-asset="openCatalogAsset"/>
  <section class="creation-library" aria-label="创作资料库">
   <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||(!turns.length&&!draft.trim())" @click="saveSession">保存创作</button><button type="button" class="quiet" @click="historyOpen=!historyOpen" :disabled="locked||structuredFormDirty" :aria-expanded="historyOpen">{{historyOpen?'收起资料库':'打开资料库'}}</button></div></div>
   <p v-if="libraryError" class="error" role="alert">{{libraryError}}</p><p v-if="libraryNotice" class="sub" role="status">{{libraryNotice}}</p>

@@ -2,7 +2,7 @@ import {BadRequestException,NotFoundException} from '@nestjs/common';
 import type {PrismaClient} from '@prisma/client';
 import {levels,rankTargets,recommendTargets,visibleTargetRows,type Level,type PoolWord} from './studio-i-plus-one';
 const poolLimit=20000;
-export async function readStudioTargetPool(db:PrismaClient,raw:unknown){
+async function loadTargetPool(db:PrismaClient,raw:unknown){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new BadRequestException('目标词参数无效');
  const x=raw as {bankId?:unknown;level?:unknown;includeUnknown?:unknown;limit?:unknown};
  if(typeof x.bankId!=='string'||!x.bankId.trim()||x.bankId.length>100||!levels.includes(x.level as Level)||typeof x.includeUnknown!=='boolean'||typeof x.limit!=='number'||!Number.isInteger(x.limit)||x.limit<1||x.limit>16)throw new BadRequestException('请选择词库、等级及目标词数量');
@@ -31,5 +31,8 @@ export async function readStudioTargetPool(db:PrismaClient,raw:unknown){
  });
  const ranked=rankTargets(rows,x.level as Level,x.includeUnknown),recommended=recommendTargets(ranked,x.limit);
  const verified=ranked.filter(w=>w.level!==null),unverified=ranked.filter(w=>w.level===null);
- return {bank,level:x.level,scanned:sampled.length,limited:words.length>poolLimit,eligible:ranked.length,verified:verified.length,unverified:unverified.length,frequencySource:snapshot?.sourceKey??null,recommended:recommended.map(w=>w.id),rows:visibleTargetRows(ranked,recommended),notice:'词级掌握记录与词表等级仅为选词线索。已审核义项要求释义精确一致；词表等级可能存在语境差异。未确认等级不自动选中，较高等级词排除。'};
+ return {ranked,preview:{bank,level:x.level,scanned:sampled.length,limited:words.length>poolLimit,eligible:ranked.length,verified:verified.length,unverified:unverified.length,frequencySource:snapshot?.sourceKey??null,recommended:recommended.map(w=>w.id),rows:visibleTargetRows(ranked,recommended),notice:'词级掌握记录与词表等级仅为选词线索。已审核义项要求释义精确一致；词表等级可能存在语境差异。未确认等级不自动选中，较高等级词排除。'}};
 }
+
+export async function readStudioTargetPool(db:PrismaClient,raw:unknown){return (await loadTargetPool(db,raw)).preview}
+export async function readVerifiedTargetPool(db:PrismaClient,bankId:string,level:Level){return (await loadTargetPool(db,{bankId,level,limit:10,includeUnknown:false})).ranked}

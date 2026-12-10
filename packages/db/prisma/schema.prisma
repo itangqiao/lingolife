@@ -1488,5 +1488,7 @@ model StudioBatchTask {
  error String?
  startedAt DateTime?
  completedAt DateTime?
+ targets Json?
+ coverage Json?
  @@unique([planId,ordinal])
 }
