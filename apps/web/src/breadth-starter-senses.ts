@@ -81,7 +81,7 @@ export const starterSenses:readonly StarterSense[]=[
  {"word":"balance","part":"n.","meaning":"平衡","example":"It is hard to maintain a balance between work and study.","translation":"保持工作与学习之间的平衡很难。","phrase":"maintain a balance","phraseMeaning":"保持平衡"},
  {"word":"balance","part":"n.","meaning":"余额","example":"You can check your account balance online.","translation":"你可以在线查询账户余额。","phrase":"account balance","phraseMeaning":"账户余额"},
  {"word":"ground","part":"n.","meaning":"地面","example":"The snow covered the ground overnight.","translation":"一夜之间积雪覆盖了地面。","phrase":"cover the ground","phraseMeaning":"覆盖地面"},
- {"word":"ground","part":"n.","meaning":"理由；依据","example":"There is no ground for such a serious accusation.","translation":"如此严重的指控毫无依据。","phrase":"ground for an accusation","phraseMeaning":"指控的依据"},
+ {"word":"ground","part":"n.","meaning":"理由；依据","example":"The court rejected the appeal on the ground that it was filed too late.","translation":"法院以提交时间过晚为由驳回了上诉。","phrase":"on the ground that","phraseMeaning":"以……为理由"},
  {"word":"cover","part":"v.","meaning":"覆盖","example":"Clouds began to cover the mountains.","translation":"云层开始覆盖群山。","phrase":"cover the mountains","phraseMeaning":"覆盖群山"},
  {"word":"cover","part":"v.","meaning":"涵盖；涉及","example":"The course will cover several important topics.","translation":"这门课程将涉及几个重要主题。","phrase":"cover a topic","phraseMeaning":"涉及一个主题"},
  {"word":"base","part":"n.","meaning":"基地；据点","example":"The team established a base near the coast.","translation":"团队在海岸附近建立了一个基地。","phrase":"establish a base","phraseMeaning":"建立基地"},
