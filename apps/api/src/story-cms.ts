@@ -200,6 +200,11 @@ export class StoryCmsController{
   const {candidate}=this.readingInput(raw,false);
   return auditStudioReading(this.db,candidate);
  }
+ @Post('reading/media-check') async checkReadingMedia(@Body() raw:unknown){
+  const paths=raw&&typeof raw==='object'&&'paths' in raw?raw.paths:null;
+  if(!Array.isArray(paths)||paths.length>64||!paths.every(safeIllustrationPath))throw new BadRequestException('素材路径无效或超过64项');
+  return {items:await Promise.all([...new Set<string>(paths)].map(async path=>({path,ok:await verifyStoryMediaFile(path,'image')})))};
+ }
  @Get('reading/media-options') async readingMediaOptions(){const scan=await scanStoryMedia();const images=scan.files.filter(f=>f.kind==='image'&&safeIllustrationPath(f.path)).sort((a,b)=>a.path.localeCompare(b.path));return {items:images.slice(0,1000),limited:!scan.complete||images.length>1000,notice:scan.notice}}
  @Post('reading/publish') async publishReading(@Body() raw:unknown){
   const {assetId,candidate,level,confirmed}=this.readingInput(raw);
