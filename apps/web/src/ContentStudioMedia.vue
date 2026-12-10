@@ -77,7 +77,7 @@ async function applyBatch(){
  await executeMetadataPlan(plan,batchAction.value==='add'?'批量添加标签':'批量移除标签');
 }
 async function executeMetadataPlan(plan:MetadataSnapshot[],label:string){
- const snapshots=new Map(items.value.filter(r=>r.status==='present').map(r=>{const m=metadataFor(r);return [r.locator,{path:r.locator,tags:[...(m?.tags??[])],note:m?.note??'',version:m?.version??0}] as const}));
+ const snapshots=new Map<string,MetadataSnapshot>(items.value.filter(r=>r.status==='present').map(r=>{const m=metadataFor(r);return [r.locator,{path:r.locator,tags:[...(m?.tags??[])],note:m?.note??'',version:m?.version??0}]}));
  const entry:BatchHistory={id:++historySequence,label,createdAt:new Date().toLocaleString(),entries:[],failed:0};
  batchBusy.value=true;batchReport.value=[];batchSummary.value='';let success=0;
  try{for(const p of plan){try{const response=await fetch('/api/cms/story/media/metadata',{method:'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},body:JSON.stringify({path:p.path,version:p.version,tags:p.tags,note:p.note})});const data=await response.json();if(!response.ok)throw Error(Array.isArray(data.message)?data.message.join('；'):data.message||'保存失败');localMetadata.value={...localMetadata.value,[p.path]:data};const before=snapshots.get(p.path);if(before&&before.version===p.version&&data.version===p.version+1)entry.entries.push({before,after:{path:p.path,tags:[...data.tags],note:data.note,version:data.version},undone:false});success++}catch(e){batchReport.value.push({path:p.path,message:e instanceof Error?e.message:'保存失败'})}}}
