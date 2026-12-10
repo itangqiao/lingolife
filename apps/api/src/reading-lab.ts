@@ -16,9 +16,9 @@ export function gradeReading(p:Passage,answers:number[]){
  return {correct:p.questions.filter((q,i)=>q.correct===answers[i]).length,total:p.questions.length,items:p.questions.map((q,i)=>({id:q.id,focus:q.focus,correct:q.correct,selected:answers[i],ok:q.correct===answers[i],quote:q.quote,explanation:q.explanation}))};
 }
 export async function readReadingCatalog(db:PrismaClient,level:string){
- if(!['A1','A2','B1','B2','C1','C2'].includes(level))throw new BadRequestException('无效等级');
- const [lex,attempts]=await Promise.all([loadLexicalEvidence(db),db.readingLabSession.findMany({where:{level,finishedAt:{not:null}},orderBy:{finishedAt:'desc'},select:{passageId:true,correct:true,total:true,passageDigest:true}})]);
- const rows=readingPassages.filter(p=>p.level===level).map(p=>{
+ if(!['all','A1','A2','B1','B2','C1','C2'].includes(level))throw new BadRequestException('无效等级');
+ const [lex,attempts]=await Promise.all([loadLexicalEvidence(db),db.readingLabSession.findMany({where:{...(level==='all'?{}:{level}),finishedAt:{not:null}},orderBy:{finishedAt:'desc'},select:{passageId:true,correct:true,total:true,passageDigest:true}})]);
+ const rows=readingPassages.filter(p=>level==='all'||p.level===level).map(p=>{
   const coverage=analyzeCoverage(passageText(p),lex.evidence,lex.aliases),previous=attempts.find(a=>a.passageId===p.id&&a.passageDigest===passageDigest(p));
   const distance=Math.abs(coverage.withFormsPercent-95);
   const score=(previous?previous.correct!==null&&previous.total&&previous.correct/previous.total<0.8?5:-15:15)-distance/3+Math.min(5,coverage.unknown.filter(t=>t.state==='new').length)+(p.id.includes(':long-')?4:0);
