@@ -31,3 +31,19 @@ export function overlappingMarkers(selected:{id:string;date:string},items:readon
  const at=Date.parse(selected.date+'T00:00:00Z');
  return items.filter(x=>x.id!==selected.id&&Math.abs(Date.parse(x.date+'T00:00:00Z')-at)<=14*86400000).length;
 }
+
+export const evidenceKinds=['retest','tradeoff','caution','stable','insufficient','overlap','unchecked','pending','unsupported'] as const;
+export type EvidenceKind=typeof evidenceKinds[number];
+export type EvidenceEntry={id:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
+export function strategyEvidenceKind(entry:EvidenceEntry,counts:Readonly<Record<string,number>>):EvidenceKind{
+ if(!entry.frozenAt)return 'pending';
+ if(entry.snapshot?.version!==1)return 'unsupported';
+ const overlaps=Object.hasOwn(counts,entry.id)?counts[entry.id]:undefined;
+ if(overlaps===undefined||!Number.isSafeInteger(overlaps)||overlaps<0)return 'unchecked';
+ return assessStrategy(entry.snapshot,overlaps).status;
+}
+export function indexStrategyEvidence<T extends EvidenceEntry>(items:readonly T[],counts:Readonly<Record<string,number>>){
+ const groups=Object.fromEntries(evidenceKinds.map(kind=>[kind,[] as T[]])) as Record<EvidenceKind,T[]>;
+ for(const item of items)groups[strategyEvidenceKind(item,counts)].push(item);
+ return groups;
+}

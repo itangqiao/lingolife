@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import {computed,ref,onMounted,onBeforeUnmount} from 'vue';
+import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue';
 import {STRATEGY_OBSERVATION_KEY,decodeObservation,compareObservation,type ObservationMarker,type ObservationDay} from './learning-strategy-observation';
-import {assessStrategy,type FrozenSnapshot} from './strategy-benefit';
+import {assessStrategy,evidenceKinds,indexStrategyEvidence,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
 type Entry=ObservationMarker&{id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
 type Archive={items:Entry[];total:number;matched:number;limit:number;nextCursor:string|null;overlapCounts:Record<string,number>};
 type Filter='all'|'pending'|'frozen';
@@ -13,6 +13,14 @@ let epoch=0;
 const today=computed(()=>new Date(Date.parse(props.asOf)+8*3600000).toISOString().slice(0,10));
 const first=computed(()=>props.rows[7]?.date??today.value);
 const options=computed(()=>{const items=archive.value?.items??[];if(!pinned.value)return items;const row=pinned.value;return items.some(r=>r.id===row.id)?items.map(r=>r.id===row.id?row:r):[row,...items]});
+const evidenceFilter=ref<'all'|EvidenceKind>('all');
+const evidenceIndex=computed(()=>indexStrategyEvidence(options.value,archive.value?.overlapCounts??{}));
+const evidenceLabels:Record<EvidenceKind,string>={retest:'值得复测',tradeoff:'指标取舍',caution:'部分下降',stable:'变化较小',insufficient:'证据不足',overlap:'窗口重叠',unchecked:'重叠待核对',pending:'未归档',unsupported:'快照版本未知'};
+const visibleOptions=computed(()=>evidenceFilter.value==='all'?options.value:evidenceIndex.value[evidenceFilter.value]);
+watch(visibleOptions,rows=>{
+ if(selected.value==='local'&&legacy.value&&evidenceFilter.value==='all')return;
+ if(!rows.some(r=>r.id===selected.value))selected.value=rows[0]?.id??(evidenceFilter.value==='all'&&legacy.value?'local':'');
+});
 const serverMarker=computed(()=>options.value.find(r=>r.id===selected.value));
 const marker=computed(()=>serverMarker.value??(selected.value==='local'?legacy.value:null));
 const frozen=computed(()=>serverMarker.value?.snapshot?.version===1&&serverMarker.value.frozenAt?serverMarker.value.snapshot:null);
@@ -34,7 +42,7 @@ async function load(prefer?:string,more=false){
  const r=await fetch('/api/vocabulary/reading/strategy-observations?'+q,{cache:'no-store'});if(!r.ok)throw Error('服务器策略档案读取失败，请刷新重试');const next=await r.json() as Archive;if(token!==epoch)return;
  if(more&&old){const merged=new Map(old.items.map(row=>[row.id,row]));for(const row of next.items)merged.set(row.id,row);archive.value={...next,items:[...merged.values()],overlapCounts:{...old.overlapCounts,...next.overlapCounts}}}
  else{archive.value=next;applied.value=target;if(!prefer||next.items.some(r=>r.id===prefer))pinned.value=null;}
- const id=prefer??selected.value;selected.value=options.value.some(row=>row.id===id)?id:options.value[0]?.id??(legacy.value?'local':'');
+ const id=prefer??selected.value;selected.value=visibleOptions.value.some(row=>row.id===id)?id:id==='local'&&legacy.value&&evidenceFilter.value==='all'?'local':visibleOptions.value[0]?.id??(evidenceFilter.value==='all'&&legacy.value?'local':'');
  }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'读取失败'}finally{if(token===epoch)busy.value=false}
 }
 function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open&&!archive.value)void load()}
@@ -44,7 +52,7 @@ async function save(input:ObservationMarker={date:date.value,label:label.value.t
  if(!next||next.date<first.value||next.date>today.value){error.value='请输入有效的调整日期及80字以内的策略说明。';return}
  saving.value=true;error.value='';const token=epoch;
  try{const r=await fetch('/api/vocabulary/reading/strategy-observations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)});
- if(!r.ok)throw Error('服务器策略记录保存失败，可安全重试。');const item=await r.json() as Entry;if(token!==epoch)return;label.value='';filter.value='all';keyword.value='';pinned.value=item;selected.value=item.id;if(archive.value)archive.value={...archive.value,overlapCounts:{}};await load(item.id)
+ if(!r.ok)throw Error('服务器策略记录保存失败，可安全重试。');const item=await r.json() as Entry;if(token!==epoch)return;label.value='';filter.value='all';keyword.value='';evidenceFilter.value='all';pinned.value=item;selected.value=item.id;if(archive.value)archive.value={...archive.value,overlapCounts:{}};await load(item.id)
  }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'保存失败'}finally{saving.value=false}
 }
 async function freeze(){
@@ -53,7 +61,7 @@ async function freeze(){
  saving.value=true;error.value='';const token=epoch;
  try{const r=await fetch('/api/vocabulary/reading/strategy-observations/'+encodeURIComponent(entry.id)+'/freeze',{method:'POST'});
  if(!r.ok)throw Error('归档失败，请刷新后重试。');const saved=await r.json() as Entry;
- if(token!==epoch)return;pinned.value=saved;filter.value='all';keyword.value='';if(archive.value)archive.value={...archive.value,overlapCounts:{}};await load(saved.id);
+ if(token!==epoch)return;pinned.value=saved;filter.value='all';keyword.value='';evidenceFilter.value='all';if(archive.value)archive.value={...archive.value,overlapCounts:{}};await load(saved.id);
  }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'归档失败'}finally{saving.value=false}
 }
 onMounted(()=>{date.value=today.value;readLegacy();window.addEventListener('storage',onStorage)});
@@ -70,7 +78,12 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
   <div v-if="busy&&!archive" class="observation-skeleton" role="status" aria-label="读取策略档案"></div>
   <p v-if="error" class="sub" role="alert">{{error}}</p><p v-if="localError" class="sub">{{localError}}</p>
   <div v-if="legacy" class="row"><span class="sub">本机旧记录：{{legacy.date}} · {{legacy.label}}</span><button class="quiet" type="button" :disabled="stale||busy||saving||legacySaved||legacy.date<first||legacy.date>today" @click="save(legacy)">{{legacySaved?'已收录':'迁入服务器'}}</button></div>
-  <label v-if="options.length||legacy">查看观察 <select v-model="selected" :disabled="busy||saving"><option v-for="item in options" :key="item.id" :value="item.id">{{item.date}} · {{item.label}} · {{item.frozenAt?'已归档':'未归档'}}</option><option v-if="legacy" value="local">本机旧记录</option></select></label>
+  <div v-if="archive" class="evidence-index">
+   <label>证据分类 <select v-model="evidenceFilter" :disabled="busy||saving"><option value="all">全部已加载（{{options.length}}）</option><option v-for="kind in evidenceKinds" :key="kind" :value="kind">{{evidenceLabels[kind]}}（{{evidenceIndex[kind].length}}）</option></select></label>
+   <p class="sub">分类仅针对当前加载的档案（含刚保存的记录），与服务器日期及关键词筛选叠加。<template v-if="archive.nextCursor">加载更多以扩大检索范围。</template></p>
+  </div>
+  <label v-if="visibleOptions.length||(legacy&&evidenceFilter==='all')">查看观察 <select v-model="selected" :disabled="busy||saving"><option v-for="item in visibleOptions" :key="item.id" :value="item.id">{{item.date}} · {{item.label}} · {{item.frozenAt?'已归档':'未归档'}}</option><option v-if="legacy&&evidenceFilter==='all'" value="local">本机旧记录</option></select></label>
+  <p v-else-if="archive&&evidenceFilter!=='all'" class="sub">当前已加载档案中暂无该类证据。</p>
   <div v-if="canFreeze" class="row"><button type="button" class="quiet" :disabled="busy||saving||stale" @click="freeze">永久归档观察结果</button><span class="sub">建议先同步本机计时，再归档。</span></div>
   <template v-if="frozen&&serverMarker">
    <p class="sub">已归档：{{serverMarker.date}} · {{serverMarker.label}} · {{new Date(serverMarker.frozenAt!).toLocaleString()}}</p>
@@ -115,4 +128,4 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
   </template>
   <p class="sub">服务器追加保存日期及说明，重复提交同一日期与说明复用已有记录；本机旧记录保留。未归档结果按当前365日趋势动态计算；观察期结束后可永久归档固定窗口，包括超出年度趋势范围的旧服务器档案。统计反映同期学习变化，可能受词汇难度、投入时间、库存和其他学习影响；不自动改变配额。</p>
  </details>
-</template><style scoped>.observation{border-top:1px solid #8883;padding:8px 0}.observation summary{cursor:pointer;margin-bottom:8px}.observe-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.observe-form label{display:grid;gap:3px}.observe-form input{max-width:100%}.observation table{width:100%;font-size:.85rem;text-align:left}.observation td,.observation th{padding:5px;border-bottom:1px solid #8883}.observation-skeleton{height:64px;border-radius:6px;background:#8882}.observation select{max-width:100%}</style>
+</template><style scoped>.observation{border-top:1px solid #8883;padding:8px 0}.observation summary{cursor:pointer;margin-bottom:8px}.observe-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.observe-form label{display:grid;gap:3px}.observe-form input{max-width:100%}.observation table{width:100%;font-size:.85rem;text-align:left}.observation td,.observation th{padding:5px;border-bottom:1px solid #8883}.observation-skeleton{height:64px;border-radius:6px;background:#8882}.observation select{max-width:100%}.evidence-index{margin:8px 0}.evidence-index p{margin:4px 0}</style>
