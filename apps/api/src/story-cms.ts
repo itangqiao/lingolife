@@ -31,7 +31,7 @@ import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
-import { buildMediaCatalog, scanStoryMedia, verifyStoryMediaFile } from './studio-media';
+import { buildMediaCatalog, scanStoryMedia, verifyStoryMediaFile, parseReadingMediaCheck, checkReadingMediaFiles } from './studio-media';
 import { trainingCatalog } from './studio-training';
 import { studioSearch } from './studio-search';
 import { studioQuality } from './studio-quality';
@@ -201,9 +201,8 @@ export class StoryCmsController{
   return auditStudioReading(this.db,candidate);
  }
  @Post('reading/media-check') async checkReadingMedia(@Body() raw:unknown){
-  const paths=raw&&typeof raw==='object'&&'paths' in raw?raw.paths:null;
-  if(!Array.isArray(paths)||paths.length>64||!paths.every(safeIllustrationPath))throw new BadRequestException('素材路径无效或超过64项');
-  return {items:await Promise.all([...new Set<string>(paths)].map(async path=>({path,ok:await verifyStoryMediaFile(path,'image')})))};
+  let paths:string[];try{paths=parseReadingMediaCheck(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'素材路径无效')}
+  return checkReadingMediaFiles(paths);
  }
  @Get('reading/media-options') async readingMediaOptions(){const scan=await scanStoryMedia();const images=scan.files.filter(f=>f.kind==='image'&&safeIllustrationPath(f.path)).sort((a,b)=>a.path.localeCompare(b.path));return {items:images.slice(0,1000),limited:!scan.complete||images.length>1000,notice:scan.notice}}
  @Post('reading/publish') async publishReading(@Body() raw:unknown){
