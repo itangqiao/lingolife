@@ -1,4 +1,5 @@
 import {pathToFileURL} from 'node:url';
+import {recognitionQueue,recognitionHistory} from './learning-smoke-recognition.mjs';
 
 const day=86400000;
 const count=n=>Number.isSafeInteger(n)&&n>=0;
@@ -61,7 +62,9 @@ export const checks=[
  ['成长趋势','/api/vocabulary/reading/learning-trend',trend],
  ['联合计划','/api/vocabulary/reading/joint-plan',plan],
  ['策略档案','/api/vocabulary/reading/strategy-observations',archive],
- ['每日策略反馈','/api/vocabulary/reading/strategy-observations/daily',daily]
+ ['每日策略反馈','/api/vocabulary/reading/strategy-observations/daily',daily],
+ ['词块识别队列','/api/practice/collocation-reviews?recognition=1&limit=10',recognitionQueue],
+ ['词块识别历史','/api/practice/collocation-recognition',recognitionHistory]
 ];
 export function localOrigin(value){
  const url=new URL(value);
