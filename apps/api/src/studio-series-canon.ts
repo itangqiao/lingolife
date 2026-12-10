@@ -19,7 +19,7 @@ export async function readSeriesCanonAudit(db:PrismaClient,id:string){
   return {id:t.id,ordinal:t.ordinal,title:t.title,status:t.status,original:original?.paragraphs??null,originalImages:original?.illustrations??[],published:latest?{documentId:latest.documentId,paragraphs:published?.paragraphs??null,images:published?.illustrations??[]}:null};
  }));
  const rows=auditSeriesCanon(canon,chapters);
- const paths=[...new Set([...rows.flatMap(r=>r.images.map(i=>i.src)),...(canon?.characters??[]).flatMap(c=>c.referenceImage?[c.referenceImage]:[])])];
+ const paths=[...new Set([...rows.flatMap(r=>r.images.map(i=>i.src)),...(canon?.characters??[]).flatMap(c=>c.referenceImage?[c.referenceImage]:[]),...(canon?.visual?.referenceImage?[canon.visual.referenceImage]:[])])];
  const mediaChecks=await Promise.all(paths.map(async path=>({path,available:await verifyStoryMediaFile(path,'image').catch(()=>false)})));
  return {planId:plan.id,checkedAt:new Date().toISOString(),canon,rows,imageSummary:summarizeSeriesImages(rows),mediaChecks,notice:'正文对比忽略 Unicode 兼容字符及段内空白差异；名称计数按登记名称匹配，中文名按字面命中。称谓、代词及别名可能未命中，某人物未出现也可能合理。后续章节生成仍依据上一章原始候选；若较早章节正式正文与原始候选不同，提示人工核查后续情节，不自动推断矛盾、修改内容或更新学习状态。'};
 }

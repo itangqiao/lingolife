@@ -30,3 +30,16 @@ export function applySeriesImageBatch(library:StudioLibrary,reviews:readonly Ser
  }
  encodeStudioLibrary(next);return next;
 }
+
+// Overlay only additions from a compatible local candidate; preserve official evidence separately.
+export function overlayLocalImageRows(rows:readonly import('./studio-series-canon-rules.ts').CanonAuditRow[],assets:readonly CreationAsset[]){
+ return rows.map(row=>{
+  const asset=assets.find(a=>a.id===batchAssetId(row.id));
+  if(!asset||!row.sourceKey||asset.sessionId!=='batch-session:'+row.id||asset.turnIndex!==1)return row;
+  const key=candidateImageSourceKey(asset);if(!key||key===row.sourceKey)return row;
+  const [body,images]=JSON.parse(key) as [string[],ReadingIllustration[]];
+  const [priorBody]=JSON.parse(row.sourceKey) as [string[],ReadingIllustration[]];
+  if(JSON.stringify(body)!==JSON.stringify(priorBody)||!row.images.every(i=>images.some(j=>JSON.stringify(i)===JSON.stringify(j))))return row;
+  return {...row,sourceKey:key,images};
+ });
+}

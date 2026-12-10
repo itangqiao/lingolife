@@ -44,3 +44,5 @@ test('batch queue respects existing pictures, target and missing evidence',()=>{
  assert.deepEqual(buildSeriesImageQueue(rows,2).map(t=>[t.id,t.slot]),[['a',3],['b',0],['b',2]]);
  assert.equal(buildSeriesImageQueue(rows,1).length,1);assert.throws(()=>buildSeriesImageQueue(rows,5));
 });
+
+test('scene reference survives normalization and is attached to every scene brief',()=>{const path='/media/story/city.webp';const c=normalizeSeriesCanon({...raw,visual:{style:'',palette:'',setting:'',referenceImage:path}});assert.equal(c.visual.referenceImage,path);assert.deepEqual(buildSeriesImageBrief(c,'One',['A city.'],1).references,[{name:'Scene reference',path}]);assert.throws(()=>normalizeSeriesCanon({...raw,visual:{style:'',palette:'',setting:'',referenceImage:'https://example.com/city.png'}}));});

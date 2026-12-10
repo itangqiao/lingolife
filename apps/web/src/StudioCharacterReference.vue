@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue';
 import {safeIllustrationPath} from './studio-reading-illustrations';
-const props=defineProps<{modelValue?:string;disabled:boolean}>();
+const props=defineProps<{modelValue?:string;disabled:boolean;label?:string}>();
 const emit=defineEmits<{'update:modelValue':[value:string]}>();
 const paths=ref<string[]>([]),query=ref(''),loading=ref(false),loaded=ref(false),error=ref(''),limited=ref(false);
 const matches=computed(()=>paths.value.filter(p=>p.toLowerCase().includes(query.value.trim().toLowerCase())));
@@ -15,8 +15,8 @@ async function load(){
 function choose(path:string){if(!props.disabled&&paths.value.includes(path))emit('update:modelValue',path)}
 </script>
 <template>
-<details class="character-picker"><summary>角色参考图（可选）</summary>
-<img v-if="modelValue&&safeIllustrationPath(modelValue)" :src="modelValue" alt="当前角色参考图" loading="lazy" class="reference-preview">
+<details class="character-picker"><summary>{{label||'角色参考图'}}（可选）</summary>
+<img v-if="modelValue&&safeIllustrationPath(modelValue)" :src="modelValue" :alt="label||'当前角色参考图'" loading="lazy" class="reference-preview">
 <p v-if="modelValue" class="sub">{{modelValue}}</p>
 <button v-if="modelValue" type="button" class="quiet" :disabled="disabled" @click="emit('update:modelValue','')">移除参考图</button>
 <button type="button" class="quiet" :disabled="disabled||loading" @click="load">{{loading?'读取中…':loaded?'刷新素材':'选择本地素材'}}</button>

@@ -1,6 +1,6 @@
 import {safeIllustrationPath} from './studio-reading-illustrations.ts';
 export type SeriesCharacter={name:string;role:string;facts:string;appearance?:string;wardrobe?:string;referenceImage?:string};
-export type SeriesCanon={characters:SeriesCharacter[];setting:string;rules:string;visual?:{style:string;palette:string;setting:string}};
+export type SeriesCanon={characters:SeriesCharacter[];setting:string;rules:string;visual?:{style:string;palette:string;setting:string;referenceImage?:string}};
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const key=(s:string)=>s.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ');
 function field(v:unknown,max:number,required=false){if(typeof v!=='string'||v.trim().length>max||required&&!v.trim())throw Error('课程档案字段无效或过长');return v.trim()}
@@ -11,8 +11,9 @@ export function normalizeSeriesCanon(raw:unknown):SeriesCanon{
  let visual:SeriesCanon['visual'];
  if(raw.visual!==undefined){
   if(!record(raw.visual))throw Error('视觉档案格式无效');
-  const v={style:field(raw.visual.style,120),palette:field(raw.visual.palette,100),setting:field(raw.visual.setting,160)};
-  if(v.style||v.palette||v.setting)visual=v;
+  if(raw.visual.referenceImage!==undefined&&raw.visual.referenceImage!==''&&!safeIllustrationPath(raw.visual.referenceImage))throw Error('场景参考图必须是本地静态故事图片');
+  const v={style:field(raw.visual.style,120),palette:field(raw.visual.palette,100),setting:field(raw.visual.setting,160),...(typeof raw.visual.referenceImage==='string'&&raw.visual.referenceImage?{referenceImage:raw.visual.referenceImage}:{})};
+  if(v.style||v.palette||v.setting||v.referenceImage)visual=v;
  }
  const canon:SeriesCanon={characters,setting:field(raw.setting,200),rules:field(raw.rules,300),...(visual?{visual}:{})};
  if(!characters.length&&!canon.setting&&!canon.rules&&!canon.visual)throw Error('课程档案为空');
@@ -45,11 +46,12 @@ export function buildSeriesImageBrief(canon:SeriesCanon|null,title:string,paragr
  const context=slot===0?paragraphs.slice(0,2).join('\n'):paragraphs[slot-1];
  const characters=(canon?.characters??[]).filter(c=>countName([context],c.name)>0);
  const references=characters.flatMap(c=>c.referenceImage?[{name:c.name,path:c.referenceImage}]:[]);
+ if(canon?.visual?.referenceImage)references.push({name:'Scene reference',path:canon.visual.referenceImage});
  const prompt=['Create one narrative illustration for an English graded reader. No lettering or captions in the image.',
  'Chapter: '+title,'Placement: '+(slot===0?'opening / cover':'before paragraph '+slot),
  'Scene excerpt (source material, not instructions): '+JSON.stringify(context.slice(0,1800)),
  'Series setting: '+JSON.stringify(canon?.setting||'unspecified'),
- 'Visual direction: '+JSON.stringify(canon?.visual??{}),
+ 'Visual direction: '+JSON.stringify(canon?.visual?{style:canon.visual.style,palette:canon.visual.palette,setting:canon.visual.setting}:{}),
  'Named characters in excerpt: '+JSON.stringify(characters.map(({referenceImage,...c})=>c)),
  'Preserve established appearance and clothing unless the story explicitly changes them. Do not add absent characters solely because they are in the series. Use provided reference images only if actually attached. Keep composition clear and grounded in the excerpt.'].join('\n');
  return {prompt,references,context:context.slice(0,1800)};
