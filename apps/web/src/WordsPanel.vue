@@ -181,10 +181,10 @@ const expansionRef=ref<InstanceType<typeof BreadthExpansion>|null>(null);
 let initialized=false;
 const expansionActive=computed(()=>expansionRef.value?.isActive()??false);
 type AuxView='plan'|'pool'|'specialty'|'maintenance';
-const auxView=ref<AuxView>(route.query.pool==='reading'||route.hash==='#reading-vocabulary-pool'?'pool':route.hash==='#breadth-specialty'?'specialty':'plan');
+const auxView=ref<AuxView>(route.query.pool==='reading'||route.hash==='#reading-vocabulary-pool'?'pool':route.hash==='#breadth-specialty'?'specialty':route.query.pool==='maintenance'?'maintenance':'plan');
 const lockedAuxView=computed<AuxView|null>(()=>expansionActive.value?'specialty':fillRef.value?.hasUnsavedWork()||gapsRef.value?.hasUnsavedWork()?'maintenance':null);
 const effectiveAuxView=computed(()=>lockedAuxView.value??auxView.value);
-watch(()=>[route.query.pool,route.hash],([pool,hash])=>{if(pool==='reading'||hash==='#reading-vocabulary-pool')auxView.value='pool';else if(hash==='#breadth-specialty')auxView.value='specialty'});
+watch(()=>[route.query.pool,route.hash],([pool,hash])=>{if(pool==='reading'||hash==='#reading-vocabulary-pool')auxView.value='pool';else if(hash==='#breadth-specialty')auxView.value='specialty';else if(pool==='maintenance')auxView.value='maintenance'});
 function meaningVisible(id:string){return mode.value==='list'||revealMode.value==='visible'||!!revealed.value[id]}
 function revealWord(id:string){revealed.value={...revealed.value,[id]:true}}
 function toggleDetails(id:string){expanded.value={...expanded.value,[id]:!expanded.value[id]}}
