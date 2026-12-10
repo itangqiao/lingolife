@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildBatchPlan,canRunTask,canRecoverTask} from '../src/studio-batch-rules.ts';
+import {buildBatchPlan,canRunTask,canRecoverTask,savedTopicMatching} from '../src/studio-batch-rules.ts';
 const plan={id:'12345678-1234-4123-8123-123456789abc',title:'Daily reading',provider:'codex',mode:'reading',levels:['A2','B1'],topics:['Work','Travel'],requirements:'Coherent reading'};
 test('plan builds exact level-topic matrix and rejects duplicates or excessive work',()=>{
  const {tasks}=buildBatchPlan(plan);
@@ -24,4 +24,28 @@ test('adaptive reading is explicit, only with a reading target pool, and part of
  assert.throws(()=>buildBatchPlan({...plan,adaptiveReading:true}));
  assert.throws(()=>buildBatchPlan({...base,mode:'cards',adaptiveReading:true}));
  assert.throws(()=>buildBatchPlan({...base,adaptiveReading:'true'}));
+});
+
+test('topic matching false canonicalizes to omission and true requires persisted evidence',()=>{
+ const base={...plan,targetBankId:'bank',targetCount:8};
+ assert.deepEqual(buildBatchPlan({...base,matchTopics:false}).plan,buildBatchPlan(base).plan);
+ assert.equal(buildBatchPlan({...base,matchTopics:true}).plan.matchTopics,true);
+ assert.throws(()=>buildBatchPlan({...plan,matchTopics:true}));
+ assert.equal(savedTopicMatching([{targets:[{id:'a',topicHint:null}]}]),true);
+ assert.equal(savedTopicMatching([{targets:[{id:'a'}]}]),false);
+ assert.equal(savedTopicMatching([{targets:[{id:'a',topicHint:null}]},{targets:[]}]),false);
+ assert.equal(savedTopicMatching([]),false);
+});
+
+test('continuous reading plans require one level, a premise and ordered 2–8 chapters',()=>{
+ const raw={...plan,levels:['B1'],seriesPremise:'Alex moves to a new city'};
+ const series=buildBatchPlan(raw);assert.equal(series.plan.seriesPremise,raw.seriesPremise);assert.ok(series.tasks[1].prompt.includes('上一章候选'));
+ assert.throws(()=>buildBatchPlan({...raw,levels:['A2','B1']}));assert.throws(()=>buildBatchPlan({...raw,topics:['One']}));assert.throws(()=>buildBatchPlan({...raw,seriesPremise:' '}));assert.throws(()=>buildBatchPlan({...raw,mode:'exercise'}));assert.equal(buildBatchPlan(plan).plan.seriesPremise,undefined);
+});
+
+test('series canon is optional, fixed in every chapter prompt, and rejected outside courses',()=>{
+ const series={...plan,levels:['B1'],seriesPremise:'New city',seriesCanon:{characters:[{name:'Alex',role:'Developer',facts:'New in town'}],setting:'City',rules:'Alex starts work in chapter two'}};
+ const result=buildBatchPlan(series);assert.deepEqual(result.plan.seriesCanon,series.seriesCanon);assert.ok(result.tasks.every(t=>t.prompt.includes('Alex starts work in chapter two')));
+ assert.throws(()=>buildBatchPlan({...series,seriesPremise:undefined}));assert.throws(()=>buildBatchPlan({...series,topics:Array.from({length:8},(_,i)=>i+'x'.repeat(159)),requirements:'x'.repeat(1800),seriesCanon:{...series.seriesCanon,rules:'x'.repeat(300),setting:'x'.repeat(200),characters:[{name:'Alex',role:'Developer',facts:'x'.repeat(160)}]}}));
+ assert.equal(buildBatchPlan(plan).plan.seriesCanon,undefined);
 });

@@ -1,3 +1,5 @@
+import {readFamilyCoverageGroups} from './studio-family-coverage';
+import {summarizeFamilyCoverage} from './studio-family-coverage-rules';
 import {BadRequestException,NotFoundException} from '@nestjs/common';
 import type {PrismaClient} from '@prisma/client';
 import {levels,type Level} from './studio-i-plus-one';
@@ -19,11 +21,12 @@ export async function readStudioLibraryCoverage(db:PrismaClient,bankId:unknown,l
  const bank=await db.bank.findUnique({where:{id:bankId},select:{id:true,name:true,_count:{select:{words:true}}}});
  if(!bank)throw new NotFoundException('词库不存在');
  const [words,pool]=await Promise.all([
-  db.word.findMany({where:{banks:{some:{bankId}}},orderBy:{id:'asc'},take:bankCap,select:{id:true,text:true,meaning:true,mastery:true}}),
+  db.word.findMany({where:{banks:{some:{bankId}}},orderBy:{id:'asc'},take:bankCap,select:{id:true,text:true,meaning:true,mastery:true,lexeme:{select:{normalized:true,text:true,forms:true}}}}),
   readVerifiedTargetPool(db,bankId,level as Level)
  ]);
- const union=[...new Map([...words,...pool].map(w=>[w.id,w])).values()];
+ const families=await readFamilyCoverageGroups(db,words);
+ const union=[...new Map([...words,...pool,...families.prepared.probes].map(w=>[w.id,w])).values()];
  const {metrics,...evidence}=await readLibraryCoverageEvidence(db,union);
  const gaps=prioritizeCoverageGaps(pool,metrics).filter(w=>metrics.get(w.id)?.matchable&&!metrics.get(w.id)?.bodyAssets).slice(0,40).map(w=>({id:w.id,text:w.text,meaning:w.meaning,part:w.part,level:w.level,mastery:w.mastery,due:w.due,frequencyRank:w.frequencyRank,generated:metrics.get(w.id)!.generated}));
- return {bank:{id:bank.id,name:bank.name,total:bank._count.words},level,bankLimited:bank._count.words>bankCap,poolLimited:bank._count.words>bankCap,...evidence,bankCoverage:coverageSummary(words,metrics),poolCoverage:coverageSummary(pool,metrics),gaps,notice:'在所扫描的正式自制阅读版本中，按词头/短语精确表面形式统计，正文与词表需在同一版本命中；同一资产修订去重，跨所有目标等级。生成覆盖只统计成功批量任务中正文出现且列入词表的指定词，独立于正式出版。词形匹配不证明义项一致、已读或已掌握；认识状态来自个人词库。未命中表示扫描范围内缺少证据。i+1 池为当前等级有依据的待掌握词，可能含符合到期规则的较低等级词。'};
+ return {bank:{id:bank.id,name:bank.name,total:bank._count.words},level,bankLimited:bank._count.words>bankCap,poolLimited:bank._count.words>bankCap,...evidence,relatedCoverage:{...summarizeFamilyCoverage(families.prepared,metrics),limited:families.limited||bank._count.words>bankCap||evidence.publicationLimited||evidence.invalidPublications>0},bankCoverage:coverageSummary(words,metrics),poolCoverage:coverageSummary(pool,metrics),gaps,notice:'在所扫描的正式自制阅读版本中，按词头/短语精确表面形式统计，正文与词表需在同一版本命中；同一资产修订去重，跨所有目标等级。生成覆盖只统计成功批量任务中正文出现且列入词表的指定词，独立于正式出版。词形匹配不证明义项一致、已读或已掌握；认识状态来自个人词库。未命中表示扫描范围内缺少证据。i+1 池为当前等级有依据的待掌握词，可能含符合到期规则的较低等级词。'};
 }

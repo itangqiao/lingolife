@@ -8,6 +8,7 @@
     "test": "node --test -r ts-node/register src/*.test.ts",
     "story:import": "node -r ts-node/register src/story-import.ts",
     "story:verify-db": "node -r ts-node/register src/story-db.integration.ts",
+    "studio:verify-db": "node -r ts-node/register src/studio-db.integration.ts",
     "story:export": "node -r ts-node/register src/story-export.ts",
     "profile:import": "node -r ts-node/register src/vocabulary-profile-import.ts",
     "exam:import": "node -r ts-node/register src/exam-wordlist-import.ts",
