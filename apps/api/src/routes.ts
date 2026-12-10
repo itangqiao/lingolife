@@ -9,6 +9,7 @@ import { readVocabularyMilestones, captureVocabularySnapshot } from './vocabular
 import { previewKnownWords, applyKnownWords } from './known-word-import';
 import { readReadingCatalog, startReadingLab, lookupReadingLab, finishReadingLab, readDocumentCoverage, readReadingGrowth } from './reading-lab';
 import {readQueueEvidence} from './reading-queue-evidence';
+import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { captureReadingLookup } from './reading-auto-capture';
 import { listFrequencySnapshots, readFrequencyQueue } from './frequency-queue';
@@ -165,6 +166,10 @@ export class AppController {
   @Post('vocabulary/known-import/apply') async knownApply(@Body() dto:KnownApplyDto){return applyKnownWords(this.db,dto);}
   @Get('vocabulary/reading/catalog') async readingCatalog(@Query('level') level='B1',@Query('assessment') assessment='false',@Query('targets') targets?:unknown){return readReadingCatalog(this.db,level,assessment==='true',targets);}
   @Post('vocabulary/reading/queue/evidence') async readingQueueEvidence(@Body() raw:unknown){return readQueueEvidence(this.db,raw);}
+  @Get('vocabulary/reading/plans') async readingPlans(@Query('page') page?:unknown){return readReadingPlans(this.db,page);}
+  @Post('vocabulary/reading/plans') async saveReadingPlan(@Body() raw:unknown){return saveReadingPlan(this.db,raw);}
+  @Post('vocabulary/reading/plans/:id/archive') async archiveReadingPlan(@Param('id') id:string,@Body() raw:unknown){return archiveReadingPlan(this.db,id,raw);}
+  @Post('vocabulary/reading/plans/:id/report') async reportReadingPlan(@Param('id') id:string,@Body() raw:unknown){return reportReadingPlan(this.db,id,raw);}
   @Post('vocabulary/reading/start') async readingLabStart(@Body() dto:ReadingLabStartDto){return startReadingLab(this.db,dto.id,dto.passageId,dto.strategy,dto.assessment??false);}
   @Post('vocabulary/reading/:id/lookup') async readingLabLookup(@Param('id') id:string,@Body() dto:ReadingLabLookupDto){return lookupReadingLab(this.db,id,dto.token,dto.capture);}
   @Post('vocabulary/reading/:id/finish') async readingLabFinish(@Param('id') id:string,@Body() dto:ReadingLabFinishDto){return finishReadingLab(this.db,id,dto);}

@@ -19,6 +19,7 @@ import { readWordLifecycle } from './word-lifecycle';
 import { readWordProfile } from './word-profile';
 import {readPersonalCorpus} from './personal-corpus';
 import {readQueueEvidence} from './reading-queue-evidence';
+import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -49,6 +50,20 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const normal=await finishReadingLab(db,ordinary.id,ordinaryInput);
  const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]});
  assert.equal(queueEvidence.items[0]?.source,'lab');assert.equal(queueEvidence.items[0]?.correct,practice.questions.length);
+ const oldPlan={version:1,id:randomUUID(),createdAt:queueCreatedAt,budget:2000,minutes:null,rows:[{kind:'lab',id:practice.id,title:practice.title,level:practice.level,tokens:ordinary.tokenCount,coverage:95,added:1,selfReportedAt:null}]};
+ await saveReadingPlan(db,{queue:oldPlan,legacy:true,expected:null});
+ const restored=await readReadingPlans(db);assert.equal(restored.active?.queue.id,oldPlan.id);assert.equal(restored.active?.evidence[0]?.source,'lab');
+ assert.equal((await saveReadingPlan(db,{queue:oldPlan,legacy:true,expected:null})).replayed,true);
+ const replacement={...oldPlan,id:randomUUID(),rows:[{kind:'document',id:'ci-queue-doc',title:'CI self report',level:null,tokens:100,coverage:95,added:1,selfReportedAt:null}]};
+ await assert.rejects(()=>saveReadingPlan(db,{queue:replacement,legacy:false,expected:null}),/其他设备更新/);
+ await saveReadingPlan(db,{queue:replacement,legacy:false,expected:{id:oldPlan.id,revision:0}});
+ const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');
+ await reportReadingPlan(db,replacement.id,{revision:0,kind:'document',id:'ci-queue-doc',done:true});
+ await assert.rejects(()=>archiveReadingPlan(db,replacement.id,{revision:0}),/其他设备更新/);
+ await archiveReadingPlan(db,replacement.id,{revision:1});
+ const archived=await readReadingPlans(db);assert.equal(archived.active,null);assert.equal(archived.total,2);assert.ok(archived.history.find(h=>h.queue.id===replacement.id)?.queue.rows[0].selfReportedAt);
+ assert.equal((await saveReadingPlan(db,{queue:oldPlan,legacy:true,expected:null})).replayed,true);
+ assert.equal((await readReadingPlans(db)).active,null);
  assert.equal((await readQueueEvidence(db,{createdAt:new Date().toISOString(),items:[{kind:'lab',id:practice.id}]})).items.length,0);
  assert.equal(normal.correct,practice.questions.length);assert.deepEqual(normal.session.lookups,['every']);assert.equal(normal.scan,null);
  // Competing first starts must serialize; the losing request may not create a session.

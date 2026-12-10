@@ -38,7 +38,7 @@ function open(r:PlanRow|QueueRow){
    <p class="sub">范围内符合初始90%覆盖和4000词上限 {{plan.scopeCount}} 份 · 满足当前预算、难度及待学/目标条件 {{plan.eligibleCount}} 份。</p>
    <p v-if="!plan.rows.length" class="sub">当前条件暂无合适的组合，可调整词数预算、等级或覆盖率，也可继续万词速览。</p>
    <article v-for="(r,i) in plan.rows" :key="r.kind+':'+r.id"><div><strong>{{i+1}}. {{r.title}}</strong><p class="sub">{{labels[r.kind]}} · {{r.level||'未标级'}} · {{r.tokens}}词 · 覆盖 {{r.coverage}}%</p><p>新增待学 {{r.added}} · 重复 {{r.repeated}}<template v-if="targeted"> · 新增目标 {{r.newTargets}}</template></p><p v-if="r.examples.length" class="sub">{{r.examples.join(' · ')}}<template v-if="r.added>r.examples.length"> …</template></p></div><button type="button" class="quiet" :disabled="disabled" @click="open(r)">阅读 →</button></article>
-   <button v-if="plan.rows.length" type="button" :disabled="disabled" @click="savedQueue?.save(plan)">保存为本机阅读计划</button>
+   <button v-if="plan.rows.length" type="button" :disabled="disabled" @click="savedQueue?.save(plan)">保存为阅读计划</button>
    <p v-if="plan.coveredTargets.length" class="sub">组合覆盖目标：{{plan.coveredTargets.join(' · ')}}</p>
   </template>
   <p class="sub">启发式组合使用当前词库及已核验语料，估计阅读机会。刷新目录会重新计算；实际阅读及掌握度由原有学习记录决定。</p>
