@@ -10,7 +10,7 @@ import { applyDictionary, selectDictionaryEntries } from './ecdict-import';
 import { applyKnownWords, previewKnownWords } from './known-word-import';
 import { recordBreadthDecision, readBreadthStatus } from './breadth-learning';
 import { readFrequencyQueue } from './frequency-queue';
-import { captureVocabularySnapshot, readVocabularyMilestones } from './vocabulary-milestones';
+import { captureVocabularySnapshot, readVocabularyMilestones, tokenize } from './vocabulary-milestones';
 import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expansion';
 import { readBreadthGaps } from './breadth-gaps';
 import { readBreadthPool } from './breadth-pool';
@@ -405,6 +405,18 @@ async function verify(){
   assert.equal((await readPersonalCorpus(db,[term])).scope.candidateTotal,0,'Index follows deletion');
   await verifyReadingAssessment(db,original.id);
   await verifyRecallPool(db,original.id);
+  // Positive fixture: make an A2 passage eligible even for a B1 catalog request.
+  // This runs last on the explicitly isolated CI database.
+  const outside=longPassages.find(p=>p.id==='a2:long-library:v1')!;
+  const forms=[...new Set(tokenize(outside.paragraphs.join('\n\n')))];
+  await db.word.createMany({data:forms.map(normalized=>({normalized,text:normalized,meaning:'CI fixture',mastery:'PASSIVE'})),skipDuplicates:true});
+  await db.word.updateMany({where:{normalized:{in:forms}},data:{mastery:'PASSIVE'}});
+  const allLevels=await readReadingCatalog(db,'all',false,'sixteen seats');
+  const b1Only=await readReadingCatalog(db,'B1',false,'sixteen seats');
+  assert.ok('portfolios' in allLevels&&allLevels.portfolios&&'portfolios' in b1Only&&b1Only.portfolios);
+  assert.ok(allLevels.portfolios.some(plan=>plan.rows.some(row=>row.kind==='lab'&&row.id===outside.id)),'Fixture must actually select the A2 article');
+  assert.ok(b1Only.items.length>0&&b1Only.items.every(item=>item.level==='B1'),'Catalog still respects its requested level');
+  assert.deepEqual(b1Only.portfolios,allLevels.portfolios,'Portfolio scope must be independent of catalog level');
   console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }
