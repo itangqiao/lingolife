@@ -9,6 +9,7 @@ import StudioExerciseEditor from './StudioExerciseEditor.vue';
 import StudioExerciseRevisions from './StudioExerciseRevisions.vue';
 import StudioBatchProduction from './StudioBatchProduction.vue';
 import StudioTargetPlanner from './StudioTargetPlanner.vue';
+import StudioReadingFeedback from './StudioReadingFeedback.vue';
 import {archiveBatchResult,type BatchResult} from './studio-batch-archive';
 import { shouldSendOnEnter, chatRequestId } from './chat-compose';
 import { studioLibraryKey, emptyStudioLibrary, decodeStudioLibrary, encodeStudioLibrary, upsertStudioSession, upsertStudioAsset, filterStudioLibrary, studioSessionTitle, sessionContentKey, type CreationSession, type CreationAsset, type CreationMode, type CreationLevel } from './studio-library';
@@ -188,7 +189,8 @@ async function copyCandidate(text:string){
   <label>目标等级<select v-model="level" :disabled="locked||!!turns.length"><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l" :value="l">{{l}}</option></select></label>
   <label>模型<select v-model="provider" :disabled="locked||!!turns.length"><option value="codex">本地 Codex CLI</option><option value="api">第三方 API</option></select></label>
  </div>
- <StudioTargetPlanner :banks="banks" :current-bank-id="currentBankId" :level="level" :disabled="disabled||busy||handoffBusy||backupBusy||batchBusy" @busy="targetStatus" @apply="applyTargetPlan"/>
+ <StudioReadingFeedback v-if="mode==='reading'" :level="level" :disabled="disabled||busy||handoffBusy||backupBusy||batchBusy||targetBusy" @busy="targetStatus" @apply="applyTargetPlan"/>
+ <StudioTargetPlanner :banks="banks" :current-bank-id="currentBankId" :level="level" :disabled="disabled||busy||handoffBusy||backupBusy||batchBusy||targetBusy" @busy="targetStatus" @apply="applyTargetPlan"/>
  <p class="sub">仅发送本次创作对话；不自动附加个人词库、历史学习记录或当前章节。生成内容未经来源及难度验证。每次最多 5 轮，切换类型或等级请开始新创作。</p>
  <div ref="list" class="assistant-messages" role="log" aria-live="polite" :aria-busy="busy">
   <div v-if="!turns.length&&!pending" class="assistant-empty"><strong>从一条创作指令开始</strong><p class="sub">可进一步要求调整难度、内容长度、词汇覆盖或题型。</p><button type="button" class="quiet" :disabled="locked" @click="fillPrompt">使用 {{modes.find(m=>m.value===mode)?.label}} 示例指令</button></div>
