@@ -17,15 +17,15 @@ async function request(path:string,body?:unknown){const r=await fetch('/api/cms/
 async function check(){if(busy.value||statusBusy.value)return;statusBusy.value=true;error.value='';try{const d=await request('image-generation/status');configured.value=d?.configured===true;model.value=typeof d?.model==='string'?d.model:''}catch(e){configured.value=null;error.value=e instanceof Error?e.message:'配置检查失败'}finally{statusBusy.value=false}}
 async function generate(){
  if(props.disabled||busy.value||!configured.value||!confirmed.value||!task.value||!prompt.value.trim()||prompt.value.length>4000)return;
- const taskKey=selected.value,rowSnapshot=snapshot.value;
+ const taskKey=selected.value,rowSnapshot=snapshot.value,context={title:task.value.title,slot:task.value.slot};
  busy.value=true;confirmed.value=false;error.value='';notice.value='';
- try{const d=await request('image-generation',{prompt:prompt.value,confirmed:true});if(!safeIllustrationPath(d?.path)||!d.path.startsWith('/media/story/generated/')||typeof d.bytes!=='number'||typeof d.model!=='string')throw Error('返回的素材信息无效');result.value={path:d.path,bytes:d.bytes,model:d.model,taskKey,rowSnapshot};alt.value='';notice.value='已保存至素材库，等待人工审核。'}catch(e){error.value=e instanceof Error?e.message:'生成失败；请核查费用后重试'}finally{busy.value=false}
+ try{const d=await request('image-generation',{prompt:prompt.value,confirmed:true,context});if(!safeIllustrationPath(d?.path)||!d.path.startsWith('/media/story/generated/')||typeof d.bytes!=='number'||typeof d.model!=='string')throw Error('返回的素材信息无效');result.value={path:d.path,bytes:d.bytes,model:d.model,taskKey,rowSnapshot};alt.value='';notice.value=d.metadataSaved===true?'已保存至素材库并登记生成来源，等待人工审核。':'图片已保存，来源登记失败；可在素材管理中补录，避免重复付费生成。'}catch(e){error.value=e instanceof Error?e.message:'生成失败；请核查费用后重试'}finally{busy.value=false}
 }
 const canApply=computed(()=>!!result.value&&result.value.taskKey===selected.value&&result.value.rowSnapshot===snapshot.value&&row.value?.source==='original'&&!!alt.value.trim()&&alt.value.length<=200);
 async function apply(){
  if(props.disabled||busy.value||!canApply.value||!result.value||!task.value)return;
  const image=result.value,t=task.value;busy.value=true;error.value='';
- try{const d=await request('media-check',{paths:[image.path]});if(!Array.isArray(d?.items)||!d.items.some((x:SeriesMediaCheck)=>x.path===image.path&&x.ok===true))throw Error('素材文件不可用');if(image.rowSnapshot!==snapshot.value||selected.value!==image.taskKey)throw Error('候选已变化，请在阅读编辑器中关联素材');
+ try{const d=await request('media-check',{paths:[image.path]});if(!Array.isArray(d?.items)||!d.items.some((x:SeriesMediaCheck)=>x.path===image.path&&x.ok===true))throw Error('素材文件不可用');if(props.disabled||image.rowSnapshot!==snapshot.value||selected.value!==image.taskKey)throw Error('候选已变化，请在阅读编辑器中关联素材');
  props.applyImages({rows:props.rows,checks:props.checks,picks:[{id:t.id,image:{paragraph:t.slot,src:image.path,alt:alt.value.trim(),caption:''}}]});notice.value='已保存候选配图，请逐篇审核出版。';result.value=null;
  }catch(e){error.value=e instanceof Error?e.message:'关联失败'}finally{busy.value=false}
 }

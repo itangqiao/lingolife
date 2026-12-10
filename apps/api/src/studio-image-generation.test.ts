@@ -9,3 +9,10 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 test('generation requires explicit confirmation and secure config',()=>{assert.equal(imageEndpoint(c),'https://example.com/v1/images/generations');assert.throws(()=>imageEndpoint({...c,base:'http://example.com'}));assert.throws(()=>parseImageRequest({prompt:'scene'}));assert.throws(()=>decodeGeneratedPng({data:[{url:'https://example.com/image'}]}));assert.throws(()=>decodeGeneratedPng({data:[{b64_json:'AAAA'}]}))});
 test('single generated PNG is saved under unique local path',async()=>{const root=await mkdtemp(join(tmpdir(),'studio-image-'));try{const result=await generateStudioImage({prompt:'market',confirmed:true},c,async(_url,init)=>{assert.equal(JSON.parse(String(init?.body)).n,1);return new Response(JSON.stringify({data:[{b64_json:png.toString('base64')}]}))},root);assert.match(result.path,/^\/media\/story\/generated\/[a-f0-9-]+\.png$/);assert.deepEqual(await readFile(join(root,result.path.slice('/media/story/'.length))),png)}finally{await rm(root,{recursive:true,force:true})}});
 test('unsafe generated directory blocks external request',async()=>{const root=await mkdtemp(join(tmpdir(),'studio-image-link-'));try{await symlink(root,join(root,'generated'));await assert.rejects(()=>generateStudioImage({prompt:'market',confirmed:true},c,async()=>{assert.fail('must not call provider')},root))}finally{await rm(root,{recursive:true,force:true})}});
+
+import {generatedImageMetadata} from './studio-image-generation';
+test('generated metadata is bounded and excludes raw prompt and credentials',()=>{
+ const m=generatedImageMetadata({prompt:'private text',context:{title:'Market',slot:0}},{path:'/media/story/generated/a.png',model:'example'},new Date('2026-01-01T00:00:00Z'));
+ assert.deepEqual(m.tags,['AI生成','阅读配图','封面']);assert.match(m.note,/Market/);assert.match(m.note,/example/);assert.doesNotMatch(m.note,/private text/);
+ const large=generatedImageMetadata({context:{title:'x'.repeat(1000),slot:-1}},{path:m.path,model:'y'.repeat(1000)});assert.ok(large.note.length<=500);assert.equal(large.tags.length,2);
+});

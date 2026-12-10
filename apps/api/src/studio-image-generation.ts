@@ -51,3 +51,13 @@ export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof 
  }finally{running=false}
 }
 export function studioImageStatus(){try{imageEndpoint(config());return {configured:true,model:config().model}}catch{return {configured:false,model:null}}}
+
+/** Searchable provenance only; never persist credentials, endpoint or raw prompt. */
+export function generatedImageMetadata(raw:unknown,result:{path:string;model:string},now=new Date()){
+ const x=raw as {context?:{title?:unknown;slot?:unknown}}|null;
+ const title=typeof x?.context?.title==='string'?x.context.title.replace(/[\u0000-\u001f\u007f]/gu,' ').trim().slice(0,120):'';
+ const slot=x?.context?.slot;
+ const position=typeof slot==='number'&&Number.isSafeInteger(slot)&&slot>=0&&slot<=200?(slot===0?'封面':'段落 '+slot):'';
+ const model=result.model.replace(/[\u0000-\u001f\u007f]/gu,' ').slice(0,100);
+ return {path:result.path,tags:['AI生成','阅读配图',...(position? [position]:[])],note:['AI 生成素材','模型：'+model,'时间：'+now.toISOString(),title&&'章节：'+title,position&&'位置：'+position].filter(Boolean).join('；').slice(0,500)};
+}
