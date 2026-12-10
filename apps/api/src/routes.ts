@@ -169,7 +169,7 @@ export class AppController {
   @Get('vocabulary/reading/catalog') async readingCatalog(@Query('level') level='B1',@Query('assessment') assessment='false',@Query('targets') targets?:unknown){return readReadingCatalog(this.db,level,assessment==='true',targets);}
   @Post('vocabulary/reading/queue/evidence') async readingQueueEvidence(@Body() raw:unknown){return readQueueEvidence(this.db,raw);}
   @Get('vocabulary/reading/plans') async readingPlans(@Query('page') page?:unknown){return readReadingPlans(this.db,page);}
-  @Get('vocabulary/reading/joint-progress') async jointLearningProgress(@Query('since') since:unknown,@Query('ids') ids:unknown){return readJointLearningProgress(this.db,since,ids);}
+  @Get('vocabulary/reading/joint-progress') async jointLearningProgress(@Query('since') since:unknown,@Query('ids') ids:unknown,@Query('until') until:unknown){return readJointLearningProgress(this.db,since,ids,new Date(),until);}
   @Get('vocabulary/reading/reinforcement') async globalReadingReinforcement(@Query('resumeIds') rawIds?:unknown){return readGlobalReadingReinforcement(this.db,new Date(),rawIds===undefined?undefined:parseJointIds(rawIds));}
   @Get('vocabulary/reading/plans/:id/retention') async readingPlanRetention(@Param('id') id:string){return readReadingPlanRetention(this.db,id);}
   @Post('vocabulary/reading/plans') async saveReadingPlan(@Body() raw:unknown){return saveReadingPlan(this.db,raw);}

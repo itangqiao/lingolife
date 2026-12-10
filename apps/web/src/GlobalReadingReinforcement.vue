@@ -3,6 +3,8 @@ import {ref,onBeforeUnmount,computed,onMounted} from 'vue';
 import {JOINT_PLAN_KEY,decodeJointSnapshot,summarizeJointProgress,type JointSnapshot,type JointProgress} from './joint-progress';
 import {readTiming} from './breadth-timing';
 import {resumeJointReview,sameSnapshotRaw} from './joint-resume';
+import {decodeJointPlanStore,replaceJointPlan,type ArchivedJointPlan} from './joint-history';
+import JointPlanHistory from './JointPlanHistory.vue';
 import {planJointLearning,type JointReview} from './joint-learning';
 import {readReviewTiming,reviewPace} from './review-timing';
 import {REVIEW_GOAL_KEY,reviewGoals,decodeReviewGoal,effectiveReviewBudget,type ReviewGoal} from './review-goal';
@@ -28,10 +30,10 @@ const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&dat
 const snapshot=ref<JointSnapshot|null>(null),progress=ref<JointProgress|null>(null),progressBusy=ref(false),progressError=ref('');
 const observed=ref<ReturnType<typeof summarizeJointProgress>|null>(null);
 let progressEpoch=0,resumeEpoch=0,snapshotRaw:string|null=null;
-const snapshotReadable=ref(false),resuming=ref(false);
+const snapshotReadable=ref(false),resuming=ref(false),history=ref<ArchivedJointPlan[]>([]);
 function readSnapshot(){
  progressEpoch++;resumeEpoch++;progressBusy.value=false;resuming.value=false;progress.value=null;observed.value=null;
- try{snapshotRaw=localStorage.getItem(JOINT_PLAN_KEY);snapshot.value=decodeJointSnapshot(snapshotRaw);snapshotReadable.value=true;progressError.value=''}catch{snapshotReadable.value=false;snapshot.value=null;progressError.value='本机联合计划无法读取，原记录保留。'}
+ try{snapshotRaw=localStorage.getItem(JOINT_PLAN_KEY);const store=decodeJointPlanStore(snapshotRaw);snapshot.value=store.current;history.value=store.history;snapshotReadable.value=true;progressError.value=''}catch{snapshotReadable.value=false;snapshot.value=null;history.value=[];progressError.value='本机联合计划无法读取，原记录保留。'}
 }
 function snapshotUnchanged(raw:string|null){try{return snapshotReadable.value&&sameSnapshotRaw(raw,localStorage.getItem(JOINT_PLAN_KEY))}catch{return false}}
 function planStorage(e:StorageEvent){if(props.sprintTargets&&(e.key===null||e.key===JOINT_PLAN_KEY)){readSnapshot();void refreshProgress()}}
@@ -48,10 +50,10 @@ async function savePlan(){
  if(props.blocked||loading.value||progressBusy.value||resuming.value||props.minutes===undefined)return;
  const raw=snapshotRaw;
  if(!snapshotUnchanged(raw)){readSnapshot();progressError.value='计划已在其他标签页更新，请重新核对后保存。';return}
- if(snapshot.value&&!window.confirm('替换本机上一份联合计划？实际学习记录仍保留。'))return;
+ if(snapshot.value&&!window.confirm('替换当前联合计划？旧计划将进入本机历史，实际学习记录仍保留。'))return;
  const latest=await load();if(!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined)return;
  const next=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,pace.value.seconds);
- try{const s=decodeJointSnapshot(JSON.stringify({version:1,since:latest.asOf,total:next.total,sprintMinutes:next.sprintMinutes,sprintTarget:next.sprintMinutes?props.sprintTargets?.[next.sprintMinutes]??0:0,ids:next.ids,reinforcement:next.reinforcement,secondsPerWord:next.secondsPerWord}));if(!s)throw Error('暂无计划');if(!snapshotUnchanged(raw)){readSnapshot();throw Error('计划已在其他标签页更新，请重新核对后保存。')}const encoded=JSON.stringify(s);localStorage.setItem(JOINT_PLAN_KEY,encoded);readSnapshot();await refreshProgress()}catch(e){progressError.value=e instanceof Error?e.message:'保存计划失败'}
+ try{const s=decodeJointSnapshot(JSON.stringify({version:1,since:latest.asOf,total:next.total,sprintMinutes:next.sprintMinutes,sprintTarget:next.sprintMinutes?props.sprintTargets?.[next.sprintMinutes]??0:0,ids:next.ids,reinforcement:next.reinforcement,secondsPerWord:next.secondsPerWord}));if(!s)throw Error('暂无计划');if(!snapshotUnchanged(raw)){readSnapshot();throw Error('计划已在其他标签页更新，请重新核对后保存。')}const encoded=JSON.stringify(replaceJointPlan(decodeJointPlanStore(raw),s));localStorage.setItem(JOINT_PLAN_KEY,encoded);readSnapshot();await refreshProgress()}catch(e){progressError.value=e instanceof Error?e.message:'保存计划失败'}
 }
 onMounted(()=>{readGoal();window.addEventListener('storage',goalStorage);window.addEventListener('storage',planStorage);if(props.sprintTargets)readSnapshot()});
 async function resumeSaved(){
@@ -120,9 +122,10 @@ onBeforeUnmount(()=>{epoch++;progressEpoch++;resumeEpoch++;window.removeEventLis
       <div v-else class="row"><RouterLink v-if="snapshot.sprintMinutes&&!blocked&&observed.sprintWords<snapshot.sprintTarget" :to="{name:'sprint',query:{minutes:String(snapshot.sprintMinutes)},hash:'#breadth-time'}">继续速览 →</RouterLink><button v-if="observed.remaining.length" type="button" :disabled="blocked||loading||progressBusy||resuming" @click="resumeSaved">核验并继续剩余 {{observed.remaining.length}} 词</button><span v-else class="sub">目标复习已处理完成。</span></div>
      </template>
      <button class="quiet" type="button" :disabled="progressBusy||resuming" @click="refreshProgress">刷新执行记录</button>
-     <p class="sub">只保存一份本机计划；跨标签页更新后重新核对，续学保留原目标顺序并核查当前资格与配额。观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
+     <p class="sub">保留当前计划及最近30份本机历史；跨标签页更新后重新核对，续学保留原目标顺序并核查当前资格与配额。观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
     </template>
     <p v-else class="sub">保存建议后开始记录计划范围与实际学习表现。</p>
+    <JointPlanHistory :history="history"/>
    </section>
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>

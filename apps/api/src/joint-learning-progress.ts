@@ -1,19 +1,24 @@
 import {BadRequestException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {dayWindow} from './breadth-learning';
-export async function readJointLearningProgress(db:PrismaClient,since:unknown,rawIds:unknown,now=new Date()){
+export async function readJointLearningProgress(db:PrismaClient,since:unknown,rawIds:unknown,now=new Date(),until?:unknown){
  if(typeof since!=='string'||!Number.isFinite(Date.parse(since))||new Date(since).toISOString()!==since)throw new BadRequestException('无效计划开始时间');
  const start=new Date(since),end=dayWindow(start).end;
  if(start>now||start.getTime()<now.getTime()-31*86400000)throw new BadRequestException('计划观察范围已过期');
  const ids=parseJointIds(rawIds);
- const cutoff=new Date(Math.min(now.getTime(),end.getTime()));
+ let boundary=end;
+ if(until!==undefined){
+  if(typeof until!=='string'||!Number.isFinite(Date.parse(until))||new Date(until).toISOString()!==until||Date.parse(until)<=start.getTime()||Date.parse(until)>now.getTime())throw new BadRequestException('无效计划截止时间');
+  boundary=new Date(Math.min(end.getTime(),Date.parse(until)));
+ }
+ const cutoff=new Date(Math.min(now.getTime(),boundary.getTime()));
  return db.$transaction(async tx=>{
   const createdAt={gt:start,lte:cutoff,lt:end};
   const [reviews,breadth]=await Promise.all([
    ids.length?tx.practiceAttempt.findMany({where:{wordId:{in:ids},kind:'review',createdAt},orderBy:[{createdAt:'asc'},{id:'asc'}],distinct:['wordId'],select:{id:true,wordId:true,correct:true,createdAt:true}}):[],
    tx.wordBreadthDecision.findMany({where:{createdAt,action:{in:['known','later']}},orderBy:[{createdAt:'asc'},{id:'asc'}],take:2001,select:{id:true,wordId:true,action:true,before:true,after:true,createdAt:true}})
   ]);
-  return {since,asOf:cutoff.toISOString(),closed:now>=end,reviews,breadth:breadth.slice(0,2000),truncated:breadth.length>2000};
+  return {since,asOf:cutoff.toISOString(),closed:now>=boundary,reviews,breadth:breadth.slice(0,2000),truncated:breadth.length>2000};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
 }
 
