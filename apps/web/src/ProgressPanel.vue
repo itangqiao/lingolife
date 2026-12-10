@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import PersonalSenseDiagnostics from './PersonalSenseDiagnostics.vue';
-import VocabularyMilestones from './VocabularyMilestones.vue';
 import VocabularyTransferPanel from './VocabularyTransferPanel.vue';
 import { getRecurrence, encounterLabels, type RecurrenceSummary } from './recurrence';
 const recurrence=ref<RecurrenceSummary|null>(null),recurrenceError=ref(''),lifeStats=ref<{completed:number;correct:number}|null>(null);
@@ -45,7 +44,7 @@ onMounted(refresh);
 <main class="progress-page">
 <header><div><h1>学习进度</h1></div><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></header>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
-<VocabularyMilestones :words="words" :words-ready="wordsReady" :banks="props.banks" @refresh-words="refresh"/>
+<section class="panel"><div class="section-title"><div><h2>万词突破 · 成长看板</h2><p class="sub">词头、义项、搭配、频率梯度与真实阅读能力趋势。</p></div><RouterLink :to="{name:'growth'}">查看成长看板</RouterLink></div></section>
 <section v-if="activity" class="panel"><h2>学习记录</h2><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></section>
 <section class="panel"><div class="section-title"><h2>近七天学习活动</h2><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
 <p v-if="busy&&!activity" class="sub">正在读取学习记录…</p>

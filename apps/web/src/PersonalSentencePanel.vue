@@ -55,7 +55,9 @@ async function collect(id:string){
  try{const row=await api<Entry>('/collect',{lessonId:id});if(active){adopt(row);notice.value='已打开收藏；已有同句时保留原解析。'}}
  catch(e){fail(e)}finally{if(active)busy.value=false}
 }
+function hasUnsavedWork(){return busy.value||readingBusy.value||!!draft.value}
 function canLeave(){return !busy.value&&!readingBusy.value&&(!draft.value||window.confirm('放弃尚未保存的解析草稿？'))}
+defineExpose({allowLeave:canLeave,hasUnsavedWork});
 onBeforeRouteLeave(canLeave);
 function toList(){if(!canLeave())return;entry.value=null;draft.value=null;viewAnalysis.value=null;viewVersion.value=null;createOpen.value=false;notice.value='';void load()}
 function back(){if(readingOpen.value)return;if(canLeave())emit('back')}

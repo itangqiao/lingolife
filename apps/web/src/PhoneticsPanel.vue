@@ -45,6 +45,9 @@ function next(){if(busy.value||!result.value)return;stop();index.value++;setup()
 function back(){if(busy.value)return;stop();kind.value=null;queue.value=[];setup()}
 function changeLocale(){stop();heard.value=false}
 function restart(){if(kind.value)void start(kind.value)}
+function hasUnsavedWork(){return busy.value||!!(current.value&&chosen.value!==null&&result.value===null)}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开未保存的语音答案？'))}
+defineExpose({allowLeave,hasUnsavedWork});
 onMounted(()=>void refreshStats());
 </script>
 <template>

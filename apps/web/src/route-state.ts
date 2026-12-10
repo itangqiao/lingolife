@@ -1,46 +1,124 @@
-import type { LocationQuery } from 'vue-router';
+import type { LocationQuery, RouteLocationRaw } from 'vue-router';
 import type { PersonalTask } from './personal-daily';
-import type { StoryDestination, StoryLevel } from './story-dashboard';
+import { storyDestinations, type StoryDestination, type StoryLevel } from './story-dashboard.ts';
 
 export const pagePaths = {
   home: '/dashboard',
   words: '/vocabulary',
-  breadth: '/vocabulary/breadth',
+  sprint: '/vocabulary/sprint',
   banks: '/wordbooks',
   practice: '/practice',
   story: '/story',
   reading: '/stories',
+  'reading-lab': '/stories/lab',
   chat: '/conversation',
   spatial: '/directions',
   life: '/simulation',
   events: '/events',
   explore: '/explore',
   progress: '/progress',
+  growth: '/progress/growth',
   mission: '/mission',
   cms: '/cms',
 } as const;
 export type Page = keyof typeof pagePaths;
+const navGroupTitles=['学习概览','词汇与训练','沉浸学习','内容管理'] as const;
+type NavGroup=typeof navGroupTitles[number];
+type NavIcon='home'|'chart'|'words'|'bank'|'practice'|'book'|'chat'|'compass'|'life';
+type PageMetadata={title:string;group?:NavGroup;icon?:NavIcon;navParent?:Page;breadcrumbParent?:Page;guard?:boolean;shared?:boolean};
+export const pageMetadata:Record<Page,PageMetadata>={
+  home:{title:'学习首页',group:'学习概览',icon:'home',shared:true},
+  story:{title:'英语人生工作台',group:'学习概览',icon:'book',guard:true,shared:true},
+  progress:{title:'学习进度',group:'学习概览',icon:'chart',shared:true},
+  growth:{title:'万词成长',group:'学习概览',icon:'chart',breadcrumbParent:'progress'},
+  words:{title:'我的词汇',group:'词汇与训练',icon:'words',guard:true,shared:true},
+  sprint:{title:'万词速览',group:'词汇与训练',icon:'words',breadcrumbParent:'words',guard:true,shared:true},
+  banks:{title:'目标词库',group:'词汇与训练',icon:'bank',guard:true,shared:true},
+  practice:{title:'练习中心',group:'词汇与训练',icon:'practice',guard:true,shared:true},
+  reading:{title:'故事阅读',group:'沉浸学习',icon:'book',guard:true,shared:true},
+  'reading-lab':{title:'信息获取训练',group:'沉浸学习',icon:'practice',breadcrumbParent:'reading',guard:true},
+  chat:{title:'英语对话',group:'沉浸学习',icon:'chat',guard:true},
+  spatial:{title:'闯关挑战',group:'沉浸学习',icon:'compass'},
+  life:{title:'人生模拟',group:'沉浸学习',icon:'life'},
+  events:{title:'人生事件',group:'沉浸学习',icon:'compass'},
+  explore:{title:'灰港夜话 · 实验',group:'沉浸学习',icon:'compass',shared:true},
+  cms:{title:'内容工作台',group:'内容管理',icon:'practice',guard:true},
+  mission:{title:'学习任务',navParent:'home',guard:true,shared:true},
+};
+const notFoundMetadata:PageMetadata={title:'页面未找到'};
+export function getPageMetadata(name:unknown):PageMetadata{
+  const page=pageFromName(name);
+  return page==='not-found'?notFoundMetadata:pageMetadata[page];
+}
+export function activeNavPage(name:unknown):Page|'not-found'{
+  const page=pageFromName(name);
+  return getPageMetadata(page).navParent??page;
+}
+export const navigationGroups=navGroupTitles.map(title=>({
+  title,
+  items:(Object.keys(pageMetadata) as Page[]).flatMap(page=>{
+    const meta=pageMetadata[page];
+    return meta.group===title&&meta.icon?[{page,label:meta.title,icon:meta.icon}]:[];
+  }),
+}));
 export function pageFromName(name: unknown): Page | 'not-found' {
   return typeof name==='string'&&Object.hasOwn(pagePaths,name)?name as Page:'not-found';
 }
 type Query = Record<string, unknown>;
 const text = (value:unknown) => typeof value==='string'&&value.length>0?value:null;
-const destinations: readonly StoryDestination[]=['overview','reading','review','listening','topics','usage','role','world','missions'];
+export const storyRouteDestinations: readonly StoryDestination[]=['overview','reading','review','listening','topics','usage','role','world','missions'];
 const levels: readonly StoryLevel[]=['A2','B1','B2'];
-export function readStoryContext(query: Query) {
-  const destination=text(query.destination), level=text(query.level);
+export function readStoryContext(query: Query, pathDestination?:unknown) {
+  const requested=text(pathDestination)??text(query.destination), level=text(query.level);
+  const destination:StoryDestination=storyRouteDestinations.includes(requested as StoryDestination)?requested as StoryDestination:!requested&&text(query.chapter)?'reading':'overview';
+  const hasChapterContext=destination==='reading'||destination==='role';
   return {
-    destination: destinations.includes(destination as StoryDestination)?destination as StoryDestination:'overview' as const,
+    destination,
     level: levels.includes(level as StoryLevel)?level as StoryLevel:null,
-    chapterId: text(query.chapter),
-    senseId: text(query.sense),
+    chapterId: hasChapterContext?text(query.chapter):null,
+    senseId: hasChapterContext?text(query.sense):null,
+  };
+}
+type Breadcrumb={label:string;to?:RouteLocationRaw};
+export function routeBreadcrumbs(name:unknown,query:Query={},destination?:unknown):Breadcrumb[]{
+  const page=pageFromName(name);
+  const meta=getPageMetadata(page);
+  const parent=meta.breadcrumbParent??meta.navParent;
+  if(page==='story'){
+    const context=readStoryContext(query,destination);
+    if(context.destination!=='overview'){
+      const section=storyDestinations.find(item=>item.id===context.destination)!.title;
+      const overview=storyLocation('overview',{level:context.level});
+      if(context.destination==='reading'&&context.chapterId){
+        return [{label:meta.title,to:overview},{label:section,to:storyLocation('reading',{level:context.level})},{label:'当前章节'}];
+      }
+      return [{label:meta.title,to:overview},{label:section}];
+    }
+  }
+  return parent?[{label:getPageMetadata(parent).title,to:{name:parent}},{label:meta.title}]:[];
+}
+export function routeDocumentTitle(name:unknown,query:Query={},destination?:unknown){
+  const meta=getPageMetadata(name);
+  if(name==='story'){
+    const context=readStoryContext(query,destination);
+    const section=storyDestinations.find(item=>item.id===context.destination)?.title;
+    return [meta.title,section,context.level,'LingoLife'].filter(Boolean).join(' · ');
+  }
+  return meta.title+' · LingoLife';
+}
+export function storyLocation(destination:StoryDestination='overview', context:{level?:StoryLevel|null;chapter?:string|null;sense?:string|null}={}){
+  const hasChapterContext=destination==='reading'||destination==='role';
+  return {
+    name:'story' as const,
+    params:{destination:destination==='overview'?'':destination},
+    query:{level:context.level??undefined,chapter:hasChapterContext?context.chapter??undefined:undefined,sense:hasChapterContext?context.sense??undefined:undefined},
   };
 }
 export function practiceTaskQuery(task: PersonalTask) {
   return {kind:task.kind,limit:String(task.limit),sense:task.senseId,bank:task.bankId,mode:task.mode};
 }
 export function readPracticeTask(query: Query): PersonalTask | null {
-  const kind=query.kind, limit=typeof query.limit==='string'?Number(query.limit):NaN;
+  const kind=query.kind, limit=typeof query.limit==='string'&&/^[1-9]\d{0,2}$/.test(query.limit)?Number(query.limit):NaN;
   if((kind!=='review'&&kind!=='quiz')||!Number.isSafeInteger(limit)||limit<1||limit>100)return null;
   const task:PersonalTask={kind,limit};
   const sense=text(query.sense),bank=text(query.bank),mode=query.mode;
@@ -53,12 +131,35 @@ export function readPracticeTask(query: Query): PersonalTask | null {
 export function buildRouteRecords<T>(components:Record<Page|'not-found',T>){
   return [
     {path:'/',redirect:(to:{query:LocationQuery;hash:string})=>({name:'home',query:to.query,hash:to.hash})},
-    ...Object.entries(pagePaths).map(([name,path])=>({name,path,component:components[name as Page]})),
-    {path:'/:pathMatch(.*)*',name:'not-found',component:components['not-found']},
+    ...Object.entries(pagePaths).filter(([name])=>name!=='story').map(([name,path])=>({name,path,component:components[name as Page],meta:pageMetadata[name as Page]})),
+    {path:pagePaths.story,children:[
+      {path:':destination('+storyRouteDestinations.join('|')+')?',name:'story',component:components.story,meta:pageMetadata.story},
+    ]},
+    {path:'/vocabulary/breadth',redirect:(to:{query:LocationQuery;hash:string})=>({name:'sprint',query:to.query,hash:to.hash})},
+    {path:'/:pathMatch(.*)*',name:'not-found',component:components['not-found'],meta:notFoundMetadata},
   ];
 }
-// Only practice/story depend on mount-time query parameters. A hash jump never resets a panel.
-export function routeViewKey(name:unknown,fullPath:string){
+// Use the decoded query for both the component identity and navigation guard.
+// Reordering query keys or changing their URL encoding must not destroy a live session.
+// Array value order and null vs empty string remain significant.
+function queryIdentity(query:Query){
+  return JSON.stringify(Object.keys(query).sort().map(key=>[key,query[key]]));
+}
+export function routeViewKey(name:unknown,path:string,query:Query={}){
   const page=pageFromName(name);
-  return page==='practice'||page==='story'?fullPath.split('#')[0]:page;
+  if(page==='words'||page==='sprint')return 'words';
+  return page==='practice'||page==='story'||page==='reading-lab'?JSON.stringify([path,queryIdentity(query)]):page;
+}
+
+export function requiresLeaveCheck(name:unknown){
+  return !!getPageMetadata(name).guard;
+}
+
+export function needsSharedVocabulary(name:unknown){
+  return !!getPageMetadata(name).shared;
+}
+export function shouldCheckLeave(from:{name?:unknown;path:string;query:Query},to:{name?:unknown;path:string;query:Query}){
+  if(!requiresLeaveCheck(from.name))return false;
+  if(from.name==='banks'&&to.name==='banks')return false;
+  return from.path!==to.path||queryIdentity(from.query)!==queryIdentity(to.query);
 }

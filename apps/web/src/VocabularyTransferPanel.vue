@@ -58,7 +58,7 @@ onMounted(locate);watch(()=>route.hash,locate);onBeforeUnmount(()=>{epoch++});
     <div class="transfer-actions"><RouterLink :to="{name:'words',query:{q:row.text,profile:row.id}}">查看知识档案 →</RouterLink><RouterLink v-if="row.meaning.trim()" :to="{name:'practice',query:{word:row.id}}">定向回忆 →</RouterLink><RouterLink v-if="row.stage==='needsContext'" :to="{name:'reading'}">阅读训练 →</RouterLink><RouterLink v-if="row.stage==='needsOutput'" :to="{name:'chat'}">对话表达 →</RouterLink></div>
    </article>
    <div v-if="totalPages>1" class="transfer-controls"><button type="button" class="quiet" :disabled="busy||page<=1" @click="load(page-1)">上一页</button><span class="sub">{{page}} / {{totalPages}}</span><button type="button" class="quiet" :disabled="busy||page>=totalPages" @click="load(page+1)">下一页</button></div>
-   <p class="sub">同一词条可出现在多个场景。顺序线索要求最近升星、最近理解或回忆成功、最近表达含词依次发生，属于保守的时间顺序证据；查词和模型回复不算理解或主动输入，用户表达含词也不代表用法正确。缺少记录表示缺少观测证据，不能推断真实能力；回忆成功/失败按原始提交次数统计，未与前述每日首次回忆的统计口径合并。所有证据只读，不自动升降星。</p>
+   <p class="sub">同一词条可出现在多个场景。顺序线索要求最近升星、最近理解或回忆成功、最近表达含词依次发生，属于保守的时间顺序证据；查词和模型回复不算理解或主动输入，用户表达含词也不代表用法正确。缺少记录表示缺少观测证据，不能推断真实能力；单词复习成功与失败按原始提交次数统计，和每日首次回忆的口径不同。故事回忆对每章、每个词按 UTC 日期只保留当天最后一次结果。所有证据只读，不自动升降星。</p>
   </template>
  </template>
 </section>

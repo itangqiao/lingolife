@@ -72,7 +72,7 @@ async function save(){
  }catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{busy.value=false}
  if(!draft.value)await load(1);
 }
-defineExpose({allowLeave:()=>!busy.value&&(!draft.value&&!cacheError.value||window.confirm('离开缺口审核？未加入清单的编辑或未保存缓存可能丢失。'))});
+defineExpose({hasUnsavedWork:()=>busy.value||!!draft.value||!!cacheError.value,allowLeave:()=>!busy.value&&(!draft.value&&!cacheError.value||window.confirm('离开缺口审核？未加入清单的编辑或未保存缓存可能丢失。'))});
 </script>
 <template><section class="panel gap-panel" data-breadth-detail>
 <div class="row"><h2>高频词汇缺口发现</h2><button class="quiet" :disabled="busy" @click="toggle">{{open?'收起':'展开缺口分析'}}</button></div>

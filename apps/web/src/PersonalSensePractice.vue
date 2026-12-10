@@ -57,6 +57,10 @@ function finish(){
  started.value=false;session.value=[];pending.value=null;refresh();
 }
 onMounted(refresh);
+const exampleQueue=ref<InstanceType<typeof SenseExampleQueue>|null>(null);
+function hasUnsavedWork(){return busy.value||!!pending.value||(started.value&&!!currentItem.value)||!!exampleQueue.value?.hasUnsavedWork()}
+function allowLeave(){return !busy.value&&(exampleQueue.value?.allowLeave()??true)&&(!(pending.value||started.value&&currentItem.value)||window.confirm('离开未完成的义项复习？已提交的评分将保留。'))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
  <section class="personal-practice panel" aria-label="个人义项复习">
@@ -72,7 +76,7 @@ onMounted(refresh);
    </div>
    <p v-if="props.senseId" class="sub">指定义项复习 · 仅加载当前义项，遵守 FSRS 到期规则。</p><p v-if="summary" class="sub">每轮最多 {{props.limit??10}} {{mode==='collocation'?'条搭配':'个义项'}}，优先最早到期的卡片，再加入新卡；归档记录不参与。</p>
    <p v-if="summary?.nextDueAt" class="sub">下一次计划复习：{{new Date(summary.nextDueAt).toLocaleString()}}</p>
-   <SenseExampleQueue v-if="mode==='sense'&&summary&&(summary.missingExample>0||exampleQueueOpen)" :key="scope+':'+(props.senseId||'')" :bank-id="scope" :sense-id="props.senseId" @saved="run(load)" @open-change="exampleQueueOpen=$event" />
+   <SenseExampleQueue ref="exampleQueue" v-if="mode==='sense'&&summary&&(summary.missingExample>0||exampleQueueOpen)" :key="scope+':'+(props.senseId||'')" :bank-id="scope" :sense-id="props.senseId" @saved="run(load)" @open-change="exampleQueueOpen=$event" />
    <p v-if="summary&&!summary.items.length" class="sub">{{mode==='collocation'?'当前暂无到期或新搭配。可在义项搭配库新增词块，或等待复习到期。':'当前范围暂无可练习的义项。可在目标词库的词汇编辑面板添加义项及例句，或等待已安排的复习到期。'}}</p>
    <div class="row"><button type="button" :disabled="busy||exampleQueueOpen||!summary?.items.length" @click="start">{{mode==='collocation'?'开始搭配复习':'开始一轮义项复习'}}</button><button type="button" class="quiet" :disabled="busy||exampleQueueOpen" @click="refresh">刷新队列</button></div>
   </template>

@@ -26,8 +26,8 @@ function description(t:RoadmapTask){switch(t.kind){
  default:return '可刷新概览，或待暂缓词到期后继续。';
 }}
 function destination(t:RoadmapTask){switch(t.kind){
- case 'review':case 'fresh':return {name:'breadth'};
- case 'frequency':return {name:'breadth',query:t.query};
+ case 'review':case 'fresh':return {name:'sprint'};
+ case 'frequency':return {name:'sprint',query:t.query};
  case 'exam':case 'fill':return {name:'words',query:t.query};
  case 'import':return {name:'banks'};
  case 'reading':return {name:'reading'};
