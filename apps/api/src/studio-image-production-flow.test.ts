@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {generateStudioImage,generatedImageMetadata} from './studio-image-generation';
+import {reviewStudioImage} from './studio-image-vision';
+import {onceImageRequest,readImageRequest} from './studio-image-requests';
+import {reserveBudget} from './studio-image-budget';
+import {verifyStoryMediaFile} from './studio-media';
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Z1sAAAAASUVORK5CYII=','base64');
+const cfg={base:'https://example.com/v1',model:'mock',key:'test-only'};
+test('continuous reading illustration workflow: generate, recover, review, revise, enforce budget',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'studio-production-'));
+ try{
+  const media=join(root,'media'),ledger=join(root,'requests'),budget=join(root,'budget');await mkdir(media);
+  const reference='/media/story/character.png';await writeFile(join(media,'character.png'),png);
+  const now=new Date('2026-01-01T00:00:00Z');
+  const firstId='12345678-1234-4123-8123-123456789abc',secondId='12345678-1234-4123-8123-123456789abd';
+  const raw={requestId:firstId,prompt:'B1 chapter one: Mia waits at the station, blue coat, soft watercolor.',confirmed:true,references:[reference],referenceConfirmed:true,context:{title:'The station',slot:0}};
+  let calls=0;
+  const imageFetch:typeof fetch=async(url,init)=>{calls++;assert.equal(url,'https://example.com/v1/images/edits');assert.ok(init?.body instanceof FormData);assert.equal(init.body.getAll('image[]').length,1);return new Response(JSON.stringify({data:[{b64_json:png.toString('base64')}]}))};
+  const execute=(payload:typeof raw)=>async()=>({...await generateStudioImage(payload,cfg,imageFetch,media,()=>reserveBudget('image',budget,2,now)),metadataSaved:true});
+  const first=await onceImageRequest(firstId,raw,execute(raw),ledger);
+  assert.ok(await verifyStoryMediaFile(first.path,'image',media));
+  assert.deepEqual(generatedImageMetadata(raw,first,now).tags,['AI生成','阅读配图','封面','参考图生成']);
+  assert.deepEqual(await readImageRequest(firstId,ledger),{state:'generated',result:first});
+  assert.deepEqual(await onceImageRequest(firstId,raw,execute(raw),ledger),first);
+  assert.equal(calls,1);
+  let reviews=0;
+  const visionFetch:typeof fetch=async(url,init)=>{reviews++;assert.equal(url,'https://example.com/v1/chat/completions');const body=JSON.parse(String(init?.body));const images=body.messages[0].content.filter((i:{type:string})=>i.type==='image_url');assert.equal(images.length,2);assert.ok(images.every((i:{image_url:{url:string}})=>i.image_url.url.startsWith('data:image/png;base64,')));return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({items:['character','scene','style','context'].map(id=>({id,status:'uncertain',evidence:'Mock fixture cannot establish visual quality'})),suggestion:'Keep the blue coat in chapter two.'})}}]}))};
+  const review=await reviewStudioImage({path:first.path,prompt:raw.prompt,references:[reference],confirmed:true},cfg,visionFetch,media,()=>reserveBudget('vision',budget,1,now));
+  assert.equal(review.items.length,4);assert.equal(reviews,1);
+  const next={...raw,requestId:secondId,prompt:'B1 chapter two: Mia enters the train. '+review.suggestion,context:{title:'The train',slot:0}};
+  const second=await onceImageRequest(secondId,next,execute(next),ledger);
+  assert.notEqual(second.path,first.path);assert.deepEqual(second.references,[reference]);
+  assert.equal(calls,2);
+  await assert.rejects(()=>generateStudioImage(next,cfg,imageFetch,media,()=>reserveBudget('image',budget,2,now)));
+  assert.equal(calls,2);
+  await assert.rejects(()=>reviewStudioImage({path:second.path,prompt:next.prompt,references:[reference],confirmed:true},cfg,visionFetch,media,()=>reserveBudget('vision',budget,1,now)));
+  assert.equal(reviews,1);
+ }finally{await rm(root,{recursive:true,force:true})}
+});
