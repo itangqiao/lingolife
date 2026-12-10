@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { createEmptyCard, type Card, type Grade } from 'ts-fsrs';
 import { scheduleSense } from './sense-srs';
+import {recognitionOrder} from './collocation-recognition-order';
 
 const json=(card:Card)=>JSON.parse(JSON.stringify(card)) as Prisma.InputJsonObject;
 function restore(raw:Prisma.JsonValue):Card{
@@ -18,12 +19,15 @@ export function reviewOrder<T extends {id:string;reviewDueAt:Date|null;createdAt
   const upcoming=rows.filter(r=>r.reviewDueAt!==null&&r.reviewDueAt>now).sort((a,b)=>a.reviewDueAt!.getTime()-b.reviewDueAt!.getTime());
   return {due:due.length,newCount:fresh.length,upcoming:upcoming.length,nextDueAt:upcoming[0]?.reviewDueAt??null,items:[...due,...fresh].slice(0,limit)};
 }
-export async function collocationReviewQueue(db:PrismaClient,bankId?:string,now=new Date(),limit=10,senseId?:string){
+export async function collocationReviewQueue(db:PrismaClient,bankId?:string,now=new Date(),limit=10,senseId?:string,recognition=false){
   return db.$transaction(async tx=>{
     if(bankId&&!await tx.bank.findUnique({where:{id:bankId},select:{id:true}}))throw new NotFoundException('词库不存在');
-    const rows=await tx.wordSenseCollocation.findMany({where:{archivedAt:null,sense:{archivedAt:null,...(senseId?{id:senseId}:{}),...(bankId?{word:{banks:{some:{bankId}}}}:{})}},select:{id:true,phrase:true,meaning:true,kind:true,sourceText:true,version:true,reviewVersion:true,reviewDueAt:true,createdAt:true,archivedAt:true,senseFingerprint:true,sense:{select:{fingerprint:true,archivedAt:true,part:true}}}});
-    const result=reviewOrder(rows.filter(reviewEligible),now,limit);
-    return {...result,missingExample:0,items:result.items.map(r=>({id:r.id,text:r.phrase,meaning:r.meaning,part:r.sense.part,example:r.sourceText??'',version:r.version,reviewVersion:r.reviewVersion,reviewDueAt:r.reviewDueAt}))};
+    const rows=await tx.wordSenseCollocation.findMany({where:{archivedAt:null,sense:{archivedAt:null,...(senseId?{id:senseId}:{}),...(bankId?{word:{banks:{some:{bankId}}}}:{})}},select:{id:true,phrase:true,meaning:true,kind:true,sourceText:true,fingerprint:true,version:true,reviewVersion:true,reviewDueAt:true,createdAt:true,archivedAt:true,senseFingerprint:true,sense:{select:{fingerprint:true,archivedAt:true,part:true}}}});
+    const eligible=rows.filter(reviewEligible);
+    const result=reviewOrder(eligible,now,recognition?eligible.length:limit);
+    const history=recognition?await tx.collocationRecognitionRound.findMany({where:{savedAt:{gte:new Date(now.getTime()-7*86400000),lte:now}},orderBy:[{savedAt:'desc'},{id:'asc'}],take:201,select:{id:true,savedAt:true,items:true}}):[];
+    const priority=recognition?recognitionOrder(result.items,history.slice(0,200),now,limit):null;
+    return {...result,...(priority?{recognition:{ready:priority.ready,reinforce:priority.reinforce,cooling:priority.cooling,historyLimited:history.length>200}}:{}),missingExample:0,items:(priority?.items??result.items).map(r=>({id:r.id,text:r.phrase,meaning:r.meaning,part:r.sense.part,example:r.sourceText??'',version:r.version,reviewVersion:r.reviewVersion,reviewDueAt:r.reviewDueAt}))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 export async function rateCollocation(db:PrismaClient,id:string,input:CollocationRating,now=new Date()){

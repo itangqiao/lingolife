@@ -864,6 +864,17 @@ model WordSenseCollocationReview {
   @@index([collocationId, reviewedAt])
 }
 
+// Immutable recognition self-assessment, separate from FSRS and breadth decisions.
+model CollocationRecognitionRound {
+  id String @id
+  startedAt DateTime
+  finishedAt DateTime
+  savedAt DateTime @default(now())
+  requestHash String
+  items Json
+  @@index([savedAt, id])
+}
+
 model WordSenseCollocationFeedback {
   quizId String @id
   errorTransfers WordSenseErrorTransfer[]
