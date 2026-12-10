@@ -1,5 +1,6 @@
 import type { CurationDraft } from './curation-batch';
 export const draftCacheKey='lingolife:curation-drafts:v1';
+export const draftCacheChanged='lingolife:curation-drafts-changed';
 export type DraftEntry={bankId:string;wordId:string;text:string;drafts:CurationDraft[]};
 function isDraft(value:unknown):value is CurationDraft{
   if(!value||typeof value!=='object')return false;
@@ -17,6 +18,13 @@ export function upsertDraft(entries:readonly DraftEntry[],entry:DraftEntry):Draf
   const next=entries.filter(e=>e.bankId!==entry.bankId||e.wordId!==entry.wordId);
   if(entry.drafts.length)next.push({...entry,drafts:entry.drafts.map(d=>({...d}))});
   return next;
+}
+// A retained editor may have read the same word before another surface staged rows.
+export function updateCurrentDraft(latest:readonly DraftEntry[],baseline:readonly DraftEntry[],entry:DraftEntry){
+ const sameWord=(item:DraftEntry)=>item.bankId===entry.bankId&&item.wordId===entry.wordId;
+ function signature(item:DraftEntry|undefined){return item?JSON.stringify([item.text,item.drafts.map(d=>[d.part,d.meaning,d.example,d.selected,!!d.splitParent])]):''}
+ if(signature(latest.find(sameWord))!==signature(baseline.find(sameWord)))return null;
+ return upsertDraft(latest,entry);
 }
 export function restoreDraft(entry:DraftEntry,text:string):CurationDraft[]{
   return entry.drafts.map(d=>({...d,selected:entry.text===text&&d.selected}));
@@ -47,4 +55,67 @@ export function deselectDraftAt(drafts:readonly CurationDraft[],index:number,exp
   const current=drafts[index];
   if(!current?.selected||!expected.selected||current.part!==expected.part||current.meaning!==expected.meaning||current.example!==expected.example)return null;
   return drafts.map((draft,i)=>i===index?{...draft,selected:false}:{...draft});
+}
+
+export type PasteTarget={wordId:string;text:string;drafts:readonly CurationDraft[];existing:readonly {part:string;meaning:string}[]};
+export type PasteRow={line:number;word:string;wordId:string;draft:CurationDraft};
+export type PasteIssue={line:number;word:string;reason:string};
+export function pasteHeadwords(raw:string,maxRows=100):string[]{
+  const lines=raw.replace(/^\uFEFF/u,'').split(/\r\n|\n|\r/u).filter(l=>l.trim());
+  if(lines.length>maxRows)return [];
+  return [...new Set(lines.map(line=>line.split('\t')[0].trim()).filter(word=>word.length>0&&word.length<=200))];
+}
+export type LookupTarget={wordId:string;text:string;existing:{part:string;meaning:string}[]};
+export function mergePasteTargets(found:readonly LookupTarget[],cache:readonly DraftEntry[],bankId:string,page:readonly PasteTarget[]):PasteTarget[]{
+  return found.map(target=>{
+    const current=page.find(p=>p.wordId===target.wordId&&p.text===target.text);
+    const cached=cache.find(e=>e.bankId===bankId&&e.wordId===target.wordId);
+    return {...target,drafts:current?.drafts||(cached?restoreDraft(cached,target.text):[])};
+  });
+}
+// TSV is deliberately literal: no inferred word forms, POS/meaning pairing or fuzzy matches.
+export function planDraftPaste(raw:string,targets:readonly PasteTarget[],maxRows=100):{rows:PasteRow[];issues:PasteIssue[];overflow:boolean}{
+  const lines=raw.replace(/^\uFEFF/u,'').split(/\r\n|\n|\r/u).map((text,i)=>({text,line:i+1})).filter(l=>l.text.trim());
+  if(lines.length>maxRows)return {rows:[],issues:[],overflow:true};
+  const rows:PasteRow[]=[],issues:PasteIssue[]=[];
+  const seen=new Set<string>();
+  const key=(id:string,part:string,meaning:string)=>JSON.stringify([id,part.trim(),meaning.trim()]);
+  for(const target of targets)for(const d of [...target.drafts,...target.existing])seen.add(key(target.wordId,d.part,d.meaning));
+  for(const line of lines){
+    const fields=line.text.split('\t').map(s=>s.trim());
+    const [word='',part='',meaning='',example='']=fields;
+    const reject=(reason:string)=>issues.push({line:line.line,word,reason});
+    if(fields.length<3||fields.length>4||!word||!part||!meaning){reject('需要单词、词性、具体释义三列，例句为可选第四列');continue}
+    if(word.length>200||part.length>100||meaning.length>2000||example.length>4000){reject('字段超过长度限制');continue}
+    const matches=targets.filter(t=>t.text===word);
+    if(matches.length!==1){reject(matches.length?'当前词库词头有歧义':'当前词库没有精确匹配词条');continue}
+    const target=matches[0],fingerprint=key(target.wordId,part,meaning);
+    if(seen.has(fingerprint)){reject('与已有义项、草稿或本次粘贴重复');continue}
+    seen.add(fingerprint);
+    rows.push({line:line.line,word,wordId:target.wordId,draft:{part,meaning,example,selected:false}});
+  }
+  return {rows,issues,overflow:false};
+}
+export function appendPastedDrafts(current:readonly CurationDraft[],incoming:readonly CurationDraft[]):CurationDraft[]{
+  // Preserve edited/selected drafts and replace only completely empty unselected placeholders.
+  return [...current.filter(d=>d.selected||d.part.trim()||d.meaning.trim()||d.example.trim()),...incoming.map(d=>({...d,selected:false}))];
+}
+
+export function stageStudioCards(entries:readonly DraftEntry[],bankId:string,targets:readonly LookupTarget[],raw:string,selectedLines:readonly number[],selectForSave:boolean){
+ const merged=mergePasteTargets(targets,entries,bankId,[]);
+ const plan=planDraftPaste(raw,merged);
+ const lines=new Set(selectedLines),rows=plan.rows.filter(row=>lines.has(row.line));
+ if(plan.overflow||!rows.length||lines.size!==selectedLines.length||rows.length!==lines.size)throw Error('所选候选已变化，请重新匹配');
+ const groups=new Map<string,CurationDraft[]>();
+ for(const row of rows){const group=groups.get(row.wordId)||[];group.push({...row.draft,selected:selectForSave});groups.set(row.wordId,group)}
+ let next=[...entries];
+ for(const [wordId,incoming] of groups){
+  const target=merged.find(t=>t.wordId===wordId);
+  if(!target)throw Error('词条匹配已失效');
+  const drafts=appendPastedDrafts(target.drafts,incoming);
+  if(selectForSave)for(const draft of drafts.slice(-incoming.length))draft.selected=true;
+  next=upsertDraft(next,{bankId,wordId,text:target.text,drafts});
+ }
+ if(selectForSave){const selected=selectedBankDrafts(next,bankId);if(selected.length>100||countInvalidSelection(selected))throw Error('当前词库待提交清单超过 100 条或有无效选择，请先处理现有清单，或仅加入草稿');}
+ return {entries:next,staged:rows.length};
 }
