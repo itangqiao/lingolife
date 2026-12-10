@@ -13,3 +13,21 @@ export function recommendReadingImages(paths:readonly string[],context:string,ti
   return [{path,score:paragraph.length*5+article.length*2+(continuity?1:0),paragraph,article,continuity}];
  }).sort((a,b)=>b.score-a.score||(a.path<b.path?-1:a.path>b.path?1:0)).slice(0,6);
 }
+
+export type ReadingImageSuggestion=ReturnType<typeof recommendReadingImages>[number]&{slot:number};
+export function planReadingImages(paths:readonly string[],paragraphs:readonly string[],title:string,existing:readonly {paragraph:number;src:string}[]):ReadingImageSuggestion[]{
+ const used=existing.map(x=>x.src),occupied=new Set(existing.map(x=>x.paragraph));
+ const remaining=Math.max(0,4-existing.length),result:ReadingImageSuggestion[]=[];
+ // Reserve paragraph-specific matches first; the cover uses the title only.
+ const slots=Array.from({length:paragraphs.length+1},(_,i)=>i).filter(i=>!occupied.has(i));
+ while(result.length<remaining){
+  const candidates=slots.filter(slot=>!result.some(x=>x.slot===slot)).flatMap(slot=>{
+   const context=slot===0?'':paragraphs[slot-1]??'';
+   const best=recommendReadingImages(paths,context,slot===0?title:'',used)[0];
+   return best?[{...best,slot}]:[];
+  }).sort((a,b)=>b.score-a.score||a.slot-b.slot);
+  const best=candidates[0];if(!best)break;
+  result.push(best);used.push(best.path);
+ }
+ return result.sort((a,b)=>a.slot-b.slot);
+}
