@@ -20,3 +20,12 @@ export function recommendReading<T extends MatchItem>(items:readonly T[],anchor:
   return bucket(a)-bucket(b)||a.distance-b.distance||needsPractice(b.item.previous)-needsPractice(a.item.previous)||Math.abs(a.item.coverage.withFormsPercent-target)-Math.abs(b.item.coverage.withFormsPercent-target)||a.item.id.localeCompare(b.item.id);
  });
 }
+
+export type ReadingTargetHit={term:string;count:number};
+export function recommendTargetReading<T extends MatchItem & {targetHits?:ReadingTargetHit[]}>(items:readonly T[],anchor:string,mode:ReadingMode,adjacent:boolean){
+ const hits=(item:T)=>item.targetHits??[];
+ const rows=recommendReading(items.filter(item=>hits(item).length>0),anchor,mode,adjacent);
+ const bucket=(state:typeof rows[number]['state'])=>state==='match'?0:state==='easier'?1:state==='harder'?2:3;
+ const occurrences=(item:T)=>hits(item).reduce((n,h)=>n+h.count,0);
+ return rows.sort((a,b)=>bucket(a.state)-bucket(b.state)||a.distance-b.distance||hits(b.item).length-hits(a.item).length||occurrences(b.item)-occurrences(a.item));
+}

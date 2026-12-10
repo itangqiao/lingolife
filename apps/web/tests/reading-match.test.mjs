@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingFit,recommendReading} from '../src/reading-match.ts';
+import {readingFit,recommendReading,recommendTargetReading} from '../src/reading-match.ts';
 const item=(id,level,p,previous=null)=>({id,level,coverage:{tokens:100,exactPercent:p-2,withFormsPercent:p,recordedNew:1,unassessed:Math.max(0,99-p)},previous});
 test('growth uses explicit coverage range and unknown word occurrences',()=>{
  const r=readingFit(item('a','B1',96),'growth');
@@ -23,4 +23,11 @@ test('modes select different lexical difficulty; zero matches do not masquerade 
  assert.equal(recommendReading(rows,'B1','comfortable',false)[0].item.id,'a');
  assert.equal(recommendReading(rows,'B1','challenge',false)[0].item.id,'c');
  assert.equal(recommendReading([rows[2]],'B1','growth',false)[0].state,'harder');
+});
+
+test('target reading filters nonmatches and respects level and lexical fit before target counts',()=>{
+ const target=(id,level,p,hits)=>({...item(id,level,p),targetHits:hits.map(([term,count])=>({term,count}))});
+ const rows=[target('none','B1',97,[]),target('single','B1',96,[['a',9]]),target('multiple','B1',97,[['a',1],['b',1]]),target('hard','B1',82,[['a',99],['b',10]]),target('outside','C2',96,[['a',99]])];
+ assert.deepEqual(recommendTargetReading(rows,'B1','growth',false).map(r=>r.item.id),['multiple','single','hard']);
+ assert.deepEqual(recommendTargetReading([rows[0]],'all','growth',true),[]);
 });
