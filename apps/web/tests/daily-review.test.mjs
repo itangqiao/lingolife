@@ -23,8 +23,8 @@ test('Beijing day boundary, deduplication and future sample exclusion',()=>{
 });
 test('reading is grouped by actual level and selected date',()=>{
  const row=(date,level,attempts)=>({date,level,attempts,wpm:80,accuracy:75,lookupPer100:3});
- const r=dailyReview(date,activity,[],[row(date,'B2',2),row(date,'A2',1),row('2026-12-09','B1',3)],[],budget,now);
- assert.equal(r.readingAttempts,3);assert.deepEqual(r.reading.map(x=>x.level),['A2','B2']);
+ const r=dailyReview(date,activity,[],[{...row(date,'B2',2),wpm:null},row(date,'A2',1),row('2026-12-09','B1',3)],[],budget,now);
+ assert.equal(r.readingAttempts,3);assert.deepEqual(r.reading.map(x=>x.level),['A2','B2']);assert.equal(r.reading[1].wpm,null);
 });
 
 test('server observations survive a slow browser clock without admitting future local timing',()=>{

@@ -1,6 +1,6 @@
 export type DailyActivity={date:string;words:number;promoted:number;later:number;known:number;actions:number};
 export type DailySnapshot={date:string;capturedAt:string;method:string;headwordEstimate:number;knownForms:number};
-export type DailyReading={date:string;level:string;attempts:number;wpm:number;accuracy:number;lookupPer100:number};
+export type DailyReading={date:string;level:string;attempts:number;wpm:number|null;accuracy:number;lookupPer100:number};
 export type DailyTiming={id:string;createdAt:string;milliseconds:number;promoted:boolean};
 export type DailyBudget={date:string;budget:number;processed:number;left:number;due:number;missing:number};
 export function dailyReview(date:string,activity:readonly DailyActivity[],snapshots:readonly DailySnapshot[],reading:readonly DailyReading[]|null,timing:readonly DailyTiming[]|null,budget:DailyBudget,now:number){
