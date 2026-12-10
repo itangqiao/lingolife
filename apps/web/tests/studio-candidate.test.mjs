@@ -25,3 +25,12 @@ test('editing distractors retains the original answer instead of reassigning it'
  removeReadingDistractor(q,1);assert.deepEqual(q.options,['A','correct','C']);
  removeReadingDistractor(q,0);assert.deepEqual(q,{options:['correct','C'],answer:0});
 });
+
+test('reading illustration metadata round trips and empty arrays retain legacy shape',()=>{
+ const illustration={paragraph:1,src:'/media/story/a.webp',alt:'A city',caption:'Opening scene'};
+ const candidate={...reading,illustrations:[illustration]};
+ assert.deepEqual(reviewStudioCandidate(JSON.stringify(candidate),'reading','B1').candidate,candidate);
+ assert.deepEqual(reviewStudioCandidate(JSON.stringify({...reading,illustrations:[]}),'reading','B1').candidate,reading);
+ assert.equal(reviewStudioCandidate(JSON.stringify({...reading,illustrations:[{...illustration,src:'https://example.com/a.webp'}]}),'reading','B1').candidate,null);
+ assert.equal(reviewStudioCandidate(JSON.stringify({...exercise,illustrations:[illustration]}),'exercise','B1').candidate,null);
+});

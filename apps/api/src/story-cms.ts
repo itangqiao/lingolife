@@ -1,3 +1,4 @@
+import {safeIllustrationPath} from './studio-reading-illustrations';
 import {readSeriesCanonAudit} from './studio-series-canon';
 import {readStudioRoadmap} from './studio-roadmap';
 import {readNextPlan} from './studio-next-plan';
@@ -198,6 +199,7 @@ export class StoryCmsController{
   const {candidate}=this.readingInput(raw,false);
   return auditStudioReading(this.db,candidate);
  }
+ @Get('reading/media-options') async readingMediaOptions(){const scan=await scanStoryMedia();const images=scan.files.filter(f=>f.kind==='image'&&safeIllustrationPath(f.path)).sort((a,b)=>a.path.localeCompare(b.path));return {items:images.slice(0,1000),limited:!scan.complete||images.length>1000,notice:scan.notice}}
  @Post('reading/publish') async publishReading(@Body() raw:unknown){
   const {assetId,candidate,level,confirmed}=this.readingInput(raw);
   if(!confirmed)throw new BadRequestException('需要人工确认阅读内容与答案');
@@ -205,6 +207,7 @@ export class StoryCmsController{
   const where={assetId_digest:{assetId,digest}};
   const existing=await this.db.studioReadingPublication.findUnique({where});
   if(existing)return {documentId:existing.documentId,unchanged:true};
+  if(candidate.illustrations?.length){const scan=await scanStoryMedia();const available=new Set(scan.files.filter(f=>f.kind==='image').map(f=>f.path));const missing=candidate.illustrations.filter(i=>!available.has(i.src));if(missing.length)throw new BadRequestException(['配图文件未在本地素材扫描中确认，请检查素材目录：',...missing.map(i=>i.src)]);}
   try{
    return await this.db.$transaction(async tx=>{
     const document=await tx.readingDocument.create({data:{name:candidate.title,text:candidate.paragraphs!.join('\n\n')}});
