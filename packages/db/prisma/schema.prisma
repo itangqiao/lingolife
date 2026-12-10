@@ -1673,6 +1673,16 @@ model StrategyObservation {
   createdAt DateTime @default(now())
   frozenAt DateTime?
   snapshot Json?
+  executionDays StrategyExecutionDay[]
   @@unique([date,label])
   @@index([date,createdAt,id])
+}
+
+model StrategyExecutionDay {
+  observationId String
+  date String
+  status String
+  createdAt DateTime @default(now())
+  observation StrategyObservation @relation(fields:[observationId],references:[id],onDelete:Cascade)
+  @@id([observationId,date])
 }

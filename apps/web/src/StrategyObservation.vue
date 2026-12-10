@@ -2,7 +2,9 @@
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue';
 import {STRATEGY_OBSERVATION_KEY,decodeObservation,compareObservation,type ObservationMarker,type ObservationDay} from './learning-strategy-observation';
 import {assessStrategy,evidenceKinds,indexStrategyEvidence,repeatedStrategyEvidence,strategyRetestAdvice,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
-type Entry=ObservationMarker&{id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
+type ExecutionStatus='done'|'partial'|'skipped';
+const executionLabels:Record<ExecutionStatus,string>={done:'已执行',partial:'部分执行',skipped:'未执行'};
+type Entry=ObservationMarker&{executionDays?:{date:string;status:ExecutionStatus}[];id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
 type Archive={items:Entry[];total:number;matched:number;limit:number;nextCursor:string|null;overlapCounts:Record<string,number>};
 type Filter='all'|'pending'|'frozen';
 const filter=ref<Filter>('all'),keyword=ref(''),applied=ref<{status:Filter;q:string}>({status:'all',q:''});
@@ -22,6 +24,27 @@ watch(visibleOptions,rows=>{
  if(!rows.some(r=>r.id===selected.value))selected.value=rows[0]?.id??(evidenceFilter.value==='all'&&legacy.value?'local':'');
 });
 const serverMarker=computed(()=>options.value.find(r=>r.id===selected.value));
+const executionRows=computed(()=>{
+ const entry=serverMarker.value;if(!entry)return [];
+ const at=Date.parse(entry.date+'T00:00:00Z');
+ return Array.from({length:7},(_,i)=>{const date=new Date(at+(i+1)*86400000).toISOString().slice(0,10);const status=entry.executionDays?.find(row=>row.date===date)?.status;return {date,label:status?executionLabels[status]:date>today.value?'待观察':'未记录'}});
+});
+const canReportExecution=computed(()=>!!serverMarker.value&&!serverMarker.value.frozenAt&&serverMarker.value.date<today.value&&executionRows.value.some(row=>row.date===today.value)&&!serverMarker.value.executionDays?.some(row=>row.date===today.value));
+async function reportExecution(status:ExecutionStatus){
+ const entry=serverMarker.value;
+ if(!entry||!canReportExecution.value||props.stale||busy.value||saving.value)return;
+ const day=today.value;
+ if(!window.confirm('确认记录 '+day+'：'+executionLabels[status]+'？本次反馈将保留。'))return;
+ saving.value=true;error.value='';const token=epoch;
+ try{
+  const r=await fetch('/api/vocabulary/reading/strategy-observations/'+encodeURIComponent(entry.id)+'/execution',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:day,status})});
+  if(!r.ok)throw Error('反馈未确认，请刷新档案后重试。');
+  const saved=await r.json() as {date:string;status:ExecutionStatus};if(token!==epoch)return;
+  const updated={...entry,executionDays:[...(entry.executionDays??[]).filter(row=>row.date!==saved.date),saved]};
+  if(archive.value)archive.value={...archive.value,items:archive.value.items.map(row=>row.id===entry.id?updated:row)};
+  if(pinned.value?.id===entry.id)pinned.value=updated;
+ }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'反馈保存失败'}finally{saving.value=false}
+}
 const repeated=computed(()=>serverMarker.value?repeatedStrategyEvidence(serverMarker.value,options.value,archive.value?.overlapCounts??{}):null);
 type RepeatData={label:string;items:Entry[];total:number;limit:number;overlapCounts:Record<string,number>;today:string;earliest:string;asOf:string};
 const repeatData=ref<RepeatData|null>(null),repeatBusy=ref(false),repeatError=ref('');
@@ -109,6 +132,11 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
   </div>
   <label v-if="visibleOptions.length||(legacy&&evidenceFilter==='all')">查看观察 <select v-model="selected" :disabled="busy||saving"><option v-for="item in visibleOptions" :key="item.id" :value="item.id">{{item.date}} · {{item.label}} · {{item.frozenAt?'已归档':'未归档'}}</option><option v-if="legacy&&evidenceFilter==='all'" value="local">本机旧记录</option></select></label>
   <p v-else-if="archive&&evidenceFilter!=='all'" class="sub">当前已加载档案中暂无该类证据。</p>
+  <details v-if="serverMarker" class="repeat-evidence"><summary>每日执行自评</summary>
+   <p class="sub">自评反馈与实际学习成果分开；缺少反馈的日期显示未记录。仅当日可提交一次。</p>
+   <div v-if="canReportExecution" class="row"><button v-for="status in (['done','partial','skipped'] as const)" :key="status" type="button" class="quiet" :disabled="stale||busy||saving" @click="reportExecution(status)">{{executionLabels[status]}}</button></div>
+   <table><thead><tr><th>日期</th><th>执行反馈</th></tr></thead><tbody><tr v-for="row in executionRows" :key="row.date"><td>{{row.date}}</td><td>{{row.label}}</td></tr></tbody></table>
+  </details>
   <details v-if="repeated&&serverMarker" class="repeat-evidence"><summary>同策略复测 · {{repeatedLabels[repeated.status]}}</summary>
    <div class="row"><span class="sub">同说明 {{repeated.matched}} 份 · 可比较 {{repeated.comparable}} 份</span><button class="quiet" type="button" :disabled="busy||saving" @click="searchSameLabel">检索同说明</button></div>
    <p v-for="(count,kind) in repeated.excluded" :key="kind" v-show="count>0" class="sub">{{excludedLabels[kind]}}：{{count}} 份</p>

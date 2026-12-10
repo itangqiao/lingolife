@@ -6,3 +6,10 @@ export function growthViewForHash(hash:string):GrowthView{
  if(hash==='#daily-learning-review'||hash==='#weekly-learning-review')return 'review';
  return growthViews.find(v=>v.hash===hash)?.id??'overview';
 }
+
+// Keep visited panes mounted to preserve filters, open details and in-progress UI state.
+export function visitGrowthView(visited:readonly GrowthView[],next:GrowthView):readonly GrowthView[]{
+ return visited.includes(next)?visited:[...visited,next];
+}
+// The roadmap and review/efficiency panels consume reading evidence as well.
+export function needsReadingGrowth(view:GrowthView){return view!=='map'}

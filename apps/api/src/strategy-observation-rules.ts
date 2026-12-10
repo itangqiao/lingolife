@@ -30,3 +30,13 @@ export function strategyDailyWindow(now:Date){
 export function observedStrategyDays(date:string,today:string){
  return Math.max(0,Math.min(7,Math.round((Date.parse(today+'T00:00:00Z')-Date.parse(date+'T00:00:00Z'))/86400000)-1));
 }
+
+export type StrategyExecutionStatus='done'|'partial'|'skipped';
+export function parseStrategyExecution(raw:unknown,adjusted:string,now:Date){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+ const {date,status}=raw as {date?:unknown;status?:unknown};
+ const {today,first}=strategyDailyWindow(now);
+ if(date!==today||adjusted<first||adjusted>=today)return null;
+ if(status!=='done'&&status!=='partial'&&status!=='skipped')return null;
+ return {date:today,status:status as StrategyExecutionStatus};
+}
