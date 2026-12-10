@@ -1,0 +1,16 @@
+/* Studio-specific surface conventions. Scope to the CMS, preserving learner UI. */
+.cms .studio-filterbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;margin:12px 0;background:#f7f8fb;border:1px solid #e5e8ef;border-radius:8px;min-width:0}
+.cms .studio-filterbar>input:not([type=checkbox]){flex:1 1 180px;width:auto;min-width:140px;max-width:100%}
+.cms .studio-filterbar>select{flex:0 1 auto;width:auto;max-width:100%;min-width:0}
+.cms .studio-filterbar>label{display:flex;align-items:center;gap:6px;min-width:0;margin:0;font-size:12px}
+.cms .studio-filterbar input,.cms .studio-filterbar select,.cms .studio-filterbar button{font-size:13px;padding:8px 10px}
+.cms .studio-selectionbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid #dce2f5;background:#f4f6ff;border-radius:8px;padding:9px 12px;margin:8px 0}
+.cms .studio-selectionbar button{font-size:13px;padding:8px 10px}
+.cms .studio-selectionbar .sub{font-variant-numeric:tabular-nums}
+.cms .studio-feedback{padding:9px 12px;margin:8px 0;border:1px solid #e5e8ef;border-radius:8px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.cms .studio-feedback-error{background:#fff3f0;border-color:#f3d8d3;color:#9a382b}
+.cms .studio-feedback-success{background:#f0f8f3;border-color:#d9ebde;color:#24684a}
+.cms .studio-feedback-loading{background:#f7f8fb;color:#59677a}
+.cms .resource-health button[aria-pressed=true]{background:#edf0ff;color:#344dbb}
+.cms .studio-filterbar button:focus-visible,.cms .studio-selectionbar button:focus-visible{outline:2px solid #8593ef;outline-offset:2px}
+@media(max-width:520px){.cms .studio-filterbar{padding:8px;gap:6px}.cms .studio-filterbar>input:not([type=checkbox]){flex-basis:100%;width:100%;min-width:0}.cms .studio-filterbar>select{flex:1 1 120px}.cms .studio-selectionbar{padding:8px}.cms .studio-feedback{padding:8px 10px}}

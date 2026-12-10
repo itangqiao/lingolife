@@ -32,7 +32,7 @@ export async function reviewDictionarySense(db:PrismaClient,raw:unknown){
  const s=await db.lexemeSense.upsert({where:{id},create:{id,...x,reviewedAt:new Date()},update:{reviewedAt:new Date()}});
  return {...s,status:senseReviewStatus(s)};
 }
-export async function dictionaryCatalog(db:PrismaClient,query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown}){
+export async function dictionaryCatalog(db:PrismaClient,query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown;lexemeKey?:unknown}){
  const q=typeof query.q==='string'?query.q.trim().slice(0,100):'';
  const bankId=typeof query.bankId==='string'&&query.bankId?query.bankId:null;
  const status=typeof query.status==='string'?query.status:'';
@@ -43,6 +43,7 @@ export async function dictionaryCatalog(db:PrismaClient,query:{q?:unknown;bankId
  if(status&&!['reviewed','source-provided','ungraded'].includes(status))throw new BadRequestException('未知审核状态');
  if(level&&!cefrLevels.some(l=>l===level))throw new BadRequestException('未知等级');
  const and:Prisma.LexemeWhereInput[]=[];
+ if(typeof query.lexemeKey==='string'&&query.lexemeKey.trim())and.push({normalized:query.lexemeKey});
  if(q)and.push({OR:[{text:{contains:q,mode:'insensitive'}},{senses:{some:{meaning:{contains:q,mode:'insensitive'}}}},{words:{some:{meaning:{contains:q,mode:'insensitive'}}}}]});
  if(profileLevel)and.push({profiles:{some:{cefr:profileLevel}}});
  if(bankId)and.push({words:{some:{banks:{some:{bankId}}}}});

@@ -1,13 +1,36 @@
 <script setup lang="ts">
+import './studio-ui.css';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ContentStudioAssistant from './ContentStudioAssistant.vue';
 import StudioContentCatalog from './StudioContentCatalog.vue';
 import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
+import ContentStudioContexts from './ContentStudioContexts.vue';
+import ContentStudioMedia from './ContentStudioMedia.vue';
+import type {MediaCatalog} from './studio-media-types';
+import ContentStudioTraining from './ContentStudioTraining.vue';
+import ContentStudioBatch from './ContentStudioBatch.vue';
+import ContentStudioQuality from './ContentStudioQuality.vue';
+import ContentStudioRelations from './ContentStudioRelations.vue';
+import ContentStudioLifecycle from './ContentStudioLifecycle.vue';
+import ContentStudioProduction from './ContentStudioProduction.vue';
+import ContentStudioCoverage from './ContentStudioCoverage.vue';
+import ContentStudioUsage from './ContentStudioUsage.vue';
+import ContentStudioEfficiency from './ContentStudioEfficiency.vue';
+import ContentStudioHealth from './ContentStudioHealth.vue';
+import type {HealthTarget} from './studio-health-types';
+import type { UsageTarget } from './studio-usage-types';
+import type { ProductionTarget,ProductionTask } from './studio-production-types';
+import { buildProductionBrief } from './studio-production-brief';
+import type { RelationReport,Relation } from './studio-relations-types';
+import type { AuditReport, AuditRow } from './studio-quality-types';
+import ContentStudioSearch from './ContentStudioSearch.vue';
+import type { SearchHit,SearchResult } from './studio-search-types';
+import type { TrainingCatalog } from './studio-training-types';
 import SenseCurationPanel from './SenseCurationPanel.vue';
 import { useVocabulary } from './vocabulary-state';
-import { recentStudioDrafts, studioSection as sectionForTab, type StudioLevel as Level, type StudioTab, type ChapterStatus } from './content-studio';
+import { recentStudioDrafts,isActionableStudioDraft, studioSection as sectionForTab, type StudioLevel as Level, type StudioTab, type ChapterStatus } from './content-studio';
 import StoryIllustration from './StoryIllustration.vue';
 import StoryMedia from './StoryMedia.vue';
 import type { StoryMediaContent } from './story-media';
@@ -16,7 +39,7 @@ import type { LearnerEvidence } from './learner-evidence';
 import { adaptiveLabels, type AdaptivePlan } from './story-adaptive';
 import ContentStudioDictionary from './ContentStudioDictionary.vue';
 import type { Dictionary } from './studio-dictionary';
-type Revision={id:string;version:number;title:string;zh:string;words:number;createdAt:string;publishedAt:string|null};
+type Revision={id:string;version:number;title:string;zh:string;words:number;createdAt:string;publishedAt:string|null;reviewWorkflow?:{state:string;version:number}|null};
 type Identity={id:string;level:Level;index:number;volume:number;latest:Revision|null;published:Revision|null;revisionCount:number};
 type Asset={key:string;kind:string;locator:string};
 type Season={level:Level;title:string;summary:string;art:string;volumes:{id:number;title:string}[]};
@@ -25,7 +48,7 @@ type Evidence={level:'A1'|Level;sense:string;source:string};
 type Target={text:string;meaning:string;kind:'new'|'review';forms?:string[];evidence?:Evidence|null};
 type Scene={art:string;caption:string;paragraphs:string[];media?:StoryMediaContent};
 type Chapter={id:string;level:Level;index:number;volume:number;title:string;zh:string;topic:string;scenes:Scene[];targets:Target[];question:string;options:string[];correct:number;prompt:string;reference:string;choices:{label:string;effect:string;nextOpening:string}[];recalls:{from:number;choices:string[]}[]};
-type Detail={chapter:Chapter;selected:{id:string;version:number;publishedAt:string|null};latestId:string|null;revisions:Revision[]};
+type Detail={chapter:Chapter;selected:{id:string;version:number;publishedAt:string|null;reviewState?:string|null};latestId:string|null;revisions:Revision[]};
 type Bundle={format:1;seasons:Season[];assets:Asset[];chapters:Chapter[]};
 type ProfileSource={id:string;title:string;version:string;sourceUrl:string;license:string;attribution:string;_count?:{entries:number}};
 type ProfileAudit={total:number;atOrBelow:number;above:number;ambiguous:number;unlisted:number;matched:number;exact:number;inferred:number;posHints:number;lemmaExamples:{text:string;lemma:string;pos:string|null;count:number}[];available:boolean;top:{text:string;count:number;status:'above'|'ambiguous'|'unlisted';levels:string[];pos:string[];lemma:string|null;match:'exact'|'inferred'|'none';predictedPos:string|null}[];notice:string;sources:ProfileSource[]};
@@ -38,7 +61,10 @@ const assistantPanel=ref<InstanceType<typeof ContentStudioAssistant>|null>(null)
 const vocabulary=useVocabulary();
 const {banks:cardBanks,current:currentCardBank,loaded:cardBanksLoaded}=vocabulary;
 const cardBankId=ref<string|null>(null),cardPanel=ref<InstanceType<typeof SenseCurationPanel>|null>(null);
-const cardLocked=computed(()=>cardPanel.value?.isStudioLocked()??false);
+const batchBusy=ref(false),lifecycleBusy=ref(false),productionBusy=ref(false),governanceBusy=ref(false);
+const contextBankId=ref<string|null>(null),contextPanel=ref<InstanceType<typeof ContentStudioContexts>|null>(null);
+const contextLocked=computed(()=>contextPanel.value?.isStudioLocked()??false);
+const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||catalogBusy.value||contextLocked.value);
 function refreshCardVocabulary(){void vocabulary.run(vocabulary.refresh)}
 const senseDraft=ref<{lexemeKey:string;text:string;meaning:string;cefr:string;evidence:string;source:string;confirmed:boolean}|null>(null);
 function beginSense(w:Dictionary,s?:Dictionary['senses'][number]){
@@ -87,13 +113,13 @@ const volumeFilter=ref<number|null>(null),statusFilter=ref<ChapterStatus>('all')
 const volumes=computed(()=>catalog.value?.seasons.find(s=>s.level===level.value)?.volumes||[]);
 const visible=computed(()=>(catalog.value?.chapters||[]).filter(c=>c.level===level.value
  &&(volumeFilter.value===null||c.volume===volumeFilter.value)
- &&(statusFilter.value==='all'||(statusFilter.value==='draft'?!!c.latest&&!c.latest.publishedAt:!!c.published))
+ &&(statusFilter.value==='all'||(statusFilter.value==='draft'?isActionableStudioDraft(c.latest):!!c.published))
  &&[c.id,c.latest?.title,c.latest?.zh].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()))
  .sort((a,b)=>a.index-b.index));
 const studioSection=computed(()=>sectionForTab(tab.value));
 const levelMetrics=computed(()=>(['A2','B1','B2'] as const).map(l=>{
  const items=catalog.value?.chapters.filter(c=>c.level===l)||[];
- return {level:l,total:items.length,published:items.filter(c=>c.published).length,drafts:items.filter(c=>c.latest&&!c.latest.publishedAt).length};
+ return {level:l,total:items.length,published:items.filter(c=>c.published).length,drafts:items.filter(c=>isActionableStudioDraft(c.latest)).length};
 }));
 function browseChapters(l:Level,status:ChapterStatus='all'){
  if(l!==level.value){changeLevel(l);if(level.value!==l)return}
@@ -102,13 +128,13 @@ function browseChapters(l:Level,status:ChapterStatus='all'){
 const words=computed(()=>chapter.value?.scenes.flatMap(s=>s.paragraphs).join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0);
 const limits={A2:[250,450,5,8],B1:[450,750,8,12],B2:[750,1200,10,15]};
 const draftTasks=computed(()=>recentStudioDrafts(catalog.value?.chapters||[]));
-const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>c.latest&&!c.latest.publishedAt).length??0}));
+const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>isActionableStudioDraft(c.latest)).length??0}));
 const isNew=computed(()=>detail.value?.latestId===null);
-const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt);
-function allowLeave(){return !busy.value&&!assistantBusy.value&&!catalogBusy.value&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value&&!catalogDirty.value)||window.confirm('离开会放弃尚未保存的编辑、创作对话或审核记录，继续？'))}
-function hasUnsavedWork(){return busy.value||assistantBusy.value||catalogBusy.value||dirty.value||!!senseDraft.value||assistantDirty.value||catalogDirty.value||!!cardPanel.value?.hasUnsavedWork()}
+const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt&&detail.value.selected.reviewState!=='archived');
+function allowLeave(){return !busy.value&&!assistantBusy.value&&!cardLocked.value&&!catalogBusy.value&&(contextPanel.value?.allowStudioLeave()??true)&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value&&!catalogDirty.value)||window.confirm('离开会放弃尚未保存的编辑、创作对话或审核记录，继续？'))}
+function hasUnsavedWork(){return !!contextPanel.value?.hasUnsavedWork()||busy.value||assistantBusy.value||catalogBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||dirty.value||!!senseDraft.value||assistantDirty.value||catalogDirty.value||!!cardPanel.value?.hasUnsavedWork()}
 defineExpose({allowLeave,hasUnsavedWork});
-function beforeUnload(e:BeforeUnloadEvent){if(dirty.value||senseDraft.value||busy.value||assistantDirty.value||assistantBusy.value||catalogDirty.value||catalogBusy.value){e.preventDefault();e.returnValue=''}}
+function beforeUnload(e:BeforeUnloadEvent){if(hasUnsavedWork()){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  let data;try{data=await r.json()}catch{throw Error('内容服务不可用')}
@@ -151,17 +177,29 @@ const qualityRows=computed(()=>quality.value?.chapters.filter(c=>(qualityLevel.v
 const qualityLabels:Record<string,string>={'review-without-prior':'复现义项待修正','new-already-seen':'新词重复','target-absent':'目标词缺失',length:'篇幅异常','target-count':'目标数异常',sequence:'章节断档','recall-reference':'回顾引用异常','listening-evidence':'听力依据待核对','listening-structure':'听力题结构异常','missing-listening':'缺少听力','missing-role':'缺少角色任务','role-target':'角色提示待核对'};
 type SenseAuditItem={senseId:string;text:string;meaning:string;lexemeKey:string;cefr:string|null;evidence:string|null;source:string|null;status:'ungraded'|'source-provided';occurrences:number;levels:string[];contexts:{chapterId:string;revisionId:string;level:string;excerpt:string}[];profiles:{headword:string;pos:string;cefr:string;rowNumber:number;source:{id:string;title:string;version:string;sourceUrl:string}}[];reviewedAlternatives:{id:string;meaning:string;cefr:string;source:string;evidence:string}[]};
 type SenseAuditReport={items:SenseAuditItem[];total:number;ungraded:number;notice:string};
-const senseAudit=ref<SenseAuditReport|null>(null),qualityView=ref<'chapters'|'senses'>('chapters'),senseQuery=ref(''),sensePage=ref(1);
+const senseAudit=ref<SenseAuditReport|null>(null),qualityView=ref<'overview'|'chapters'|'senses'>('overview'),senseQuery=ref(''),sensePage=ref(1);
 const senseResults=computed(()=>senseAudit.value?.items.filter(i=>(qualityLevel.value==='all'||i.levels.includes(qualityLevel.value))&&[i.text,i.meaning].join(' ').toLowerCase().includes(senseQuery.value.trim().toLowerCase()))||[]);
 const sensePageItems=computed(()=>senseResults.value.slice((sensePage.value-1)*15,sensePage.value*15));
-function loadQuality(){void run(async()=>{quality.value=await api<QualityReport>('/quality');senseAudit.value=await api<SenseAuditReport>('/quality/senses');sensePage.value=1})}
+const qualityOverview=ref<AuditReport|null>(null);
+function loadQuality(){void run(async()=>{
+ if(qualityView.value==='overview'){qualityOverview.value=await api<AuditReport>('/quality/overview');return}
+ quality.value=await api<QualityReport>('/quality');senseAudit.value=await api<SenseAuditReport>('/quality/senses');sensePage.value=1
+})}
+function switchQualityView(value:typeof qualityView.value){if(busy.value)return;qualityView.value=value;loadQuality()}
+function openQualityIssue(row:AuditRow){
+ if(busy.value||assistantBusy.value||cardLocked.value)return;
+ const t=row.target;
+ if(t.type==='dictionary'||t.type==='story'||t.type==='training'||t.type==='assets'){
+  openSearchHit({id:row.id,kind:t.type==='story'?'stories':t.type==='dictionary'?'dictionary':t.type==='training'?'training':'assets',title:row.title,subtitle:'',excerpt:'',target:t});
+ }
+}
 function repairChapter(c:QualityReport['chapters'][number]){
  if(!allowLeave()||!window.confirm('将 '+c.id+' 中缺少前章完全一致义项的复现标签更正为新义项并发布新版本？正文、义项 ID、旧版本及已有练习保持原样。存在未发布草稿时将拒绝操作。'))return;
  void run(async()=>{const result=await api<{changed:unknown[];revisionId:string;action:string}>('/quality/repair',{chapterId:c.id,revisionId:c.revisionId,confirmed:true});quality.value=await api<QualityReport>('/quality');senseAudit.value=await api<SenseAuditReport>('/quality/senses');await refresh();message.value=result.changed.length?'已发布 '+result.revisionId+'，修正 '+result.changed.length+' 项复现标签。旧版本及学习记录保留。':'历史发布版本已有完全一致义项，未修改。'});
 }
 function reviewFromQueue(i:SenseAuditItem){
  if(!allowLeave())return;
- tab.value='dictionary';dictSearch.value=i.text;dictStatus.value='';dictLevel.value='';dictProfileLevel.value='';dictBank.value='';dictionaryPage.value=1;
+ tab.value='dictionary';exactLexeme.value='';dictSearch.value=i.text;dictStatus.value='';dictLevel.value='';dictProfileLevel.value='';dictBank.value='';dictionaryPage.value=1;
  senseDraft.value={lexemeKey:i.lexemeKey,text:i.text,meaning:i.meaning,cefr:i.cefr||'',evidence:i.evidence||'',source:i.source||'',confirmed:false};
  void run(fetchDictionary);
 }
@@ -174,16 +212,71 @@ function editQualityChapter(id:string){
  });
 }
 function openBankDictionary(id:string){
- dictBank.value=id;dictSearch.value='';dictLevel.value='';dictProfileLevel.value='';dictStatus.value='';
+ dictBank.value=id;exactLexeme.value='';dictSearch.value='';dictLevel.value='';dictProfileLevel.value='';dictStatus.value='';
  changeTab('dictionary');
 }
 function openBankCards(id:string){cardBankId.value=id;changeTab('cards')}
+function openBankContexts(id:string){contextBankId.value=id;changeTab('contexts')}
+const mediaCatalog=ref<MediaCatalog|null>(null);
+function loadMedia(){void run(async()=>{mediaCatalog.value=await api<MediaCatalog>('/media')})}
 function refreshCatalogSources(){assistantPanel.value?.refreshCatalogAssets();void run(refresh)}
 function openCatalogCandidate(id:string){if(assistantPanel.value?.openCatalogAsset(id))changeTab('assistant')}
 function openCatalogChapter(id:string,version?:number){const target=catalog.value?.chapters.find(c=>c.id===id);if(!target||!allowLeave())return;const revision=target.latest?.version===version?target.latest:target.published?.version===version?target.published:null;if(!revision){message.value='章节版本已变化，请刷新目录。';return}void run(async()=>{await load(id,revision.id);level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''})}
 function openAiCards(id:string,count:number){openBankCards(id);message.value='已加入 '+count+' 条 AI 候选本机草稿，请在批量建卡中进行质量预检与正式保存。'}
+const training=ref<TrainingCatalog|null>(null),trainingTarget=ref<{id:string;module:string}|null>(null),exactLexeme=ref('');
+const globalResult=ref<SearchResult|null>(null),relationReport=ref<RelationReport|null>(null);
+function findRelations(q:string){void run(async()=>{relationReport.value=await api<RelationReport>('/relations?'+new URLSearchParams({q}).toString())})}
+const activeProductionTask=ref<ProductionTask|null>(null);
+const productionNote=ref('');
+const productionBrief=computed(()=>activeProductionTask.value?buildProductionBrief(activeProductionTask.value.snapshot):null);
+function selectProductionTask(task:ProductionTask){activeProductionTask.value=task;productionNote.value='';}
+function attachProductionStory(){
+ const task=activeProductionTask.value,d=detail.value;
+ if(!task||!d?.selected.id||dirty.value||!productionNote.value.trim()||!['planned','in-progress'].includes(task.state)||!window.confirm('关联已保存版本 '+d.selected.id+' 至任务？保留内容及发布状态。'))return;
+ void run(async()=>{const result=await api<{unchanged:boolean}>('/production/tasks/'+encodeURIComponent(task.id)+'/story-output',{revisionId:d.selected.id,note:productionNote.value,expectedVersion:task.version,confirmed:true});if(!result.unchanged)activeProductionTask.value={...task,version:task.version+1};productionNote.value='';message.value=result.unchanged?'该版本已有任务关联':'故事版本已关联生产任务；可在生产计划查看实际发布状态。'});
+}
+const coverageTarget=ref<{rowId:string;level:string}|null>(null);
+const usageTarget=ref<{id:string;domain:string}|null>(null);
+function openHealthTarget(t:HealthTarget){
+ if(busy.value||assistantBusy.value||cardLocked.value)return;
+ if(t.type==='word'&&t.extra){changeTab('relations');findRelations(t.extra);return}
+ if(t.type==='story'&&t.extra){openLifecycleRevision(t.id,t.extra);return}
+ if(t.type==='reading'){changeTab('quality');return}
+ if(t.type==='assets'){changeTab('assets');return}
+ if(t.type==='bank'){openBankCards(t.id);return}
+ if(t.type==='dictionary')openSearchHit({id:t.id,kind:'dictionary',title:'',subtitle:'',excerpt:'',target:{type:'dictionary',id:t.id}})
+}
+function openUsageTarget(t:UsageTarget){
+ if(t.type==='story'&&t.extra){openLifecycleRevision(t.id,t.extra);return}
+ if(t.type==='training'&&t.extra){openSearchHit({id:t.id,kind:'training',title:'',subtitle:'',excerpt:'',target:{type:'training',id:t.id,extra:t.extra}});return}
+ if(t.type==='word'&&t.extra){changeTab('relations');findRelations(t.extra);return}
+ if(t.type==='reading')changeTab('coverage');
+}
+function openProductionTarget(t:ProductionTarget){
+ if(busy.value||assistantBusy.value||cardLocked.value)return;
+ if(t.type==='usage'){usageTarget.value={id:t.id,domain:t.extra||''};changeTab('usage');return}
+ if(t.type==='coverage'){coverageTarget.value={rowId:t.id,level:t.extra||''};changeTab('coverage');return}
+ if(t.type==='bank'){openBankCards(t.id);return}
+ if(t.type==='quality'){qualityView.value='overview';changeTab('quality');return}
+ if(t.type==='lifecycle'&&t.extra){openLifecycleRevision(t.id,t.extra);return}
+ if(t.type==='relations'&&t.extra){changeTab('relations');findRelations(t.extra);return}
+ if(t.type==='edit'&&(['A2','B1','B2'] as string[]).includes(t.id)){level.value=t.id as Level;volumeFilter.value=null;statusFilter.value='all';search.value='';changeTab('edit')}
+}
+function openLifecycleRevision(id:string,revision:string){if(!allowLeave())return;const target=catalog.value?.chapters.find(c=>c.id===id);void run(async()=>{await load(id,revision);if(target){level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''}})}
+function openRelation(r:Relation){const t=r.target;if(!t)return;openSearchHit({id:r.id,kind:t.type==='story'?'stories':t.type==='training'?'training':t.type==='bank'?'banks':t.type==='dictionary'?'dictionary':'assets',title:r.title,subtitle:'',excerpt:'',target:t})}
+function executeSearch(q:string,kind:string){void run(async()=>{globalResult.value=await api<SearchResult>('/search?'+new URLSearchParams({q,kind}).toString())})}
+function openSearchHit(hit:SearchHit){
+ const t=hit.target;if(!t||busy.value||assistantBusy.value||cardLocked.value)return;
+ if(t.type==='story'&&t.extra){if(!allowLeave())return;const target=catalog.value?.chapters.find(c=>c.id===t.id);void run(async()=>{await load(t.id,t.extra);if(target){level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''}});return}
+ if(t.type==='dictionary'){dictSearch.value='';dictBank.value='';dictLevel.value='';dictStatus.value='';dictProfileLevel.value='';exactLexeme.value=t.id;dictionaryPage.value=1;tab.value='dictionary';void run(fetchDictionary);return}
+ if(t.type==='bank'){openBankDictionary(t.id);return}
+ if(t.type==='training'&&t.extra){trainingTarget.value={id:t.id,module:t.extra};tab.value='training';loadTraining();return}
+ if(t.type==='assets')changeTab('assets');
+}
+function loadTraining(){void run(async()=>{training.value=await api<TrainingCatalog>('/training')})}
 function changeTab(value:typeof tab.value){
  if(assistantBusy.value||busy.value||cardLocked.value||catalogBusy.value)return;
+ if(tab.value==='contexts'&&value!=='contexts'&&contextPanel.value&&!contextPanel.value.allowStudioLeave())return;
  if(tab.value==='catalog'&&value!=='catalog'&&catalogDirty.value&&!window.confirm('离开会放弃未保存的审核修改，继续？'))return;
  if(value!=='catalog')catalogDirty.value=false;
  if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
@@ -191,13 +284,15 @@ function changeTab(value:typeof tab.value){
  tab.value=value;
  if(value==='dictionary')loadDictionary();
  if(value==='quality')loadQuality();
+ if(value==='assets')loadMedia();
+ if(value==='training'){trainingTarget.value=null;loadTraining();}
 }
 async function fetchDictionary(){
- const query=new URLSearchParams({q:dictSearch.value,bankId:dictBank.value,level:dictLevel.value,profileLevel:dictProfileLevel.value,status:dictStatus.value,page:String(dictionaryPage.value)});
+ const query=new URLSearchParams({q:dictSearch.value,bankId:dictBank.value,level:dictLevel.value,profileLevel:dictProfileLevel.value,status:dictStatus.value,page:String(dictionaryPage.value),lexemeKey:exactLexeme.value});
  const result=await api<DictionaryPage>('/dictionary?'+query.toString());
  dictionary.value=result.rows;dictionaryTotal.value=result.total;dictionaryPage.value=result.page;dictionaryPageSize.value=result.pageSize;dictionaryBanks.value=result.banks;profileSources.value=result.profileSources;
 }
-function loadDictionary(reset=true){if(reset)dictionaryPage.value=1;void run(fetchDictionary)}
+function loadDictionary(reset=true){if(reset){dictionaryPage.value=1;exactLexeme.value=''}void run(fetchDictionary)}
 function dictionaryNavigate(delta:number){
  const next=Math.max(1,Math.min(Math.max(1,Math.ceil(dictionaryTotal.value/dictionaryPageSize.value)),dictionaryPage.value+delta));
  if(next===dictionaryPage.value||busy.value)return;
@@ -212,21 +307,24 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 </script>
 <template>
 <main class="cms">
- <header class="studio-header"><div><p class="eyebrow">LINGOLIFE · CONTENT STUDIO</p><h1>内容管理台</h1><p>组织学习资源、生产内容与审核发布版本。</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked||catalogBusy" @click="run(refresh)">刷新目录</button></header>
+ <header class="studio-header"><div><h1>内容管理台</h1><p class="sub">资源管理 · 内容生产 · 审核与治理</p></div><button v-if="connected" class="quiet" :disabled="busy||assistantBusy||cardLocked||catalogBusy" @click="run(refresh)">刷新目录</button></header>
  <p v-if="error" class="notice error" role="alert">{{error}}</p><p v-if="message" class="notice" role="status">{{message}}</p>
  <section v-if="!connected" class="panel login"><p class="sub">{{busy?'正在打开内容工作台…':'工作台暂时无法连接，请检查本地服务。'}}</p><button v-if="!busy" class="quiet" @click="connect">重试</button></section>
  <template v-else>
  <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked||catalogBusy" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
- <ContentStudioAssistant ref="assistantPanel" v-show="tab==='assistant'" :disabled="busy" :banks="cardBanks" :current-bank-id="currentCardBank" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab" @cards="openAiCards" @refresh-banks="refreshCardVocabulary"/>
+ <section v-if="activeProductionTask&&['assistant','edit','preview'].includes(tab)" class="panel"><div class="section-title"><div><strong>当前生产任务 · {{activeProductionTask.snapshot.title}}</strong><p class="sub">{{activeProductionTask.snapshot.detail}}</p></div><div class="row"><button type="button" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="changeTab('production')">返回生产计划</button><button type="button" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="activeProductionTask=null;productionNote=''">结束当前任务上下文</button></div></div><template v-if="(tab==='edit'||tab==='preview')&&detail?.selected.id"><p class="sub">关联当前已保存版本：{{detail.selected.id}} · {{detail.selected.publishedAt?'已发布':'草稿'}}；关联为人工记录，保留原版本。</p><textarea v-model="productionNote" maxlength="2000" rows="2" placeholder="说明此版本如何对应生产任务" :disabled="busy||dirty"/><button type="button" :disabled="busy||dirty||!productionNote.trim()||!['planned','in-progress'].includes(activeProductionTask.state)" @click="attachProductionStory">关联故事版本</button></template></section>
+ <ContentStudioAssistant ref="assistantPanel" v-show="tab==='assistant'" :production-brief="productionBrief" :disabled="busy" :banks="cardBanks" :current-bank-id="currentCardBank" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab" @cards="openAiCards" @refresh-banks="refreshCardVocabulary"/>
  <StudioContentCatalog v-if="tab==='catalog'" :assets="assistantPanel?.catalogAssets||[]" :local-issue="assistantPanel?.catalogIssue||''" :chapters="catalog?.chapters||[]" :banks="cardBanks" :disabled="busy||assistantBusy||cardLocked" @busy="catalogBusy=$event" @dirty="catalogDirty=$event" @candidate="openCatalogCandidate" @bank="openBankCards" @chapter="openCatalogChapter" @refresh="refreshCatalogSources"/>
- <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy" :draft-tasks="draftTasks" @navigate="changeTab" @browse="browseChapters" @open-chapter="editQualityChapter"/>
+ <ContentStudioRelations v-show="tab==='relations'" :report="relationReport" :busy="busy||assistantBusy||cardLocked" @search="findRelations" @open="openRelation"/>
+ <ContentStudioSearch v-show="tab==='search'" :result="globalResult" :busy="busy||assistantBusy||cardLocked" @search="executeSearch" @open="openSearchHit"/>
+ <ContentStudioOverview v-if="tab==='overview'" :metrics="metrics" :level-metrics="levelMetrics" :assets="catalog?.assets.length??0" :busy="busy||assistantBusy||cardLocked" :draft-tasks="draftTasks" @navigate="changeTab" @browse="browseChapters" @open-chapter="editQualityChapter"/>
  <details v-if="tab==='edit'||tab==='preview'" class="panel ai-author" :open="aiGenerating||!!aiReport"><summary>AI 内容生成 <span class="sub">· {{level}} 下一章草稿</span></summary><p class="sub">按 {{level}} 难度延续已发布故事。生成下一章到编辑器，人工审核后才保存。</p><div class="fields"><label>生成模型<select v-model="aiProvider" :disabled="busy"><option value="codex">本地 Codex CLI</option><option value="api">已配置的第三方 API</option></select></label><label>章节主题 / 情节方向<input v-model="aiTheme" :disabled="busy" maxlength="500" placeholder="例如：职业面试、朋友关系、日常生活"></label></div><label class="personalize"><input v-model="aiPersonalize" type="checkbox" :disabled="busy"> 使用个人词库与同等级学习反馈调整候选词及生成难度（可选）</label><p class="sub">只生成一章，使用两个近期已发布章节的剧情和历史词汇。不发送个人英文作答、身份或 API 密钥。模型输出未经完整 CEFR 审核。</p><button :disabled="busy" @click="generateChapter">{{aiGenerating?'模型生成中…':'生成下一章草稿候选'}}</button><p v-if="aiReport" class="sub">生成时校验：{{aiReport.words}} 词 · {{aiReport.targets}} 项目标词 · {{aiReport.reviews}} 项跨章复现（{{aiReport.distantReviews}} 项距上次至少4章） · {{aiReport.sourceChecked}} 项已有词典依据。{{aiReport.notice}}</p><div v-if="aiReport?.adaptive" class="edit-block"><strong>{{adaptiveLabels[aiReport.adaptive.mode]}}</strong><p class="sub">建议篇幅 {{aiReport.adaptive.wordRange.join('–')}} 词 · 目标词 {{aiReport.adaptive.targetRange.join('–')}} 项</p><p v-for="reason in aiReport.adaptive.reasons" :key="reason" class="sub">{{reason}}</p><p class="sub">本次建议为生成目标，实际结果仍按原等级规则校验。</p></div><p v-if="aiReport?.coverage" class="sub">本次词汇记录覆盖 {{aiReport.coverage.recordedPercent}}%，有认识记录 {{aiReport.coverage.recognizedPercent}}%，标记生词 {{aiReport.coverage.newPercent}}%，未评估 {{aiReport.coverage.unassessedPercent}}%。该数据不代表实际掌握率。</p></details>
  <div v-if="tab==='edit'||tab==='preview'" class="cms-layout">
- <aside class="panel chapter-list"><div class="section-title"><h2>章节目录</h2><button class="quiet" :disabled="busy" @click="newChapter">新建</button></div><div class="row"><button v-for="l in (['A2','B1','B2'] as const)" :key="l" class="quiet" :class="{active:level===l}" :disabled="busy" @click="changeLevel(l)">{{l}}</button></div><input v-model="search" placeholder="搜索章节" aria-label="搜索章节"><div class="studio-chapter-filters"><select v-model="volumeFilter" aria-label="按卷筛选"><option :value="null">全部卷</option><option v-for="v in volumes" :key="v.id" :value="v.id">{{v.title}}</option></select><select v-model="statusFilter" aria-label="发布状态"><option value="all">全部状态</option><option value="published">已有发布版本</option><option value="draft">最新版本待发布</option></select></div><p class="sub">匹配 {{visible.length}} 章</p><div v-for="c in visible" :key="c.id"><button class="chapter-item" :class="{selected:chapter?.id===c.id}" :disabled="busy" @click="open(c.id)"><small>{{c.id}} · 第 {{c.volume}} 卷</small><strong>{{c.latest?.title||c.id}}</strong><small>{{c.latest?.zh}} · {{c.latest?'V'+c.latest.version:'无版本'}} · {{c.latest?.publishedAt?'已发布':c.latest?'待发布':'未保存'}}</small></button></div><p v-if="!visible.length" class="sub">没有匹配章节。</p></aside>
+ <aside class="panel chapter-list"><div class="section-title"><h2>章节目录</h2><button class="quiet" :disabled="busy" @click="newChapter">新建</button></div><div class="row"><button v-for="l in (['A2','B1','B2'] as const)" :key="l" class="quiet" :class="{active:level===l}" :disabled="busy" @click="changeLevel(l)">{{l}}</button></div><input v-model="search" placeholder="搜索章节" aria-label="搜索章节"><div class="studio-chapter-filters"><select v-model="volumeFilter" aria-label="按卷筛选"><option :value="null">全部卷</option><option v-for="v in volumes" :key="v.id" :value="v.id">{{v.title}}</option></select><select v-model="statusFilter" aria-label="发布状态"><option value="all">全部状态</option><option value="published">已有发布版本</option><option value="draft">待处理草稿</option></select></div><p class="sub">匹配 {{visible.length}} 章</p><div v-for="c in visible" :key="c.id"><button class="chapter-item" :class="{selected:chapter?.id===c.id}" :disabled="busy" @click="open(c.id)"><small>{{c.id}} · 第 {{c.volume}} 卷</small><strong>{{c.latest?.title||c.id}}</strong><small>{{c.latest?.zh}} · {{c.latest?'V'+c.latest.version:'无版本'}} · {{c.latest?.publishedAt?'已发布':c.latest?.reviewWorkflow?.state==='archived'?'已归档':c.latest?'待发布':'未保存'}}</small></button></div><p v-if="!visible.length" class="sub">没有匹配章节。</p></aside>
  <section v-if="!chapter||!detail" class="panel"><h2>选择章节开始编辑</h2><p class="sub">新章节可以通过批量导入创建。历史版本可以查看或另存为新草稿。</p></section>
  <article v-else class="cms-editor" :aria-busy="busy">
- <section class="panel"><div class="section-title"><div><h2>{{chapter.title}}</h2><p class="sub">{{chapter.id}} · {{isNew?'新章节':('V'+detail.selected.version)}} · {{detail.selected.publishedAt?'已发布':'草稿'}} · {{dirty?'有未保存修改':'已同步'}}</p></div><div class="row"><button class="quiet" :class="{active:tab==='edit'}" :disabled="busy" @click="changeTab('edit')">编辑</button><button class="quiet" :class="{active:tab==='preview'}" :disabled="busy" @click="changeTab('preview')">阅读预览</button><button class="quiet" @click="downloadChapter">导出 JSON</button></div></div><div class="row"><label v-if="!isNew">版本 <select :value="detail.selected.id" :disabled="busy" @change="open(chapter.id,($event.target as HTMLSelectElement).value)"><option v-for="r in detail.revisions" :key="r.id" :value="r.id">V{{r.version}} · {{r.publishedAt?'已发布':'草稿'}}</option></select></label><button class="quiet" :disabled="busy" @click="validate">校验</button><button :disabled="busy||!dirty" @click="save">保存新草稿</button><button :disabled="busy||!canPublish" @click="publish">发布当前草稿</button></div><p class="sub">正文 {{words}} 词（{{limits[chapter.level][0]}}–{{limits[chapter.level][1]}}），目标词 {{chapter.targets.length}} 项（{{limits[chapter.level][2]}}–{{limits[chapter.level][3]}}）。发布不会改写历史版本。</p></section><section class="panel"><h2>AI 难度改写</h2><p class="sub">依据词表扫描优化正文表达。固定章节、目标词、题目及答案、场景素材与剧情分支。每次生成一个候选，不自动写入数据库。</p><label>改写方向（可选）<input v-model="rewriteDirection" maxlength="500" :disabled="busy" placeholder="例如：简化长句，保留自然的对话"/></label><label class="personalize"><input type="checkbox" v-model="rewritePersonalize" :disabled="busy"> 使用个人生词记录辅助改写</label><button :disabled="busy" @click="rewriteChapter">生成改写预览（{{aiProvider==='codex'?'Codex CLI':'API'}}）</button><div v-if="rewritePreview" class="edit-block"><h3>复检与对比</h3><p v-if="rewriteStale" class="sub">当前章节已修改，请重新生成改写预览。</p><p>{{rewritePreview.comparison.assessment==='improved-indicators'?'观测指标改善':rewritePreview.comparison.assessment==='review-worsened'?'部分观测指标变差，请谨慎审核':'尚无明确指标改善'}}</p><table class="rewrite-table"><thead><tr><th>指标</th><th>改写前</th><th>改写后</th><th>变化</th></tr></thead><tbody><tr v-for="m in rewritePreview.comparison.metrics" :key="m.label"><td>{{m.label}}</td><td>{{m.before}}</td><td>{{m.after}}</td><td>{{m.delta>0?'+':''}}{{m.delta}}</td></tr></tbody></table><p class="sub">{{rewritePreview.comparison.notice}}</p><details v-for="(scene,i) in rewritePreview.chapter.scenes" :key="i"><summary>场景 {{i+1}} · 正文对照</summary><div class="rewrite-columns"><div><h4>原文</h4><p v-for="(p,j) in chapter.scenes[i]?.paragraphs||[]" :key="j" lang="en">{{p}}</p></div><div><h4>改写</h4><p v-for="(p,j) in scene.paragraphs" :key="j" lang="en">{{p}}</p></div></div></details><div class="row"><button :disabled="busy||rewriteStale" @click="adoptRewrite">采用改写</button><button class="quiet" :disabled="busy" @click="rewritePreview=null">放弃候选</button></div></div></section><section v-if="profileAudit" class="panel"><h2>词表难度扫描</h2><p v-if="profileSnapshot!==JSON.stringify(chapter)" class="sub">正文或字段已修改，请重新校验更新扫描。</p><p v-if="!profileAudit.available" class="sub">词表尚未导入。运行 npm run profile:import 后重新校验。</p><template v-else><p class="sub">词次 {{profileAudit.total}} · 精确匹配 {{profileAudit.exact}} · 推断原形匹配 {{profileAudit.inferred}} · 有词性提示 {{profileAudit.posHints}}</p><div class="profile-summary"><div>等级范围内 <strong>{{profileAudit.atOrBelow}}</strong></div><div>所有收录等级偏高 <strong>{{profileAudit.above}}</strong></div><div>跨级待判断 <strong>{{profileAudit.ambiguous}}</strong></div><div>未收录 <strong>{{profileAudit.unlisted}}</strong></div></div><p class="sub">{{profileAudit.notice}}</p><details v-if="profileAudit.lemmaExamples.length"><summary>词形还原示例</summary><p v-for="w in profileAudit.lemmaExamples" :key="w.text+w.lemma+w.pos" class="sub">{{w.text}} → {{w.lemma}} · {{w.pos}} · {{w.count}} 次（推断）</p></details><div v-for="(w,i) in profileAudit.top" :key="i" class="row"><strong>{{w.text}}<template v-if="w.lemma"> → {{w.lemma}}</template></strong><span class="sub">{{w.count}} 次 · {{w.status==='above'?'词表等级偏高':w.status==='ambiguous'?'跨级待判断':'未收录'}} · {{w.levels.join('/')}} {{w.pos.join('/') }} · {{w.match==='inferred'?'推断':w.match==='exact'?'精确':'未匹配'}}</span></div></template></section><section v-if="learnerAudit" class="panel"><h2>个人阅读难度分析</h2><p v-if="profileSnapshot!==JSON.stringify(chapter)" class="sub">内容已编辑，重新校验以更新报告。</p><LearnerEvidencePanel :evidence="learnerAudit"/></section>
+ <section class="panel"><div class="section-title"><div><h2>{{chapter.title}}</h2><p class="sub">{{chapter.id}} · {{isNew?'新章节':('V'+detail.selected.version)}} · {{detail.selected.publishedAt?'已发布':detail.selected.reviewState==='archived'?'已归档草稿':'草稿'}} · {{dirty?'有未保存修改':'已同步'}}</p></div><div class="row"><button class="quiet" :class="{active:tab==='edit'}" :disabled="busy" @click="changeTab('edit')">编辑</button><button class="quiet" :class="{active:tab==='preview'}" :disabled="busy" @click="changeTab('preview')">阅读预览</button><button class="quiet" @click="downloadChapter">导出 JSON</button></div></div><div class="row"><label v-if="!isNew">版本 <select :value="detail.selected.id" :disabled="busy" @change="open(chapter.id,($event.target as HTMLSelectElement).value)"><option v-for="r in detail.revisions" :key="r.id" :value="r.id">V{{r.version}} · {{r.publishedAt?'已发布':'草稿'}}</option></select></label><button class="quiet" :disabled="busy" @click="validate">校验</button><button :disabled="busy||!dirty" @click="save">保存新草稿</button><button :disabled="busy||!canPublish" @click="publish">发布当前草稿</button></div><p class="sub">正文 {{words}} 词（{{limits[chapter.level][0]}}–{{limits[chapter.level][1]}}），目标词 {{chapter.targets.length}} 项（{{limits[chapter.level][2]}}–{{limits[chapter.level][3]}}）。发布不会改写历史版本。</p></section><section class="panel"><h2>AI 难度改写</h2><p class="sub">依据词表扫描优化正文表达。固定章节、目标词、题目及答案、场景素材与剧情分支。每次生成一个候选，不自动写入数据库。</p><label>改写方向（可选）<input v-model="rewriteDirection" maxlength="500" :disabled="busy" placeholder="例如：简化长句，保留自然的对话"/></label><label class="personalize"><input type="checkbox" v-model="rewritePersonalize" :disabled="busy"> 使用个人生词记录辅助改写</label><button :disabled="busy" @click="rewriteChapter">生成改写预览（{{aiProvider==='codex'?'Codex CLI':'API'}}）</button><div v-if="rewritePreview" class="edit-block"><h3>复检与对比</h3><p v-if="rewriteStale" class="sub">当前章节已修改，请重新生成改写预览。</p><p>{{rewritePreview.comparison.assessment==='improved-indicators'?'观测指标改善':rewritePreview.comparison.assessment==='review-worsened'?'部分观测指标变差，请谨慎审核':'尚无明确指标改善'}}</p><table class="rewrite-table"><thead><tr><th>指标</th><th>改写前</th><th>改写后</th><th>变化</th></tr></thead><tbody><tr v-for="m in rewritePreview.comparison.metrics" :key="m.label"><td>{{m.label}}</td><td>{{m.before}}</td><td>{{m.after}}</td><td>{{m.delta>0?'+':''}}{{m.delta}}</td></tr></tbody></table><p class="sub">{{rewritePreview.comparison.notice}}</p><details v-for="(scene,i) in rewritePreview.chapter.scenes" :key="i"><summary>场景 {{i+1}} · 正文对照</summary><div class="rewrite-columns"><div><h4>原文</h4><p v-for="(p,j) in chapter.scenes[i]?.paragraphs||[]" :key="j" lang="en">{{p}}</p></div><div><h4>改写</h4><p v-for="(p,j) in scene.paragraphs" :key="j" lang="en">{{p}}</p></div></div></details><div class="row"><button :disabled="busy||rewriteStale" @click="adoptRewrite">采用改写</button><button class="quiet" :disabled="busy" @click="rewritePreview=null">放弃候选</button></div></div></section><section v-if="profileAudit" class="panel"><h2>词表难度扫描</h2><p v-if="profileSnapshot!==JSON.stringify(chapter)" class="sub">正文或字段已修改，请重新校验更新扫描。</p><p v-if="!profileAudit.available" class="sub">词表尚未导入。运行 npm run profile:import 后重新校验。</p><template v-else><p class="sub">词次 {{profileAudit.total}} · 精确匹配 {{profileAudit.exact}} · 推断原形匹配 {{profileAudit.inferred}} · 有词性提示 {{profileAudit.posHints}}</p><div class="profile-summary"><div>等级范围内 <strong>{{profileAudit.atOrBelow}}</strong></div><div>所有收录等级偏高 <strong>{{profileAudit.above}}</strong></div><div>跨级待判断 <strong>{{profileAudit.ambiguous}}</strong></div><div>未收录 <strong>{{profileAudit.unlisted}}</strong></div></div><p class="sub">{{profileAudit.notice}}</p><details v-if="profileAudit.lemmaExamples.length"><summary>词形还原示例</summary><p v-for="w in profileAudit.lemmaExamples" :key="w.text+w.lemma+w.pos" class="sub">{{w.text}} → {{w.lemma}} · {{w.pos}} · {{w.count}} 次（推断）</p></details><div v-for="(w,i) in profileAudit.top" :key="i" class="row"><strong>{{w.text}}<template v-if="w.lemma"> → {{w.lemma}}</template></strong><span class="sub">{{w.count}} 次 · {{w.status==='above'?'词表等级偏高':w.status==='ambiguous'?'跨级待判断':'未收录'}} · {{w.levels.join('/')}} {{w.pos.join('/') }} · {{w.match==='inferred'?'推断':w.match==='exact'?'精确':'未匹配'}}</span></div></template></section><section v-if="learnerAudit" class="panel"><h2>个人阅读难度分析</h2><p v-if="profileSnapshot!==JSON.stringify(chapter)" class="sub">内容已编辑，重新校验以更新报告。</p><LearnerEvidencePanel :evidence="learnerAudit"/></section>
  <template v-if="tab==='preview'"><section class="panel preview"><h2>{{chapter.title}}</h2><p>{{chapter.zh}}</p><div v-for="(s,i) in chapter.scenes" :key="i"><StoryMedia v-if="s.media?.src" :media="s.media" :caption="s.caption"/><StoryIllustration v-else :art="catalog?.assets.find(a=>a.key===s.art)?.locator||s.art" :caption="s.caption"/><p v-for="(p,j) in s.paragraphs" :key="j" lang="en">{{p}}</p></div><h3>理解题</h3><p>{{chapter.question}}</p><p v-for="(o,i) in chapter.options" :key="i">{{i===chapter.correct?'✓ ':''}}{{o}}</p><h3>参考表达</h3><p>{{chapter.reference}}</p></section></template>
  <template v-else>
  <fieldset class="editor-fields" :disabled="busy">
@@ -239,7 +337,16 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
- <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary" @cards="openBankCards"/>
+ <ContentStudioHealth v-else-if="tab==='health'" :disabled="busy||assistantBusy" @open="openHealthTarget" @navigate="changeTab" @busy="governanceBusy=$event" @saved="refreshCardVocabulary"/>
+ <ContentStudioEfficiency v-else-if="tab==='efficiency'" :disabled="busy||assistantBusy" @navigate="changeTab"/>
+ <ContentStudioUsage v-else-if="tab==='usage'" :disabled="busy||assistantBusy" :target="usageTarget" @open="openUsageTarget" @navigate="changeTab"/>
+ <ContentStudioCoverage v-else-if="tab==='coverage'" :disabled="busy||assistantBusy" :target="coverageTarget" @navigate="changeTab"/>
+ <ContentStudioProduction v-else-if="tab==='production'" :disabled="busy||assistantBusy" @busy="productionBusy=$event" @open="openProductionTarget" @activate="selectProductionTask" @create="task=>{selectProductionTask(task);changeTab('assistant')}" @open-revision="openLifecycleRevision"/>
+ <ContentStudioLifecycle v-else-if="tab==='lifecycle'" :disabled="busy||assistantBusy" @busy="lifecycleBusy=$event" @open="openLifecycleRevision"/>
+ <ContentStudioBatch v-else-if="tab==='batch'" :disabled="busy||assistantBusy" @busy="batchBusy=$event" @navigate="changeTab" @saved="run(refresh)" @vocabulary-saved="refreshCardVocabulary"/>
+ <ContentStudioTraining v-else-if="tab==='training'"  :catalog="training" :busy="busy" :target="trainingTarget" @refresh="loadTraining"/>
+ <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary" @cards="openBankCards" @contexts="openBankContexts"/>
+ <ContentStudioContexts v-else-if="tab==='contexts'" ref="contextPanel" :initial-bank-id="contextBankId" @saved="refreshCardVocabulary"/>
  <template v-else-if="tab==='cards'">
   <section v-if="!cardBanksLoaded" class="panel"><p class="sub" role="status">{{vocabulary.busy.value?'正在读取词库…':vocabulary.error.value||'词库尚未加载。'}}</p><button type="button" class="quiet" :disabled="vocabulary.busy.value" @click="refreshCardVocabulary">刷新词库</button></section>
   <section v-else-if="!cardBanks.length" class="panel"><h2>尚无可建卡的词库</h2><p class="sub">先导入目标词库，再从待建卡队列生成个人义项。</p><button type="button" class="quiet" @click="changeTab('banks')">进入词库管理</button></section>
@@ -249,11 +356,13 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 <form class="row dictionary-filters" @submit.prevent="loadDictionary()"><input v-model="dictSearch" placeholder="英文词汇或中文释义" aria-label="搜索词汇"><select v-model="dictBank" :disabled="busy" aria-label="目标词库" @change="loadDictionary()"><option value="">全部词库及故事词</option><option v-for="b in dictionaryBanks" :key="b.id" :value="b.id">{{b.name}}</option></select><select v-model="dictStatus" :disabled="busy" aria-label="审核状态" @change="loadDictionary()"><option value="">所有审核状态</option><option value="ungraded">待分级</option><option value="source-provided">已有来源待确认</option><option value="reviewed">人工确认来源</option></select><select v-model="dictProfileLevel" :disabled="busy" aria-label="词表等级" @change="loadDictionary()"><option value="">全部词表等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select><select v-model="dictLevel" :disabled="busy" aria-label="义项等级" @change="loadDictionary()"><option value="">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select><button :disabled="busy">搜索</button></form>
 <p class="sub">共 {{dictionaryTotal}} 个匹配词条 · 第 {{dictionaryPage}} 页；词表等级和已审核义项等级分别筛选。</p><details class="edit-block"><summary>外部分级数据及许可</summary><p v-if="!profileSources.length" class="sub">尚未导入外部词表，运行 npm run profile:import。</p><div v-for="source in profileSources" :key="source.id"><p><a :href="source.sourceUrl" target="_blank" rel="noopener noreferrer">{{source.title}} v{{source.version}}</a> · {{source._count?.entries}} 条</p><p class="sub">{{source.license}}</p><p class="sub">{{source.attribution}}</p></div></details>
 <section v-if="senseDraft" class="edit-block sense-editor"><h3>{{senseDraft.text}} · 审核义项</h3><div class="fields"><label>具体中文释义<input v-model="senseDraft.meaning" :disabled="busy"></label><label>CEFR 等级<select v-model="senseDraft.cefr" :disabled="busy"><option value="">请选择</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l">{{l}}</option></select></label><label>具体义项与词性说明<textarea v-model="senseDraft.evidence" rows="3" :disabled="busy"></textarea></label><label>词典出处 URL<input v-model="senseDraft.source" type="url" :disabled="busy"></label></div><label class="personalize"><input v-model="senseDraft.confirmed" type="checkbox" :disabled="busy"> 已人工核对该具体义项、等级及出处</label><p class="sub">修改释义或等级会新增义项；原故事版本继续引用旧记录。</p><div class="row"><button :disabled="busy||!senseDraft.confirmed||!senseDraft.meaning.trim()||!senseDraft.cefr||!senseDraft.evidence.trim()||!senseDraft.source.trim()" @click="saveSense">保存审核义项</button><button class="quiet" :disabled="busy" @click="senseDraft=null">取消</button></div></section>
-<ContentStudioDictionary :rows="dictionary" :busy="busy" :draft-key="senseDraft?.lexemeKey??null" @review="beginSense"/><div class="row dictionary-pagination"><button class="quiet" :disabled="busy||dictionaryPage<=1" @click="dictionaryNavigate(-1)">上一页</button><span class="sub">{{dictionaryPage}} / {{Math.max(1,Math.ceil(dictionaryTotal/dictionaryPageSize))}} 页</span><button class="quiet" :disabled="busy||dictionaryPage*dictionaryPageSize>=dictionaryTotal" @click="dictionaryNavigate(1)">下一页</button></div></section>
- <section v-else-if="tab==='quality'" class="panel quality-panel"><div class="section-title"><div><h2>课程质量审查</h2><p class="sub">按最新发布章节检查结构与证据，保留历史版本。逐章审核表达自然度和语义。</p></div><button class="quiet" :disabled="busy" @click="loadQuality">重新扫描</button></div>
- <template v-if="quality"><div class="row"><button class="quiet" :class="{active:qualityView==='chapters'}" @click="qualityView='chapters'">章节问题</button><button class="quiet" :class="{active:qualityView==='senses'}" @click="qualityView='senses'">义项审核队列 · {{senseAudit?.total??0}}</button></div><div v-if="qualityView==='senses'&&senseAudit"><p class="sub">{{senseAudit.notice}}</p><p>{{senseAudit.total}} 个待人工核对义项 · {{senseAudit.ungraded}} 个缺少完整等级来源</p><div class="row"><input v-model="senseQuery" @input="sensePage=1" placeholder="搜索词或释义"><select v-model="qualityLevel" @change="sensePage=1"><option value="all">全部等级</option><option v-for="l in ['A2','B1','B2']" :key="l" :value="l">{{l}}</option></select></div><article v-for="i in sensePageItems" :key="i.senseId" class="quality-card"><div class="section-title"><div><strong>{{i.text}} · {{i.meaning}}</strong><p class="sub">{{i.status==='ungraded'?'待分级':'已有来源待核对'}} · {{i.occurrences}} 次章节关联</p></div><button class="quiet" :disabled="busy" @click="reviewFromQueue(i)">人工审核</button></div><details><summary>语境与词表线索</summary><div v-for="c in i.contexts" :key="c.revisionId"><small>{{c.chapterId}} · {{c.level}}</small><p lang="en">{{c.excerpt}}</p></div><p v-if="!i.profiles.length" class="sub">暂无精确词头匹配；可在词典中核查。</p><p v-for="p in i.profiles" :key="p.source.id+':'+p.rowNumber" class="sub">{{p.headword}} · {{p.pos}} · {{p.cefr}} · <a :href="p.source.sourceUrl" target="_blank" rel="noopener noreferrer">{{p.source.title}} {{p.source.version}}</a>（词头参考）</p><p v-for="a in i.reviewedAlternatives" :key="a.id" class="sub">已审核候选：{{a.cefr}} · {{a.meaning}} · {{a.evidence}}（需编辑版本后采用）</p></details></article><p v-if="!senseResults.length" class="sub">暂无符合条件的义项。</p><div class="row"><button class="quiet" :disabled="sensePage<=1" @click="sensePage--">上一页</button><span>{{sensePage}} / {{Math.max(1,Math.ceil(senseResults.length/15))}}</span><button class="quiet" :disabled="sensePage*15>=senseResults.length" @click="sensePage++">下一页</button></div></div><template v-else><div class="quality-grid"><article v-for="l in quality.levels" :key="l.level" class="quality-card"><h3>{{l.level}} · {{l.chapters}} 章</h3><p>{{l.words.toLocaleString()}} 词 · {{l.targets}} 项目标词</p><p>精确复现 {{l.verifiedReviews}} / {{l.reviews}} · 待分级 {{l.ungraded}} 项</p><p>复现间隔：相邻 {{l.gaps.adjacent}} · 2–3章 {{l.gaps.twoToThree}} · 4章以上 {{l.gaps.fourOrMore}}</p><p>平均 {{l.gaps.mean??'—'}} 章 · 听力 {{l.listeningQuestions}} 题 · {{l.flagged}} 章有待核查项</p></article></div><p class="sub">{{quality.notice}}</p><div class="row"><label>等级 <select v-model="qualityLevel"><option value="all">全部</option><option v-for="l in ['A2','B1','B2']" :key="l" :value="l">{{l}}</option></select></label><label>筛选 <select v-model="qualityFilter"><option value="issues">待核查章节</option><option value="ungraded">有待分级义项</option><option value="all">全部章节</option></select></label></div>
+<p v-if="exactLexeme" class="sub">精确定位：{{exactLexeme}} <button type="button" class="quiet" :disabled="busy" @click="loadDictionary()">清除定位</button></p><ContentStudioDictionary :rows="dictionary" :busy="busy" :draft-key="senseDraft?.lexemeKey??null" @review="beginSense"/><div class="row dictionary-pagination"><button class="quiet" :disabled="busy||dictionaryPage<=1" @click="dictionaryNavigate(-1)">上一页</button><span class="sub">{{dictionaryPage}} / {{Math.max(1,Math.ceil(dictionaryTotal/dictionaryPageSize))}} 页</span><button class="quiet" :disabled="busy||dictionaryPage*dictionaryPageSize>=dictionaryTotal" @click="dictionaryNavigate(1)">下一页</button></div></section>
+ <section v-else-if="tab==='quality'" class="panel quality-panel"><div class="section-title"><div><h2>统一内容质量审核</h2><p class="sub">集中检查各类资源，保留课程与义项详细审核流程。</p></div><button class="quiet" :disabled="busy" @click="loadQuality">重新扫描</button></div>
+ <div class="row"><button class="quiet" :disabled="busy" :class="{active:qualityView==='overview'}" @click="switchQualityView('overview')">跨模块总览</button><button class="quiet" :disabled="busy" :class="{active:qualityView==='chapters'}" @click="switchQualityView('chapters')">章节问题</button><button class="quiet" :disabled="busy" :class="{active:qualityView==='senses'}" @click="switchQualityView('senses')">义项审核队列</button></div>
+ <ContentStudioQuality v-if="qualityView==='overview'" :report="qualityOverview" :busy="busy" @open="openQualityIssue" @navigate="changeTab"/>
+ <template v-else-if="quality"><div v-if="qualityView==='senses'&&senseAudit"><p class="sub">{{senseAudit.notice}}</p><p>{{senseAudit.total}} 个待人工核对义项 · {{senseAudit.ungraded}} 个缺少完整等级来源</p><div class="row"><input v-model="senseQuery" @input="sensePage=1" placeholder="搜索词或释义"><select v-model="qualityLevel" @change="sensePage=1"><option value="all">全部等级</option><option v-for="l in ['A2','B1','B2']" :key="l" :value="l">{{l}}</option></select></div><article v-for="i in sensePageItems" :key="i.senseId" class="quality-card"><div class="section-title"><div><strong>{{i.text}} · {{i.meaning}}</strong><p class="sub">{{i.status==='ungraded'?'待分级':'已有来源待核对'}} · {{i.occurrences}} 次章节关联</p></div><button class="quiet" :disabled="busy" @click="reviewFromQueue(i)">人工审核</button></div><details><summary>语境与词表线索</summary><div v-for="c in i.contexts" :key="c.revisionId"><small>{{c.chapterId}} · {{c.level}}</small><p lang="en">{{c.excerpt}}</p></div><p v-if="!i.profiles.length" class="sub">暂无精确词头匹配；可在词典中核查。</p><p v-for="p in i.profiles" :key="p.source.id+':'+p.rowNumber" class="sub">{{p.headword}} · {{p.pos}} · {{p.cefr}} · <a :href="p.source.sourceUrl" target="_blank" rel="noopener noreferrer">{{p.source.title}} {{p.source.version}}</a>（词头参考）</p><p v-for="a in i.reviewedAlternatives" :key="a.id" class="sub">已审核候选：{{a.cefr}} · {{a.meaning}} · {{a.evidence}}（需编辑版本后采用）</p></details></article><p v-if="!senseResults.length" class="sub">暂无符合条件的义项。</p><div class="row"><button class="quiet" :disabled="sensePage<=1" @click="sensePage--">上一页</button><span>{{sensePage}} / {{Math.max(1,Math.ceil(senseResults.length/15))}}</span><button class="quiet" :disabled="sensePage*15>=senseResults.length" @click="sensePage++">下一页</button></div></div><template v-else><div class="quality-grid"><article v-for="l in quality.levels" :key="l.level" class="quality-card"><h3>{{l.level}} · {{l.chapters}} 章</h3><p>{{l.words.toLocaleString()}} 词 · {{l.targets}} 项目标词</p><p>精确复现 {{l.verifiedReviews}} / {{l.reviews}} · 待分级 {{l.ungraded}} 项</p><p>复现间隔：相邻 {{l.gaps.adjacent}} · 2–3章 {{l.gaps.twoToThree}} · 4章以上 {{l.gaps.fourOrMore}}</p><p>平均 {{l.gaps.mean??'—'}} 章 · 听力 {{l.listeningQuestions}} 题 · {{l.flagged}} 章有待核查项</p></article></div><p class="sub">{{quality.notice}}</p><div class="row"><label>等级 <select v-model="qualityLevel"><option value="all">全部</option><option v-for="l in ['A2','B1','B2']" :key="l" :value="l">{{l}}</option></select></label><label>筛选 <select v-model="qualityFilter"><option value="issues">待核查章节</option><option value="ungraded">有待分级义项</option><option value="all">全部章节</option></select></label></div>
  <article v-for="c in qualityRows" :key="c.id" class="quality-card"><div class="section-title"><div><strong>{{c.id}} · {{c.title}}</strong><p class="sub">{{c.zh}} · {{c.revisionId}}</p></div><button class="quiet" :disabled="busy" @click="editQualityChapter(c.id)">进入章节编辑</button><button v-if="c.issues.some(i=>i.kind==='review-without-prior')" class="quiet" :disabled="busy" @click="repairChapter(c)">更正复现标签并发布</button></div><p>{{c.words}} 词 · 近似平均句长 {{c.averageSentenceWords}} 词 · 最长 {{c.longestSentenceWords}} 词 · 复现 {{c.verifiedReviews}} / {{c.reviews}} · 待分级 {{c.ungraded}} · 听力 {{c.listeningQuestions}} 题</p><p v-for="(issue,i) in c.issues" :key="i" class="sub"><strong>{{qualityLabels[issue.kind]||issue.kind}}</strong>：{{issue.detail}}</p><p v-if="!c.issues.length" class="sub">本次结构扫描未发现异常；仍需人工审核。</p></article><p v-if="!qualityRows.length" class="sub">暂无符合筛选条件的章节。</p></template></template><p v-else class="sub">{{busy?'正在扫描课程…':'尚未读取质检报告。'}}</p></section>
- <section v-else-if="tab==='assets'" class="panel"><h2>素材库</h2><p class="sub">已注册的内置 SVG 场景。GIF、图片与短视频文件放入 apps/web/public/media/story/，再从章节编辑器填写路径；媒体引用随章节版本保存。</p><div class="asset-grid"><div v-for="a in catalog?.assets||[]" :key="a.key"><StoryIllustration :art="a.locator" :caption="a.key"/><p class="sub">{{a.key}} · {{a.kind}}</p></div></div></section>
+ <ContentStudioMedia v-else-if="tab==='assets'" :catalog="mediaCatalog" :busy="busy" @refresh="loadMedia" @open-revision="openLifecycleRevision"/>
  <section v-else-if="tab==='import'" class="panel"><h2>导入内容包</h2><p class="sub">可导入新章节或批量更新现有章节。输入 format: 1 的内容 JSON，校验后只保存草稿。</p><label class="file">选择 JSON 文件<input type="file" accept=".json,application/json" @change="readImport"></label><textarea v-model="importText" rows="15" placeholder="粘贴 JSON 内容包" aria-label="JSON 内容包"></textarea><div class="row"><button class="quiet" :disabled="busy||!importText.trim()" @click="validateImport">校验 JSON</button><button :disabled="busy||!importText.trim()" @click="saveImport">保存为草稿</button></div></section>
  </template>
 </main>
@@ -262,7 +371,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
 .cms{align-self:flex-start;min-width:0}.cms-tabs{margin:12px 0;flex-wrap:wrap}.cms .active{background:#5268d8;color:#fff}.cms-layout{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:15px;align-items:start}.chapter-list{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}.chapter-item{width:100%;display:grid;gap:4px;text-align:left;color:#26354a;background:transparent;border-bottom:1px solid #e5e8ef;border-radius:4px;white-space:normal;padding:12px 5px}.chapter-item.selected{background:#eef0ff;color:#4056bd}.chapter-item small{font-weight:400;font-size:11px}.cms .personalize{display:flex!important;align-items:center;gap:8px}.cms input[type=checkbox]{width:auto;flex:none}.dictionary-filters select{max-width:190px;flex:1}.sense-editor{background:#f5f6fa;padding:14px;border-radius:8px}.profile-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.profile-summary>div,.profile-rows{background:#f5f6f9;border-radius:6px;padding:8px}.profile-rows p{margin:4px 0}.rewrite-table{width:100%;border-collapse:collapse;font-size:13px}.rewrite-table td,.rewrite-table th{padding:7px;text-align:left;border-bottom:1px solid #e5e8ef}.rewrite-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:14px;line-height:1.7}.rewrite-columns>div{min-width:0;overflow-wrap:anywhere}.cms-editor{min-width:0}@media(max-width:650px){.rewrite-columns{grid-template-columns:1fr}}.editor-fields{min-width:0;border:0;padding:0;margin:0}.editor-fields:disabled{opacity:.75}.cms .panel{margin-bottom:12px}.cms label:not(.file){display:grid;gap:5px;margin:8px 0;font-size:13px}.cms input:not([type=radio]),.cms textarea,.cms select{min-width:0;width:100%;box-sizing:border-box}.cms textarea{resize:vertical}.cms .row{flex-wrap:wrap}.cms .row>input{flex:1;min-width:120px}.cms .row>label{min-width:110px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.edit-block{border-top:1px solid #e5e8ef;padding:12px 0}.option-field{display:flex;align-items:center;gap:10px;margin:8px 0}.option-field input[type=radio]{width:18px;flex:none}.asset-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.sense{margin:8px 0;padding:8px;border-radius:6px;background:#f5f6f9}.preview p[lang=en]{font-family:Georgia,serif;font-size:19px;line-height:1.85}.cms .section-title{flex-wrap:wrap;gap:8px}@media(max-width:950px){.cms-layout{grid-template-columns:1fr}.chapter-list{position:static;max-height:320px}.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:500px){.fields,.asset-grid{grid-template-columns:1fr}.cms-metrics{gap:5px}.cms-metrics .panel{padding:10px}.cms-metrics small{font-size:10px}}
 .quality-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.quality-card{border:1px solid #99999940;border-radius:10px;padding:12px;margin:10px 0}.quality-card p{font-size:13px;line-height:1.6;margin:6px 0}.quality-card h3{margin:4px 0}
 
-.studio-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.studio-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.studio-header h1{font-size:25px;margin:0}.studio-header .sub{margin:5px 0 0}.cms :deep(.section-title h2){font-size:16px}.cms :deep(.section-title>div){min-width:0}.cms :deep(.panel){min-width:0}.cms :deep(.section-title button){font-size:13px;padding:8px 12px}.cms :deep(input[type=checkbox]){width:auto;min-width:0;flex:none}.cms :deep(button:focus-visible){outline:2px solid #8593ef;outline-offset:2px}
 .studio-draft-note{font-size:13px;padding:8px 12px;border:1px solid #e5e8ef;border-radius:8px}.studio-draft-note button{margin-left:6px}.studio-chapter-filters{display:grid;gap:6px;margin-top:6px}.ai-author>summary{cursor:pointer;font-weight:600}.ai-author[open]>summary{margin-bottom:10px}
 
 </style>

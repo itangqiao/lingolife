@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { decodeRevision, revisionInclude } from './story-store';
-import { isPublishedLevel } from './story-seasons';
+import { inspectRepair, publishInspectedRepair } from './studio-repair-batch';
 import { storyText } from './story-content';
 import { matchVocabulary } from './recurrence';
 
@@ -28,16 +28,10 @@ export async function repairReviewLabels(db:PrismaClient,raw:unknown){
  if(typeof x.chapterId!=='string'||typeof x.revisionId!=='string'||x.confirmed!==true)throw new BadRequestException('请明确确认修正当前发布版本');
  const chapterId=x.chapterId,revisionId=x.revisionId;
  try{return await db.$transaction(async tx=>{
-  const identity=await tx.storyChapter.findUnique({where:{id:chapterId},include:{revisions:{orderBy:{version:'desc'},take:1,include:revisionInclude}}});
-  const r=identity?.revisions[0];if(!identity||!isPublishedLevel(identity.level)||!r)throw new BadRequestException('章节不存在');
-  if(r.id!==revisionId||!r.publishedAt)throw new ConflictException('当前存在更新版本或未发布草稿，请先处理');
-  const earlier=await tx.storyRevisionTarget.findMany({where:{revision:{publishedAt:{not:null},chapter:{level:identity.level,chapterIndex:{lt:identity.chapterIndex}}}},select:{senseId:true}});
-  const seen=new Set(earlier.map(t=>t.senseId));
-  const changed=r.targets.filter(t=>t.kind==='review'&&!seen.has(t.senseId));
-  if(!changed.length)return {chapterId,revisionId,changed:[],action:'unchanged'};
-  const version=r.version+1,id=chapterId+':v'+version;
-  await tx.storyRevision.create({data:{id,chapterId,version,title:r.title,zh:r.zh,topic:r.topic,words:r.words,payload:r.payload as Prisma.InputJsonValue,publishedAt:new Date()}});
-  await tx.storyRevisionTarget.createMany({data:r.targets.map(t=>({revisionId:id,position:t.position,senseId:t.senseId,surface:t.surface,kind:t.kind==='review'&&!seen.has(t.senseId)?'new':t.kind}))});
-  return {chapterId,revisionId:id,changed:changed.map(t=>({text:t.surface,meaning:t.sense.meaning,senseId:t.senseId})),action:'published'};
+  const inspection=await inspectRepair(tx,{chapterId,revisionId});
+  if(inspection.row.reason==='章节不存在')throw new BadRequestException('章节不存在');
+  if(!inspection.revision)throw new ConflictException('当前存在更新版本或未发布草稿，请先处理');
+  if(!inspection.row.changes.length)return {chapterId,revisionId,changed:[],action:'unchanged'};
+  return publishInspectedRepair(tx,inspection);
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('章节已更新，请刷新');throw e}
 }
