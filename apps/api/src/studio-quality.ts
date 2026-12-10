@@ -28,6 +28,13 @@ const fieldNames={part:'词性',meaning:'释义',phonetic:'音标',example:'例�
 export function wordIssues(word:Record<keyof typeof fieldNames,string>){
  return (Object.keys(fieldNames) as (keyof typeof fieldNames)[]).filter(k=>blank(word[k])).map(k=>issue('missing-'+k,'缺少'+fieldNames[k],k==='meaning'||k==='part'?'P2':'P3'));
 }
+
+const normalizedQualityField=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
+export function duplicateQualityIds<T extends {id:string}>(rows:readonly T[],fields:(row:T)=>readonly string[]){
+ const groups=new Map<string,string[]>();
+ for(const row of rows){const parts=fields(row).map(normalizedQualityField);if(parts.some(p=>!p))continue;const key=JSON.stringify(parts);const ids=groups.get(key)??[];ids.push(row.id);groups.set(key,ids)}
+ return new Set([...groups.values()].filter(ids=>ids.length>1).flat());
+}
 export function senseIssues(sense:{part:string;meaning:string;example:string;word:{text:string}}){
  const out:Issue[]=[];
  if(blank(sense.part)||blank(sense.meaning))out.push(issue('sense-fields','缺少词性或释义','P2'));
@@ -60,15 +67,17 @@ export async function studioQuality(db:PrismaClient){
   },
   senses:async()=>{
    const list=await db.wordSense.findMany({where:{archivedAt:null},orderBy:{id:'asc'},take:limit+1,select:{id:true,part:true,meaning:true,example:true,word:{select:{id:true,text:true}}}});
-   return {checked:checked(list.length),limited:list.length>limit,scope:'未归档个人义项；字段、释义拆分线索及主例句填空条件。',rows:list.slice(0,limit).map(s=>({id:s.id,title:s.word.text+' · '+s.meaning.slice(0,120),level:null,issues:senseIssues(s),target:wordTarget(s.word)}))};
+   const sampled=list.slice(0,limit),duplicates=duplicateQualityIds(sampled,s=>[s.word.id,s.part,s.meaning]);
+   return {checked:checked(list.length),limited:list.length>limit,scope:'未归档个人义项；字段、释义拆分、主例句条件及扫描范围内同词同词性同释义重复线索。',rows:sampled.map(s=>({id:s.id,title:s.word.text+' · '+s.meaning.slice(0,120),level:null,issues:[...senseIssues(s),...(duplicates.has(s.id)?[issue('duplicate-sense','同一词条存在规范化后相同的词性和释义，人工核对学习记录','P2')]:[])],target:wordTarget(s.word)}))};
   },
   examples:async()=>{
    const list=await db.wordSenseExample.findMany({where:{archivedAt:null,sense:{archivedAt:null}},orderBy:{id:'asc'},take:limit+1,select:{id:true,text:true,senseFingerprint:true,sourceKind:true,sense:{select:{fingerprint:true,word:{select:{id:true,text:true}}}}}});
    return {checked:checked(list.length),limited:list.length>limit,scope:'未归档辅助例句；空内容、语境指纹及出处类型。旧指纹保留历史语境。',rows:list.slice(0,limit).map(e=>({id:e.id,title:e.sense.word.text+' · '+e.text.slice(0,120),level:null,issues:[...(blank(e.text)?[issue('empty-example','例句内容为空','P1')]:[]),...(e.senseFingerprint!==e.sense.fingerprint?[issue('historical-context','旧义项语境，核对是否需要新例句','P2')]:[]),...(blank(e.sourceKind)?[issue('source-kind','出处类型缺失','P2')]:[])],target:wordTarget(e.sense.word)}))};
   },
   collocations:async()=>{
-   const list=await db.wordSenseCollocation.findMany({where:{archivedAt:null,sense:{archivedAt:null}},orderBy:{id:'asc'},take:limit+1,select:{id:true,phrase:true,meaning:true,senseFingerprint:true,sourceExample:{select:{archivedAt:true}},sense:{select:{fingerprint:true,word:{select:{id:true,text:true}}}}}});
-   return {checked:checked(list.length),limited:list.length>limit,scope:'未归档搭配；字段、语境指纹和来源例句状态。',rows:list.slice(0,limit).map(c=>({id:c.id,title:c.phrase,level:null,issues:[...(blank(c.phrase)||blank(c.meaning)?[issue('collocation-fields','搭配或释义为空','P2')]:[]),...(c.senseFingerprint!==c.sense.fingerprint?[issue('historical-context','旧义项搭配，核对当前语境','P2')]:[]),...(c.sourceExample?.archivedAt?[issue('archived-source','来源例句已归档，保留历史并人工核对','P2')]:[])],target:wordTarget(c.sense.word)}))};
+   const list=await db.wordSenseCollocation.findMany({where:{archivedAt:null,sense:{archivedAt:null}},orderBy:{id:'asc'},take:limit+1,select:{id:true,phrase:true,meaning:true,senseFingerprint:true,sourceExample:{select:{archivedAt:true}},sense:{select:{id:true,fingerprint:true,word:{select:{id:true,text:true}}}}}});
+   const sampled=list.slice(0,limit),duplicates=duplicateQualityIds(sampled,c=>[c.sense.id,c.senseFingerprint,c.phrase,c.meaning]);
+   return {checked:checked(list.length),limited:list.length>limit,scope:'未归档搭配；字段、语境指纹、来源例句状态及扫描范围内同义项同语境重复线索。',rows:sampled.map(c=>({id:c.id,title:c.phrase,level:null,issues:[...(duplicates.has(c.id)?[issue('duplicate-collocation','同义项同语境存在相同搭配与释义，人工核对来源','P2')]:[]),...(blank(c.phrase)||blank(c.meaning)?[issue('collocation-fields','搭配或释义为空','P2')]:[]),...(c.senseFingerprint!==c.sense.fingerprint?[issue('historical-context','旧义项搭配，核对当前语境','P2')]:[]),...(c.sourceExample?.archivedAt?[issue('archived-source','来源例句已归档，保留历史并人工核对','P2')]:[])],target:wordTarget(c.sense.word)}))};
   },
   cefr:async()=>{
    const report=await db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000});
