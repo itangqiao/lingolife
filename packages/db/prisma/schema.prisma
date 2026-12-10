@@ -1664,3 +1664,13 @@ model JointLearningPlanArchive {
   until String
   snapshot Json
 }
+
+// Append-only strategy adjustment markers; actual outcomes are read from learning history.
+model StrategyObservation {
+  id String @id @default(cuid())
+  date String
+  label String
+  createdAt DateTime @default(now())
+  @@unique([date,label])
+  @@index([date,createdAt,id])
+}

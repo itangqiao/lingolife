@@ -25,6 +25,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
+import {readStrategyObservations,saveStrategyObservation} from './strategy-observation';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
 import { readDailyBreadthSchedule } from './breadth-schedule';
@@ -563,6 +564,17 @@ async function verify(){
    assert.equal((await readStoredJointPlanProgress(db,later.toISOString(),later)).closed,false);
    await assert.rejects(()=>readStoredJointPlanProgress(db,new Date(jt.getTime()-71*86400000).toISOString(),later),/服务器未保留/);
   }finally{await db.jointLearningPlanArchive.deleteMany();await db.jointLearningPlanStore.deleteMany({where:{id:1}})}
+  const strategyNow=new Date('2026-12-10T04:00:00Z'),strategyInput={date:'2026-12-10',label:'CI '+randomUUID()};
+  const observationBefore=await readStrategyObservations(db);
+  const strategyIds:string[]=[];
+  try{
+   const a=await saveStrategyObservation(db,strategyInput,strategyNow);strategyIds.push(a.id);
+   const replay=await saveStrategyObservation(db,strategyInput,strategyNow);assert.equal(replay.id,a.id);
+   const b=await saveStrategyObservation(db,{...strategyInput,label:strategyInput.label+' second'},strategyNow);strategyIds.push(b.id);
+   const report=await readStrategyObservations(db);assert.equal(report.total,observationBefore.total+2);
+   assert.ok(report.items.some(x=>x.id===a.id));assert.ok(report.items.some(x=>x.id===b.id));
+   await assert.rejects(()=>saveStrategyObservation(db,{...strategyInput,date:'2026-12-11'},strategyNow),/无效策略调整/);
+  }finally{await db.strategyObservation.deleteMany({where:{id:{in:strategyIds}}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.
   // This runs last on the explicitly isolated CI database.
