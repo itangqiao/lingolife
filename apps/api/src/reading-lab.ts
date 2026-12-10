@@ -53,6 +53,9 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
   }catch{return []}
  });
  const pace=readingPace(paceSamples,now);
+ // For targeted practice, check all starts, including unfinished attempts and equivalent bodies.
+ const started=targets.length?await db.readingLabSession.findMany({distinct:['passageId'],select:{passageId:true}}):[];
+ const seen=targets.length?seenAssessmentBodies(assessmentPassages(),started.map(s=>s.passageId)):null;
  const candidates:PortfolioCandidate[]=[];
  // Portfolio scope is independent of the catalog level; collect every eligible passage.
  const rows=readingPassages.map(p=>{
@@ -61,7 +64,7 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
   const score=(previous?previous.correct!==null&&previous.total&&previous.correct/previous.total<0.8?5:-15:15)-distance/3+Math.min(5,coverage.unknown.filter(t=>t.state==='new').length)+(p.id.includes(':long-')?4:0);
   const hits=targets.length?targetHits(p.paragraphs,targets):[];
   if((!targets.length||hits.length)&&fullCoverage.tokens<=4000&&fullCoverage.withFormsPercent>=90)candidates.push({id:p.id,title:p.title,level:p.level,kind:'lab',tokens:fullCoverage.tokens,coverage:fullCoverage.withFormsPercent,ready:fullCoverage.unknown.filter(w=>w.state==='new').map(w=>w.token),targets:hits.map(h=>h.term)});
-  return {id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,coverage,value:corpusValue(fullCoverage,hits),targetHits:hits,questions:p.questions.length,previous:previous?{correct:previous.correct,total:previous.total}:null,score};
+  return {id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,coverage,value:corpusValue(fullCoverage,hits),targetHits:hits,unopened:seen===null?null:assessmentAvailable({id:p.id,body:passageText(p)},seen),questions:p.questions.length,previous:previous?{correct:previous.correct,total:previous.total}:null,score};
  }).filter(p=>level==='all'||p.level===level).sort((a,b)=>b.score-a.score||b.coverage.tokens-a.coverage.tokens||a.id.localeCompare(b.id));
  const [diagnostics,corpus]=await Promise.all([level==='all'&&!targets.length?readCatalogDiagnostics(db,lex):Promise.resolve(null),targets.length?readPersonalCorpus(db,targets,lex,c=>candidates.push(c)):Promise.resolve(null)]);
  return {level,items:rows,diagnostics,targets,corpus,portfolios:readingPortfolios(candidates),timePlanning:{pace,plans:timedPortfolios(candidates,pace)},notice:'推荐优先考虑个人词形覆盖约 95%、待学词复现与最近理解题证据。未登记词保留未知；95% 为本项目选材启发式，并非保证理解的阈值。'};
