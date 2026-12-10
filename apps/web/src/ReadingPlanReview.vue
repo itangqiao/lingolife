@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed} from 'vue';
+import ReadingPlanRetention from './ReadingPlanRetention.vue';
 import {reviewReadingPlan,type ReviewInput} from './reading-plan-review';
 const props=defineProps<{input:ReviewInput}>();
 const r=computed(()=>reviewReadingPlan(props.input));
@@ -32,6 +33,8 @@ const duration=(s:number|null)=>s===null?'—':Math.floor(s/60)+'分'+s%60+'秒'
   </template>
   <p v-else class="sub">旧归档未保存此类证据，无法回填当时的学习收益。</p>
  </details>
+ <ReadingPlanRetention v-if="input.archivedAt" :plan-id="input.queue.id" :available="!!input.retentionAvailable"/>
+ <p v-else class="sub">归档后可跟踪确认认识词条的7／14／30天回忆表现。</p>
  <p class="sub">仅统计计划期间每份材料选中的一次完成证据，历史归档保持原快照。计时范围因来源而异，重复阅读、未完成训练及查词答题等完整投入仍可能缺失。</p>
 </div>
 </template>

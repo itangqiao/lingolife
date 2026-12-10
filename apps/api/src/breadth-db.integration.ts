@@ -20,6 +20,7 @@ import { readWordProfile } from './word-profile';
 import {readPersonalCorpus} from './personal-corpus';
 import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
+import {readReadingPlanRetention} from './reading-plan-retention';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -69,6 +70,15 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  await assert.rejects(()=>saveReadingPlan(db,{queue:replacement,legacy:false,expected:null}),/其他设备更新/);
  await saveReadingPlan(db,{queue:replacement,legacy:false,expected:{id:oldPlan.id,revision:0}});
  const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');assert.equal(history.history[0].evidence[0]?.tokens,ordinary.tokenCount);assert.equal(history.history[0].evidence[0]?.lookupForms,1);assert.equal(history.history[0].vocabulary?.expressed,1);
+ assert.equal(history.history[0].retentionAvailable,true);
+ const seven=new Date(eventAt.getTime()+7*86400000),eight=new Date(eventAt.getTime()+8*86400000);
+ const lateIds=[randomUUID(),randomUUID()];
+ await db.practiceAttempt.createMany({data:[{id:lateIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:seven},{id:lateIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(seven.getTime()+1)}]});
+ try{
+  const retention=await readReadingPlanRetention(db,oldPlan.id,eight);
+  assert.ok(retention.available);assert.equal(retention.cohort,1);assert.equal(retention.rows[0].tested,1);assert.equal(retention.rows[0].rate,0);assert.equal(retention.rows[1].notDue,1);
+  assert.equal((await readReadingPlans(db)).history[0].vocabulary?.expressed,1);
+ }finally{await db.practiceAttempt.deleteMany({where:{id:{in:lateIds}}})}
  await reportReadingPlan(db,replacement.id,{revision:0,kind:'document',id:'ci-queue-doc',done:true});
  await assert.rejects(()=>archiveReadingPlan(db,replacement.id,{revision:0}),/其他设备更新/);
  await archiveReadingPlan(db,replacement.id,{revision:1});

@@ -27,3 +27,9 @@ test('require strict observed lookup → promotion → recall → expression bef
 test('absence of linked evidence is an explicit zero within checked scope',()=>{
  const r=summarizePlanVocabulary({total:1,checked:1,sessions:1},[],[],[],[],at(20));assert.equal(r.linked,0);assert.equal(r.promoted,0);assert.deepEqual(r.items,[]);
 });
+
+test('archive cohort includes promotions beyond the 20-row preview',()=>{
+ const links=Array.from({length:30},(_,i)=>({wordId:'w'+i,text:'w'+i,at:at(1)}));
+ const r=summarizePlanVocabulary({total:30,checked:30,sessions:1},links,links.map(w=>({wordId:w.wordId,at:at(2)})),[],[],at(20));
+ assert.equal(r.cohort.length,30);assert.equal(r.items.length,20);
+});

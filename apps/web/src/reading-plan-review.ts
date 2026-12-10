@@ -1,6 +1,6 @@
 import {queueStatus,type Queue,type QueueEvidence} from './reading-queue.ts';
 export type VocabularyProgress={total:number;checked:number;sessions:number;linked:number;promoted:number;recalled:number;expressed:number;items:{id:string;text:string;lookupAt:string;promotionAt:string;recallAt:string|null;outputAt:string|null}[]};
-export type ReviewInput={queue:Queue;evidence:readonly QueueEvidence[];asOf:string;vocabulary?:VocabularyProgress|null};
+export type ReviewInput={queue:Queue;evidence:readonly QueueEvidence[];asOf:string;vocabulary?:VocabularyProgress|null;archivedAt?:string|null;retentionAvailable?:boolean};
 const positive=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>0;
 const count=(n:unknown):n is number=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0;
 const pct=(n:number,d:number)=>d>0?Math.round(n*1000/d)/10:null;
