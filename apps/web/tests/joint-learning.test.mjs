@@ -35,3 +35,22 @@ test('measured review pace reduces batch size without cutting sprint allocation'
  assert.equal(p.sprintMinutes,5);assert.equal(p.ids.length,3);assert.equal(p.estimatedReviewMinutes,4.5);
  assert.equal(planJointLearning(10,true,{reinforcement:risk,regular},20,NaN).ids.length,10);
 });
+
+test('reallocate unused time without reducing baseline targets or feasible reviews',()=>{
+ const targets={5:10,10:20,20:40,30:60};
+ const full=planJointLearning(30,true,{reinforcement:[],regular:[]},10,30,{sprintTargets:targets});
+ assert.equal(full.sprintMinutes,30);assert.equal(full.ids.length,0);assert.equal(full.allocation,'sprint');
+ const mixed=planJointLearning(30,true,{reinforcement:risk,regular},10,30,{sprintTargets:targets,mode:'steady'});
+ assert.equal(mixed.sprintMinutes,20);assert.equal(mixed.ids.length,10);
+ const capped=planJointLearning(20,true,{reinforcement:risk,regular},10,90,{sprintTargets:{5:5,10:5,20:5},mode:'focus'});
+ assert.equal(capped.sprintMinutes,5);assert.equal(capped.ids.length,10);assert.equal(capped.reinforcement,7);
+ assert.ok(capped.estimatedReviewMinutes+capped.sprintMinutes<=capped.total);
+ const empty=planJointLearning(10,true,{reinforcement:[],regular:['a']},10,30,{sprintTargets:{}});
+ assert.equal(empty.sprintMinutes,0);assert.deepEqual(empty.ids,['a']);
+});
+test('focus keeps the new-word reservation and respects daily review capacity',()=>{
+ const p=planJointLearning(20,true,{reinforcement:risk,regular},3,30,{sprintTargets:{5:5,10:20,20:40},mode:'focus'});
+ assert.equal(p.sprintMinutes,10);assert.equal(p.ids.length,3);assert.equal(p.reinforcement,2);assert.equal(p.focus,true);
+ const exhausted=planJointLearning(30,true,{reinforcement:risk,regular},0,30,{sprintTargets:{5:5,10:20,20:40,30:60},mode:'focus'});
+ assert.equal(exhausted.sprintMinutes,30);assert.equal(exhausted.ids.length,0);
+});

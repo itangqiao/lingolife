@@ -25,3 +25,7 @@ test('bounded archive retention, strict expected revision and explicit import',(
  assert.throws(()=>parseJointMutation({mode:'save',plan:plan(1)}));
  assert.throws(()=>parseJointMutation({mode:'import',expectedRevision:1,store:s}));
 });
+
+test('accept a full thirty-minute sprint without review and reject over-allocation',()=>{
+ const full={...plan(1),total:30,sprintMinutes:30,ids:[],reinforcement:0};assert.deepEqual(parseJointStore(full,at(5)).current,full);assert.throws(()=>parseJointStore({...full,ids:['a']},at(5)));
+});

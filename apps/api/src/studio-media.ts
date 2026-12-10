@@ -1,4 +1,4 @@
-import {parseReadingIllustrations} from './studio-reading-illustrations';
+import {safeIllustrationPath,parseReadingIllustrations} from './studio-reading-illustrations';
 import {readdir,lstat} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {isValidStoryMediaPath,isValidStorySceneMedia} from './story-content';
@@ -88,4 +88,13 @@ export function buildMediaCatalog(assets:Asset[],seasons:Season[],revisions:Revi
  }
  const items=[...rows.values()].sort((a,b)=>a.locator.localeCompare(b.locator)||a.id.localeCompare(b.id));
  return {items,scanComplete:scan.complete,referenceComplete:revisionComplete&&readingComplete&&unreadable===0,revisionCount:revisions.length,readingCount:readings.length,unreadable,notice:scan.notice};
+}
+
+export function parseReadingMediaCheck(raw:unknown):string[]{
+ const paths=object(raw)?raw.paths:null;
+ if(!Array.isArray(paths)||paths.length>64||!paths.every(safeIllustrationPath))throw Error('素材路径无效或超过64项');
+ return [...new Set<string>(paths)];
+}
+export async function checkReadingMediaFiles(paths:readonly string[],root?:string){
+ return {items:await Promise.all(paths.map(async path=>({path,ok:await verifyStoryMediaFile(path,'image',root)})))};
 }

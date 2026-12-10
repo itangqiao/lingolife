@@ -7,7 +7,7 @@ import {resumeJointReview,sameSnapshotRaw} from './joint-resume';
 import {decodeJointPlanStore,type JointPlanStore,type ArchivedJointPlan} from './joint-history';
 import JointPlanHistory from './JointPlanHistory.vue';
 import LearningTrend from './LearningTrend.vue';
-import {planJointLearning,type JointReview} from './joint-learning';
+import {planJointLearning,type JointReview,type JointAllocationOptions} from './joint-learning';
 import {readReviewTiming,reviewPace,selectReviewPace,type ReviewPace} from './review-timing';
 import {REVIEW_GOAL_KEY,reviewGoals,decodeReviewGoal,effectiveReviewBudget,type ReviewGoal} from './review-goal';
 import {useRouter} from 'vue-router';
@@ -30,7 +30,8 @@ function changeGoal(e:Event){
 function goalStorage(e:StorageEvent){if(e.key===null||e.key===REVIEW_GOAL_KEY)readGoal()}
 const budget=computed(()=>data.value?.reviewBudget?effectiveReviewBudget(data.value.reviewBudget,reviewGoal.value):null);
 function refreshPace(){try{localPace.value=reviewPace(readReviewTiming(localStorage),Date.now());timingUnavailable.value=false}catch{localPace.value=reviewPace([],Date.now());timingUnavailable.value=true}}
-const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,budget.value?.left??0,pace.value.seconds):null);
+function allocationOptions(latest:Summary):JointAllocationOptions{return {sprintTargets:props.sprintTargets,mode:latest.reviewBudget?.policy?.mode}}
+const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&data.value.reviewBudget?planJointLearning(props.minutes,!!props.reserveSprint,data.value.jointReview,budget.value?.left??0,pace.value.seconds,allocationOptions(data.value)):null);
 const jointObservationCount=computed(()=>{const ids=new Set(data.value?.observationCandidates?.map(w=>w.id)??[]);return joint.value?.ids.filter(id=>ids.has(id)).length??0});
 const snapshot=ref<JointSnapshot|null>(null),progress=ref<JointProgress|null>(null),progressBusy=ref(false),progressError=ref('');
 const observed=ref<ReturnType<typeof summarizeJointProgress>|null>(null);
@@ -101,7 +102,7 @@ async function savePlan(){
  const token=++planEpoch;planBusy.value=true;progressError.value='';
  try{
   const latest=await load();if(token!==planEpoch||!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined||!snapshotUnchanged(raw))return;
-  const next=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,selectReviewPace(latest.reviewPace,localPace.value).seconds);
+  const next=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,selectReviewPace(latest.reviewPace,localPace.value).seconds,allocationOptions(latest));
   const plan=decodeJointSnapshot(JSON.stringify({version:1,since:latest.asOf,total:next.total,sprintMinutes:next.sprintMinutes,sprintTarget:next.sprintMinutes?props.sprintTargets?.[next.sprintMinutes]??0:0,ids:next.ids,reinforcement:next.reinforcement,secondsPerWord:next.secondsPerWord}));
   if(!plan)throw Error('暂无计划');
   const saved=await serverPlan({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'save',expectedRevision,plan})});
@@ -152,7 +153,7 @@ async function load(){
 async function startJoint(){
  if(props.blocked||loading.value||progressBusy.value||resuming.value||props.minutes===undefined)return;
  const latest=await load();if(!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined)return;
- const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,selectReviewPace(latest.reviewPace,localPace.value).seconds);
+ const plan=planJointLearning(props.minutes,!!props.reserveSprint,latest.jointReview,effectiveReviewBudget(latest.reviewBudget,reviewGoal.value).left,selectReviewPace(latest.reviewPace,localPace.value).seconds,allocationOptions(latest));
  if(plan.ids.length)await router.push({name:'practice',query:{reviewWords:plan.ids}});
 }
 async function start(){
@@ -204,6 +205,7 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
    </section>
    <section v-if="joint" class="joint-plan">
     <strong>本次联合任务 · {{joint.total}} 分钟</strong>
+    <p v-if="joint.allocation!=='baseline'||joint.focus" class="sub">{{joint.allocation==='sprint'?'将剩余时间用于更多速览目标，保留原可完成的复习词数。':joint.allocation==='review'?'较短速览时间已可满足原目标，余量用于复习或阅读。':joint.allocation==='inventory'?'当前时长暂无可执行速览目标，保留复习安排。':'保持新词预留时间。'}}<template v-if="joint.focus"> 近期自评回忆偏低，专项补强优先占约三分之二复习容量（不足时由普通词补齐）。</template></p>
     <p v-if="jointObservationCount" class="sub">含 {{jointObservationCount}} 个即将失去延迟回忆观察机会的到期词，优先填补开放窗口；与常规复习共享原有配额。</p>
     <p class="sub">新词速览预留 {{joint.sprintMinutes}} 分钟；复习可用 {{joint.reviewMinutes}} 分钟。补强 {{joint.reinforcement}} 词、常规到期 {{joint.regular}} 词，合计 {{joint.ids.length}} 个不同的已认识词，按{{joint.secondsPerWord}}秒/词{{pace.source==='server'?'（跨设备实测与缓冲）':pace.source==='local'?'（本机实测与缓冲）':'（初始试学估计）'}}约 {{joint.estimatedReviewMinutes.toFixed(1)}} 分钟。</p>
     <div class="row"><RouterLink v-if="joint.sprintMinutes&&!blocked" :to="{name:'sprint',query:{minutes:String(joint.sprintMinutes)},hash:'#breadth-time'}">进入预留速览 →</RouterLink><button v-if="joint.ids.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming" @click="startJoint">开始联合复习 {{joint.ids.length}} 词</button></div>

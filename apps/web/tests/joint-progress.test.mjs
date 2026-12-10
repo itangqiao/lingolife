@@ -25,3 +25,7 @@ test('server timing takes precedence and remains visible without local samples',
  assert.equal(r.totalMilliseconds,30000);assert.equal(r.reviewTime.timed,1);assert.equal(r.sprintTime.timed,1);
  assert.equal(summarizeJointProgress(plan,data,[],[]).totalMilliseconds,30000);
 });
+
+test('accept a full 30-minute sprint with no review target',()=>{
+ const full={...plan,total:30,sprintMinutes:30,ids:[],reinforcement:0};assert.deepEqual(decodeJointSnapshot(JSON.stringify(full)),full);assert.throws(()=>decodeJointSnapshot(JSON.stringify({...full,ids:['a']})));
+});

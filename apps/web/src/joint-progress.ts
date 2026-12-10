@@ -8,7 +8,7 @@ const count=(v:unknown,max:number):v is number=>typeof v==='number'&&Number.isSa
 export function decodeJointSnapshot(raw:string|null):JointSnapshot|null{
  if(raw===null)return null;
  const p=JSON.parse(raw);
- if(!p||p.version!==1||!validTime(p.since)||![5,10,20,30].includes(p.total)||![0,5,10,20].includes(p.sprintMinutes)||p.sprintMinutes>p.total||!count(p.sprintTarget,100)||(!p.sprintMinutes&&p.sprintTarget!==0)||!Array.isArray(p.ids)||p.ids.length>10||p.ids.some((id:unknown)=>typeof id!=='string'||!id.trim()||id.length>200)||new Set(p.ids).size!==p.ids.length||!count(p.reinforcement,p.ids.length)||typeof p.secondsPerWord!=='number'||!Number.isFinite(p.secondsPerWord)||p.secondsPerWord<10||p.secondsPerWord>4320||p.ids.length*p.secondsPerWord>(p.total-p.sprintMinutes)*60||(!p.sprintTarget&&!p.ids.length))throw Error('本机联合计划格式无效');
+ if(!p||p.version!==1||!validTime(p.since)||![5,10,20,30].includes(p.total)||![0,5,10,20,30].includes(p.sprintMinutes)||p.sprintMinutes>p.total||!count(p.sprintTarget,100)||(!p.sprintMinutes&&p.sprintTarget!==0)||!Array.isArray(p.ids)||p.ids.length>10||p.ids.some((id:unknown)=>typeof id!=='string'||!id.trim()||id.length>200)||new Set(p.ids).size!==p.ids.length||!count(p.reinforcement,p.ids.length)||typeof p.secondsPerWord!=='number'||!Number.isFinite(p.secondsPerWord)||p.secondsPerWord<10||p.secondsPerWord>4320||p.ids.length*p.secondsPerWord>(p.total-p.sprintMinutes)*60||(!p.sprintTarget&&!p.ids.length))throw Error('本机联合计划格式无效');
  return p;
 }
 export function summarizeJointProgress(plan:JointSnapshot,data:JointProgress,reviewSamples:readonly Sample[],breadthSamples:readonly Sample[]){

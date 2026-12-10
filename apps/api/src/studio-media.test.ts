@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildMediaCatalog,safeMediaPath,mediaKind,scanStoryMedia,verifyStoryMediaFile} from './studio-media';
+import {buildMediaCatalog,safeMediaPath,mediaKind,scanStoryMedia,verifyStoryMediaFile,parseReadingMediaCheck,checkReadingMediaFiles} from './studio-media';
 import {mkdtemp,mkdir,writeFile,symlink,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -49,4 +49,13 @@ test('catalog includes published reading illustrations and conservatively marks 
  assert.equal(result.readingCount,1);assert.equal(result.items[0].references[0].documentId,'d1');assert.equal(result.items[0].references[0].paragraph,1);assert.equal(result.referenceComplete,true);
  assert.equal(buildMediaCatalog([],[],[],scan,true,[reading],false).referenceComplete,false);
  assert.equal(buildMediaCatalog([],[],[],scan,true,[{...reading,candidate:{paragraphs:[],illustrations:[{}]}}]).referenceComplete,false);
+});
+
+test('reading media check validates bounded static image paths before IO',()=>{
+ const path='/media/story/a.webp';assert.deepEqual(parseReadingMediaCheck({paths:[path,path]}),[path]);assert.deepEqual(parseReadingMediaCheck({paths:[]}),[]);
+ for(const raw of [null,{}, {paths:[1]}, {paths:['/media/story/a.gif']},{paths:['/media/story/../a.png']},{paths:['https://example.com/a.png']},{paths:Array(65).fill(path)}])assert.throws(()=>parseReadingMediaCheck(raw));
+});
+test('batch reading media check returns independent outcomes',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'studio-media-check-'));
+ try{await writeFile(join(root,'a.webp'),'fixture');await symlink(join(root,'a.webp'),join(root,'alias.webp'));const paths=parseReadingMediaCheck({paths:['/media/story/a.webp','/media/story/missing.webp','/media/story/alias.webp']});assert.deepEqual((await checkReadingMediaFiles(paths,root)).items.map(x=>x.ok),[true,false,false]);}finally{await rm(root,{recursive:true,force:true})}
 });
