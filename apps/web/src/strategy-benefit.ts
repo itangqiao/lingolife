@@ -73,3 +73,10 @@ export function repeatedStrategyEvidence(selected:RepeatedEvidenceEntry,items:re
  const status=evaluated.length<2?'insufficient':adverse?(improved?'mixed':'decline'):repeated?'repeated':improved?'single':'stable';
  return {matched:matches.length,comparable:evaluated.length,excluded,metrics,status} as const;
 }
+
+export function strategyRetestAdvice(selected:RepeatedEvidenceEntry,items:readonly RepeatedEvidenceEntry[],counts:Readonly<Record<string,number>>,total:number,today:string,earliest:string){
+ const report=repeatedStrategyEvidence(selected,items,counts);
+ const complete=report.matched===total&&total>0;
+ const reason=!complete?'partial':report.excluded.pending>0?'pending':report.comparable!==report.matched?'excluded':report.status==='repeated'?'candidate':'observe';
+ return {report,reason,ready:reason==='candidate'&&earliest===today,earliest};
+}

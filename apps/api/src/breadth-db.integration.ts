@@ -25,7 +25,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
-import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation} from './strategy-observation';
+import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation,readStrategyRepeatEvidence} from './strategy-observation';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
 import { readDailyBreadthSchedule } from './breadth-schedule';
@@ -591,6 +591,10 @@ async function verify(){
    const onlyFrozen=await readStrategyObservations(db,'frozen',prefix);assert.equal(onlyFrozen.matched,1);assert.equal(onlyFrozen.items[0].id,a.id);assert.ok(onlyFrozen.overlapCounts[a.id]>=32);
    const onlyPending=await readStrategyObservations(db,'pending',prefix);assert.equal(onlyPending.matched,32);assert.ok(onlyPending.items.every(x=>!x.frozenAt));
    await assert.rejects(()=>readStrategyObservations(db,'all',prefix,'missingcursor'),/分页位置失效/);
+   const evidence=await readStrategyRepeatEvidence(db,a.id,strategyNow);
+   assert.equal(evidence.total,1);assert.equal(evidence.items[0].id,a.id);assert.ok(evidence.overlapCounts[a.id]>=32);
+   assert.ok(evidence.earliest>='2026-12-25');assert.equal(evidence.today,'2026-12-10');
+   await assert.rejects(()=>readStrategyRepeatEvidence(db,'missing-observation',strategyNow),/策略档案不存在/);
   }finally{await db.strategyObservation.deleteMany({where:{id:{in:strategyIds}}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.

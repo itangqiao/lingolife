@@ -14,7 +14,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress,parseJointIds} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
-import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation} from './strategy-observation';
+import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation,readStrategyRepeatEvidence} from './strategy-observation';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -178,6 +178,7 @@ export class AppController {
   @Get('vocabulary/reading/breadth-retention') async breadthRetention(){return readBreadthRetention(this.db);}
   @Get('vocabulary/reading/strategy-observations') async strategyObservations(@Query('status') status?:string,@Query('q') q?:string,@Query('cursor') cursor?:string){return readStrategyObservations(this.db,status,q,cursor??null);}
   @Post('vocabulary/reading/strategy-observations') async createStrategyObservation(@Body() raw:unknown){return saveStrategyObservation(this.db,raw);}
+  @Get('vocabulary/reading/strategy-observations/:id/repeat-evidence') async strategyRepeatEvidence(@Param('id') id:string){return readStrategyRepeatEvidence(this.db,id);}
   @Post('vocabulary/reading/strategy-observations/:id/freeze') async freezeObservation(@Param('id') id:string){return freezeStrategyObservation(this.db,id);}
   @Get('vocabulary/reading/learning-trend') async learningTrend(){return readLearningTrend(this.db);}
   @Get('vocabulary/reading/weekly-review') async weeklyLearningReview(){const data=await readLearningTrend(this.db,new Date(),14);return {asOf:data.asOf,through:data.through,...data.weeks};}

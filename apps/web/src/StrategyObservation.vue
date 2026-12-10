@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onBeforeUnmount} from 'vue';
 import {STRATEGY_OBSERVATION_KEY,decodeObservation,compareObservation,type ObservationMarker,type ObservationDay} from './learning-strategy-observation';
-import {assessStrategy,evidenceKinds,indexStrategyEvidence,repeatedStrategyEvidence,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
+import {assessStrategy,evidenceKinds,indexStrategyEvidence,repeatedStrategyEvidence,strategyRetestAdvice,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
 type Entry=ObservationMarker&{id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
 type Archive={items:Entry[];total:number;matched:number;limit:number;nextCursor:string|null;overlapCounts:Record<string,number>};
 type Filter='all'|'pending'|'frozen';
@@ -23,6 +23,24 @@ watch(visibleOptions,rows=>{
 });
 const serverMarker=computed(()=>options.value.find(r=>r.id===selected.value));
 const repeated=computed(()=>serverMarker.value?repeatedStrategyEvidence(serverMarker.value,options.value,archive.value?.overlapCounts??{}):null);
+type RepeatData={label:string;items:Entry[];total:number;limit:number;overlapCounts:Record<string,number>;today:string;earliest:string;asOf:string};
+const repeatData=ref<RepeatData|null>(null),repeatBusy=ref(false),repeatError=ref('');
+let repeatEpoch=0;
+function invalidateRepeat(){repeatEpoch++;repeatData.value=null;repeatBusy.value=false;repeatError.value=''}
+watch(selected,invalidateRepeat);
+watch(()=>props.asOf,invalidateRepeat);
+const advice=computed(()=>serverMarker.value&&repeatData.value?.label===serverMarker.value.label?strategyRetestAdvice(serverMarker.value,repeatData.value.items,repeatData.value.overlapCounts,repeatData.value.total,repeatData.value.today,repeatData.value.earliest):null);
+const adviceLabels={partial:'证据超出单次查询范围，暂缓推荐',pending:'同策略还有未归档观察，先完成已有实验',excluded:'存在不可比较的实验，先核对证据',candidate:'值得安排一次独立复测',observe:'继续观察，暂维持现有策略'};
+async function loadRepeat(){
+ const entry=serverMarker.value;if(!entry||repeatBusy.value||busy.value||saving.value)return;
+ const token=++repeatEpoch;repeatBusy.value=true;repeatData.value=null;repeatError.value='';
+ try{const r=await fetch('/api/vocabulary/reading/strategy-observations/'+encodeURIComponent(entry.id)+'/repeat-evidence',{cache:'no-store'});if(!r.ok)throw Error('完整证据读取失败，请重试');const next=await r.json() as RepeatData;if(token===repeatEpoch)repeatData.value=next}
+ catch(e){if(token===repeatEpoch)repeatError.value=e instanceof Error?e.message:'读取失败'}finally{if(token===repeatEpoch)repeatBusy.value=false}
+}
+function prepareRetest(){
+ if(!advice.value?.ready||!repeatData.value||props.stale||busy.value||saving.value||repeatBusy.value)return;
+ date.value=repeatData.value.today;label.value=repeatData.value.label;
+}
 const repeatedLabels={insufficient:'可比较实验不足',mixed:'存在改善与下降',decline:'观察到下降',repeated:'重复观察到同项改善',single:'改善尚未重复出现',stable:'变化较小'};
 const excludedLabels={pending:'未归档',unsupported:'快照版本未知',unchecked:'重叠待核对',overlap:'窗口重叠',insufficient:'指标证据不足'};
 function searchSameLabel(){
@@ -44,7 +62,7 @@ async function load(prefer?:string,more=false){
  if(busy.value)return;
  const old=archive.value,cursor=more?old?.nextCursor:null;if(more&&!cursor)return;
  const target=more?applied.value:{status:filter.value,q:keyword.value.trim()};
- const token=++epoch;busy.value=true;error.value='';
+ invalidateRepeat();const token=++epoch;busy.value=true;error.value='';
  try{const q=new URLSearchParams(target);if(cursor)q.set('cursor',cursor);
  const r=await fetch('/api/vocabulary/reading/strategy-observations?'+q,{cache:'no-store'});if(!r.ok)throw Error('服务器策略档案读取失败，请刷新重试');const next=await r.json() as Archive;if(token!==epoch)return;
  if(more&&old){const merged=new Map(old.items.map(row=>[row.id,row]));for(const row of next.items)merged.set(row.id,row);archive.value={...next,items:[...merged.values()],overlapCounts:{...old.overlapCounts,...next.overlapCounts}}}
@@ -57,7 +75,7 @@ async function save(input:ObservationMarker={date:date.value,label:label.value.t
  if(props.stale||busy.value||saving.value)return;
  const next=decodeObservation(JSON.stringify({version:1,...input}));
  if(!next||next.date<first.value||next.date>today.value){error.value='请输入有效的调整日期及80字以内的策略说明。';return}
- saving.value=true;error.value='';const token=epoch;
+ invalidateRepeat();saving.value=true;error.value='';const token=epoch;
  try{const r=await fetch('/api/vocabulary/reading/strategy-observations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)});
  if(!r.ok)throw Error('服务器策略记录保存失败，可安全重试。');const item=await r.json() as Entry;if(token!==epoch)return;label.value='';filter.value='all';keyword.value='';evidenceFilter.value='all';pinned.value=item;selected.value=item.id;if(archive.value)archive.value={...archive.value,overlapCounts:{}};await load(item.id)
  }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'保存失败'}finally{saving.value=false}
@@ -65,14 +83,14 @@ async function save(input:ObservationMarker={date:date.value,label:label.value.t
 async function freeze(){
  const entry=serverMarker.value;if(!entry||!canFreeze.value||busy.value||saving.value||props.stale)return;
  if(!window.confirm('将当前服务器观察结果永久归档？归档后的计时与统计将保留当时的数据，不再自动更新。'))return;
- saving.value=true;error.value='';const token=epoch;
+ invalidateRepeat();saving.value=true;error.value='';const token=epoch;
  try{const r=await fetch('/api/vocabulary/reading/strategy-observations/'+encodeURIComponent(entry.id)+'/freeze',{method:'POST'});
  if(!r.ok)throw Error('归档失败，请刷新后重试。');const saved=await r.json() as Entry;
  if(token!==epoch)return;pinned.value=saved;filter.value='all';keyword.value='';evidenceFilter.value='all';if(archive.value)archive.value={...archive.value,overlapCounts:{}};await load(saved.id);
  }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'归档失败'}finally{saving.value=false}
 }
 onMounted(()=>{date.value=today.value;readLegacy();window.addEventListener('storage',onStorage)});
-onBeforeUnmount(()=>{epoch++;window.removeEventListener('storage',onStorage)});
+onBeforeUnmount(()=>{epoch++;invalidateRepeat();window.removeEventListener('storage',onStorage)});
 const fmt=(n:number|null)=>n===null?'—':n+'%';
 </script>
 <template>
@@ -96,6 +114,17 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
    <p v-for="(count,kind) in repeated.excluded" :key="kind" v-show="count>0" class="sub">{{excludedLabels[kind]}}：{{count}} 份</p>
    <table v-if="repeated.metrics.length"><thead><tr><th>指标</th><th>上升</th><th>下降</th><th>变化较小</th></tr></thead><tbody><tr v-for="m in repeated.metrics" :key="m.label"><td>{{m.label}}</td><td>{{m.up}}</td><td>{{m.down}}</td><td>{{m.stable}}</td></tr></tbody></table>
    <p class="sub">按完全相同的策略说明归组，仅分析已加载的服务器档案。至少两次可比较、无重叠且四项指标均可用的实验，同一指标至少两次上升且各项均未触发下降规则时提示重复改善。不同说明暂独立分析；结果仅为描述性观察，不能确认策略因果收益。<template v-if="archive?.nextCursor">仍有更多匹配档案可加载。</template></p>
+  </details>
+  <details v-if="serverMarker" class="repeat-evidence"><summary>完整证据与复测建议</summary>
+   <button type="button" class="quiet" :disabled="repeatBusy||busy||saving" @click="loadRepeat">{{repeatBusy?'核对中':'核对服务器证据'}}</button>
+   <p v-if="repeatError" class="sub" role="alert">{{repeatError}}</p>
+   <template v-if="advice&&repeatData">
+    <p><strong>{{adviceLabels[advice.reason]}}</strong></p>
+    <p class="sub">服务器同说明 {{repeatData.items.length}} / {{repeatData.total}} 份 · 可比较 {{advice.report.comparable}} 份 · 核对时间 {{new Date(repeatData.asOf).toLocaleString()}}</p>
+    <p v-if="advice.reason==='candidate'" class="sub">最早建议调整日：{{advice.earliest}}（北京时间；与最近一次全局调整相隔至少15日）。</p>
+    <button v-if="advice.ready" type="button" class="quiet" :disabled="stale||busy||saving" @click="prepareRetest">填入新增观察表单</button>
+    <p class="sub">建议仅依据本次服务器快照；其他设备可能新增记录，请在实际实施前重新核对。填入表单后由你确认保存，原学习任务和配额保持不变。</p>
+   </template>
   </details>
   <div v-if="canFreeze" class="row"><button type="button" class="quiet" :disabled="busy||saving||stale" @click="freeze">永久归档观察结果</button><span class="sub">建议先同步本机计时，再归档。</span></div>
   <template v-if="frozen&&serverMarker">

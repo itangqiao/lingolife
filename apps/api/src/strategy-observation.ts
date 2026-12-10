@@ -47,3 +47,24 @@ export async function freezeStrategyObservation(db:PrismaClient,id:string,now=ne
  await db.strategyObservation.updateMany({where:{id,frozenAt:null},data:{snapshot,frozenAt:now}});
  return db.strategyObservation.findUniqueOrThrow({where:{id}});
 }
+
+const repeatLimit=200;
+export async function readStrategyRepeatEvidence(db:PrismaClient,id:string,now=new Date()){
+ if(!id||id.length>100)throw new BadRequestException('无效策略档案标识');
+ return db.$transaction(async tx=>{
+  const selected=await tx.strategyObservation.findUnique({where:{id},select:{label:true}});
+  if(!selected)throw new NotFoundException('策略档案不存在');
+  const where={label:selected.label};
+  const [total,items,latest]=await Promise.all([
+   tx.strategyObservation.count({where}),
+   tx.strategyObservation.findMany({where,orderBy:[{date:'desc'},{createdAt:'desc'},{id:'asc'}],take:repeatLimit}),
+   tx.strategyObservation.findFirst({orderBy:{date:'desc'},select:{date:true}})
+  ]);
+  const shift=(date:string,n:number)=>new Date(Date.parse(date+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+  const dates=[...new Set(items.map(row=>row.date))];
+  const grouped=dates.length?await tx.strategyObservation.groupBy({by:['date'],where:{OR:dates.map(date=>({date:{gte:shift(date,-14),lte:shift(date,14)}}))},_count:{_all:true}}):[];
+  const today=new Date(now.getTime()+8*3600000).toISOString().slice(0,10);
+  const earliest=latest?shift(latest.date,15):today;
+  return {label:selected.label,total,limit:repeatLimit,items,overlapCounts:strategyOverlapCounts(items,grouped.map(r=>({date:r.date,count:r._count._all}))),today,earliest:earliest>today?earliest:today,asOf:now.toISOString()};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
+}
