@@ -1,4 +1,4 @@
-import {parseMediaMetadata,parseMediaBatch} from './studio-media-metadata';
+import {parseMediaMetadata,parseMediaBatch,parseMediaBackup} from './studio-media-metadata';
 import {safeIllustrationPath} from './studio-reading-illustrations';
 import {readSeriesCanonAudit} from './studio-series-canon';
 import {readStudioRoadmap} from './studio-roadmap';
@@ -129,6 +129,29 @@ export class StoryCmsController{
   const changed=await this.db.studioMediaMetadata.updateMany({where:{path,version},data:{tags,note,version:{increment:1}}});
   if(!changed.count)throw new ConflictException('素材标签已更新，请刷新');
   return {path,tags,note,version:version+1};
+ }
+ @Post('media/restore/preview') async previewMediaRestore(@Body() raw:unknown){
+  let items:ReturnType<typeof parseMediaBackup>;
+  try{items=parseMediaBackup(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'备份无效')}
+  const existing=await this.db.studioMediaMetadata.findMany({where:{path:{in:items.map(i=>i.path)}}});
+  const byPath=new Map(existing.map(r=>[r.path,r]));
+  const rows=[];
+  for(const item of items){
+   const old=byPath.get(item.path);
+   const available=safeMediaPath(item.path)&&await verifyStoryMediaFile(item.path,mediaKind(item.path));
+   const status=!available?'unavailable':!old?'ready':JSON.stringify(old.tags)===JSON.stringify(item.tags)&&old.note===item.note?'identical':'conflict';
+   rows.push({...item,status});
+  }
+  return {rows};
+ }
+ @Post('media/restore') async restoreMediaMetadata(@Body() raw:unknown){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new BadRequestException('恢复请求无效');
+  const request=raw as Record<string,unknown>;
+  if(request.confirmed!==true)throw new BadRequestException('请确认恢复');
+  const preview=await this.previewMediaRestore(request.backup);
+  const items=preview.rows.filter(r=>r.status==='ready').map(({path,tags,note})=>({path,tags,note,version:0}));
+  if(!items.length)throw new BadRequestException('没有可恢复的素材记录');
+  return this.executeMediaOperation({label:'素材备份恢复',items});
  }
  @Get('media/operations') async mediaOperations(){
   return this.db.studioMediaOperation.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:20,include:{items:{orderBy:{path:'asc'}}}});

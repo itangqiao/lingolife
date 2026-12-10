@@ -15,3 +15,12 @@ export function parseMediaBatch(raw:unknown){
  if(new Set(items.map(i=>i.path)).size!==items.length)throw Error('批次素材路径重复');
  return {label:v.label.trim(),items:items.sort((a,b)=>a.path.localeCompare(b.path))};
 }
+
+export function parseMediaBackup(raw:unknown){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('备份格式无效');
+ const v=raw as Record<string,unknown>;
+ if(v.format!=='lingolife-media-metadata'||v.version!==1||!Array.isArray(v.items)||v.items.length<1||v.items.length>40)throw Error('素材备份版本无效或超出1至40项限制');
+ const items=v.items.map(item=>{if(!item||typeof item!=='object'||Array.isArray(item))throw Error('备份记录无效');return parseMediaMetadata({...item,version:0})});
+ if(new Set(items.map(i=>i.path)).size!==items.length)throw Error('备份素材路径重复');
+ return items;
+}

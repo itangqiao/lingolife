@@ -16,7 +16,8 @@ import {lifecycleCatalog,lifecycleDetail,transitionStoryReview} from './studio-l
 import {productionSuggestions,adoptProductionTasks,listProductionTasks,changeProductionTask} from './studio-production';
 import {StoryCmsController} from './story-cms';
 import type {Database} from './routes';
-import {scanStoryMedia} from './studio-media';
+import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {resolve,basename,join} from 'node:path';
 import {attachStoryOutput} from './studio-production-output';
 
 function verifyIsolation(){
@@ -132,9 +133,13 @@ async function verify(){
   assert.ok(efficiency.reviewCycle.sample>=1);
   console.log('Review transitions, task events, output linkage and efficiency aggregation passed');
   // Exercise the actual CMS transaction methods against the isolated database and real catalog paths.
-  const media=(await scanStoryMedia()).files.map(f=>f.path).sort((a,b)=>a.localeCompare(b));
-  assert.ok(media.length>=2,'at least two shipped media fixtures required');
-  const [a,b]=media;
+  const root=resolve(__dirname,'../../web/public/media/story');
+  await mkdir(root,{recursive:true});
+  const fixture=await mkdtemp(join(root,'studio-test-'));
+  try{
+  await writeFile(join(fixture,'a.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64'));
+  await writeFile(join(fixture,'b.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64'));
+  const a='/media/story/'+basename(fixture)+'/a.png',b='/media/story/'+basename(fixture)+'/b.png';
   assert.equal(await db.studioMediaOperation.count(),0);
   assert.equal(await db.studioMediaMetadata.count({where:{path:{in:[a,b]}}}),0);
   const cms=new StoryCmsController(db as Database);
@@ -162,6 +167,19 @@ async function verify(){
   assert.equal((await db.studioMediaMetadata.findUniqueOrThrow({where:{path:a}})).version,4);
   assert.equal(await db.studioMediaOperation.count(),3);
   console.log('Media batch rollback, persistent history, undo, stale undo and concurrent version protection passed');
+  const backup={format:'lingolife-media-metadata',version:1,items:[{path:a,tags:['older'],note:'old'},{path:b,tags:['newer'],note:'newer edit'}]};
+  const previewRestore=await cms.previewMediaRestore(backup);
+  assert.equal(previewRestore.rows.find(r=>r.path===a)?.status,'conflict');
+  assert.equal(previewRestore.rows.find(r=>r.path===b)?.status,'identical');
+  await assert.rejects(()=>cms.restoreMediaMetadata({backup,confirmed:true}),/没有可恢复/);
+  const missing='/media/story/'+basename(fixture)+'/c.png';
+  await writeFile(join(fixture,'c.png'),'fixture');
+  const restoreBackup={format:'lingolife-media-metadata',version:1,items:[{path:missing,tags:['restored'],note:'backup'}]};
+  assert.equal((await cms.previewMediaRestore(restoreBackup)).rows[0].status,'ready');
+  await cms.restoreMediaMetadata({backup:restoreBackup,confirmed:true});
+  assert.deepEqual((await db.studioMediaMetadata.findUniqueOrThrow({where:{path:missing}})).tags,['restored']);
+  await assert.rejects(()=>cms.restoreMediaMetadata({backup:restoreBackup,confirmed:true}),/没有可恢复/);
+  }finally{await rm(fixture,{recursive:true,force:true})}
  }finally{await db.$disconnect()}
 }
 verify().catch(e=>{console.error(e);process.exitCode=1});
