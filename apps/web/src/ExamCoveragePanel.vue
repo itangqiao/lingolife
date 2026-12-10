@@ -14,10 +14,10 @@ const sourceLabels={source:'名称匹配的来源词表',group:'派生词库',cu
   <p v-if="!ready" class="sub">个人词汇统计尚未加载。</p>
   <p v-else-if="!coverage.sources.length" class="sub">当前词库列表中暂无可识别的考试词库，前往目标词库检查导入情况。</p>
   <template v-else>
-   <div class="exam-summary"><span>两类考试合计去重</span><strong>{{coverage.combined.known.toLocaleString()}} / {{coverage.combined.total.toLocaleString()}}</strong><span>{{percentText(coverage.combined.percent)}}</span></div>
+   <div class="exam-summary"><span>两类考试合计去重</span><strong>{{coverage.combined.known.toLocaleString()}} / {{coverage.combined.total.toLocaleString()}}</strong><span>{{percentText(coverage.combined.percent)}}</span><span>生词 {{coverage.combined.fresh.toLocaleString()}}</span></div>
    <article v-for="row in coverage.rows" :key="row.key" class="exam-row">
     <div class="exam-row-title"><button type="button" class="exam-link exam-name" @click="emit('open',{source:row.key})">{{row.label}} →</button><strong>{{percentText(row.percent)}}</strong></div>
-    <div class="exam-track" aria-hidden="true"><span v-if="row.total" :style="{width:row.known/row.total*100+'%'}"></span></div>
+    <div v-if="row.percent!==null" class="exam-track" aria-hidden="true"><span :style="{width:row.percent+'%'}"></span></div>
     <div class="exam-row-meta"><span>已认识 {{row.known.toLocaleString()}} / {{row.total.toLocaleString()}}</span><button v-if="row.fresh" type="button" class="exam-link" @click="emit('open',{source:row.key,mastery:'NEW'})">生词 {{row.fresh.toLocaleString()}} →</button><span v-else>生词 0</span></div>
     <p v-if="row.unavailable" class="sub exam-warning">{{row.unavailable}} 个词条掌握记录不可用，暂不计算百分比。</p>
    </article>
@@ -26,7 +26,7 @@ const sourceLabels={source:'名称匹配的来源词表',group:'派生词库',cu
     <article v-for="source in coverage.sources" :key="source.key" class="exam-source">
      <div><button type="button" class="exam-link exam-name" @click="emit('open',{source:source.key})">{{source.label}}</button><p class="sub">{{source.kind==='source'?sourceLabels.source:source.kind==='group'?sourceLabels.group:sourceLabels.custom}} · {{source.exams.join(' / ')}}</p></div>
      <strong>{{percentText(source.percent)}}</strong>
-     <div class="exam-track" aria-hidden="true"><span v-if="source.total" :style="{width:source.known/source.total*100+'%'}"></span></div>
+     <div v-if="source.percent!==null" class="exam-track" aria-hidden="true"><span :style="{width:source.percent+'%'}"></span></div>
      <span class="sub">认识 {{source.known}} / {{source.total}}<template v-if="source.unavailable"> · 缺记录 {{source.unavailable}}</template></span>
      <button v-if="source.missingMeaning" class="exam-link" type="button" @click="emit('open',{source:source.key,readiness:'missing'})">待补释义 {{source.missingMeaning}} →</button>
     </article>

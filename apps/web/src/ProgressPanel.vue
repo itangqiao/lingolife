@@ -24,14 +24,27 @@ const max=computed(()=>Math.max(1,...days.value.map(d=>d.practice+d.review)));
 const weeklyTotal=computed(()=>days.value.reduce((n,d)=>n+d.practice+d.review,0));
 function dayLabel(date:string){return date.slice(5).replace('-', '/')}
 async function get<T>(path:string):Promise<T>{const r=await fetch('/api'+path);if(!r.ok)throw Error('服务暂不可用，请确认数据库已升级');return r.json()}
-async function refresh(){if(busy.value)return;void refreshRecurrence();void refreshLife();busy.value=true;error.value='';try{const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';const [w,s,a,j]=await Promise.all([get<Word[]>('/words'),get<Stats>('/practice'),get<Activity>('/activity?timeZone='+encodeURIComponent(zone)),get<{choices:number}>('/journey')]);words.value=w;wordsReady.value=true;stats.value=s;activity.value=a;choices.value=j.choices}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
+async function refresh(){
+ if(busy.value)return;
+ void refreshRecurrence();void refreshLife();busy.value=true;error.value='';
+ try{
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+  const [w,s,a,j]=await Promise.allSettled([get<Word[]>('/words'),get<Stats>('/practice'),get<Activity>('/activity?timeZone='+encodeURIComponent(zone)),get<{choices:number}>('/journey')]);
+  wordsReady.value=w.status==='fulfilled';words.value=w.status==='fulfilled'?w.value:[];
+  if(s.status==='fulfilled')stats.value=s.value;
+  if(a.status==='fulfilled')activity.value=a.value;
+  if(j.status==='fulfilled')choices.value=j.value.choices;
+  const failed=[w.status==='rejected'?'词汇':'',s.status==='rejected'?'练习统计':'',a.status==='rejected'?'学习活动':'',j.status==='rejected'?'剧情记录':''].filter(Boolean);
+  if(failed.length)error.value=failed.join('、')+'暂时无法读取，可重试。';
+ }finally{busy.value=false}
+}
 onMounted(refresh);
 </script>
 <template>
 <main class="progress-page">
 <header><div><h1>学习进度</h1></div><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></header>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
-<VocabularyMilestones :words="words" :words-ready="wordsReady" :banks="props.banks"/>
+<VocabularyMilestones :words="words" :words-ready="wordsReady" :banks="props.banks" @refresh-words="refresh"/>
 <section v-if="activity" class="panel"><h2>学习记录</h2><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></section>
 <section class="panel"><div class="section-title"><h2>近七天学习活动</h2><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
 <p v-if="busy&&!activity" class="sub">正在读取学习记录…</p>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { useVocabulary } from './vocabulary-state';
 import { bankLabel, hasMeaning } from './vocabulary-tags';
 import { masteryDistribution } from './vocabulary-focus';
 import { HOME_MINUTES,nextHomeTask } from './home-learning';
@@ -18,6 +19,7 @@ type Bank={id:string;name:string;words:Word[]};
 const props=defineProps<{banks:Bank[];current:string|null}>();
 const emit=defineEmits<{go:[page:'banks'|'words'|'breadth'|'practice'|'reading'|'chat'|'life'|'mission'|'story'|'events'|'progress'];storyGo:[destination:StoryDestination];personalTask:[task:PersonalTask];personalManage:[]}>();
 const router=useRouter();
+const {loaded:banksReady,busy:banksBusy,run:runVocabulary,refresh:refreshVocabulary}=useVocabulary();
 const words=ref<Word[]>([]),schedules=ref<{wordId:string;dueAt:string|null}[]>([]);
 const chapter=ref<number|null>(null),storyProgress=ref('—'),storyLevel=ref<StoryLevel>('A2'),storyTitle=ref(''),storySummary=ref('');
 const workspace=ref<'vocabulary'|'story'>('vocabulary');
@@ -117,6 +119,7 @@ async function loadOverview(){
  error.value=failed.length?failed.join('、')+'暂时无法读取，可重新加载。':'';
  busy.value=false;
 }
+function refreshOverview(){void loadOverview();if(!banksReady.value&&!banksBusy.value)void runVocabulary(refreshVocabulary)}
 async function loadStory(){
  const epoch=++storyEpoch,l=storyLevel.value;storyBusy.value=true;storyError.value='';storyProgress.value='—';storyTitle.value='';storySummary.value='';
  try{
@@ -145,7 +148,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
  <main class="home learning-home">
   <header class="home-heading">
    <div><p class="sub home-date">{{dateLabel}}</p><h1>学习首页</h1><p>从今日词汇积累开始，持续进入真实英语语境。</p></div>
-   <button type="button" class="quiet" :disabled="busy" @click="loadOverview">{{busy?'刷新中…':'刷新概览'}}</button>
+   <button type="button" class="quiet" :disabled="busy" @click="refreshOverview">{{busy?'刷新中…':'刷新概览'}}</button>
   </header>
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
   <section class="home-hero panel" aria-label="开始学习">
@@ -208,7 +211,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
     </div>
    </div>
    <div class="home-secondary">
-    <ExamCoveragePanel :banks="banks" :words="words" :ready="wordsReady" @open="openVocabulary" @banks="emit('go','banks')"/>
+    <ExamCoveragePanel :banks="banks" :words="words" :ready="wordsReady&&banksReady" @open="openVocabulary" @banks="emit('go','banks')"/>
     <section class="panel home-quick">
      <h2>学习工具</h2>
      <div class="quick-grid"><button v-for="item in tools" :key="item.page" class="quick-link" @click="emit('go',item.page)"><strong>{{item.label}}</strong><span>{{item.detail}}</span><small v-if="item.page==='life'&&chapter!==null">原进度 {{chapter}} / 5</small></button></div>

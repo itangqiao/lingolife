@@ -137,7 +137,8 @@ watch(pageCount,n=>page.value=Math.min(page.value,n));
 async function api<T>(url:string,init?:RequestInit):Promise<T>{const r=await fetch('/api'+url,{...init,headers:{'Content-Type':'application/json'}});const body=await r.json();if(!r.ok)throw Error(Array.isArray(body.message)?body.message.join('；'):body.message||'请求失败');return body}
 let wordsRequest=0;
 async function refresh(){const request=++wordsRequest;const result=await api<Word[]>('/words');if(request===wordsRequest)words.value=result}
-function applyWordMastery(id:string,mastery:Mastery){wordsRequest++;const activeWord=words.value.find(w=>w.id===id);if(activeWord)activeWord.mastery=mastery}
+const graphRevision=ref(0);
+function applyWordMastery(id:string,mastery:Mastery){wordsRequest++;graphRevision.value++;const activeWord=words.value.find(w=>w.id===id);if(activeWord)activeWord.mastery=mastery}
 function familySaved(){emit('refresh');void refresh().catch(e=>error.value=e.message)}
 async function change(w:Word,mastery:Mastery){if(busy.value)return false;busy.value=true;error.value='';try{await api('/words/'+encodeURIComponent(w.id)+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});applyWordMastery(w.id,mastery);emit('refresh');return true}catch(e){error.value=e instanceof Error?e.message:'掌握度保存失败';return false}finally{busy.value=false}}
 async function save(){busy.value=true;error.value='';try{if(editing.value){const {id,meaning,part,phonetic,example}=editing.value;await api('/words/'+id,{method:'PATCH',body:JSON.stringify({meaning,part,phonetic,example})});editing.value=null}else{await api('/words',{method:'POST',body:JSON.stringify(form.value)});form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};adding.value=false}await refresh();emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
@@ -333,7 +334,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
      <span v-if="focusWord.part" class="sub">{{focusWord.part}}</span><p class="focus-meaning">{{focusWord.meaning||'待补释义'}}</p>
      <p v-if="focusWord.example" class="focus-example" lang="en">{{focusWord.example}}</p>
      <details data-focus-reference><summary>词典与搭配参考</summary><DictionaryReference :key="'focus-dictionary:'+focusWord.id" :word-id="focusWord.id"/><CorpusCollocationReference :key="'focus-corpus:'+focusWord.id" :word-id="focusWord.id" :word-text="focusWord.text"/></details>
-     <div data-focus-reference><WordGraphExplorer :key="focusWord.id" :word="focusWord.text" :disabled="busy"/></div>
+     <div data-focus-reference><WordGraphExplorer :key="focusWord.id" :word="focusWord.text" :disabled="busy" :revision="graphRevision"/></div>
     </div>
     <button v-else type="button" class="quiet" @click="revealFocus">揭晓释义 · 3</button>
    </article>
@@ -418,7 +419,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
         <div v-if="detailId===word.id" class="vocabulary-inline-detail">
           <div><h3>个人词条</h3><p class="sub">{{word.part||'词性待补'}} · {{word.phonetic||'音标待补'}}</p><p>{{word.meaning||'释义待补'}}</p><p v-if="word.example" class="word-example">{{word.example}}</p><p v-else class="sub">尚未添加个人例句</p><VocabularyTags :tags="tagIndex.get(word.id)"/></div>
           <div><h3>扩展资料</h3><DictionaryReference :key="'inline-dictionary:'+word.id" :word-id="word.id"/><CorpusCollocationReference :key="'inline-corpus:'+word.id" :word-id="word.id" :word-text="word.text"/></div>
-          <div class="inline-graph"><WordGraphExplorer :key="word.id" :word="word.text" :disabled="busy"/></div>
+          <div class="inline-graph"><WordGraphExplorer :key="word.id" :word="word.text" :disabled="busy" :revision="graphRevision"/></div>
         </div>
       </article>
       <footer class="vocabulary-pagination"><span>显示 {{pageStart}}–{{pageEnd}} / {{visible.length}} 词</span><div class="row"><button class="quiet" :disabled="busy||page===1" @click="page--">上一页</button><label class="page-jump">第 <input type="number" min="1" :max="pageCount" :value="page" :disabled="busy" aria-label="跳转页码" @change="jumpPage"> / {{pageCount}} 页</label><button class="quiet" :disabled="busy||page===pageCount" @click="page++">下一页</button></div></footer>

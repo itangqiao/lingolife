@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref} from 'vue';
+import {computed,onMounted,onUnmounted,ref,watch} from 'vue';
 import {relatedCandidates} from './related-vocabulary';
 type Word={id:string;text:string;normalized:string;part:string;meaning:string;mastery:string;example:string};
 type Member={id:string;text:string;normalized:string;part:string;meaning:string;example:string;collocation:string;source:string;personal:Word|null};
@@ -10,7 +10,7 @@ type Sense={id:string;part:string;meaning:string;example:string;mastery:string;c
 type SemanticGroup={id:string;title:string;kind:'confusable'|'semantic'|'intensity'|'register';words:string[]};
 type Graph={semantic:SemanticGroup[];normalized:string;focus:Word|null;found:boolean;families:Family[];relations:Relation[];senses:Sense[];limits:{families:boolean;relations:boolean;senses:boolean}};
 type SearchHit={normalized:string;text:string;mastery:string|null};
-const props=defineProps<{initialWord:string;allowPractice:boolean;embedded?:boolean}>();
+const props=defineProps<{initialWord:string;allowPractice:boolean;embedded?:boolean;revision?:number}>();
 const emit=defineEmits<{back:[];family:[id:string];practice:[id:string];semantic:[id:string,word:string]}>();
 const query=ref(props.initialWord),hits=ref<SearchHit[]>([]),graph=ref<Graph|null>(null),loading=ref(false),searching=ref(false),error=ref(''),searchError=ref(''),selectedSense=ref(''),selectedMember=ref<Member|null>(null),selectedRelation=ref<Relation|null>(null);
 const history=ref<string[]>([]),showKnown=ref(false),showAllRelated=ref(false);
@@ -21,6 +21,7 @@ const stateLabels={new:'生词',uncollected:'未收录',unassessed:'待核对掌
 const levels:Record<string,string>={NEW:'½ 星',PASSIVE:'1 星',LEARNING:'2 星',ACTIVE:'3 星'};
 const sense=computed(()=>graph.value?.senses.find(s=>s.id===selectedSense.value));
 let active=true,epoch=0,searchEpoch=0;
+let requestedWord=props.initialWord;
 async function read<T>(path:string){const r=await fetch('/api/vocabulary-graph'+path);if(!r.ok){const d=await r.json();throw Error(d.message||'读取失败')}return await r.json() as T}
 async function search(){
  const token=++searchEpoch;searchError.value='';hits.value=[];const q=query.value.trim();if(!q){searching.value=false;return}
@@ -29,7 +30,7 @@ async function search(){
  catch(e){if(active&&token===searchEpoch)searchError.value=e instanceof Error?e.message:'搜索失败'}finally{if(active&&token===searchEpoch)searching.value=false}
 }
 async function open(word:string,remember=true){
- if(!word.trim())return false;const token=++epoch;searchEpoch++;searching.value=false;hits.value=[];searchError.value='';loading.value=true;error.value='';
+ if(!word.trim())return false;requestedWord=word;const token=++epoch;searchEpoch++;searching.value=false;hits.value=[];searchError.value='';loading.value=true;error.value='';
  try{const data=await read<Graph>('?word='+encodeURIComponent(word));if(!active||token!==epoch)return false;
   if(!data.found){error.value='未找到该词的个人词条、词族或辨析课程记录。';return false}
   if(remember&&graph.value&&graph.value.normalized!==data.normalized)history.value=[...history.value.slice(-19),graph.value.normalized];
@@ -40,6 +41,7 @@ async function previous(){const word=history.value.at(-1);if(!word||loading.valu
 function chooseMember(member:Member){selectedMember.value=member;selectedRelation.value=null;selectedSense.value=''}
 function chooseRelation(relation:Relation){selectedRelation.value=relation;selectedMember.value=null;selectedSense.value=''}
 function chooseSense(id:string){selectedSense.value=id;selectedMember.value=null;selectedRelation.value=null}
+watch(()=>props.revision,()=>{if(props.embedded&&requestedWord)void open(requestedWord,false)});
 onMounted(()=>{if(props.initialWord)void open(props.initialWord,false)});onUnmounted(()=>{active=false;epoch++;searchEpoch++});
 </script>
 <template>

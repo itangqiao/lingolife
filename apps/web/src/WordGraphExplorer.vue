@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import {ref} from 'vue';
 import VocabularyGraphPanel from './VocabularyGraphPanel.vue';
-const props=defineProps<{word:string;disabled?:boolean}>();
+const props=defineProps<{word:string;disabled?:boolean;revision?:number}>();
 const expanded=ref(false);
 </script>
 <template>
  <section class="word-graph-explorer">
   <div v-if="!expanded" class="explorer-entry"><div><strong>关联词汇探索</strong><p class="sub">词族、已确认派生、语义辨析、义项与搭配。</p></div><button type="button" class="quiet" :disabled="disabled" :aria-label="'展开 '+props.word+' 的知识图谱'" @click="expanded=true">探索 →</button></div>
-  <VocabularyGraphPanel v-else :key="word" :initial-word="word" :allow-practice="false" embedded @back="expanded=false"/>
+  <VocabularyGraphPanel v-else :key="word" :initial-word="word" :revision="revision" :allow-practice="false" embedded @back="expanded=false"/>
  </section>
 </template>
 <style scoped>
