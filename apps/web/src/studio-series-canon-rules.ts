@@ -67,3 +67,17 @@ export function summarizeSeriesImages(rows:readonly CanonAuditRow[]){
  missing:eligible.filter(r=>!r.images.length).map(r=>({id:r.id,ordinal:r.ordinal,title:r.title})),
  reused:[...usage].filter(([,chapters])=>chapters.size>1).map(([path,chapters])=>({path,chapters:[...chapters].sort((a,b)=>a-b)}))};
 }
+
+export type SeriesMediaCheck={path:string;ok:boolean};
+export function seriesImageTasks(rows:readonly CanonAuditRow[],checks:readonly SeriesMediaCheck[]){
+ const invalid=new Set(checks.filter(c=>!c.ok).map(c=>c.path));
+ return rows.filter(r=>r.source!=='unavailable').flatMap(r=>{
+  const images=r.images??[];
+  const slots=images.filter(i=>invalid.has(i.src)).map(i=>i.paragraph);
+  if(!images.length)slots.push(0);
+  return [...new Set(slots)].sort((a,b)=>a-b).flatMap(slot=>{
+   const brief=r.imageBriefs?.find(b=>b.slot===slot);
+   return brief?[{id:r.id,ordinal:r.ordinal,title:r.title,reason:images.length?'unavailable-image':'no-image',...brief}]:[];
+  });
+ });
+}
