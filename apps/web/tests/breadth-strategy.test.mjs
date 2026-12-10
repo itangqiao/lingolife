@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {strategyInventory,strategyEvidence,recommendBatch} from '../src/breadth-strategy.ts';
+import {strategyInventory,strategyEvidence,selectStrategyEvidence,recommendBatch} from '../src/breadth-strategy.ts';
 const now=Date.parse('2026-12-10T04:00:00Z');
 const status={asOf:new Date(now).toISOString(),recommended:{left:35,handledIds:['done']},states:[{wordId:'due',dueAt:'2026-12-09T00:00:00Z'},{wordId:'later',dueAt:'2026-12-11T00:00:00Z'}]};
 const word=(id,meaning='x',mastery='NEW')=>({id,meaning,mastery});
@@ -28,4 +28,13 @@ test('insufficient samples use small trial without estimated duration',()=>{
  const p=recommendBatch(5,100,inventory,e);
  assert.equal(p.target,10);assert.equal(p.due,10);assert.equal(p.remainingDue,2);assert.equal(p.estimatedMinutes,null);assert.equal(p.reason,'pilot');
  assert.equal(recommendBatch(10,10,{...inventory,due:0,fresh:0},e).reason,'inventory');
+});
+
+test('server pace takes priority without mixing local event counts; fallback preserves pilot',()=>{
+ const local=strategyEvidence(samples,now),server={...local,samples:20,minutes:10,secondsPerAction:30};
+ assert.deepEqual(selectStrategyEvidence(server,local),{...server,source:'server'});
+ assert.equal(recommendBatch(10,100,inventory,selectStrategyEvidence(server,local)).target,16);
+ const pilot=strategyEvidence([],now);
+ assert.deepEqual(selectStrategyEvidence(pilot,local),{...local,source:'local'});
+ assert.deepEqual(selectStrategyEvidence(undefined,pilot),{...pilot,source:'pilot'});
 });

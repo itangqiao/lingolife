@@ -8,12 +8,13 @@ import { useVocabulary } from './vocabulary-state';
 import { bankLabel, hasMeaning } from './vocabulary-tags';
 import { masteryDistribution } from './vocabulary-focus';
 import { HOME_MINUTES,nextHomeTask } from './home-learning';
-import { strategyInventory,strategyEvidence,recommendBatch,type StrategyStatus } from './breadth-strategy';
+import { strategyInventory,strategyEvidence,selectStrategyEvidence,recommendBatch,type StrategyStatus } from './breadth-strategy';
 import { BREADTH_CHECKPOINT_KEY,parseCheckpoint,restoreRows,type Checkpoint } from './breadth-checkpoint';
 import { readTiming,TIMING_PREFIX,type TimingSample } from './breadth-timing';
 import DailyRoutePanel from './DailyRoutePanel.vue';
 import ExamCoveragePanel from './ExamCoveragePanel.vue';
 import PersonalDailyPanel from './PersonalDailyPanel.vue';
+import GlobalReadingReinforcement from './GlobalReadingReinforcement.vue';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
 
@@ -41,7 +42,7 @@ function readLocalLearning(){
 }
 function onLearningStorage(e:StorageEvent){if(e.key===null||e.key===BREADTH_CHECKPOINT_KEY||e.key.startsWith(TIMING_PREFIX))readLocalLearning()}
 const inventory=computed(()=>wordsReady.value&&breadthStatus.value?strategyInventory(words.value,breadthStatus.value):null);
-const homeBatch=computed(()=>inventory.value&&breadthStatus.value?recommendBatch(homeMinutes.value,breadthStatus.value.recommended.left,inventory.value,strategyEvidence(homeSamples.value,Date.parse(breadthStatus.value.asOf))):null);
+const homeBatch=computed(()=>inventory.value&&breadthStatus.value?recommendBatch(homeMinutes.value,breadthStatus.value.recommended.left,inventory.value,selectStrategyEvidence(breadthStatus.value.pace,strategyEvidence(homeSamples.value,Date.parse(breadthStatus.value.asOf)))):null);
 const checkpointInfo=computed(()=>{
  const saved=savedBatch.value;
  if(!saved)return {remaining:0,pending:0};
@@ -50,6 +51,7 @@ const checkpointInfo=computed(()=>{
  const remaining=!busy.value&&wordsReady.value&&breadthStatus.value?restoreRows(saved,words.value,new Set(breadthStatus.value.states.filter(s=>s.dueAt&&Date.parse(s.dueAt)>Date.now()).map(s=>s.wordId))).rows.map(w=>w.id):unresolved;
  return {remaining:remaining.length,pending:remaining.filter(id=>Object.hasOwn(saved.pending,id)).length};
 });
+const sprintTargets=computed(()=>{const i=inventory.value,s=breadthStatus.value;if(!i||!s)return {};const e=selectStrategyEvidence(s.pace,strategyEvidence(homeSamples.value,Date.parse(s.asOf)));return Object.fromEntries(HOME_MINUTES.map(m=>[m,recommendBatch(m,s.recommended.left,i,e).target]))});
 const homeTask=computed(()=>nextHomeTask({checkpointRemaining:checkpointInfo.value.remaining,checkpointPending:checkpointInfo.value.pending,busy:busy.value,ready:!!inventory.value,wordCount:words.value.length,batch:homeBatch.value,missing:inventory.value?.missing??0,cooling:inventory.value?.cooling??0}));
 const taskTitle=computed(()=>{switch(homeTask.value.kind){
  case 'resume':return '继续未完成的速览批次';
@@ -158,7 +160,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
   <section class="home-hero panel" aria-label="开始学习">
    <div class="hero-copy">
-    <section class="home-next" aria-label="当前推荐任务"><div class="home-next-heading"><div><span class="sub">下一步学习</span><LoadingSkeleton v-if="homeTask.kind==='loading'" layout="lines" :rows="2" label="正在读取学习计划" /><h2 v-else>{{taskTitle}}</h2></div><label v-if="homeTask.kind!=='resume'">可用时间 <select v-model.number="homeMinutes" :disabled="busy"><option v-for="m in HOME_MINUTES" :key="m" :value="m">{{m}} 分钟</option></select></label></div>
+    <section class="home-next" aria-label="当前推荐任务"><div class="home-next-heading"><div><span class="sub">下一步学习</span><LoadingSkeleton v-if="homeTask.kind==='loading'" layout="lines" :rows="2" label="正在读取学习计划"/><h2 v-else>{{taskTitle}}</h2></div><label v-if="homeTask.kind!=='resume'">可用时间 <select v-model.number="homeMinutes" :disabled="busy"><option v-for="m in HOME_MINUTES" :key="m" :value="m">{{m}} 分钟</option></select></label></div>
     <template v-if="homeTask.kind==='resume'"><p>本地断点还有 {{homeTask.count}} 个待处理词条<span v-if="homeTask.pending">（{{homeTask.pending}} 个待确认提交）</span>。进入后会重新校验数据库状态。</p></template>
     <template v-else-if="homeTask.kind==='batch'"><div class="home-next-metrics"><span><b>{{homeTask.target}}</b> 推荐词条</span><span><b>{{homeTask.due}}</b> 到期复现</span><span><b>{{homeTask.fresh}}</b> 新词候选</span></div><p>{{homeTask.estimatedMinutes===null?'样本不足，先小批试学；时长待测。':'预计有效计时 '+homeTask.estimatedMinutes+' 分钟；实际总用时可能更长。'}}</p></template>
     <p v-else-if="homeTask.kind==='fill'">{{homeTask.count}} 个未处理生词待补释义。</p><p v-else-if="homeTask.kind==='import'">导入雅思、考研或其他目标词表后开始积累。</p><p v-else-if="homeTask.kind==='reading'">{{homeTask.reason==='budget'?'今日词条建议预算已完成，可转向阅读。':homeTask.reason==='cooling'?'部分生词处于暂缓期，先用阅读复现英语语境。':'当前暂无符合条件的可学词，可继续阅读并积累新词。'}}</p><p v-else-if="homeTask.kind==='time'">当前时间较短，请选择更长的学习时间。</p><p v-else-if="homeTask.kind==='unavailable'">刷新词汇及速览状态后重新推荐。</p>
@@ -199,12 +201,13 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
    <div class="home-primary">
     <div v-show="workspace==='vocabulary'">
      <PersonalDailyPanel :banks="banks" :current="current" @practice="emit('personalTask',$event)" @manage="emit('personalManage')"/>
+     <GlobalReadingReinforcement :blocked="busy||homeTask.kind==='resume'" :minutes="inventory&&homeTask.kind!=='resume'?homeMinutes:undefined" :reserve-sprint="!!homeBatch?.target" :sprint-targets="sprintTargets"/>
      <p v-if="wordsReady&&missingMeaning" class="home-gap sub">{{missingMeaning}} 个词待补释义 <button class="text-link" @click="openVocabulary({readiness:'missing',...(bank?{source:'bank:'+bank.id}:{})})">直接补充释义 →</button></p>
     </div>
     <div v-if="storyVisited" v-show="workspace==='story'" class="story-workspace">
      <section class="panel story-intro">
       <div class="section-title"><div><p class="sub">连续剧情 · 主线故事</p><h2>{{storyTitle||'英语故事世界'}}</h2></div><div class="workspace-switch" role="group" aria-label="选择故事英语等级"><button v-for="l in (['A2','B1','B2'] as const)" :key="l" :class="{selected:storyLevel===l}" :aria-pressed="storyLevel===l" @click="chooseLevel(l)">{{l}}</button></div></div>
-      <LoadingSkeleton v-if="storyBusy" layout="lines" :rows="3" label="正在读取故事" /><p v-else-if="storyError" class="sub" role="alert">{{storyError}} <button class="text-link" @click="loadStory">重试</button></p><p v-else class="sub">{{storySummary}}</p>
+      <LoadingSkeleton v-if="storyBusy" layout="lines" :rows="3" label="正在读取故事"/><p v-else-if="storyError" class="sub" role="alert">{{storyError}} <button class="text-link" @click="loadStory">重试</button></p><p v-else class="sub">{{storySummary}}</p>
       <div class="row story-actions"><button @click="openStory('reading')">继续主线故事 →</button><span class="sub">主线章节 {{storyProgress}}</span></div>
      </section>
      <DailyRoutePanel :level="storyLevel" @go="openStory($event)" @resume="openStory('reading',$event)"/>
@@ -224,7 +227,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
     </section>
     <section v-show="secondaryView==='words'" role="tabpanel" :id="secondaryId+'-panel-words'" :aria-labelledby="secondaryId+'-tab-words'" tabindex="0" class="panel home-recent">
      <div class="section-title"><h2>词汇预览</h2><button class="text-link" @click="emit('go','words')">全部 →</button></div>
-     <LoadingSkeleton v-if="busy&&!wordsReady" layout="list" :rows="3" label="正在读取词汇" />
+     <LoadingSkeleton v-if="busy&&!wordsReady" layout="list" :rows="3" label="正在读取词汇"/>
      <p v-else-if="!wordsReady" class="sub">词汇暂时无法读取。</p>
      <p v-else-if="!words.length" class="sub">还没有词汇，可先导入目标词库。</p>
      <button v-for="word in words.slice(-3).reverse()" :key="word.id" class="recent-word recent-link" @click="openVocabulary({q:word.text})"><strong>{{word.text}} <span aria-hidden="true">→</span></strong><p class="sub">{{word.meaning||'待补释义'}}</p></button>

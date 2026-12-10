@@ -1,4 +1,4 @@
-import {parseMediaMetadata} from './studio-media-metadata';
+import {parseMediaMetadata,parseMediaBatch,parseMediaBackup} from './studio-media-metadata';
 import {safeIllustrationPath} from './studio-reading-illustrations';
 import {readSeriesCanonAudit} from './studio-series-canon';
 import {readStudioRoadmap} from './studio-roadmap';
@@ -32,7 +32,7 @@ import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
-import { buildMediaCatalog, scanStoryMedia, verifyStoryMediaFile, safeMediaPath, mediaKind } from './studio-media';
+import { buildMediaCatalog, scanStoryMedia, verifyStoryMediaFile, safeMediaPath, mediaKind, parseReadingMediaCheck, checkReadingMediaFiles } from './studio-media';
 import { trainingCatalog } from './studio-training';
 import { studioSearch } from './studio-search';
 import { studioQuality } from './studio-quality';
@@ -107,13 +107,14 @@ export class StoryCmsController{
  @Get('batch/repair/history') batchHistory(@Query('page') page?:string){return repairBatchHistory(this.db,page)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('media') async media(){
-  const [assets,seasons,revisions,readings]=await this.db.$transaction([
+  const [assets,seasons,revisions,readings,plans]=await this.db.$transaction([
    this.db.storyAsset.findMany({orderBy:{key:'asc'}}),
    this.db.storySeason.findMany({select:{level:true,title:true,coverAssetKey:true}}),
    this.db.storyRevision.findMany({orderBy:{id:'asc'},take:5001,select:{id:true,chapterId:true,version:true,title:true,publishedAt:true,payload:true,chapter:{select:{level:true}}}}),
-   this.db.studioReadingPublication.findMany({orderBy:{documentId:'asc'},take:5001,select:{documentId:true,level:true,candidate:true,document:{select:{name:true}}}})
+   this.db.studioReadingPublication.findMany({orderBy:{documentId:'asc'},take:5001,select:{documentId:true,level:true,candidate:true,document:{select:{name:true}}}}),
+   this.db.studioBatchPlan.findMany({where:{seriesCanon:{not:Prisma.DbNull}},orderBy:{id:'asc'},take:5001,select:{id:true,title:true,seriesCanon:true,tasks:{select:{level:true}}}})
   ]);
-  const catalog=buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000,readings.slice(0,5000),readings.length<=5000);
+  const catalog=buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000,readings.slice(0,5000),readings.length<=5000,plans.slice(0,5000),plans.length<=5000);
   const metadata=await this.db.studioMediaMetadata.findMany({where:{path:{in:catalog.items.filter(r=>r.id.startsWith('file:')).map(r=>r.locator)}}});
   const byPath=new Map(metadata.map(m=>[m.path,m]));
   return {...catalog,items:catalog.items.map(r=>({...r,metadata:r.id.startsWith('file:')?byPath.get(r.locator):undefined}))};
@@ -129,6 +130,66 @@ export class StoryCmsController{
   const changed=await this.db.studioMediaMetadata.updateMany({where:{path,version},data:{tags,note,version:{increment:1}}});
   if(!changed.count)throw new ConflictException('素材标签已更新，请刷新');
   return {path,tags,note,version:version+1};
+ }
+ @Post('media/restore/preview') async previewMediaRestore(@Body() raw:unknown){
+  let items:ReturnType<typeof parseMediaBackup>;
+  try{items=parseMediaBackup(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'备份无效')}
+  const existing=await this.db.studioMediaMetadata.findMany({where:{path:{in:items.map(i=>i.path)}}});
+  const byPath=new Map(existing.map(r=>[r.path,r]));
+  const rows=[];
+  for(const item of items){
+   const old=byPath.get(item.path);
+   const available=safeMediaPath(item.path)&&await verifyStoryMediaFile(item.path,mediaKind(item.path));
+   const status=!available?'unavailable':!old?'ready':JSON.stringify(old.tags)===JSON.stringify(item.tags)&&old.note===item.note?'identical':'conflict';
+   rows.push({...item,status});
+  }
+  return {rows};
+ }
+ @Post('media/restore') async restoreMediaMetadata(@Body() raw:unknown){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new BadRequestException('恢复请求无效');
+  const request=raw as Record<string,unknown>;
+  if(request.confirmed!==true)throw new BadRequestException('请确认恢复');
+  const preview=await this.previewMediaRestore(request.backup);
+  const items=preview.rows.filter(r=>r.status==='ready').map(({path,tags,note})=>({path,tags,note,version:0}));
+  if(!items.length)throw new BadRequestException('没有可恢复的素材记录');
+  return this.executeMediaOperation({label:'素材备份恢复',items});
+ }
+ @Get('media/operations') async mediaOperations(){
+  return this.db.studioMediaOperation.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:20,include:{items:{orderBy:{path:'asc'}}}});
+ }
+ @Post('media/operations') async executeMediaOperation(@Body() raw:unknown){
+  let input:ReturnType<typeof parseMediaBatch>;
+  try{input=parseMediaBatch(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'批次无效')}
+  for(const item of input.items)if(!safeMediaPath(item.path)||!await verifyStoryMediaFile(item.path,mediaKind(item.path)))throw new BadRequestException('素材文件不可用：'+item.path);
+  try{return await this.db.$transaction(async tx=>{
+   const operation=await tx.studioMediaOperation.create({data:{label:input.label}});
+   for(const item of input.items){
+    const {path,tags,note,version}=item;
+    const before=await tx.studioMediaMetadata.findUnique({where:{path}});
+    if((before?.version??0)!==version)throw new ConflictException('素材已更新：'+path);
+    if(version===0)await tx.studioMediaMetadata.create({data:{path,tags,note}});
+    else{const changed=await tx.studioMediaMetadata.updateMany({where:{path,version},data:{tags,note,version:{increment:1}}});if(!changed.count)throw new ConflictException('素材已更新：'+path)}
+    await tx.studioMediaOperationItem.create({data:{operationId:operation.id,path,beforeTags:before?.tags??[],beforeNote:before?.note??'',beforeVersion:version,afterTags:tags,afterNote:note,afterVersion:version+1}});
+   }
+   return tx.studioMediaOperation.findUniqueOrThrow({where:{id:operation.id},include:{items:{orderBy:{path:'asc'}}}});
+  })}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('素材已更新，请刷新');throw e}
+ }
+ @Post('media/operations/:id/undo') async undoMediaOperation(@Param('id') id:string){
+  return this.db.$transaction(async tx=>{
+   const operation=await tx.studioMediaOperation.findUnique({where:{id},include:{items:{orderBy:{path:'asc'}}}});
+   if(!operation)throw new NotFoundException('批次不存在');
+   if(operation.undoneAt)throw new ConflictException('批次已撤销');
+   const claimed=await tx.studioMediaOperation.updateMany({where:{id,undoneAt:null},data:{undoneAt:new Date()}});
+   if(!claimed.count)throw new ConflictException('批次已撤销');
+   const items=[];
+   for(const row of operation.items){
+    if(!safeMediaPath(row.path)||!await verifyStoryMediaFile(row.path,mediaKind(row.path)))throw new ConflictException('素材文件不可用：'+row.path);
+    const changed=await tx.studioMediaMetadata.updateMany({where:{path:row.path,version:row.afterVersion,tags:{equals:row.afterTags},note:row.afterNote},data:{tags:row.beforeTags,note:row.beforeNote,version:{increment:1}}});
+    if(!changed.count)throw new ConflictException('素材已发生后续修改：'+row.path);
+    items.push({path:row.path,tags:row.beforeTags,note:row.beforeNote,version:row.afterVersion+1});
+   }
+   return {id,items};
+  });
  }
  @Get('quality/overview') async qualityOverview(){return studioQuality(this.db)}
  @Get('relations') relations(@Query('q') q:unknown){return studioRelations(this.db,q)}
@@ -216,7 +277,11 @@ export class StoryCmsController{
   const {candidate}=this.readingInput(raw,false);
   return auditStudioReading(this.db,candidate);
  }
- @Get('reading/media-options') async readingMediaOptions(){const scan=await scanStoryMedia();const images=scan.files.filter(f=>f.kind==='image'&&safeIllustrationPath(f.path)).sort((a,b)=>a.path.localeCompare(b.path));return {items:images.slice(0,1000),limited:!scan.complete||images.length>1000,notice:scan.notice}}
+ @Post('reading/media-check') async checkReadingMedia(@Body() raw:unknown){
+  let paths:string[];try{paths=parseReadingMediaCheck(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'素材路径无效')}
+  return checkReadingMediaFiles(paths);
+ }
+ @Get('reading/media-options') async readingMediaOptions(){const scan=await scanStoryMedia();const images=scan.files.filter(f=>f.kind==='image'&&safeIllustrationPath(f.path)).sort((a,b)=>a.path.localeCompare(b.path));const visible=images.slice(0,1000);const metadata=await this.db.studioMediaMetadata.findMany({where:{path:{in:visible.map(i=>i.path)}},select:{path:true,tags:true,note:true}});const byPath=new Map(metadata.map(m=>[m.path,m]));return {items:visible.map(i=>({...i,tags:byPath.get(i.path)?.tags??[],note:byPath.get(i.path)?.note??''})),limited:!scan.complete||images.length>1000,notice:scan.notice}}
  @Post('reading/publish') async publishReading(@Body() raw:unknown){
   const {assetId,candidate,level,confirmed}=this.readingInput(raw);
   if(!confirmed)throw new BadRequestException('需要人工确认阅读内容与答案');

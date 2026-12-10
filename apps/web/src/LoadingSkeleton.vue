@@ -9,6 +9,7 @@ withDefaults(defineProps<{
 
 <template>
   <div class="loading-skeleton" :class="['layout-'+layout,{'page-skeleton':page}]" role="status" :aria-label="label">
+    <span class="skeleton-sr-only">{{label}}</span>
     <div aria-hidden="true" class="skeleton-content">
       <div v-if="page" class="skeleton-header"><span class="bone title"></span><span class="bone subtitle"></span></div>
       <template v-if="layout==='dashboard'">
@@ -52,4 +53,4 @@ withDefaults(defineProps<{
 @keyframes skeleton-pulse{0%,100%{opacity:.65}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.bone{animation:none}}
 @media(max-width:600px){.skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.skeleton-row{grid-template-columns:16px minmax(0,1fr) minmax(0,1.4fr);gap:8px}.skeleton-row>.bone:last-child{display:none}.skeleton-card{padding:14px}}
-</style>
+.skeleton-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;margin:-1px;padding:0;border:0}</style>
