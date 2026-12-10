@@ -25,7 +25,7 @@ import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { captureReadingLookup } from './reading-auto-capture';
 import { readBreadthFill, applyBreadthFill } from './breadth-fill';
-import {readReadingCatalog,startReadingLab,lookupReadingLab,finishReadingLab,readReadingGrowth} from './reading-lab';
+import {readReadingCatalog,startReadingLab,resumeReadingLab,lookupReadingLab,finishReadingLab,readReadingGrowth} from './reading-lab';
 import {longPassages} from './reading-lab-content';
 import {isLocationQuestion} from './reading-scan-timing';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
@@ -43,17 +43,20 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  // Ordinary practice is still available and prevents a later first-exposure claim.
  const queueCreatedAt=new Date(Date.now()-1000).toISOString();
  const ordinary=await startReadingLab(db,randomUUID(),practice.id,'full');
+ const resumed=await resumeReadingLab(db,ordinary.id);assert.equal(resumed.session.id,ordinary.id);assert.equal(resumed.grade,null);assert.deepEqual(resumed.session.passage,ordinary.passage);
  assert.equal((await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]})).items.length,0);
  await assert.rejects(()=>startReadingLab(db,randomUUID(),practice.id,'full',true),/已有开始记录/);
  await lookupReadingLab(db,ordinary.id,'every');await lookupReadingLab(db,ordinary.id,'every');
  const ordinaryInput={readingSeconds:1,answers:practice.questions.map(q=>q.correct)};
  const normal=await finishReadingLab(db,ordinary.id,ordinaryInput);
+ const recoveredResult=await resumeReadingLab(db,ordinary.id);assert.equal(recoveredResult.grade?.correct,normal.correct);assert.equal(recoveredResult.grade?.session.id,ordinary.id);
  const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]});
  assert.equal(queueEvidence.items[0]?.source,'lab');assert.equal(queueEvidence.items[0]?.correct,practice.questions.length);
  const oldPlan={version:1,id:randomUUID(),createdAt:queueCreatedAt,budget:2000,minutes:null,rows:[{kind:'lab',id:practice.id,title:practice.title,level:practice.level,tokens:ordinary.tokenCount,coverage:95,added:1,selfReportedAt:null}]};
  await saveReadingPlan(db,{queue:oldPlan,legacy:true,expected:null});
  const restored=await readReadingPlans(db);assert.equal(restored.active?.queue.id,oldPlan.id);assert.equal(restored.active?.evidence[0]?.source,'lab');
  assert.equal((await saveReadingPlan(db,{queue:oldPlan,legacy:true,expected:null})).replayed,true);
+ await assert.rejects(()=>saveReadingPlan(db,{queue:{...oldPlan,budget:3000},legacy:true,expected:null}),/已有不同数据/);
  const replacement={...oldPlan,id:randomUUID(),rows:[{kind:'document',id:'ci-queue-doc',title:'CI self report',level:null,tokens:100,coverage:95,added:1,selfReportedAt:null}]};
  await assert.rejects(()=>saveReadingPlan(db,{queue:replacement,legacy:false,expected:null}),/其他设备更新/);
  await saveReadingPlan(db,{queue:replacement,legacy:false,expected:{id:oldPlan.id,revision:0}});
@@ -70,7 +73,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const starts=await Promise.allSettled([startReadingLab(db,randomUUID(),target.id,'scan',true),startReadingLab(db,randomUUID(),target.id,'scan',true)]);
  const winner=starts.find(x=>x.status==='fulfilled'),loser=starts.find(x=>x.status==='rejected');
  assert.ok(winner&&winner.status==='fulfilled');assert.ok(loser&&loser.status==='rejected');assert.match(String(loser.reason),/已有开始记录/);
- const first=winner.value;assert.equal(first.assessment,true);assert.equal(first.passage.questions.some(q=>'correct' in q||'quote' in q||'explanation' in q),false);
+ const first=winner.value;assert.equal(first.assessment,true);await assert.rejects(()=>resumeReadingLab(db,first.id),/独立首次测评/);assert.equal(first.passage.questions.some(q=>'correct' in q||'quote' in q||'explanation' in q),false);
  assert.equal(await db.readingLabSession.count({where:{passageId:target.id}}),1);
  const saved=await db.readingLabSession.findUniqueOrThrow({where:{id:first.id}});
  assert.equal(saved.vocabularyMethod,'lexical-v1');assert.ok(saved.knownFormsAtStart!==null&&saved.headwordsAtStart!==null);

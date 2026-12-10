@@ -39,3 +39,9 @@ export function parseHistoryPage(raw:unknown){
  if(typeof raw!=='string'||!/^\d{1,5}$/.test(raw)||!integer(Number(raw),1,10000))throw Error('无效历史页码');
  return Number(raw);
 }
+
+export function matchesPlanReplay(stored:PlanSnapshot,incoming:PlanSnapshot,legacy:boolean){
+ return stored.id===incoming.id&&stored.version===incoming.version&&stored.budget===incoming.budget&&stored.minutes===incoming.minutes&&(!legacy||stored.createdAt===incoming.createdAt)&&stored.rows.length===incoming.rows.length&&stored.rows.every((r,i)=>{
+  const s=incoming.rows[i];return r.kind===s.kind&&r.id===s.id&&r.title===s.title&&r.level===s.level&&r.tokens===s.tokens&&r.coverage===s.coverage&&r.added===s.added&&(!legacy||r.selfReportedAt===s.selfReportedAt);
+ });
+}

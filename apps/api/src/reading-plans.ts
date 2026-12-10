@@ -1,7 +1,7 @@
 import {BadRequestException,ConflictException} from '@nestjs/common';
 import {Prisma,PrismaClient,type ReadingQueuePlan} from '@prisma/client';
 import {readQueueEvidenceTx} from './reading-queue-evidence';
-import {parsePlanCreate,parsePlanChange,parsePlanReport,parseHistoryPage,type PlanSnapshot,type ExpectedPlan} from './reading-plan-rules';
+import {parsePlanCreate,parsePlanChange,parsePlanReport,parseHistoryPage,matchesPlanReplay,type PlanSnapshot,type ExpectedPlan} from './reading-plan-rules';
 const activeKey='active',pageSize=10;
 type Evidence=Awaited<ReturnType<typeof readQueueEvidenceTx>>;
 const json=(x:unknown)=>x as Prisma.InputJsonValue;
@@ -35,11 +35,11 @@ export async function readReadingPlans(db:PrismaClient,rawPage?:unknown){
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
 }
 export async function saveReadingPlan(db:PrismaClient,raw:unknown){
- const now=new Date(),{queue,expected}=parse(()=>parsePlanCreate(raw,now));
+ const now=new Date(),{queue,expected,legacy}=parse(()=>parsePlanCreate(raw,now));
  return transaction(db,async tx=>{
   // Replay only acknowledges the existing ID; it never reactivates or overwrites history.
   const existing=await tx.readingQueuePlan.findUnique({where:{id:queue.id}});
-  if(existing)return {id:existing.id,replayed:true};
+  if(existing){if(!matchesPlanReplay(snapshot(existing),queue,legacy))throw new ConflictException('同一计划标识已有不同数据，原浏览器计划保留');return {id:existing.id,replayed:true};}
   const active=await tx.readingQueuePlan.findUnique({where:{activeKey}});
   verifyExpected(active,expected);
   if(active)await freeze(tx,active,now);
