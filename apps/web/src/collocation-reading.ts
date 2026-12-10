@@ -13,3 +13,17 @@ export function collocationReadingLocation(phrases:readonly string[]){
  if(targets.length>500)return null;
  return {name:'reading-lab',query:{targets,unopened:'1'}};
 }
+
+export type ExpansionReadingResult={kind:'sense'|'collocation'|'phrase';text:string;action:'known'|'later'};
+// Prefer deferred phrases, then confirmed phrases in batch order. No new learning quota.
+export function expansionReadingSelection(results:readonly ExpansionReadingResult[]){
+ const terms:string[]=[];
+ for(const action of ['later','known'] as const)for(const row of results){
+  if(row.action!==action||row.kind==='sense')continue;
+  const term=collocationReadingTarget(row.text);
+  if(!term||terms.includes(term)||!collocationReadingLocation([...terms,term]))continue;
+  terms.push(term);
+  if(terms.length===8)return terms;
+ }
+ return terms;
+}

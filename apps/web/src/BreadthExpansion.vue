@@ -2,6 +2,7 @@
 import {computed,onMounted,reactive,ref} from 'vue';
 import {expansionCheckpointKey,parseExpansionCheckpoint,restoreExpansionCheckpoint} from './expansion-checkpoint';
 import {useWordSpeech} from './use-word-speech';
+import {collocationReadingLocation,expansionReadingSelection,type ExpansionReadingResult} from './collocation-reading';
 type Kind='sense'|'collocation'|'phrase';
 type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:Kind;category:string;rank:number|null;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:string|null};
 type Snapshot={id:string;unit:string;_count:{entries:number}};
@@ -9,6 +10,9 @@ const props=defineProps<{snapshots:Snapshot[];blocked:boolean}>();
 const emit=defineEmits<{refresh:[]}>();
 const open=ref(false),kind=ref<Kind>('sense'),category=ref('all'),multiOnly=ref(true),snapshotId=ref(''),band=ref(1),size=ref(30),rows=ref<Item[]>([]),total=ref(0),loaded=ref(false),busy=ref(false),error=ref(''),confirmed=ref(0),promoted=ref(0),skipped=ref(0),deferred=ref(0),checkpointError=ref(''),restoreNotice=ref(''),restoring=ref(true);
 const requests=reactive(new Map<string,{id:string;action:'known'|'later'}>());
+const readingResults=ref<ExpansionReadingResult[]>([]);
+const readingTerms=computed(()=>expansionReadingSelection(readingResults.value));
+const readingLocation=computed(()=>collocationReadingLocation(readingTerms.value));
 const {supported,play,stop,playing,spokenText}=useWordSpeech();
 const lemmas=computed(()=>props.snapshots.filter(s=>s.unit==='lemma'));
 const maxBand=computed(()=>Math.min(10,Math.max(1,Math.ceil((lemmas.value.find(s=>s.id===snapshotId.value)?._count.entries??1000)/1000))));
@@ -22,6 +26,7 @@ async function restore(){
   const raw=localStorage.getItem(expansionCheckpointKey);
   if(raw===null){checkpointError.value='';return}
   const data=parseExpansionCheckpoint(raw);if(!data)throw Error('断点无效');
+  readingResults.value=[];
   kind.value=data.kind;category.value=data.category;multiOnly.value=data.multiOnly;snapshotId.value=data.snapshotId;band.value=data.band;size.value=data.size;
   const q=query();q.set('ids',data.rows.map(x=>x.id).join(','));
   const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
@@ -34,7 +39,7 @@ async function restore(){
  }catch{checkpointError.value='专项断点恢复失败，原断点保留；可重试恢复或结束断点后新建批次。';open.value=true}finally{restoring.value=false}
 }
 onMounted(()=>void restore());
-function endBatch(){if(busy.value||!window.confirm('结束专项批次？已保存记录保留。'))return;rows.value=[];requests.clear();restoreNotice.value='';stop();persist()}
+function endBatch(){if(busy.value||!window.confirm('结束专项批次？已保存记录保留。'))return;rows.value=[];readingResults.value=[];requests.clear();restoreNotice.value='';stop();persist()}
 async function load(){
  if(busy.value||props.blocked||restoring.value)return;
  if((rows.value.length||checkpointError.value)&&!window.confirm('更换当前专项批次或覆盖原断点？已保存的确认记录保留。'))return;
@@ -42,14 +47,14 @@ async function load(){
  try{
   const q=query();
   const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
-  rows.value=result.items.slice(0,size.value);total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();
+  rows.value=result.items.slice(0,size.value);readingResults.value=[];total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();
  }catch(e){error.value=e instanceof Error?e.message:'读取失败'}finally{busy.value=false}
 }
 async function startPlanned(target:'sense'|'collocation'){
  if(busy.value||props.blocked||restoring.value||rows.value.length||checkpointError.value)return;
  busy.value=true;error.value='';restoreNotice.value='';open.value=true;stop();
  try{const q=new URLSearchParams({kind:target,multiOnly:'false',scheduled:'true'});const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
- kind.value=target;category.value='all';multiOnly.value=false;snapshotId.value='';band.value=1;rows.value=result.items;total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();if(!rows.value.length)error.value='当前专项建议已完成或暂无可学项目。';
+ kind.value=target;category.value='all';multiOnly.value=false;snapshotId.value='';band.value=1;rows.value=result.items;readingResults.value=[];total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();if(!rows.value.length)error.value='当前专项建议已完成或暂无可学项目。';
  }catch(e){error.value=e instanceof Error?e.message:'计划读取失败'}finally{busy.value=false}
 }
 function toggle(){open.value=!open.value;if(open.value&&!loaded.value&&!snapshotId.value)snapshotId.value=lemmas.value[0]?.id??'';if(!open.value)stop()}
@@ -64,6 +69,7 @@ async function confirm(item:Item,action:'known'|'later'='known'){
    const result=await api<{decision:{before:string;after:string}}>('/words/'+encodeURIComponent(item.wordId)+'/breadth-decision',{method:'POST',body:JSON.stringify({id,action})});didPromote=result.decision.before==='NEW'&&result.decision.after==='PASSIVE';
   }else if(action==='later'){await api('/vocabulary/breadth/expansion/'+item.kind+'/'+encodeURIComponent(item.id)+'/later',{method:'POST',body:JSON.stringify({senseId:item.senseId,senseFingerprint:item.senseFingerprint,fingerprint:item.fingerprint,version:item.version,requestId:request.id})})}else{const result=await api<{promoted:boolean}>('/vocabulary/breadth/expansion/'+item.kind+'/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({senseId:item.senseId,senseFingerprint:item.senseFingerprint,fingerprint:item.fingerprint,version:item.version})});didPromote=result.promoted}
   if(didPromote)promoted.value++;
+  if(item.kind!=='sense')readingResults.value.push({kind:item.kind,text:item.text,action});
   requests.delete(item.id);rows.value=rows.value.filter(x=>x.id!==item.id);if(action==='known')confirmed.value++;else deferred.value++;persist();stop();emit('refresh');
  }catch(e){error.value=e instanceof Error?e.message:'保存失败，请重试或跳过'}finally{busy.value=false}
 }
@@ -87,6 +93,7 @@ function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('
   <p v-if="restoreNotice" class="sub" role="status">{{restoreNotice}}</p><p v-if="checkpointError" class="notice error" role="alert">{{checkpointError}} <button v-if="!rows.length" class="quiet" :disabled="busy||restoring" @click="restore()">重试恢复</button><button v-if="!rows.length" class="quiet" :disabled="busy||restoring" @click="endBatch">清除断点</button></p>
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
   <p v-if="loaded&&!rows.length" class="sub">本批已结束或暂无可学内容。可切换范围；缺少个人义项或搭配时请先在目标词库建卡。</p>
+  <section v-if="loaded&&!rows.length&&!busy&&!blocked&&!restoring&&!checkpointError&&readingLocation" class="reading-next"><strong>本批词块 · 新语境阅读</strong><p lang="en">{{readingTerms.join(' · ')}}</p><p class="sub">仅依据本次页面内已成功保存的确认或暂缓操作，优先选择暂缓词块。最多8项，匹配任一短语；可替代一次普通阅读，不追加学习配额。刷新后只保留原专项断点及已保存的学习状态。</p><RouterLink :to="readingLocation">寻找尚未开启的文章 →</RouterLink></section>
   <article v-for="item in rows" :key="item.id" class="expansion-row">
    <div><strong>{{item.text}}</strong> <span class="sub">{{item.kind==='collocation'?labels[item.category]||item.category:item.category}} · {{item.part}}</span> <button v-if="supported" class="quiet" type="button" @click="playing&&spokenText===item.text?stop():play(item.text)">朗读</button>
     <p>{{item.meaning}}</p><p v-if="requests.has(item.id)" class="sub">上次提交尚未确认，请重试{{requests.get(item.id)?.action==='later'?'暂缓':'确认理解'}}。</p><p v-if="item.example" class="sub">{{item.example}}</p>
@@ -96,4 +103,4 @@ function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('
  </template>
 </section>
 </template>
-<style scoped>.expansion{display:grid;gap:8px}.expansion h2,.expansion p{margin:0}.controls{flex-wrap:wrap;align-items:center}.controls label{display:flex;align-items:center;gap:5px}.expansion-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #8883;padding:9px 0}.expansion-row>div:first-child{flex:1;min-width:180px}.expansion-row p{margin:3px 0;overflow-wrap:anywhere}.expansion-row button{white-space:nowrap}</style>
+<style scoped>.expansion{display:grid;gap:8px}.expansion h2,.expansion p{margin:0}.controls{flex-wrap:wrap;align-items:center}.controls label{display:flex;align-items:center;gap:5px}.expansion-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid #8883;padding:9px 0}.expansion-row>div:first-child{flex:1;min-width:180px}.expansion-row p{margin:3px 0;overflow-wrap:anywhere}.expansion-row button{white-space:nowrap}.reading-next{display:grid;gap:6px;border-top:1px solid #8883;padding:10px 0;overflow-wrap:anywhere}.reading-next a{justify-self:start}</style>
