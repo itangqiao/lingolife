@@ -314,6 +314,7 @@ export class StoryCmsController{
  @Get('reading/production-efficiency') async productionEfficiency(){return readProductionEfficiency(this.db)}
  @Get('batch-plans') async batchPlans(){return listBatchPlans(this.db)}
  @Get('batch-plans/:id/visual-reviews') async visualReviews(@Param('id') id:string){return readVisualReviews(this.db,id)}
+ @Post('batch-plans/:id/visual-reviews/preview') async previewVisualReviews(@Param('id') id:string,@Body() raw:unknown){return readVisualReviews(this.db,id,(raw as {snapshots?:unknown}|null)?.snapshots)}
  @Post('batch-plans/:id/visual-reviews') async saveVisualReview(@Param('id') id:string,@Body() raw:unknown){return saveVisualReviews(this.db,id,raw)}
  @Get('batch-plans/:id/series-audit') async seriesAudit(@Param('id') id:string){return readSeriesCanonAudit(this.db,id)}
  @Get('batch-plans/:id') async batchPlan(@Param('id') id:string){return getBatchPlan(this.db,id)}

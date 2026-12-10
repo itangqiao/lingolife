@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {BadRequestException,ConflictException} from '@nestjs/common';
 import type {PrismaClient} from '@prisma/client';
 import {readSeriesCanonAudit} from './studio-series-canon';
+import {parseReadingIllustrations} from './studio-reading-illustrations';
 import {fingerprintStoryImage} from './studio-media';
 import type {CanonAuditRow,SeriesCanon} from './studio-series-canon-rules';
 const categories=['appearance','wardrobe','setting','style','context','other'];
@@ -22,12 +23,26 @@ export function parseVisualReview(raw:unknown){
  if(new Set(items.map(i=>JSON.stringify([i.taskId,i.slot]))).size!==items.length)throw Error('重复审核项');
  return {items,status:String(v.status),categories:tags,note};
 }
+// Local candidates remain local; validate their illustration snapshot against the immutable server body.
+export function applyLocalReviewSnapshots(audit:Awaited<ReturnType<typeof readSeriesCanonAudit>>,raw:unknown){
+ if(raw===undefined)return audit;
+ if(!Array.isArray(raw)||raw.length>8)throw new BadRequestException('候选配图快照无效');
+ const seen=new Set<string>(),rows=[...audit.rows];
+ for(const item of raw){
+  if(!item||typeof item!=='object'||typeof item.taskId!=='string'||seen.has(item.taskId))throw new BadRequestException('候选章节无效或重复');
+  seen.add(item.taskId);const index=rows.findIndex(r=>r.id===item.taskId),row=rows[index];
+  if(!row||row.source!=='original'||!row.bodySnapshot||item.bodySnapshot!==row.bodySnapshot)throw new ConflictException('候选正文或出版状态已变化，请刷新');
+  let images:CanonAuditRow['images'];try{if(!Array.isArray(item.images))throw Error('配图无效');images=parseReadingIllustrations(item.images,JSON.parse(row.bodySnapshot).length)}catch{throw new BadRequestException('候选配图格式无效')}
+  rows[index]={...row,images};
+ }
+ return {...audit,rows};
+}
 async function reviewFingerprints(audit:Awaited<ReturnType<typeof readSeriesCanonAudit>>){
  const paths=[...new Set(audit.rows.flatMap(row=>row.images.flatMap(image=>[image.src,...(row.imageBriefs.find(b=>b.slot===image.paragraph)?.references??[]).map(r=>r.path)])))];
  const result=new Map<string,string|null>();for(const path of paths)result.set(path,await fingerprintStoryImage(path));return result;
 }
-export async function readVisualReviews(db:PrismaClient,id:string){
- const audit=await readSeriesCanonAudit(db,id);
+export async function readVisualReviews(db:PrismaClient,id:string,snapshots?:unknown){
+ const audit=applyLocalReviewSnapshots(await readSeriesCanonAudit(db,id),snapshots);
  const fingerprints=await reviewFingerprints(audit);
  const history=await db.studioVisualReview.findMany({where:{planId:id},orderBy:[{createdAt:'desc'},{id:'desc'}],distinct:['taskId','slot']});
  const items=audit.rows.flatMap(row=>row.images.map(image=>{const evidence=visualEvidence(audit.canon,row,image.paragraph,fingerprints);const latest=history.find(h=>h.taskId===row.id&&h.slot===image.paragraph);return {taskId:row.id,slot:image.paragraph,path:image.src,fileVerified:!!fingerprints.get(image.src),bodySnapshot:row.bodySnapshot,source:row.source,image,evidence,review:latest?.evidence===evidence?latest:null,stale:!!latest&&latest.evidence!==evidence}}));
@@ -37,9 +52,10 @@ export async function readVisualReviews(db:PrismaClient,id:string){
 }
 export async function saveVisualReviews(db:PrismaClient,id:string,raw:unknown){
  let input:ReturnType<typeof parseVisualReview>;try{input=parseVisualReview(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'审核无效')}
- const audit=await readSeriesCanonAudit(db,id);
+ const snapshots=(raw as Record<string,unknown>).snapshots;
+ const audit=applyLocalReviewSnapshots(await readSeriesCanonAudit(db,id),snapshots);
  const fingerprints=await reviewFingerprints(audit);
  for(const item of input.items){const row=audit.rows.find(r=>r.id===item.taskId),image=row?.images.find(i=>i.paragraph===item.slot);if(!row||!image||visualEvidence(audit.canon,row,item.slot,fingerprints)!==item.evidence)throw new ConflictException('内容已更新，请刷新审核');if(input.status==='passed'&&(!fingerprints.get(image.src)||(row.imageBriefs.find(b=>b.slot===item.slot)?.references??[]).some(r=>!fingerprints.get(r.path))))throw new ConflictException('图片不可用，无法通过审核')}
  await db.$transaction(input.items.map(item=>db.studioVisualReview.create({data:{planId:id,...item,status:input.status,categories:input.categories,note:input.note}})));
- return readVisualReviews(db,id);
+ return readVisualReviews(db,id,snapshots);
 }

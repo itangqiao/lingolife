@@ -3,7 +3,7 @@ import {ref,watch,computed} from 'vue';
 import {syncSeriesCandidateImages} from './studio-series-image-sync';
 import type {CreationAsset} from './studio-library';
 import type {SeriesImageBatch} from './studio-series-image-apply';
-import type {VisualReviewEntry} from './studio-visual-review-state';
+import {localReviewSnapshots,type VisualReviewEntry} from './studio-visual-review-state';
 import StudioSeriesVisualReview from './StudioSeriesVisualReview.vue';
 import StudioSeriesProductionBoard from './StudioSeriesProductionBoard.vue';
 import StudioSeriesMediaPlan from './StudioSeriesMediaPlan.vue';
@@ -12,13 +12,14 @@ const props=defineProps<{planId:string;canon:SeriesCanon|null;disabled:boolean;r
 type Report={planId:string;checkedAt:string;canon:SeriesCanon|null;rows:CanonAuditRow[];mediaChecks?:SeriesMediaCheck[];notice:string};
 const reviewEntries=ref<VisualReviewEntry[]>([]),reviewsLoading=ref(false),reviewsError=ref('');
 let reviewGeneration=0;
-async function refreshReviews(){const token=++reviewGeneration,id=props.planId;if(!report.value)return;reviewsLoading.value=true;reviewsError.value='';try{const r=await fetch('/api/cms/story/batch-plans/'+encodeURIComponent(id)+'/visual-reviews',{headers:{'X-Lingo-Local-Studio':'1'}});const data=await r.json();if(!r.ok||!Array.isArray(data.items))throw Error('审核记录读取失败');if(token===reviewGeneration)reviewEntries.value=data.items}catch(e){if(token===reviewGeneration)reviewsError.value=e instanceof Error?e.message:'审核记录读取失败'}finally{if(token===reviewGeneration)reviewsLoading.value=false}}
+async function refreshReviews(){const token=++reviewGeneration,id=props.planId;if(!report.value)return;reviewsLoading.value=true;reviewsError.value='';try{const r=await fetch('/api/cms/story/batch-plans/'+encodeURIComponent(id)+'/visual-reviews/preview',{method:'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},body:JSON.stringify({snapshots:localReviewSnapshots(syncedRows.value)})});const data=await r.json();if(!r.ok||!Array.isArray(data.items))throw Error('审核记录读取失败');if(token===reviewGeneration)reviewEntries.value=data.items}catch(e){if(token===reviewGeneration)reviewsError.value=e instanceof Error?e.message:'审核记录读取失败'}finally{if(token===reviewGeneration)reviewsLoading.value=false}}
 const opened=ref(false),busy=ref(false),error=ref(''),report=ref<Report|null>(null);
 const briefSelection=ref<Record<string,number>>({}),drafts=ref<Record<string,string>>({});
 function briefKey(id:string,slot:number){return id+':'+slot}
 function briefText(id:string,slot:number,prompt:string){return drafts.value[briefKey(id,slot)]??prompt}
 watch(report,()=>{reviewGeneration++;reviewEntries.value=[];reviewsLoading.value=false;reviewsError.value='';if(report.value)void refreshReviews()});
 const syncedRows=computed(()=>syncSeriesCandidateImages(report.value?.rows??[],props.candidateAssets));
+watch(()=>JSON.stringify(localReviewSnapshots(syncedRows.value)),()=>{reviewEntries.value=[];if(report.value)void refreshReviews()});
 const actionableRows=computed(()=>syncedRows.value.filter(r=>r.localState!=='conflict'));
 const imageSummary=computed(()=>report.value?summarizeSeriesImages(syncedRows.value):null);
 const onlyMissing=ref(false),tab=ref<'canon'|'board'|'plan'|'visual'|'review'>('canon');

@@ -1,4 +1,5 @@
 import type {CanonAuditRow} from './studio-series-canon-rules.ts';
+export function localReviewSnapshots(rows:readonly (CanonAuditRow&{localState?:string})[]){return rows.filter(r=>r.source==='original'&&r.localState==='local'&&r.bodySnapshot).map(r=>({taskId:r.id,bodySnapshot:r.bodySnapshot,images:r.images}));}
 export type VisualReviewEntry={taskId:string;slot:number;path:string;fileVerified?:boolean;bodySnapshot:string|null;source:string;image:{paragraph:number;src:string;alt:string;caption:string};evidence:string|null;review:{status:string;categories:string[];note:string}|null;stale:boolean};
 export function currentReview(entries:readonly VisualReviewEntry[],row:CanonAuditRow,image:CanonAuditRow['images'][number]){
  return entries.find(e=>e.taskId===row.id&&e.slot===image.paragraph&&e.source===row.source&&e.bodySnapshot===row.bodySnapshot&&e.path===image.src&&e.image.alt===image.alt&&e.image.caption===image.caption);
