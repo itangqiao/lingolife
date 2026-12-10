@@ -30,7 +30,7 @@ export function explicitPosGroups(labels:readonly string[]){
 const pairKey=(part:string,meaning:string)=>JSON.stringify([part.normalize('NFKC').trim().toLowerCase().replace(/\.$/u,''),meaning.normalize('NFKC').trim().replace(/\s+/gu,' ')]);
 export function auditReferencePairs(senses:AuditWord['personalSenses'],refs:readonly DictionaryRef[]){
  const candidates=new Map<string,{part:string;meaning:string;snapshotIds:string[]}>();
- for(const ref of refs)for(const row of dictionaryCurationCandidates(ref.translation,ref.snapshotId)){
+ for(const ref of refs)for(const row of dictionaryCurationCandidates(ref.translation,ref.snapshotId,{uncapped:true})){
   const key=pairKey(row.part,row.meaning),prior=candidates.get(key);
   if(prior){if(!prior.snapshotIds.includes(row.snapshotId))prior.snapshotIds.push(row.snapshotId)}
   else candidates.set(key,{part:row.part,meaning:row.meaning,snapshotIds:[row.snapshotId]});

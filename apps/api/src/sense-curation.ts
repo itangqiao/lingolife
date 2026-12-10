@@ -48,7 +48,7 @@ export function groupCurationParts(items:readonly {wordId:string;part:string}[])
 export type DictionaryCurationCandidate={part:string;meaning:string;snapshotId:string;sourceLine:string};
 // Only an explicit POS prefix on the same source line is evidence of the pairing.
 // Preserve a gloss group intact: punctuation is insufficient evidence of separate senses.
-export function dictionaryCurationCandidates(translation:string,snapshotId:string):DictionaryCurationCandidate[]{
+export function dictionaryCurationCandidates(translation:string,snapshotId:string,options:{uncapped?:boolean}={}):DictionaryCurationCandidate[]{
  const rows:DictionaryCurationCandidate[]=[],seen=new Set<string>();
  for(const raw of translation.replace(/\\n/g,'\n').split(/\r?\n/)){
   const line=raw.trim();
@@ -57,10 +57,10 @@ export function dictionaryCurationCandidates(translation:string,snapshotId:strin
   const part=match[1].toLowerCase()+'.',meaning=match[2].trim();
   if(!meaning||meaning.length>2000||!/[\u3400-\u9fff]/u.test(meaning))continue;
   // A second POS marker on the same line makes the boundary ambiguous.
-  if(/(?:^|[\s;；,，])(?:n|v|vt|vi|adj|adv|prep|conj|pron|det|num|int|interj|art|aux|modal)\./iu.test(meaning))continue;
+  if(/(?:^|[\s;；,，/／])(?:n|v|vt|vi|adj|adv|prep|conj|pron|det|num|int|interj|art|aux|modal)\./iu.test(meaning))continue;
   const key=JSON.stringify([part,meaning]);if(seen.has(key))continue;
   seen.add(key);rows.push({part,meaning,snapshotId,sourceLine:line});
-  if(rows.length>=20)break;
+  if(!options.uncapped&&rows.length>=20)break;
  }
  return rows;
 }

@@ -65,3 +65,13 @@ test('explicit reference pairs preserve gloss groups, deduplicate snapshots and 
  assert.equal(auditExamVocabulary([{name:bankName(0),words:[a]}],[],refs).combined.details,undefined);
  assert.deepEqual(auditReferencePairs(a.personalSenses,[]),[]);
 });
+
+test('audit retains reference pairs and provenance beyond the interactive candidate cap',()=>{
+ const refs=[{snapshotId:'s1',normalized:'plan',part:'',translation:'n. 计划',filledFields:[]},
+ {snapshotId:'s2',normalized:'plan',part:'',translation:[...Array.from({length:20},(_,i)=>'n. 释义'+i),'n. 计划','v. 策划','n. 计划/v. 策划'].join('\n'),filledFields:[]}];
+ const pairs=auditReferencePairs([],refs);
+ assert.equal(pairs.length,22);
+ assert.deepEqual(pairs.find(p=>p.meaning==='计划')?.snapshotIds,['s1','s2']);
+ assert.ok(pairs.some(p=>p.part==='v.'&&p.meaning==='策划'));
+ assert.ok(!pairs.some(p=>p.meaning.includes('/v.')));
+});
