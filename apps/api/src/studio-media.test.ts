@@ -41,3 +41,12 @@ test('direct publication file check is independent of scan depth and rejects sym
   assert.equal(await verifyStoryMediaFile('/media/story/../cover.png','image',root),false);
  }finally{await rm(root,{recursive:true,force:true})}
 });
+
+test('catalog includes published reading illustrations and conservatively marks incomplete references',()=>{
+ const reading={documentId:'d1',level:'B1',document:{name:'Reading'},candidate:{paragraphs:['one','two'],illustrations:[{paragraph:1,src:'/media/story/shared.png',alt:'Scene',caption:''}]}};
+ const scan={files:[{path:'/media/story/shared.png',kind:'image' as const,bytes:100}],complete:true,notice:''};
+ const result=buildMediaCatalog([],[],[],scan,true,[reading]);
+ assert.equal(result.readingCount,1);assert.equal(result.items[0].references[0].documentId,'d1');assert.equal(result.items[0].references[0].paragraph,1);assert.equal(result.referenceComplete,true);
+ assert.equal(buildMediaCatalog([],[],[],scan,true,[reading],false).referenceComplete,false);
+ assert.equal(buildMediaCatalog([],[],[],scan,true,[{...reading,candidate:{paragraphs:[],illustrations:[{}]}}]).referenceComplete,false);
+});

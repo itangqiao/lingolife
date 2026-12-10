@@ -106,12 +106,13 @@ export class StoryCmsController{
  @Get('batch/repair/history') batchHistory(@Query('page') page?:string){return repairBatchHistory(this.db,page)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('media') async media(){
-  const [assets,seasons,revisions]=await this.db.$transaction([
+  const [assets,seasons,revisions,readings]=await this.db.$transaction([
    this.db.storyAsset.findMany({orderBy:{key:'asc'}}),
    this.db.storySeason.findMany({select:{level:true,title:true,coverAssetKey:true}}),
-   this.db.storyRevision.findMany({orderBy:{id:'asc'},take:5001,select:{id:true,chapterId:true,version:true,title:true,publishedAt:true,payload:true,chapter:{select:{level:true}}}})
+   this.db.storyRevision.findMany({orderBy:{id:'asc'},take:5001,select:{id:true,chapterId:true,version:true,title:true,publishedAt:true,payload:true,chapter:{select:{level:true}}}}),
+   this.db.studioReadingPublication.findMany({orderBy:{documentId:'asc'},take:5001,select:{documentId:true,level:true,candidate:true,document:{select:{name:true}}}})
   ]);
-  return buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000);
+  return buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000,readings.slice(0,5000),readings.length<=5000);
  }
  @Get('quality/overview') async qualityOverview(){return studioQuality(this.db)}
  @Get('relations') relations(@Query('q') q:unknown){return studioRelations(this.db,q)}
