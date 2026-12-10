@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Prisma, PrismaClient } from '@prisma/client';
 import { dayWindow, nextDefer } from './breadth-learning';
 import { specialtyDailyProgress, specialtyTarget } from './breadth-schedule-rules';
+import {senseGapScope} from './sense-gap';
 export type ExpansionKind='sense'|'collocation'|'phrase';
 type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:ExpansionKind;category:string;rank:number|null;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:Date|null};
 export function expansionKind(raw:unknown):ExpansionKind{
@@ -11,7 +12,7 @@ export function expansionKind(raw:unknown):ExpansionKind{
 export function sortExpansion<T extends {rank:number|null;headword:string;id:string;dueAt?:Date|null}>(items:T[]){
  return [...items].sort((a,b)=>Number(!a.dueAt)-Number(!b.dueAt)||(a.rank??Infinity)-(b.rank??Infinity)||a.headword.localeCompare(b.headword)||a.id.localeCompare(b.id));
 }
-export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotId?:unknown;band?:unknown;category?:unknown;multiOnly?:unknown;ids?:unknown;scheduled?:unknown},now=new Date()){
+export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotId?:unknown;band?:unknown;category?:unknown;multiOnly?:unknown;knownOnly?:unknown;ids?:unknown;scheduled?:unknown},now=new Date()){
  const kind=expansionKind(raw.kind),category=raw.category??'all';
  if(typeof category!=='string'||!['all','collocation','fixed','phrasal','pattern'].includes(category))throw new BadRequestException('无效搭配类型');
  const multiOnly=raw.multiOnly??'true';
@@ -22,6 +23,8 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
  if(ids&&(!ids.length||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>!id||id.length>200)))throw new BadRequestException('无效专项续学标识');
  const scheduled=raw.scheduled??'false';
  if(scheduled!=='true'&&scheduled!=='false'||scheduled==='true'&&(kind==='phrase'||!!snapshotId))throw new BadRequestException('无效专项计划范围');
+ const knownOnly=raw.knownOnly??'false';
+ if(knownOnly!=='false'&&knownOnly!=='true'||knownOnly==='true'&&(kind!=='sense'||scheduled==='true'))throw new BadRequestException('无效已认识词头范围');
  const band=raw.band===undefined?1:Number(raw.band);
  if(!Number.isInteger(band)||band<1||band>10)throw new BadRequestException('无效梯度');
  return db.$transaction(async tx=>{
@@ -34,13 +37,16 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
   }
   const scope:Prisma.WordWhereInput=snapshotId&&kind!=='phrase'?{normalized:{in:[...rank.keys()]}}:{};
   const items:Item[]=[];
+  let gapSummary:ReturnType<typeof senseGapScope>['summary']|null=null;
   if(scheduled==='true'){
    const snapshot=await tx.vocabularyFrequencySnapshot.findFirst({where:{unit:'lemma',sourceKey:'lingevo-oanc-written'},orderBy:[{importedAt:'desc'},{id:'asc'}],select:{entries:{where:{rank:{lte:10000}},select:{lexemeKey:true,rank:true}}}});
    for(const e of snapshot?.entries??[])rank.set(e.lexemeKey,e.rank);
   }
   if(kind==='sense'){
-   const rows=await tx.wordSense.findMany({where:{archivedAt:null,mastery:'NEW',word:scope,...(ids?{id:{in:ids}}:{})},select:{id:true,breadthDueAt:true,breadthDeferKey:true,wordId:true,part:true,meaning:true,example:true,fingerprint:true,word:{select:{text:true,normalized:true,_count:{select:{personalSenses:{where:{archivedAt:null}}}}}}}});
-   for(const s of rows){const dueAt=s.breadthDeferKey===s.fingerprint?s.breadthDueAt:null;if((multiOnly==='false'||s.word._count.personalSenses>=2)&&s.meaning.trim()&&(!dueAt||dueAt<=now))items.push({dueAt,id:s.id,wordId:s.wordId,headword:s.word.text,text:s.word.text,meaning:s.meaning,part:s.part,example:s.example,kind,category:'义项',rank:rank.get(s.word.normalized)??null,senseId:s.id,senseFingerprint:s.fingerprint});}
+   const rows=await tx.wordSense.findMany({where:{archivedAt:null,mastery:'NEW',word:scope,...(ids?{id:{in:ids}}:{})},select:{id:true,breadthDueAt:true,breadthDeferKey:true,wordId:true,part:true,meaning:true,example:true,fingerprint:true,word:{select:{text:true,normalized:true,mastery:true,_count:{select:{personalSenses:{where:{archivedAt:null}}}}}}}});
+   const gaps=senseGapScope(rows.map(s=>({s,id:s.id,wordId:s.wordId,wordMastery:s.word.mastery,meaning:s.meaning,activeSenses:s.word._count.personalSenses,dueAt:s.breadthDeferKey===s.fingerprint?s.breadthDueAt:null})),multiOnly==='true',knownOnly==='true',now);
+   if(!ids&&scheduled==='false')gapSummary=gaps.summary;
+   for(const {s,dueAt} of gaps.items)items.push({dueAt,id:s.id,wordId:s.wordId,headword:s.word.text,text:s.word.text,meaning:s.meaning,part:s.part,example:s.example,kind,category:'义项',rank:rank.get(s.word.normalized)??null,senseId:s.id,senseFingerprint:s.fingerprint});
   }else if(kind==='collocation'){
    const rows=await tx.wordSenseCollocation.findMany({where:{archivedAt:null,mastery:'NEW',...(category==='all'?{}:{kind:category}),sense:{archivedAt:null,word:scope},...(ids?{id:{in:ids}}:{})},select:{id:true,breadthDueAt:true,breadthDeferKey:true,phrase:true,meaning:true,kind:true,version:true,fingerprint:true,senseFingerprint:true,sourceText:true,sense:{select:{id:true,wordId:true,part:true,fingerprint:true,word:{select:{text:true,normalized:true}}}}}});
    for(const c of rows){const dueAt=c.breadthDeferKey===collocationKey(c.senseFingerprint,c.fingerprint,c.version)?c.breadthDueAt:null;if(c.senseFingerprint===c.sense.fingerprint&&c.meaning.trim()&&(!dueAt||dueAt<=now))items.push({dueAt,id:c.id,wordId:c.sense.wordId,headword:c.sense.word.text,text:c.phrase,meaning:c.meaning,part:c.sense.part,example:c.sourceText??'',kind,category:c.kind,rank:rank.get(c.sense.word.normalized)??null,senseId:c.sense.id,senseFingerprint:c.senseFingerprint,fingerprint:c.fingerprint,version:c.version});}
@@ -55,7 +61,7 @@ export async function expansionQueue(db:PrismaClient,raw:{kind:unknown;snapshotI
   }
   const selected=sortExpansion(available).slice(0,limit);
   const senseContexts=kind==='sense'&&selected.length?await tx.word.findMany({where:{id:{in:[...new Set(selected.map(item=>item.wordId))]}},select:{id:true,personalSenses:{where:{archivedAt:null,mastery:{in:['PASSIVE','LEARNING','ACTIVE']}},orderBy:[{part:'asc'},{id:'asc'}],take:6,select:{id:true,part:true,meaning:true,example:true,mastery:true}},_count:{select:{personalSenses:{where:{archivedAt:null,mastery:{in:['PASSIVE','LEARNING','ACTIVE']}}}}}}}):[];
-  return {kind,total:available.length,due:available.filter(i=>!!i.dueAt).length,items:selected,progress,senseContexts:senseContexts.map(word=>({wordId:word.id,knownCount:word._count.personalSenses,known:word.personalSenses}))};
+  return {kind,total:available.length,due:available.filter(i=>!!i.dueAt).length,items:selected,progress,gapSummary,senseContexts:senseContexts.map(word=>({wordId:word.id,knownCount:word._count.personalSenses,known:word.personalSenses}))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 const collocationKey=(sense:string,content:string,version:number)=>JSON.stringify([sense,content,version]);
