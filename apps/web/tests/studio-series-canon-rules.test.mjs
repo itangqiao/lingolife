@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeSeriesCanon,canonInstruction,auditSeriesCanon,buildSeriesImageBrief,summarizeSeriesImages} from '../src/studio-series-canon-rules.ts';
+import {normalizeSeriesCanon,canonInstruction,auditSeriesCanon,buildSeriesImageBrief,summarizeSeriesImages,buildSeriesImageQueue} from '../src/studio-series-canon-rules.ts';
 const raw={characters:[{name:' Alex ',role:'Developer',facts:'New in town'},{name:'Mia',role:'Colleague',facts:''}],setting:'City',rules:'Keep the timeline coherent'};
 test('canon validates and trims roster; duplicate or oversized entries rejected',()=>{
  const c=normalizeSeriesCanon(raw);assert.equal(c.characters[0].name,'Alex');assert.match(canonInstruction(c),/Developer/);
@@ -36,4 +36,11 @@ test('image coverage uses selected evidence and distinguishes unavailable chapte
  {id:'c',ordinal:2,title:'Three',status:'succeeded',original:['Third'],originalImages:[image],published:null},
  {id:'d',ordinal:3,title:'Four',status:'pending',original:null,published:null}]);
  const s=summarizeSeriesImages(rows);assert.equal(s.eligible,3);assert.equal(s.illustrated,2);assert.equal(s.covers,2);assert.equal(s.unavailable,1);assert.deepEqual(s.missing.map(x=>x.id),['a']);assert.deepEqual(s.reused,[{path:image.src,chapters:[2,3]}]);
+});
+
+test('batch queue respects existing pictures, target and missing evidence',()=>{
+ const image={paragraph:0,src:'/media/story/cover.webp',alt:'Cover',caption:''};
+ const rows=auditSeriesCanon(null,[{id:'a',ordinal:0,title:'One',status:'succeeded',original:['a','b','c'],originalImages:[image],published:null},{id:'b',ordinal:1,title:'Two',status:'succeeded',original:['a','b'],published:null},{id:'c',ordinal:2,title:'Three',status:'pending',original:null,published:null}]);
+ assert.deepEqual(buildSeriesImageQueue(rows,2).map(t=>[t.id,t.slot]),[['a',3],['b',0],['b',2]]);
+ assert.equal(buildSeriesImageQueue(rows,1).length,1);assert.throws(()=>buildSeriesImageQueue(rows,5));
 });
