@@ -23,6 +23,7 @@ const {loaded:banksReady,busy:banksBusy,run:runVocabulary,refresh:refreshVocabul
 const words=ref<Word[]>([]),schedules=ref<{wordId:string;dueAt:string|null}[]>([]);
 const chapter=ref<number|null>(null),storyProgress=ref('—'),storyLevel=ref<StoryLevel>('A2'),storyTitle=ref(''),storySummary=ref('');
 const workspace=ref<'vocabulary'|'story'>('vocabulary');
+const secondaryView=ref<'coverage'|'tools'|'words'>('coverage');
 const busy=ref(false),storyBusy=ref(false),error=ref(''),storyError=ref('');
 const wordsReady=ref(false),practiceReady=ref(false);
 type BreadthSummary=StrategyStatus&{date:string;today:{words:number;known:number;later:number;promoted:number};recommended:{budget:number;left:number;handledIds:string[]};due:number};
@@ -210,20 +211,26 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
      <DailyRoutePanel :level="storyLevel" @go="openStory($event)" @resume="openStory('reading',$event)"/>
     </div>
    </div>
-   <div class="home-secondary">
+   <aside class="home-secondary" aria-label="学习辅助信息">
+    <div class="workspace-switch secondary-switch" role="group" aria-label="切换辅助信息">
+     <button type="button" :class="{selected:secondaryView==='coverage'}" :aria-pressed="secondaryView==='coverage'" @click="secondaryView='coverage'">考试覆盖</button>
+     <button type="button" :class="{selected:secondaryView==='tools'}" :aria-pressed="secondaryView==='tools'" @click="secondaryView='tools'">学习工具</button>
+     <button type="button" :class="{selected:secondaryView==='words'}" :aria-pressed="secondaryView==='words'" @click="secondaryView='words'">词汇预览</button>
+    </div>
+    <div v-show="secondaryView==='coverage'">
     <ExamCoveragePanel :banks="banks" :words="words" :ready="wordsReady&&banksReady" @open="openVocabulary" @banks="emit('go','banks')"/>
-    <section class="panel home-quick">
-     <h2>学习工具</h2>
+    </div>
+    <section v-show="secondaryView==='tools'" class="panel home-quick" aria-label="学习工具">
      <div class="quick-grid"><button v-for="item in tools" :key="item.page" class="quick-link" @click="emit('go',item.page)"><strong>{{item.label}}</strong><span>{{item.detail}}</span><small v-if="item.page==='life'&&chapter!==null">原进度 {{chapter}} / 5</small></button></div>
     </section>
-    <section class="panel home-recent">
-     <div class="section-title"><h2>词汇速览</h2><button class="text-link" @click="emit('go','words')">全部 →</button></div>
+    <section v-show="secondaryView==='words'" class="panel home-recent">
+     <div class="section-title"><h2>词汇预览</h2><button class="text-link" @click="emit('go','words')">全部 →</button></div>
      <p v-if="busy&&!wordsReady" class="sub" role="status">正在读取词汇…</p>
      <p v-else-if="!wordsReady" class="sub">词汇暂时无法读取。</p>
      <p v-else-if="!words.length" class="sub">还没有词汇，可先导入目标词库。</p>
      <button v-for="word in words.slice(-3).reverse()" :key="word.id" class="recent-word recent-link" @click="openVocabulary({q:word.text})"><strong>{{word.text}} <span aria-hidden="true">→</span></strong><p class="sub">{{word.meaning||'待补释义'}}</p></button>
     </section>
-   </div>
+   </aside>
   </div>
  </main>
 </template>
@@ -237,4 +244,5 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
 .hero-today{border-top:1px solid #dce2f5;margin-top:14px;padding-top:11px;display:grid;gap:6px}.hero-today-header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.hero-today-header strong{font-size:13px;color:#27366a}.hero-today-metrics{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:#59677a}.hero-today-metrics b{color:#27366a;font-variant-numeric:tabular-nums}.hero-today progress{width:100%;height:6px;accent-color:#5268d8}.hero-today p{margin:0}.recent-link{display:block;width:100%;text-align:left;background:transparent;border-radius:0;color:#27344a;font-weight:400;min-width:0}.recent-link:hover{background:#f4f5fc}.recent-link strong span{color:#5268d8;font-size:12px}
 
 .mastery-overview{border-top:1px solid #dce2f5;padding-top:10px;margin-top:3px;display:grid;gap:7px}.mastery-overview-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.mastery-overview-title strong{font-size:13px;color:#27366a}.mastery-overview-title .sub{font-size:12px}.mastery-track{display:flex;height:8px;border-radius:6px;overflow:hidden;background:#e0e4ef}.mastery-track span{height:100%;min-width:0}.mastery-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.mastery-legend button{display:flex;gap:5px;align-items:center;background:transparent;color:#475675;padding:5px 3px;text-align:left;font-size:12px;font-weight:400;min-width:0}.mastery-legend button:hover{background:#e4e9fb;color:#344dbb}.mastery-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}.mastery-legend button b{font-size:12px;color:#27366a;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.secondary-switch{display:flex;width:100%;box-sizing:border-box;margin-bottom:8px}.secondary-switch button{flex:1;min-width:0;padding:7px 4px;font-size:12px;white-space:normal;overflow-wrap:anywhere}.workspace-switch button:focus-visible{outline:2px solid #344dbb;outline-offset:1px}.home-secondary .home-quick,.home-secondary .home-recent{margin-bottom:0}
 </style>
