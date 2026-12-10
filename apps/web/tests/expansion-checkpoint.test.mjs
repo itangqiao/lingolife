@@ -23,3 +23,11 @@ test('recovery drops stale content and pending requests without counting a confi
  assert.deepEqual(restoreExpansionCheckpoint(parsed,[]),{rows:[],requests:[],removed:2});
  assert.deepEqual(restoreExpansionCheckpoint(parsed,saved.rows).requests,saved.requests);
 });
+
+test('known-headword filter is optional for old checkpoints and restricted to sense batches',()=>{
+ const sense={...saved,kind:'sense',knownOnly:true,rows:[{id:'a',kind:'sense',senseFingerprint:'s'}],requests:[]};
+ assert.deepEqual(parseExpansionCheckpoint(JSON.stringify(sense)),sense);
+ assert.equal(parseExpansionCheckpoint(JSON.stringify({...saved,knownOnly:true})),null);
+ assert.equal(parseExpansionCheckpoint(JSON.stringify({...sense,knownOnly:'true'})),null);
+ assert.deepEqual(parseExpansionCheckpoint(JSON.stringify({...saved,knownOnly:false})),{...saved,knownOnly:false});
+});

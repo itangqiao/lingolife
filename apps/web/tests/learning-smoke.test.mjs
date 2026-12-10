@@ -10,11 +10,13 @@ const data=[
  {through:date,rows,periods:[7,30,90,365].map(days=>({...rows.at(-1),days,start:rows[365-days].date,end:date,recallRate:null}))},
  {revision:null,store:{version:2,current:null,history:[]}},
  {today:date,total:0,matched:0,limit:30,items:[],overlapCounts:{},nextCursor:null},
- {today:date,active:0,ready:0,items:[]}
+ {today:date,active:0,ready:0,items:[]},
+ {due:0,newCount:0,upcoming:0,missingExample:0,nextDueAt:null,items:[],recognition:{ready:0,reinforce:0,cooling:0,historyLimited:false}},
+ []
 ];
-test('read-only probe accepts empty data and requests only six local GET endpoints',async()=>{
+test('read-only probe accepts empty data and requests only local GET endpoints',async()=>{
  const paths=[];const result=await verifyLearning('http://127.0.0.1:5173',{fetcher:async(url,options)=>{
-  paths.push(url.pathname);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');return json(data[paths.length-1]);
+  paths.push(url.pathname+url.search);assert.equal(options.method,'GET');assert.equal(options.redirect,'error');return json(data[paths.length-1]);
  }});
  assert.deepEqual(paths,checks.map(c=>c[1]));assert.ok(result.every(r=>r.ok));
 });
@@ -29,7 +31,7 @@ test('continues after bad responses without leaking response content',async()=>{
   if(n===3)throw Error('secret');
   return json(data[n]);
  }});
- assert.deepEqual(result.map(r=>r.ok),[false,false,false,false,true,true]);
+ assert.deepEqual(result.map(r=>r.ok),[false,false,false,false,true,true,true,true]);
  assert.doesNotMatch(JSON.stringify(result),/secret/);
 });
 

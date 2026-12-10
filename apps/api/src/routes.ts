@@ -53,7 +53,7 @@ import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import {readRecognitionRounds,saveRecognitionRound} from './collocation-recognition';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
-import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, dictionaryCurationCandidates } from './sense-curation';
+import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, newCurationItems, dictionaryCurationCandidates } from './sense-curation';
 import { senseReference } from './personal-sense-reference';
 import { parseCurationFilter, curationWordWhere } from './curation-filter';
 import { parseLegacy } from './legacy';
@@ -484,7 +484,7 @@ export class AppController {
   @Get('vocabulary/breadth/pool') async breadthPool(@Query('filter') filter:unknown,@Query('page') page:unknown){return readBreadthPool(this.db,{filter,page});}
   @Get('vocabulary/breadth/gaps') async breadthGaps(@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('page') page:unknown,@Query('filter') filter:unknown,@Query('minimum') minimum:unknown,@Query('sort') sort:unknown){return readBreadthGaps(this.db,{snapshotId,band,page,filter,minimum,sort});}
   @Post('vocabulary/breadth/gaps/batch') async saveBreadthGapBatch(@Body() dto:GapBatchDto){return saveGapBatch(this.db,dto.items);}
-  @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown,@Query('ids') ids:unknown,@Query('scheduled') scheduled:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly,ids,scheduled});}
+  @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown,@Query('knownOnly') knownOnly:unknown,@Query('ids') ids:unknown,@Query('scheduled') scheduled:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly,knownOnly,ids,scheduled});}
   @Patch('vocabulary/breadth/expansion/:kind/:id') async expansionConfirm(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionConfirmDto){return confirmExpansion(this.db,expansionKind(kind),id,dto);}
   @Get('vocabulary/breadth/status') async breadthStatus(){return readBreadthStatus(this.db);}
   @Post('words/:id/breadth-decision') async breadthDecision(@Param('id') id:string,@Body() dto:BreadthDecisionDto){return recordBreadthDecision(this.db,id,dto);}
@@ -695,11 +695,13 @@ export class AppController {
         if(!word||dto.items.some(item=>item.wordId.trim()===wordId&&item.expectedText!==undefined&&item.expectedText!==word.text))throw new ConflictException('部分草稿的词条已改名，请定位词条并重新核对');
         names.set(wordId,word.text);
       }
-      const created=await tx.wordSense.createManyAndReturn({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true,select:{id:true,wordId:true,fingerprint:true,example:true,updatedAt:true}});
+      const existing=await tx.wordSense.findMany({where:{wordId:{in:wordIds}},select:{wordId:true,part:true,meaning:true}});
+      const pending=newCurationItems(items,existing);
+      const created=pending.length?await tx.wordSense.createManyAndReturn({data:pending.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true,select:{id:true,wordId:true,fingerprint:true,example:true,updatedAt:true}}):[];
       for(const sense of created)await recordSenseExample(tx,sense.id,sense.fingerprint,sense.example,{sourceKind:'manual'});
       let updatedWords=0;
       const partChanges:{wordId:string;before:string;after:string}[]=[];
-      for(const [wordId,parts] of groupCurationParts(items)){
+      for(const [wordId,parts] of groupCurationParts(pending.filter(item=>created.some(s=>s.wordId===item.wordId&&s.fingerprint===item.fingerprint)))){
         const current=await tx.word.findUnique({where:{id:wordId},select:{part:true}});
         if(!current)throw new ConflictException('词条已变化，请刷新后重试');
         const part=parts.reduce(mergeWordPartSummary,current.part);
