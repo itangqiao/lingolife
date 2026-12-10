@@ -1619,3 +1619,11 @@ model ReadingQueuePlan {
   archivedEvidence Json?
   @@index([archivedAt, id])
 }
+
+model StudioMediaMetadata {
+  path String @id
+  tags String[] @default([])
+  note String @default("")
+  version Int @default(1)
+  updatedAt DateTime @updatedAt
+}

@@ -31,7 +31,7 @@ async function refresh(){
  try{
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
   const [w,s,a,j]=await Promise.allSettled([get<Word[]>('/words'),get<Stats>('/practice'),get<Activity>('/activity?timeZone='+encodeURIComponent(zone)),get<{choices:number}>('/journey')]);
-  wordsReady.value=w.status==='fulfilled';words.value=w.status==='fulfilled'?w.value:[];
+  if(w.status==='fulfilled'){wordsReady.value=true;words.value=w.value}
   if(s.status==='fulfilled')stats.value=s.value;
   if(a.status==='fulfilled')activity.value=a.value;
   if(j.status==='fulfilled')choices.value=j.value.choices;

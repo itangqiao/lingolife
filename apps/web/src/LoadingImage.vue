@@ -13,10 +13,10 @@ function failed(event:Event){
 }
 </script>
 <template>
- <div class="loading-image" :class="state" :style="{aspectRatio:ratio,maxHeight}" :aria-busy="state==='pending'">
+ <span class="loading-image" :class="state" :style="{aspectRatio:ratio,maxHeight}" :aria-busy="state==='pending'">
   <img v-if="state!=='failed'" :key="src" :src="src" :alt="alt" :loading="loading" decoding="async" :style="{objectFit:fit}" @load="loaded" @error="failed">
-  <div v-else class="image-fallback" :role="alt?'img':undefined" :aria-label="alt||undefined"><slot name="fallback">图片暂不可用<template v-if="alt"> · {{alt}}</template></slot></div>
- </div>
+  <span v-else class="image-fallback" :role="alt?'img':undefined" :aria-label="alt||undefined"><slot name="fallback">图片暂不可用<template v-if="alt"> · {{alt}}</template></slot></span>
+ </span>
 </template>
 <style scoped>
 .loading-image{position:relative;display:grid;place-items:center;width:100%;min-width:0;overflow:hidden;border-radius:8px;background:color-mix(in srgb,currentColor 6%,transparent)}

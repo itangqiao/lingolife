@@ -6,7 +6,7 @@ import type { StoryMediaContent } from './story-media';
 const props=defineProps<{ media: StoryMediaContent; caption?: string }>();
 const videoFailed=ref(false);
 const videoReady=ref(false);
-watch(()=>props.media.src,()=>{videoFailed.value=false;videoReady.value=false},{flush:'sync'});
+watch(()=>[props.media.src,props.media.type,props.media.poster],()=>{videoFailed.value=false;videoReady.value=false},{flush:'sync'});
 
 const reducedMotion = ref(false);
 let motionQuery: MediaQueryList | null = null;

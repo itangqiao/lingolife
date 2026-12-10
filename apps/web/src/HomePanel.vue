@@ -204,7 +204,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
     <div v-if="storyVisited" v-show="workspace==='story'" class="story-workspace">
      <section class="panel story-intro">
       <div class="section-title"><div><p class="sub">连续剧情 · 主线故事</p><h2>{{storyTitle||'英语故事世界'}}</h2></div><div class="workspace-switch" role="group" aria-label="选择故事英语等级"><button v-for="l in (['A2','B1','B2'] as const)" :key="l" :class="{selected:storyLevel===l}" :aria-pressed="storyLevel===l" @click="chooseLevel(l)">{{l}}</button></div></div>
-      <p v-if="storyBusy" class="sub" role="status">正在读取故事…</p><p v-else-if="storyError" class="sub" role="alert">{{storyError}} <button class="text-link" @click="loadStory">重试</button></p><p v-else class="sub">{{storySummary}}</p>
+      <LoadingSkeleton v-if="storyBusy" layout="lines" :rows="3" label="正在读取故事" /><p v-else-if="storyError" class="sub" role="alert">{{storyError}} <button class="text-link" @click="loadStory">重试</button></p><p v-else class="sub">{{storySummary}}</p>
       <div class="row story-actions"><button @click="openStory('reading')">继续主线故事 →</button><span class="sub">主线章节 {{storyProgress}}</span></div>
      </section>
      <DailyRoutePanel :level="storyLevel" @go="openStory($event)" @resume="openStory('reading',$event)"/>
@@ -224,7 +224,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
     </section>
     <section v-show="secondaryView==='words'" role="tabpanel" :id="secondaryId+'-panel-words'" :aria-labelledby="secondaryId+'-tab-words'" tabindex="0" class="panel home-recent">
      <div class="section-title"><h2>词汇预览</h2><button class="text-link" @click="emit('go','words')">全部 →</button></div>
-     <p v-if="busy&&!wordsReady" class="sub" role="status">正在读取词汇…</p>
+     <LoadingSkeleton v-if="busy&&!wordsReady" layout="list" :rows="3" label="正在读取词汇" />
      <p v-else-if="!wordsReady" class="sub">词汇暂时无法读取。</p>
      <p v-else-if="!words.length" class="sub">还没有词汇，可先导入目标词库。</p>
      <button v-for="word in words.slice(-3).reverse()" :key="word.id" class="recent-word recent-link" @click="openVocabulary({q:word.text})"><strong>{{word.text}} <span aria-hidden="true">→</span></strong><p class="sub">{{word.meaning||'待补释义'}}</p></button>
