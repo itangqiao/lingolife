@@ -1,4 +1,4 @@
-export type ImageAttempt={path:string;taskKey:string;rowSnapshot:string;prompt:string;references:string[];model:string;bytes:number};
+export type ImageAttempt={path:string;taskKey:string;rowSnapshot:string;prompt:string;references:string[];model:string;bytes:number;recovered?:boolean};
 export function revisedImagePrompt(original:string,suggestion:string){
  const advice=suggestion.trim();
  if(!advice)throw Error('暂无修改建议');
