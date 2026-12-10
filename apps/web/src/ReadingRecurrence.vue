@@ -24,7 +24,7 @@ async function rate(correct:boolean){
 }
 function allowLeave(){return !saving.value&&(pending.value===null||window.confirm('本次评价保存状态尚未确认。离开后请重新检查复习记录，避免重复提交。'))}
 watch(()=>props.level,()=>{reviewing.value=null;pending.value=null;feedback.value=null;revealed.value=false;report.value=null;filter.value='ready';query.value='';page.value=1;void refresh()});
-onMounted(()=>void refresh());onUnmounted(()=>epoch++);defineExpose({refresh,allowLeave});
+onMounted(()=>void refresh());onUnmounted(()=>epoch++);defineExpose({refresh,allowLeave,hasUnsavedWork:()=>saving.value||pending.value!==null});
 </script>
 <template>
 <section class="recurrence-panel">

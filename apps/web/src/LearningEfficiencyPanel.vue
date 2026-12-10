@@ -18,7 +18,7 @@ const signed=(value:number)=> (value>0?'+':'')+value.toFixed(1);
 </script>
 <template>
  <section class="efficiency-panel" aria-label="学习投入与产出">
-  <div class="eff-heading"><div><h3>学习投入与产出</h3><p class="sub">真实提交记录、去重升星和阅读计时。</p></div><RouterLink :to="{name:'breadth'}">继续积累 →</RouterLink></div>
+  <div class="eff-heading"><div><h3>学习投入与产出</h3><p class="sub">真实提交记录、去重升星和阅读计时。</p></div><RouterLink :to="{name:'sprint'}">继续积累 →</RouterLink></div>
   <div class="eff-heading"><h4>万词速览</h4><div class="eff-tabs" role="group" aria-label="速览统计周期"><button v-for="p in [7,30]" :key="p" type="button" :class="{selected:period===p}" :aria-pressed="period===p" @click="period=p">近 {{p}} 天</button></div></div>
   <template v-if="breadth">
    <div class="eff-metrics">

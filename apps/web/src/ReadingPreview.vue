@@ -31,6 +31,9 @@ function analyze(){
 }
 function toggle(token:string,checked:boolean){if(checked){if(selected.value.length<50)selected.value=[...new Set([...selected.value,token])]}else selected.value=selected.value.filter(t=>t!==token)}
 function save(){if(canSave.value)emit('save',title.value.trim(),text.value.trim())}
+function hasUnsavedWork(){return props.saving||!!text.value.trim()||!!title.value.trim()}
+function allowLeave(){return !props.saving&&(!hasUnsavedWork()||window.confirm('离开文章预览？未保存的文章将丢失。'))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
  <section id="reading-preview" class="panel preview" aria-label="粘贴文章 · 词汇覆盖预检">

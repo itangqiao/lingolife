@@ -1,4 +1,5 @@
 import { inject, provide, ref, type InjectionKey } from 'vue';
+import { createLatestRequestGate } from './latest-request';
 export type Mastery = 'NEW' | 'PASSIVE' | 'LEARNING' | 'ACTIVE';
 export type Word = { id:string; text:string; meaning:string; example:string; part:string; phonetic:string; mastery:Mastery };
 export type Bank = { id:string; name:string; words:Word[] };
@@ -9,7 +10,15 @@ function createVocabularyState(){
   const banks=ref<Bank[]>([]),current=ref<string|null>(null),allWords=ref<Word[]>([]);
   const busy=ref(false),error=ref(''),message=ref(''),loaded=ref(false);
   let pending=0;
-  async function refresh(){const [result,words]=await Promise.all([api<{banks:Bank[];currentBankId:string|null}>('/banks'),api<Word[]>('/words')]);banks.value=result.banks;current.value=result.currentBankId;allWords.value=words;loaded.value=true}
+  const refreshGate=createLatestRequestGate();
+  async function refresh(){
+    const ticket=refreshGate.begin();
+    try{
+      const [result,words]=await Promise.all([api<{banks:Bank[];currentBankId:string|null}>('/banks'),api<Word[]>('/words')]);
+      if(!refreshGate.isCurrent(ticket))return;
+      banks.value=result.banks;current.value=result.currentBankId;allWords.value=words;loaded.value=true;
+    }catch(e){if(refreshGate.isCurrent(ticket))throw e}
+  }
   async function run(action:()=>Promise<void>){if(pending++===0){error.value='';message.value=''}busy.value=true;try{await action()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=--pending>0}}
   return {banks,current,allWords,busy,error,message,loaded,refresh,run};
 }

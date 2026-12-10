@@ -39,10 +39,10 @@ const rows=computed(()=>[
     <div v-else-if="p.kind==='fill'"><strong>补全词汇释义</strong><p class="sub">当前 {{p.count}} 个待学词条缺释义。</p></div>
     <div v-else-if="p.kind==='reading'"><strong>安排一次阅读训练</strong><p class="sub">现有样本中上期暂无有效完成记录，安排适合个人覆盖率的文章。</p></div>
     <div v-else><strong>保持当前节奏</strong><p class="sub">继续根据实际学习记录调整。</p></div>
-    <RouterLink v-if="p.kind==='review'||p.kind==='fresh'||p.kind==='cadence'" :to="{name:'breadth',query:{minutes:p.kind==='cadence'?'5':'10'},hash:'#breadth-time'}">速览 →</RouterLink>
+    <RouterLink v-if="p.kind==='review'||p.kind==='fresh'||p.kind==='cadence'" :to="{name:'sprint',query:{minutes:p.kind==='cadence'?'5':'10'},hash:'#breadth-time'}">速览 →</RouterLink>
     <RouterLink v-else-if="p.kind==='fill'" :to="{name:'words',query:{mastery:'NEW',readiness:'missing'}}">补释义 →</RouterLink>
     <RouterLink v-else-if="p.kind==='reading'" :to="{name:'reading'}">阅读 →</RouterLink>
-    <RouterLink v-else :to="{name:'progress',hash:'#learning-roadmap'}">路线 →</RouterLink>
+    <RouterLink v-else :to="{name:'growth',hash:'#learning-roadmap'}">路线 →</RouterLink>
    </article>
    <p class="sub">建议按当前数据生成，复现与新词共享每日词条预算。计时估算为参考，未自动修改目标、词汇星级或复习安排。</p>
   </div>
