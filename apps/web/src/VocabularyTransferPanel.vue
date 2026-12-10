@@ -19,7 +19,10 @@ async function load(next=1){
   const response=await fetch('/api/recurrence/transfer?'+new URLSearchParams({filter:filter.value,page:String(next)}));
   if(!response.ok)throw Error('词汇迁移证据读取失败');
   const data=await response.json() as Report;
-  if(current===epoch)report.value=data;
+  if(current!==epoch)return;
+  const last=Math.max(1,Math.ceil(data.total/30));
+  if(next>last){await load(last);return;}
+  report.value=data;
  }catch(e){if(current===epoch)error.value=e instanceof Error?e.message:'读取失败'}
  finally{if(current===epoch)busy.value=false}
 }
