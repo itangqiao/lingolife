@@ -4,7 +4,7 @@ import {readdir,lstat} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
 import {isValidStoryMediaPath,isValidStorySceneMedia} from './story-content';
 export type Kind='builtin-svg'|'image'|'gif'|'video'|'audio'|'subtitle'|'unknown';
-export type Reference={chapterId:string|null;revisionId:string|null;version:number|null;title:string;level:string;published:boolean;scene:number|null;role:'cover'|'art'|'media'|'poster'|'reading-illustration'|'series-character'|'series-scene';documentId?:string;paragraph?:number;planId?:string;subject?:string;issues:string[]};
+export type Reference={chapterId:string|null;revisionId:string|null;version:number|null;title:string;level:string;published:boolean;scene:number|null;role:'cover'|'art'|'media'|'poster'|'reading-illustration'|'series-character'|'series-scene'|'series-style';documentId?:string;paragraph?:number;planId?:string;subject?:string;issues:string[]};
 type Asset={key:string;kind:string;locator:string};
 type Season={level:string;title:string;coverAssetKey:string};
 type Revision={id:string;chapterId:string;version:number;title:string;publishedAt:Date|null;payload:unknown;chapter:{level:string}};
@@ -88,7 +88,7 @@ export function buildMediaCatalog(assets:Asset[],seasons:Season[],revisions:Revi
   try{for(const image of parseReadingIllustrations(candidate.illustrations,candidate.paragraphs.length))file(image.src,{chapterId:null,revisionId:null,version:null,title:reading.document.name,level:reading.level,published:true,scene:null,role:'reading-illustration',documentId:reading.documentId,paragraph:image.paragraph,issues:[]},'image')}catch{unreadable++}
  }
  for(const plan of plans){
-  try{const canon=normalizeSeriesCanon(plan.seriesCanon);const level=[...new Set(plan.tasks.map(t=>t.level))].join(' / ');for(const [role,entries] of [['series-character',canon.characters],['series-scene',canon.scenes??[]]] as const){for(const entry of entries){if(entry.referenceImage)file(entry.referenceImage,{chapterId:null,revisionId:null,version:null,title:plan.title,level,published:false,scene:null,role,planId:plan.id,subject:entry.name,issues:[]},'image')}}}catch{unreadable++}
+  try{const canon=normalizeSeriesCanon(plan.seriesCanon);const level=[...new Set(plan.tasks.map(t=>t.level))].join(' / ');for(const [role,entries] of [['series-character',canon.characters],['series-scene',canon.scenes??[]],['series-style',canon.visual?[{name:'统一画风',referenceImage:canon.visual.referenceImage}]:[]]] as const){for(const entry of entries){if(entry.referenceImage)file(entry.referenceImage,{chapterId:null,revisionId:null,version:null,title:plan.title,level,published:false,scene:null,role,planId:plan.id,subject:entry.name,issues:[]},'image')}}}catch{unreadable++}
  }
  const items=[...rows.values()].sort((a,b)=>a.locator.localeCompare(b.locator)||a.id.localeCompare(b.id));
  return {items,scanComplete:scan.complete,referenceComplete:revisionComplete&&readingComplete&&planComplete&&unreadable===0,revisionCount:revisions.length,readingCount:readings.length,planCount:plans.length,unreadable,notice:scan.notice};

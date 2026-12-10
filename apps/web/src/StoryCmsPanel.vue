@@ -220,6 +220,7 @@ function openBankContexts(id:string){contextBankId.value=id;changeTab('contexts'
 const mediaCatalog=ref<MediaCatalog|null>(null);
 function loadMedia(){void run(async()=>{mediaCatalog.value=await api<MediaCatalog>('/media')})}
 function refreshCatalogSources(){assistantPanel.value?.refreshCatalogAssets();void run(refresh)}
+function openMediaPlan(id:string){if(!allowLeave())return;changeTab('assistant');if(tab.value==='assistant'&&!assistantPanel.value?.openCoursePlan(id))message.value='课程工作台暂不可用，请稍后重新打开。'}
 function openCatalogCandidate(id:string){if(assistantPanel.value?.openCatalogAsset(id))changeTab('assistant')}
 function openCatalogChapter(id:string,version?:number){const target=catalog.value?.chapters.find(c=>c.id===id);if(!target||!allowLeave())return;const revision=target.latest?.version===version?target.latest:target.published?.version===version?target.published:null;if(!revision){message.value='章节版本已变化，请刷新目录。';return}void run(async()=>{await load(id,revision.id);level.value=target.level;volumeFilter.value=null;statusFilter.value='all';search.value=''})}
 function openAiCards(id:string,count:number){openBankCards(id);message.value='已加入 '+count+' 条 AI 候选本机草稿，请在批量建卡中进行质量预检与正式保存。'}
@@ -341,7 +342,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  <ContentStudioEfficiency v-else-if="tab==='efficiency'" :disabled="busy||assistantBusy" @navigate="changeTab"/>
  <ContentStudioUsage v-else-if="tab==='usage'" :disabled="busy||assistantBusy" :target="usageTarget" @open="openUsageTarget" @navigate="changeTab"/>
  <ContentStudioCoverage v-else-if="tab==='coverage'" :disabled="busy||assistantBusy" :target="coverageTarget" @navigate="changeTab"/>
- <ContentStudioProduction v-else-if="tab==='production'" :disabled="busy||assistantBusy" @busy="productionBusy=$event" @open="openProductionTarget" @activate="selectProductionTask" @create="task=>{selectProductionTask(task);changeTab('assistant')}" @open-revision="openLifecycleRevision"/>
+ <ContentStudioProduction v-else-if="tab==='production'" :disabled="busy||assistantBusy" @busy="productionBusy=$event" @open="openProductionTarget" @activate="selectProductionTask" @create="task=>{selectProductionTask(task);changeTab('assistant')}" @open-revision="openLifecycleRevision" @open-plan="openMediaPlan"/>
  <ContentStudioLifecycle v-else-if="tab==='lifecycle'" :disabled="busy||assistantBusy" @busy="lifecycleBusy=$event" @open="openLifecycleRevision"/>
  <ContentStudioBatch v-else-if="tab==='batch'" :disabled="busy||assistantBusy" @busy="batchBusy=$event" @navigate="changeTab" @saved="run(refresh)" @vocabulary-saved="refreshCardVocabulary"/>
  <ContentStudioTraining v-else-if="tab==='training'"  :catalog="training" :busy="busy" :target="trainingTarget" @refresh="loadTraining"/>
