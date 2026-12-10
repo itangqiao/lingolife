@@ -2,6 +2,7 @@
 import {ref,computed,onBeforeUnmount} from 'vue';
 import BreadthRetention from './BreadthRetention.vue';
 import JointStrategyComparison from './JointStrategyComparison.vue';
+import {learningBottlenecks} from './learning-bottlenecks';
 type Day={date:string;processed:number;promoted:number;reviewed:number;correct:number};
 type Timing={events:number;timed:number;milliseconds:number;successes:number;coverage:number|null;activeMinutes:number|null;secondsPerEvent:number|null;eventsPerHour:number|null;successesPerHour:number|null};
 type Period={timing?:{breadth:Timing;review:Timing};days:number;processed:number;promoted:number;reviewed:number;correct:number;activeDays:number;recallRate:number|null;promotionsPerActiveDay:number|null};
@@ -11,6 +12,7 @@ let epoch=0;
 const period=computed(()=>data.value?.periods.find(p=>p.days===range.value));
 const rows=computed(()=>data.value?.rows.slice(-range.value)??[]);
 const peak=computed(()=>Math.max(1,...rows.value.map(r=>r.promoted)));
+const bottlenecks=computed(()=>data.value?learningBottlenecks(data.value.rows,data.value.periods.find(p=>p.days===7)?.timing):[]);
 async function load(){
  if(busy.value)return;
  const token=++epoch;busy.value=true;error.value='';
@@ -41,8 +43,13 @@ onBeforeUnmount(()=>{epoch++});
    </details>
    <p class="sub">按词条及学习日去重，跨日重复计数；认识确认是 NEW→PASSIVE 的记录词次，与净词汇增长、长期记忆保持率分别统计。空白日期表示暂无相关记录，当前日尚未纳入。</p>
   </template>
+  <details v-if="bottlenecks.length" class="bottlenecks"><summary>近期学习瓶颈 · {{bottlenecks[0].title}}</summary>
+   <p class="sub">固定比较最近两个完整7日窗口，与上方图表范围独立。</p>
+   <div v-for="item in bottlenecks" :key="item.kind" class="bottleneck"><strong>{{item.title}}</strong><p class="sub">{{item.detail}}</p></div>
+   <p class="sub">初始提示规则：活跃日少于3日；至少20次首次复习且成功率低于60%；两周均至少3个活跃日、前周至少20次认识确认且日均下降超过30%；至少20次操作且计时覆盖低于50%。仅用于发现可能的学习限制，不自动改变配额。</p>
+  </details>
   <BreadthRetention/>
   <JointStrategyComparison/>
  </details>
 </template>
-<style scoped>.learning-trend{padding:8px 0;border-top:1px solid #8883}.learning-trend summary{cursor:pointer;margin-bottom:8px}.trend-controls{justify-content:space-between}.trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trend-metrics>div{display:grid;gap:4px;padding:8px;border-radius:6px;background:#8881}.trend-metrics span{font-size:12px}.trend-metrics strong{font-size:20px}.trend-chart{height:60px;display:flex;gap:1px;align-items:flex-end;margin:8px 0}.trend-bar{flex:1;min-width:0;background:#5268d8;border-radius:2px 2px 0 0}.trend-skeleton{height:90px;background:#8882;border-radius:6px}.timing-details{margin:8px 0}.timing-item{padding:8px 0;border-top:1px solid #8882}.timing-item p{margin:4px 0}</style>
+<style scoped>.learning-trend{padding:8px 0;border-top:1px solid #8883}.learning-trend summary{cursor:pointer;margin-bottom:8px}.trend-controls{justify-content:space-between}.trend-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.trend-metrics>div{display:grid;gap:4px;padding:8px;border-radius:6px;background:#8881}.trend-metrics span{font-size:12px}.trend-metrics strong{font-size:20px}.trend-chart{height:60px;display:flex;gap:1px;align-items:flex-end;margin:8px 0}.trend-bar{flex:1;min-width:0;background:#5268d8;border-radius:2px 2px 0 0}.trend-skeleton{height:90px;background:#8882;border-radius:6px}.timing-details{margin:8px 0}.timing-item{padding:8px 0;border-top:1px solid #8882}.timing-item p{margin:4px 0}.bottlenecks{border-top:1px solid #8883;padding:8px 0}.bottleneck{padding:6px 0}.bottleneck p{margin:3px 0}</style>

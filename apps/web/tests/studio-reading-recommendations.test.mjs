@@ -22,3 +22,12 @@ test('batch plan reserves the strongest paragraph match and never fills irreleva
  assert.deepEqual(planReadingImages(paths,['market','market river','nothing'],'moon',[]).map(x=>[x.slot,x.path]),[[0,paths[1]],[2,paths[0]]]);
 });
 test('full article has no batch suggestions',()=>assert.deepEqual(planReadingImages(['/media/story/market.webp'],['market'],'market',Array.from({length:4},(_,paragraph)=>({paragraph,src:'/media/story/old'+paragraph+'.webp'}))),[]));
+
+test('curated tags retrieve opaque filenames and rank paragraph matches above filename matches',()=>{
+ const a='/media/story/001.webp',b='/media/story/market.webp',c='/media/story/002.webp';
+ const metadata=new Map([[a,{tags:['market']}],[c,{note:'market'}]]);
+ const result=recommendReadingImages([b,c,a],'market','',[],metadata);
+ assert.deepEqual(result.map(x=>x.path),[a,b,c]);assert.deepEqual(result[0].matchedTags,['market']);assert.deepEqual(result[2].matchedNote,['market']);
+ assert.deepEqual(planReadingImages([a],['market'],'',[],metadata).map(x=>x.path),[a]);
+});
+test('unrelated metadata does not create a suggestion',()=>assert.deepEqual(recommendReadingImages(['/media/story/001.webp'],'market','',[],new Map([['/media/story/001.webp',{tags:['river']}]])),[]));
