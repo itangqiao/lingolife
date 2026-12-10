@@ -1,6 +1,6 @@
 import {safeIllustrationPath} from './studio-reading-illustrations.ts';
 export type SeriesCharacter={name:string;role:string;facts:string;appearance?:string;wardrobe?:string;referenceImage?:string};
-export type SeriesScene={name:string;description:string;referenceImage?:string};
+export type SeriesScene={name:string;description:string;aliases?:string[];referenceImage?:string};
 export type SeriesCanon={characters:SeriesCharacter[];scenes?:SeriesScene[];setting:string;rules:string;visual?:{style:string;palette:string;setting:string}};
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const key=(s:string)=>s.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu,' ');
@@ -16,7 +16,7 @@ export function normalizeSeriesCanon(raw:unknown):SeriesCanon{
   if(v.style||v.palette||v.setting)visual=v;
  }
  const scenes:SeriesScene[]=[];
- if(raw.scenes!==undefined){if(!Array.isArray(raw.scenes)||raw.scenes.length>4)throw Error('课程最多4个固定场景');for(const s of raw.scenes){if(!record(s))throw Error('场景档案无效');if(s.referenceImage!==undefined&&s.referenceImage!==''&&!safeIllustrationPath(s.referenceImage))throw Error('场景参考图必须是本地静态故事图片');scenes.push({name:field(s.name,60,true),description:field(s.description,160),...(typeof s.referenceImage==='string'&&s.referenceImage?{referenceImage:s.referenceImage}:{})})}if(new Set(scenes.map(s=>key(s.name))).size!==scenes.length)throw Error('场景名称重复')}
+ if(raw.scenes!==undefined){if(!Array.isArray(raw.scenes)||raw.scenes.length>4)throw Error('课程最多4个固定场景');for(const s of raw.scenes){if(!record(s))throw Error('场景档案无效');if(s.referenceImage!==undefined&&s.referenceImage!==''&&!safeIllustrationPath(s.referenceImage))throw Error('场景参考图必须是本地静态故事图片');const aliases=s.aliases===undefined?[]:s.aliases;if(!Array.isArray(aliases)||aliases.length>4)throw Error('每个场景最多4个别名');const normalized=aliases.map(a=>field(a,60,true));scenes.push({name:field(s.name,60,true),description:field(s.description,160),...(normalized.length?{aliases:normalized}:{}),...(typeof s.referenceImage==='string'&&s.referenceImage?{referenceImage:s.referenceImage}:{})})}const names=scenes.flatMap(s=>[s.name,...(s.aliases??[])]).map(key);if(new Set(names).size!==names.length)throw Error('场景名称或别名重复')}
  const canon:SeriesCanon={characters,...(scenes.length?{scenes}:{}),setting:field(raw.setting,200),rules:field(raw.rules,300),...(visual?{visual}:{})};
  if(!characters.length&&!scenes.length&&!canon.setting&&!canon.rules&&!canon.visual)throw Error('课程档案为空');
  if(JSON.stringify({characters:characters.map(({name,role,facts})=>({name,role,facts})),setting:canon.setting,rules:canon.rules}).length>900)throw Error('课程档案过长，请精简至900字符以内');
@@ -47,7 +47,7 @@ export function buildSeriesImageBrief(canon:SeriesCanon|null,title:string,paragr
  if(!Number.isInteger(slot)||slot<0||slot>paragraphs.length||!paragraphs.length)throw Error('配图位置无效');
  const context=slot===0?paragraphs.slice(0,2).join('\n'):paragraphs[slot-1];
  const characters=(canon?.characters??[]).filter(c=>countName([context],c.name)>0);
- const scenes=(canon?.scenes??[]).filter(s=>countName([context],s.name)>0);
+ const scenes=(canon?.scenes??[]).filter(s=>[s.name,...(s.aliases??[])].some(name=>countName([context],name)>0));
  const references=[...characters.flatMap(c=>c.referenceImage?[{name:c.name,path:c.referenceImage}]:[]),...scenes.flatMap(s=>s.referenceImage?[{name:'场景：'+s.name,path:s.referenceImage}]:[])];
  const prompt=['Create one narrative illustration for an English graded reader. No lettering or captions in the image.',
  'Chapter: '+title,'Placement: '+(slot===0?'opening / cover':'before paragraph '+slot),
