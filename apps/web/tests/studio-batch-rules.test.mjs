@@ -49,3 +49,5 @@ test('series canon is optional, fixed in every chapter prompt, and rejected outs
  assert.throws(()=>buildBatchPlan({...series,seriesPremise:undefined}));assert.throws(()=>buildBatchPlan({...series,topics:Array.from({length:8},(_,i)=>i+'x'.repeat(159)),requirements:'x'.repeat(1800),seriesCanon:{...series.seriesCanon,rules:'x'.repeat(300),setting:'x'.repeat(200),characters:[{name:'Alex',role:'Developer',facts:'x'.repeat(160)}]}}));
  assert.equal(buildBatchPlan(plan).plan.seriesCanon,undefined);
 });
+
+test('card plans accept target pools but reject reading-only policies',()=>{const raw={...plan,mode:'cards',targetBankId:'bank',targetCount:8};assert.equal(buildBatchPlan(raw).plan.targetCount,8);for(const policy of ['reuseHistory','adaptiveReading','prioritizeGaps','matchTopics'])assert.throws(()=>buildBatchPlan({...raw,[policy]:true}));assert.throws(()=>buildBatchPlan({...raw,mode:'exercise'}));});

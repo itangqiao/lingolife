@@ -14,3 +14,8 @@ test('curation preview checks explicit target context and gloss group heuristics
  assert.equal(r.summary.exampleFormat,2);
  assert.throws(()=>inspectCurationQuality([row('v.','录制','')],[]),/词库/);
 });
+
+test('preview classifies normalized existing and archived senses as skipped',()=>{
+ const r=inspectCurationQuality([row('Ｎ．','记录;档案','I keep a record.'),row('Ｖ．','录制','')],[word]);
+ assert.deepEqual(r.rows.map(r=>r.issues.map(i=>i.code)),[['existing'],['archived','missing-example']]);
+});

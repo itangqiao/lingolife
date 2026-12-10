@@ -54,7 +54,7 @@ import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import {readRecognitionRounds,saveRecognitionRound} from './collocation-recognition';
 import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
-import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, dictionaryCurationCandidates } from './sense-curation';
+import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, newCurationItems, dictionaryCurationCandidates } from './sense-curation';
 import { senseReference } from './personal-sense-reference';
 import { parseCurationFilter, curationWordWhere } from './curation-filter';
 import { parseLegacy } from './legacy';
@@ -698,11 +698,13 @@ export class AppController {
         if(!word||dto.items.some(item=>item.wordId.trim()===wordId&&item.expectedText!==undefined&&item.expectedText!==word.text))throw new ConflictException('部分草稿的词条已改名，请定位词条并重新核对');
         names.set(wordId,word.text);
       }
-      const created=await tx.wordSense.createManyAndReturn({data:items.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true,select:{id:true,wordId:true,fingerprint:true,example:true,updatedAt:true}});
+      const existing=await tx.wordSense.findMany({where:{wordId:{in:wordIds}},select:{wordId:true,part:true,meaning:true}});
+      const pending=newCurationItems(items,existing);
+      const created=pending.length?await tx.wordSense.createManyAndReturn({data:pending.map(x=>({wordId:x.wordId,part:x.part,meaning:x.meaning,example:x.example,fingerprint:x.fingerprint})),skipDuplicates:true,select:{id:true,wordId:true,fingerprint:true,example:true,updatedAt:true}}):[];
       for(const sense of created)await recordSenseExample(tx,sense.id,sense.fingerprint,sense.example,{sourceKind:'manual'});
       let updatedWords=0;
       const partChanges:{wordId:string;before:string;after:string}[]=[];
-      for(const [wordId,parts] of groupCurationParts(items)){
+      for(const [wordId,parts] of groupCurationParts(pending.filter(item=>created.some(s=>s.wordId===item.wordId&&s.fingerprint===item.fingerprint)))){
         const current=await tx.word.findUnique({where:{id:wordId},select:{part:true}});
         if(!current)throw new ConflictException('词条已变化，请刷新后重试');
         const part=parts.reduce(mergeWordPartSummary,current.part);

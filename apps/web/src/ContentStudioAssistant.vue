@@ -150,6 +150,11 @@ const hasContent=()=>!!(draft.value.trim()||turns.value.length||pending.value);
 function changed(){emit('dirty',!!pending.value||!!handoff.value||assetDirty.value||hasContent()&&!sessionSaved.value)}
 watch([sessionSaved,assetDirty,handoff,pending],changed,{flush:'post'});
 function reset(){if(locked.value||!discardCurrent())return;workspaceView.value='compose';currentSessionId.value=null;turns.value=[];draft.value='';handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';copied.value='';changed()}
+function applyCardRepair(brief:{prompt:string;level:Level;provider:'codex'|'api'}){
+ if(locked.value||!brief.prompt.trim()||brief.prompt.length>3000||structuredFormDirty.value)return;
+ if(!discardCurrent())return;
+ currentSessionId.value=null;sourceSessionKey.value=null;turns.value=[];handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';copied.value='';mode.value='cards';level.value=brief.level;provider.value=brief.provider;draft.value=brief.prompt;workspaceView.value='compose';changed();void nextTick(()=>input.value?.focus());
+}
 function applyProductionBrief(){
  const b=props.productionBrief;
  if(!b||locked.value||turns.value.length||structuredFormDirty.value||handoff.value!==null)return;
@@ -184,7 +189,7 @@ async function copyCandidate(text:string){
  <div v-if="productionBrief" class="row"><button type="button" class="quiet" :disabled="locked||!!turns.length||structuredFormDirty||handoff!==null" @click="applyProductionBrief">载入当前生产任务指令</button><p class="sub">{{turns.length?'已有创作对话，请先保存或复制候选并开启新创作。':'可先检查并编辑指令，确认发送后才调用模型。'}}</p></div>
  <div class="studio-toolbar" aria-label="创作工作区"><button v-for="tab in workspaceTabs" :key="tab.id" type="button" class="quiet workspace-tab" :aria-pressed="workspaceView===tab.id" :disabled="locked" @click="workspaceView=tab.id">{{tab.label}}</button></div>
  <p v-if="libraryError" class="error" role="alert">{{libraryError}}</p><p v-if="libraryNotice" class="sub" role="status">{{libraryNotice}}</p>
- <StudioBatchProduction v-show="workspaceView==='batch'" ref="batchPanel" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :candidate-assets="library.assets" :archive="archiveGenerated" :apply-images="applySeriesImages" @busy="batchStatus" @open-asset="openCatalogAsset"/>
+ <StudioBatchProduction v-show="workspaceView==='batch'" ref="batchPanel" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :candidate-assets="library.assets" :archive="archiveGenerated" :apply-images="applySeriesImages" @busy="batchStatus" @open-asset="openCatalogAsset" @repair-cards="applyCardRepair"/>
  <section v-show="workspaceView==='library'" class="creation-library" aria-label="创作资料库">
   <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div></div>
   
