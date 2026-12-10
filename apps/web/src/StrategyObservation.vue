@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import {computed,ref,watch,onMounted,onBeforeUnmount,nextTick,useId} from 'vue';
 import {moveTabFocus} from './tab-navigation';
+import {latestStrategyDay,strategyWindowComplete} from './strategy-calendar';
 import {STRATEGY_OBSERVATION_KEY,decodeObservation,compareObservation,type ObservationMarker,type ObservationDay} from './learning-strategy-observation';
 import {assessStrategy,evidenceKinds,indexStrategyEvidence,repeatedStrategyEvidence,strategyRetestAdvice,summarizeExecution,type EvidenceKind,type FrozenSnapshot} from './strategy-benefit';
 type ExecutionStatus='done'|'partial'|'skipped';
 const executionLabels:Record<ExecutionStatus,string>={done:'已执行',partial:'部分执行',skipped:'未执行'};
 type Entry=ObservationMarker&{executionDays?:{date:string;status:ExecutionStatus}[];id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
-type Archive={items:Entry[];total:number;matched:number;limit:number;nextCursor:string|null;overlapCounts:Record<string,number>};
+type Archive={today:string;items:Entry[];total:number;matched:number;limit:number;nextCursor:string|null;overlapCounts:Record<string,number>};
 type Filter='all'|'pending'|'frozen';
 const filter=ref<Filter>('all'),keyword=ref(''),applied=ref<{status:Filter;q:string}>({status:'all',q:''});
 const pinned=ref<Entry|null>(null);
@@ -20,7 +21,7 @@ const formOpen=ref(false),labelInput=ref<HTMLInputElement|null>(null);
 function viewKey(event:KeyboardEvent){const next=moveTabFocus(event,views,view.value,viewId);if(next)view.value=next}
 async function openForm(){formOpen.value=true;await nextTick();labelInput.value?.focus()}
 let epoch=0;
-const today=computed(()=>new Date(Date.parse(props.asOf)+8*3600000).toISOString().slice(0,10));
+const today=computed(()=>latestStrategyDay(props.asOf,archive.value?.today));
 const evidenceDate=ref('');
 const formToday=computed(()=>evidenceDate.value>today.value?evidenceDate.value:today.value);
 const first=computed(()=>{const serverFirst=new Date(Date.parse(formToday.value+'T00:00:00Z')-358*86400000).toISOString().slice(0,10);const trendFirst=props.rows[7]?.date??serverFirst;return trendFirst>serverFirst?trendFirst:serverFirst});
@@ -37,14 +38,14 @@ const serverMarker=computed(()=>options.value.find(r=>r.id===selected.value));
 const executionRows=computed(()=>{
  const entry=serverMarker.value;if(!entry)return [];
  const at=Date.parse(entry.date+'T00:00:00Z');
- return Array.from({length:7},(_,i)=>{const date=new Date(at+(i+1)*86400000).toISOString().slice(0,10);const status=entry.executionDays?.find(row=>row.date===date)?.status;return {date,label:status?executionLabels[status]:date>today.value?'待观察':'未记录'}});
+ return Array.from({length:7},(_,i)=>{const date=new Date(at+(i+1)*86400000).toISOString().slice(0,10);const status=entry.executionDays?.find(row=>row.date===date)?.status;return {date,label:status?executionLabels[status]:date>formToday.value?'待观察':'未记录'}});
 });
 const executionSummary=computed(()=>serverMarker.value?summarizeExecution(serverMarker.value.date,serverMarker.value.executionDays):null);
-const canReportExecution=computed(()=>!!serverMarker.value&&!serverMarker.value.frozenAt&&serverMarker.value.date<today.value&&executionRows.value.some(row=>row.date===today.value)&&!serverMarker.value.executionDays?.some(row=>row.date===today.value));
+const canReportExecution=computed(()=>!!serverMarker.value&&!serverMarker.value.frozenAt&&serverMarker.value.date<formToday.value&&executionRows.value.some(row=>row.date===formToday.value)&&!serverMarker.value.executionDays?.some(row=>row.date===formToday.value));
 async function reportExecution(status:ExecutionStatus){
  const entry=serverMarker.value;
  if(!entry||!canReportExecution.value||props.stale||busy.value||saving.value)return;
- const day=today.value;
+ const day=formToday.value;
  if(!window.confirm('确认记录 '+day+'：'+executionLabels[status]+'？本次反馈将保留。'))return;
  invalidateRepeat();saving.value=true;error.value='';const token=epoch;
  try{
@@ -87,7 +88,7 @@ const overlaps=computed(()=>serverMarker.value?archive.value?.overlapCounts?.[se
 const benefit=computed(()=>frozen.value?assessStrategy(frozen.value,overlaps.value??0):null);
 const benefitLabels={overlap:'存在重叠实验，单独复测',tradeoff:'指标出现取舍',caution:'观察到部分指标下降',insufficient:'可比证据不足',retest:'值得再次验证',stable:'指标变化较小'};
 const directionLabels={up:'上升',down:'下降',stable:'变化较小',unknown:'样本不足或基线为零'};
-const canFreeze=computed(()=>!!serverMarker.value&&!serverMarker.value.frozenAt&&Date.parse(props.asOf)>=Date.parse(serverMarker.value.date+'T00:00:00Z')+8*86400000-8*3600000);
+const canFreeze=computed(()=>!!serverMarker.value&&!serverMarker.value.frozenAt&&strategyWindowComplete(serverMarker.value.date,formToday.value));
 const result=computed(()=>marker.value?compareObservation(props.rows,marker.value):null);
 const legacySaved=computed(()=>!!legacy.value&&!!options.value.some(r=>r.date===legacy.value?.date&&r.label===legacy.value?.label));
 function readLegacy(){try{const raw=localStorage.getItem(STRATEGY_OBSERVATION_KEY);legacy.value=decodeObservation(raw);localError.value=raw&&!legacy.value?'本机旧记录无法解析。':'';if(!selected.value&&legacy.value)selected.value='local'}catch{localError.value='本机旧观察记录不可读取。'}}
@@ -99,7 +100,7 @@ async function load(prefer?:string,more=false){
  invalidateRepeat();const token=++epoch;busy.value=true;error.value='';
  try{const q=new URLSearchParams(target);if(cursor)q.set('cursor',cursor);
  const r=await fetch('/api/vocabulary/reading/strategy-observations?'+q,{cache:'no-store'});if(!r.ok)throw Error('服务器策略档案读取失败，请刷新重试');const next=await r.json() as Archive;if(token!==epoch)return;
- if(more&&old){const merged=new Map(old.items.map(row=>[row.id,row]));for(const row of next.items)merged.set(row.id,row);archive.value={...next,items:[...merged.values()],overlapCounts:{...old.overlapCounts,...next.overlapCounts}}}
+ if(more&&old){const merged=new Map(old.items.map(row=>[row.id,row]));for(const row of next.items)merged.set(row.id,row);archive.value={...next,items:[...merged.values()],overlapCounts:{...old.overlapCounts,...next.overlapCounts}};if(pinned.value&&next.items.some(row=>row.id===pinned.value?.id))pinned.value=null;}
  else{archive.value=next;applied.value=target;if(!prefer||next.items.some(r=>r.id===prefer))pinned.value=null;}
  const id=prefer??selected.value;selected.value=visibleOptions.value.some(row=>row.id===id)?id:id==='local'&&legacy.value&&evidenceFilter.value==='all'?'local':visibleOptions.value[0]?.id??(evidenceFilter.value==='all'&&legacy.value?'local':'');
  }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'读取失败'}finally{if(token===epoch)busy.value=false}
@@ -179,7 +180,7 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
    <p v-if="result.state==='unavailable'" class="sub">前置7日已超出可用趋势范围，请选择较近期的调整日期。</p>
    <template v-else>
     <p class="sub">调整前 {{result.beforeStart}} 至 {{result.beforeEnd}} · 调整后 {{result.afterStart}} 至 {{result.afterEnd}}</p>
-    <p v-if="result.state==='waiting'" class="sub">调整后已覆盖 {{result.observedDays}} / 7 个完整日，等待窗口结束再比较。</p>
+    <p v-if="result.state==='waiting'" class="sub">趋势快照已覆盖 {{result.observedDays}} / 7 个后续完整日。{{canFreeze?'观察窗口已结束，可直接从服务器永久归档。':'刷新长期趋势以核对最新学习记录。'}}</p>
     <template v-else>
      <table><thead><tr><th>指标</th><th>调整前</th><th>调整后</th></tr></thead><tbody>
       <tr><td>活跃日</td><td>{{result.baseline.activeDays}}</td><td>{{result.followup.activeDays}}</td></tr>

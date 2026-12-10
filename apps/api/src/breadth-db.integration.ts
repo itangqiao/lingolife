@@ -584,7 +584,7 @@ async function verify(){
    const archivedRow=(await readStrategyObservations(db)).items.find(x=>x.id===a.id);assert.deepEqual(archivedRow,{...frozen,executionDays:[]});
    const prefix=strategyInput.label;
    for(let i=0;i<31;i++){const item=await saveStrategyObservation(db,{...strategyInput,label:prefix+' extra '+i},strategyNow);strategyIds.push(item.id)}
-   const filtered=await readStrategyObservations(db,'all',prefix);assert.equal(filtered.matched,33);assert.equal(filtered.items.length,30);assert.ok(filtered.nextCursor);
+   const filtered=await readStrategyObservations(db,'all',prefix,null,strategyNow);assert.equal(filtered.today,'2026-12-10');assert.equal(filtered.matched,33);assert.equal(filtered.items.length,30);assert.ok(filtered.nextCursor);
    const second=await readStrategyObservations(db,'all',prefix,filtered.nextCursor);assert.equal(second.items.length,3);assert.equal(second.nextCursor,null);
    assert.equal(new Set([...filtered.items,...second.items].map(x=>x.id)).size,33);
    assert.ok(filtered.overlapCounts[filtered.items[0].id]>=32);
@@ -609,6 +609,21 @@ async function verify(){
    const nextDaily=await readDailyStrategyObservations(db,new Date('2026-12-17T16:00:00Z'));
    await assert.rejects(()=>saveStrategyExecution(db,b.id,{date:'2026-12-18',status:'done'},new Date('2026-12-17T16:00:00Z')),/只能记录/);
    assert.ok(nextDaily.ready>=32);assert.equal(nextDaily.today,'2026-12-18');assert.ok(nextDaily.items.every(x=>x.date>='2026-12-11'));
+   const concurrentDate='2026-12-12',concurrentAt=new Date('2026-12-12T04:00:00Z');
+   const race=await Promise.allSettled([
+    saveStrategyExecution(db,b.id,{date:concurrentDate,status:'done'},concurrentAt),
+    saveStrategyExecution(db,b.id,{date:concurrentDate,status:'skipped'},concurrentAt)
+   ]);
+   assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+   const winner=race.find(r=>r.status==='fulfilled'),loser=race.find(r=>r.status==='rejected');
+   if(!winner||!loser)throw Error('Expected one committed feedback and one conflict');
+   assert.match(String(loser.reason),/已记录/);
+   assert.deepEqual(await saveStrategyExecution(db,b.id,{date:concurrentDate,status:winner.value.status},concurrentAt),winner.value);
+   const freezes=await Promise.all([freezeStrategyObservation(db,b.id,end),freezeStrategyObservation(db,b.id,new Date(end.getTime()+1000))]);
+   assert.deepEqual(freezes[0],freezes[1]);
+   assert.deepEqual(freezes[0].executionDays,[feedback,winner.value]);
+   assert.deepEqual((await readStrategyRepeatEvidence(db,b.id,end)).items[0],freezes[0]);
+   assert.equal((await readStrategyObservations(db,'all',prefix,null,end)).today,'2026-12-18');
   }finally{await db.strategyObservation.deleteMany({where:{id:{in:strategyIds}}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.
