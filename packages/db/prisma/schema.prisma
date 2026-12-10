@@ -1410,6 +1410,7 @@ model StudioReadingPublication {
   level String
   candidate Json
   createdAt DateTime @default(now())
+  attempts StudioReadingAttempt[]
   @@unique([assetId,digest])
 }
 
@@ -1491,4 +1492,18 @@ model StudioBatchTask {
  targets Json?
  coverage Json?
  @@unique([planId,ordinal])
+}
+
+model StudioReadingAttempt {
+ id String @id
+ documentId String
+ publication StudioReadingPublication @relation(fields:[documentId],references:[documentId],onDelete:Restrict)
+ answers Int[]
+ correct Int
+ total Int
+ wordCount Int
+ activeSeconds Int?
+ lookupClicks Int?
+ createdAt DateTime @default(now())
+ @@index([documentId,createdAt])
 }
