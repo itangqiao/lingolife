@@ -1627,3 +1627,10 @@ model StudioMediaMetadata {
   version Int @default(1)
   updatedAt DateTime @updatedAt
 }
+
+model JointLearningPlanStore {
+  id Int @id
+  revision Int
+  snapshot Json
+  updatedAt DateTime @updatedAt
+}
