@@ -25,3 +25,16 @@ export function accessibleStory<T extends StoryIdentity>(chapters:readonly T[],p
   return [{chapter,pinned:saved?(saved.revisionId||chapter.id+':v1'):null}];
  });
 }
+
+export const corpusCandidateLimit=100,corpusByteBudget=24*1024*1024;
+export function candidateWords(targets:readonly string[]){
+ return [...new Set(targets.map(t=>t.match(/^[a-z]+/)?.[0]).filter((t):t is string=>!!t))];
+}
+export function selectCorpusCandidates<T extends {id:string;bytes:number}>(rows:readonly T[],budget=corpusByteBudget){
+ let bytes=0,skipped=0;const selected:T[]=[];
+ for(const r of rows){
+  if(!Number.isSafeInteger(r.bytes)||r.bytes<0||r.bytes>budget-bytes){skipped++;continue}
+  selected.push(r);bytes+=r.bytes;
+ }
+ return {selected,bytes,skipped};
+}

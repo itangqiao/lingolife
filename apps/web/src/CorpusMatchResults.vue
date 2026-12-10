@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {ref,watch} from 'vue';
 export type CorpusHit={id:string;title:string;level:string|null;kind:'story'|'document';hits:{term:string;count:number}[]};
-export type CorpusResult={stories:{total:number;items:CorpusHit[]};documents:{total:number;items:CorpusHit[]};scope:{storyScanned:number;storyAccessible:number;storyPublished:number;documentTotal:number;documentScanned:number;documentSelected:number;oversized:number;documentLimit:number;characterLimit:number}};
+export type CorpusResult={stories:{total:number;items:CorpusHit[]};documents:{total:number;items:CorpusHit[]};scope:{storyScanned:number;storyAccessible:number;storyPublished:number;documentTotal:number;documentScanned:number;documentSelected:number;candidateTotal?:number;skippedByBudget?:number;documentLimit:number;byteBudget?:number;scannedBytes?:number;oversized?:number;characterLimit?:number}};
 const props=defineProps<{result:CorpusResult;disabled:boolean}>();
 const open=ref<'story'|'document'>('story');
 watch(()=>props.result,()=>{open.value=props.result.stories.total||!props.result.documents.total?'story':'document'},{immediate:true});
@@ -18,7 +18,8 @@ function destination(r:CorpusHit){return r.kind==='story'?{name:'story',params:{
   <p v-if="result.stories.total>result.stories.items.length" class="sub">显示前20个结果。</p>
  </template>
  <template v-else>
-  <p class="sub">最近 {{result.scope.documentSelected}} / {{result.scope.documentTotal}} 份材料（最多 {{result.scope.documentLimit}} 份）；实际扫描 {{result.scope.documentScanned}} 份，跳过超过 {{result.scope.characterLimit.toLocaleString()}} 字符的长文档 {{result.scope.oversized}} 份。</p>
+  <p v-if="result.scope.candidateTotal!==undefined" class="sub">全库 {{result.scope.documentTotal}} 份 · 索引候选 {{result.scope.candidateTotal}} 份 · 已核验 {{result.scope.documentScanned}} 份（最多 {{result.scope.documentLimit}} 份候选，正文预算 {{Math.round((result.scope.byteBudget??0)/1024/1024)}} MiB）。<template v-if="result.scope.candidateTotal>result.scope.documentScanned"> 尚有 {{result.scope.candidateTotal-result.scope.documentScanned}} 份候选未核验，本次命中数仅覆盖已核验材料。</template></p>
+  <p v-else class="sub">已扫描 {{result.scope.documentScanned}} / {{result.scope.documentTotal}} 份材料。</p>
   <p v-if="!result.documents.total" class="sub">本次扫描的个人读物暂无精确命中。</p>
   <article v-for="r in result.documents.items" :key="r.id"><div><strong>{{r.title}}</strong><p class="sub">{{r.level||'等级未标注'}} · <span v-for="h in r.hits" :key="h.term">{{h.term}} × {{h.count}} · </span></p></div><RouterLink v-if="!disabled" :to="destination(r)">打开读物 →</RouterLink></article>
   <p v-if="result.documents.total>result.documents.items.length" class="sub">显示前20个结果。</p>

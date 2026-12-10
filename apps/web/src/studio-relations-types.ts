@@ -1,0 +1,4 @@
+export type RelationKind='banks'|'senses'|'examples'|'collocations'|'dictionary'|'stories'|'reading-captures'|'media-captures'|'media'|'training'|'reading'|'story-matches';
+export type Evidence='reference'|'historical'|'surface';
+export type Relation={id:string;kind:RelationKind;title:string;detail:string;evidence:Evidence;target:{type:'word'|'dictionary'|'bank'|'story'|'training'|'reading'|'assets';id:string;extra?:string}|null};
+export type RelationReport={normalized:string;word:{id:string;text:string;meaning:string;mastery:string;lexemeKey:string|null}|null;lexeme:{normalized:string;text:string;forms:string[]}|null;linked?:boolean;groups:{kind:RelationKind;items:Relation[];checked:number;limited:boolean;scope:string}[];gaps:{code:string;label:string}[];duplicates:{text:string;examples:{id:string;senseId:string}[]}[];forms:string[];notice:string};

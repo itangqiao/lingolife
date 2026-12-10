@@ -27,6 +27,20 @@ import { auditVocabularyProfile } from './vocabulary-profile';
 import { auditLearnerDifficulty } from './learner-difficulty';
 import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
+import { buildMediaCatalog, scanStoryMedia } from './studio-media';
+import { trainingCatalog } from './studio-training';
+import { studioSearch } from './studio-search';
+import { studioQuality } from './studio-quality';
+import { studioRelations } from './studio-relations';
+import { productionSuggestions, adoptProductionTasks, listProductionTasks, changeProductionTask } from './studio-production';
+import { attachStoryOutput } from './studio-production-output';
+import { studioCoverage } from './studio-coverage';
+import { studioUsage } from './studio-usage';
+import { studioEfficiency } from './studio-efficiency';
+import { studioHealth, healthDetail } from './studio-health';
+import { governanceBanks, previewGovernance, executeGovernance, governanceHistory } from './studio-governance';
+import { lifecycleCatalog, lifecycleDetail, transitionStoryReview, compareStoryVersions } from './studio-lifecycle';
+import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './studio-repair-batch';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
@@ -42,7 +56,7 @@ export class StoryCmsGuard implements CanActivate{
   return true;
  }
 }
-const previewSelect={id:true,version:true,title:true,zh:true,words:true,createdAt:true,publishedAt:true} satisfies Prisma.StoryRevisionSelect;
+const previewSelect={id:true,version:true,title:true,zh:true,words:true,createdAt:true,publishedAt:true,reviewWorkflow:{select:{state:true,version:true}}} satisfies Prisma.StoryRevisionSelect;
 function bundleError(e:unknown):never{
  if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('内容发生并发修改，请重新载入再提交');
  if(e instanceof Error&&e.message.includes('已有更新版本'))throw new ConflictException(e.message);
@@ -83,8 +97,41 @@ export class StoryCmsController{
  @Post('content-review/save') async writeReview(@Body() raw:unknown){return saveReview(this.db,raw)}
  @Get('quality/senses') async qualitySenses(){return this.db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000})}
  @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
+ @Post('batch/repair/preview') previewBatch(@Body() raw:unknown){return previewRepairBatch(this.db,raw)}
+ @Post('batch/repair/execute') executeBatch(@Body() raw:unknown){return executeRepairBatch(this.db,raw)}
+ @Get('batch/repair/history') batchHistory(@Query('page') page?:string){return repairBatchHistory(this.db,page)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
- @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown}){
+ @Get('media') async media(){
+  const [assets,seasons,revisions]=await this.db.$transaction([
+   this.db.storyAsset.findMany({orderBy:{key:'asc'}}),
+   this.db.storySeason.findMany({select:{level:true,title:true,coverAssetKey:true}}),
+   this.db.storyRevision.findMany({orderBy:{id:'asc'},take:5001,select:{id:true,chapterId:true,version:true,title:true,publishedAt:true,payload:true,chapter:{select:{level:true}}}})
+  ]);
+  return buildMediaCatalog(assets,seasons,revisions.slice(0,5000),await scanStoryMedia(),revisions.length<=5000);
+ }
+ @Get('quality/overview') async qualityOverview(){return studioQuality(this.db)}
+ @Get('relations') relations(@Query('q') q:unknown){return studioRelations(this.db,q)}
+ @Get('coverage') coverage(){return studioCoverage(this.db)}
+ @Get('usage') usage(@Query('window') window:unknown){return studioUsage(this.db,window)}
+ @Get('efficiency') efficiency(@Query('window') window:unknown){return studioEfficiency(this.db,window)}
+ @Get('health') health(){return studioHealth(this.db)}
+ @Get('governance/banks') governanceBankList(){return governanceBanks(this.db)}
+ @Post('governance/preview') governancePreview(@Body() raw:unknown){return previewGovernance(this.db,raw)}
+ @Post('governance/execute') governanceExecute(@Body() raw:unknown){return executeGovernance(this.db,raw)}
+ @Get('governance/history') governanceBatches(@Query('page') page:unknown){return governanceHistory(this.db,page)}
+ @Get('health/:rule') healthRule(@Param('rule') rule:string,@Query('page') page:unknown){return healthDetail(this.db,rule,page)}
+ @Get('production/suggestions') productionPlan(){return productionSuggestions(this.db)}
+ @Post('production/adopt') adoptProduction(@Body() raw:unknown){return adoptProductionTasks(this.db,raw)}
+ @Get('production/tasks') productionTasks(@Query('state') state:unknown,@Query('page') page:unknown){return listProductionTasks(this.db,state,page)}
+ @Post('production/tasks/:id') updateProduction(@Param('id') id:string,@Body() raw:unknown){return changeProductionTask(this.db,id,raw)}
+ @Post('production/tasks/:id/story-output') productionOutput(@Param('id') id:string,@Body() raw:unknown){return attachStoryOutput(this.db,id,raw)}
+ @Get('lifecycle') lifecycle(){return lifecycleCatalog(this.db)}
+ @Get('lifecycle/:id') lifecycleChapter(@Param('id') id:string){return lifecycleDetail(this.db,id)}
+ @Post('lifecycle/:id/transition') lifecycleTransition(@Param('id') id:string,@Body() raw:unknown){return transitionStoryReview(this.db,id,raw)}
+ @Get('lifecycle/:id/compare') lifecycleCompare(@Param('id') id:string,@Query('from') from:unknown,@Query('to') to:unknown){return compareStoryVersions(this.db,id,from,to)}
+ @Get('training') training(){return trainingCatalog()}
+ @Get('search') search(@Query() query:{q?:unknown;kind?:unknown}){return studioSearch(this.db,query)}
+ @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown;lexemeKey?:unknown}){
   return dictionaryCatalog(this.db,query);
  }
  @Post('dictionary/sense') async reviewSense(@Body() raw:unknown){return reviewDictionarySense(this.db,raw)}
@@ -95,7 +142,7 @@ export class StoryCmsController{
   if(!latest)throw new NotFoundException('章节尚无版本');
   const selected=await this.db.storyRevision.findFirst({where:{chapterId:id,id:revision||latest.id},include:revisionInclude});
   if(!selected)throw new NotFoundException('版本不存在');
-  return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
+  return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt,reviewState:row.revisions.find(r=>r.id===selected.id)?.reviewWorkflow?.state??null},latestId:latest.id,revisions:row.revisions};
  }
  @Get('library/revisions') async libraryRevisions(@Query('before') rawBefore?:string){
   const before=rawBefore===undefined?undefined:Number(rawBefore);
