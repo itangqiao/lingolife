@@ -90,8 +90,13 @@ async function save(){
  busy.value=true;error.value='';
  try{
   if(d.gloss)await api('/words/'+encodeURIComponent(d.row.id)+'/senses',{part:d.part,meaning:d.meaning,example:d.example});
-  else if(d.association)await api('/words/'+encodeURIComponent(d.row.id)+'/corpus-collocations/save',{snapshotId:d.association.snapshotId,pos:d.association.pos,relation:d.association.relation,partner:d.association.partner,senseId:d.senseId,phrase:d.phrase,meaning:d.meaning});
-  draft.value=null;notice.value='已保存至个人词汇资料，待专项速览确认掌握。';emit('refresh');
+  else if(d.association){
+   const sense=d.row.activeSenses.find(s=>s.id===d.senseId);if(!sense)throw Error('请选择当前有效义项');
+   const item:BatchItem={kind:'collocation',wordId:d.row.id,expectedText:d.row.text,snapshotId:d.association.snapshotId,pos:d.association.pos,relation:d.association.relation,partner:d.association.partner,senseId:sense.id,senseFingerprint:sense.fingerprint,phrase:d.phrase,meaning:d.meaning};
+   const saved=await api<{collocations:number;duplicates:number}>('/vocabulary/breadth/gaps/batch',{items:[item]});
+   draft.value=null;notice.value='新增搭配 '+saved.collocations+' · 重复跳过 '+saved.duplicates;emit('refresh');
+  }
+  if(d.gloss){draft.value=null;notice.value='已保存至个人词汇资料，待专项速览确认掌握。';emit('refresh');}
  }catch(e){error.value=e instanceof Error?e.message:'保存失败'}finally{busy.value=false}
  if(!draft.value)await load(1);
 }
