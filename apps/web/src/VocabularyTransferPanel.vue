@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import {useRoute} from 'vue-router';
 type Kind='reading_lookup'|'reading_understood'|'story_lookup'|'story_understood'|'story_recall_known'|'story_recall_missed'|'chat_seen'|'chat_used'|'life_used'|'story_used'|'promotion'|'recall_success'|'recall_miss';
@@ -36,7 +37,7 @@ onMounted(locate);watch(()=>route.hash,locate);onBeforeUnmount(()=>{epoch++});
  <div class="transfer-heading"><div><h3>逐词跨场景迁移证据</h3><p class="sub">最近90天 · 全个人词库 · 按真实学习记录追踪</p></div><button class="quiet" type="button" :aria-expanded="open" @click="toggle">{{open?'收起':'查看逐词证据'}}</button></div>
  <template v-if="open">
   <div class="transfer-controls"><label>证据筛选 <select :value="filter" :disabled="busy" @change="choose(($event.target as HTMLSelectElement).value)"><option v-for="f in filters" :key="f.key" :value="f.key">{{f.label}}</option></select></label><button type="button" class="quiet" :disabled="busy" @click="load(page)">刷新证据</button></div>
-  <p v-if="busy" class="sub" role="status">正在读取实际学习记录…</p><p v-if="error" class="notice error" role="alert">{{error}}</p>
+  <LoadingSkeleton v-if="busy&&!report" layout="list" label="正在读取实际学习记录" /><p v-if="error" class="notice error" role="alert">{{error}}</p>
   <template v-if="report">
    <div class="transfer-metrics"><button type="button" class="quiet" @click="choose('all')">已观测 <b>{{report.summary.observed}}</b></button><button type="button" class="quiet" @click="choose('multiScene')">多场景互动 <b>{{report.summary.multiScene}}</b></button><button type="button" class="quiet" @click="choose('needsContext')">待补理解/回忆 <b>{{report.summary.needsContext}}</b></button><button type="button" class="quiet" @click="choose('needsOutput')">待补后续表达 <b>{{report.summary.needsOutput}}</b></button><button type="button" class="quiet" @click="choose('ordered')">有顺序线索 <b>{{report.summary.ordered}}</b></button><button type="button" class="quiet" @click="choose('recallRisk')">回忆失败线索 <b>{{report.summary.recallRisk}}</b></button></div>
    <p class="sub">有升星记录 {{report.summary.promoted}} 词，其他来源观测 {{report.summary.noPromotion}} 词。观测区间 {{new Date(report.from).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}} 至 {{new Date(report.asOf).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}}（滚动90×24小时）。</p>

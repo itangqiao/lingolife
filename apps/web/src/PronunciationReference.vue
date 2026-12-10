@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { ref, computed } from 'vue';
 type Group={sourceId:string;locale:string;title:string;version:string;sourceUrl:string;license:string;attribution:string;variants:string[]};
 type Result={normalized:string;groups:Group[];summary:string};
@@ -26,7 +27,7 @@ function fill(){
 <section class="pronunciation-reference" aria-label="英美音标参考">
   <div class="row"><strong>英美音标参考</strong><button type="button" class="quiet" :aria-expanded="open" @click="toggle">{{open?'收起':'查看参考'}}</button></div>
   <template v-if="open">
-    <p v-if="loading" class="sub" aria-live="polite">读取中…</p>
+    <LoadingSkeleton v-if="loading&&!data" layout="lines" :rows="2" label="读取发音参考" />
     <p v-if="error" class="sub" role="alert">{{error}}（收起后重新打开可重试）</p>
     <template v-if="data">
       <p v-if="!exact" class="sub">词形已修改，请先保存词条并重新导入对应发音参考。</p>

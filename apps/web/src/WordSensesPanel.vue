@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted, ref } from 'vue';
 import SenseExampleLibrary from './SenseExampleLibrary.vue';
 import SenseCollocationLibrary from './SenseCollocationLibrary.vue';
@@ -112,7 +113,7 @@ onMounted(()=>void run(load));
         <div class="row"><strong>数据库参考资料</strong><button type="button" class="quiet" :aria-expanded="referenceOpen" @click="loadReference">{{referenceOpen?'收起':'查看词性与义项参考'}}</button></div>
         <template v-if="referenceOpen">
           <p class="sub">词性、等级属于来源词表记录；具体义项须独立核对。点击填入仅修改新增草稿，保存后才写入个人义项。编辑已有义项时仅供查阅。</p>
-          <p v-if="referenceBusy" class="sub">读取中…</p><p v-if="referenceError" role="alert">{{referenceError}}（收起后重新打开可重试）</p>
+          <LoadingSkeleton v-if="referenceBusy&&!reference" layout="lines" label="读取词表参考" /><p v-if="referenceError" role="alert">{{referenceError}}（收起后重新打开可重试）</p>
           <template v-if="reference">
             <h4>当前词条摘要</h4>
             <div v-for="field in (['part','meaning','example'] as const)" :key="field" class="row">
@@ -143,7 +144,7 @@ onMounted(()=>void run(load));
         <div class="row"><button :disabled="busy||!draft.part.trim()||!draft.meaning.trim()">{{editing?'保存修改':'添加义项'}}</button><button v-if="editing" type="button" class="quiet" :disabled="busy" @click="reset">取消编辑</button></div>
       </form>
     </template>
-    <p v-else-if="busy" class="sub" aria-live="polite">正在读取个人义项…</p>
+    <LoadingSkeleton v-else-if="busy" layout="list" :rows="3" label="正在读取个人义项" />
     <dialog ref="dialog" class="sense-review-dialog" @cancel.prevent="!busy&&endReview()">
       <template v-if="review">
         <h3>语境回忆 · {{wordText}}</h3>

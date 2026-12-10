@@ -6,4 +6,5 @@ import './style.css';
 import './training-ui.css';
 const app=createApp(App);
 app.use(router);
-void router.isReady().catch(reportNavigationError).then(()=>app.mount('#app'));
+app.mount('#app');
+void router.isReady().catch(reportNavigationError);
