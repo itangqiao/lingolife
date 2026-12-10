@@ -13,6 +13,7 @@ import { useWordSpeech } from './use-word-speech';
 import MediaCaptureHistory from './MediaCaptureHistory.vue';
 import WordFamilyPanel from './WordFamilyPanel.vue';
 import WordGraphExplorer from './WordGraphExplorer.vue';
+import WordLearningProfile from './WordLearningProfile.vue';
 import {useBreadthTiming} from './use-breadth-timing';
 import {readTiming,type TimingSample} from './breadth-timing';
 import {TIME_CHOICES,strategyInventory,strategyEvidence,recommendBatch} from './breadth-strategy';
@@ -120,7 +121,16 @@ function applyLinkFilters(){
  readiness.value=state==='ready'||state==='missing'?state:'all';
  query.value=typeof q==='string'?q.slice(0,200):'';
 }
-watch(()=>route.query,()=>{if(focusActive.value)closeFocus(false);applyLinkFilters()});
+async function openLinkedProfile(){
+ const id=route.query.profile;
+ if(route.name!=='words'||typeof id!=='string'||wordsLoading.value||!id)return;
+ await nextTick();
+ const index=visible.value.findIndex(w=>w.id===id);if(index<0)return;
+ page.value=Math.floor(index/pageSize.value)+1;await nextTick();
+ if(route.name==='words'&&route.query.profile===id&&paged.value.some(w=>w.id===id))detailId.value=id;
+}
+watch(()=>route.query,()=>{if(focusActive.value)closeFocus(false);applyLinkFilters();void openLinkedProfile()});
+watch(wordsLoading,loading=>{if(!loading)void openLinkedProfile()});
 const selectable=computed(()=>paged.value.filter(w=>w.mastery==='NEW'));
 const selectedWords=computed(()=>selectable.value.filter(w=>selection.value.includes(w.id)));
 const allSelected=computed(()=>selectable.value.length>0&&selectedWords.value.length===selectable.value.length);
@@ -156,7 +166,7 @@ const graphRevision=ref(0);
 function applyWordMastery(id:string,mastery:Mastery){wordsRequest++;graphRevision.value++;const activeWord=words.value.find(w=>w.id===id);if(activeWord)activeWord.mastery=mastery}
 function familySaved(){emit('refresh');void refresh().catch(e=>error.value=e.message)}
 async function change(w:Word,mastery:Mastery){if(busy.value)return false;busy.value=true;error.value='';try{await api('/words/'+encodeURIComponent(w.id)+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});applyWordMastery(w.id,mastery);emit('refresh');return true}catch(e){error.value=e instanceof Error?e.message:'掌握度保存失败';return false}finally{busy.value=false}}
-async function save(){busy.value=true;error.value='';try{if(editing.value){const {id,meaning,part,phonetic,example}=editing.value;await api('/words/'+id,{method:'PATCH',body:JSON.stringify({meaning,part,phonetic,example})});editing.value=null}else{await api('/words',{method:'POST',body:JSON.stringify(form.value)});form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};adding.value=false}await refresh();emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
+async function save(){busy.value=true;error.value='';try{if(editing.value){const {id,meaning,part,phonetic,example}=editing.value;await api('/words/'+id,{method:'PATCH',body:JSON.stringify({meaning,part,phonetic,example})});editing.value=null}else{await api('/words',{method:'POST',body:JSON.stringify(form.value)});form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};adding.value=false}await refresh();graphRevision.value++;emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 const breadth=computed(()=>route.name==='sprint'), size=ref(50), scope=ref('all'), mode=ref('continuous');
 const initializingBreadth=ref(false),crossBand=ref(false),initFailed=ref(false),checkpointError=ref(''),resumed=ref(false),skipped=ref<string[]>([]),batchIds=ref<string[]>([]);
 const revealMode=ref<'visible'|'recall'>('visible'), revealed=ref<Record<string,boolean>>({}), expanded=ref<Record<string,boolean>>({});
@@ -502,6 +512,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
           <header class="inspector-heading"><h3 lang="en">{{word.text}}</h3><button type="button" class="quiet" @click="closeWordDetail">关闭详情</button></header>
           <div><h3>个人词条</h3><p class="sub">{{word.part||'词性待补'}} · {{word.phonetic||'音标待补'}}</p><p>{{word.meaning||'释义待补'}}</p><p v-if="word.example" class="word-example">{{word.example}}</p><p v-else class="sub">尚未添加个人例句</p><VocabularyTags :tags="tagIndex.get(word.id)"/></div>
           <div><h3>扩展资料</h3><DictionaryReference :key="'inline-dictionary:'+word.id" :word-id="word.id"/><CorpusCollocationReference :key="'inline-corpus:'+word.id" :word-id="word.id" :word-text="word.text"/></div>
+          <div class="inline-graph"><WordLearningProfile :key="word.id" :word-id="word.id" :revision="graphRevision" :disabled="busy" @edit="openEditor(word)"/></div>
           <div class="inline-graph"><WordGraphExplorer :key="word.id" :word="word.text" :disabled="busy" :revision="graphRevision"/></div>
         </div>
         </Teleport>

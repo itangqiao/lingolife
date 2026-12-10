@@ -1,3 +1,4 @@
+import {readProductionEfficiency} from './studio-production-efficiency';
 import {readStudioLibraryCoverage} from './studio-library-coverage';
 import {readStudioTopicInsights} from './studio-topic-insights';
 import {readReadingContribution} from './studio-reading-contribution';
@@ -168,6 +169,7 @@ export class StoryCmsController{
  @Get('exercise/:assetId/revisions') async exerciseRevisions(@Param('assetId') assetId:string){return exerciseRevisions(this.db,assetId)}
  @Post('exercise/revisions') async saveExercise(@Body() raw:unknown){return saveExerciseRevision(this.db,raw)}
  @Post('exercise/:assetId/publish') async publishExercise(@Param('assetId') assetId:string,@Body() raw:unknown){return publishExerciseRevision(this.db,assetId,raw)}
+ @Get('reading/production-efficiency') async productionEfficiency(){return readProductionEfficiency(this.db)}
  @Get('batch-plans') async batchPlans(){return listBatchPlans(this.db)}
  @Get('batch-plans/:id') async batchPlan(@Param('id') id:string){return getBatchPlan(this.db,id)}
  @Post('batch-plans') async createPlan(@Body() raw:unknown){return createBatchPlan(this.db,raw)}
