@@ -12,6 +12,7 @@ import { readingTransfer } from './reading-transfer';
 import { assessmentAvailable, seenAssessmentBodies, assessmentSkillGroups } from './reading-assessment';
 import { assessmentGrowth, countKnownVocabulary, vocabularySnapshotMethod } from './assessment-growth';
 import {isLocationQuestion,validateScanMillis,scanResult} from './reading-scan-timing';
+import {assessmentGuidance,type Level,type AssessmentEvidence} from './assessment-guidance';
 export type ReadingStrategy='full'|'skim'|'scan';
 const passageText=(p:Passage)=>p.paragraphs.join('\n\n');
 export function passageDigest(p:Passage){return createHash('sha256').update(JSON.stringify(p)).digest('hex')}
@@ -24,9 +25,14 @@ const assessmentPassages=()=>readingPassages.map(p=>({id:p.id,body:passageText(p
 export async function readReadingCatalog(db:PrismaClient,level:string,assessment=false){
  if(!['A1','A2','B1','B2','C1','C2'].includes(level))throw new BadRequestException('无效等级');
  if(assessment){
-  const starts=await db.readingLabSession.findMany({distinct:['passageId'],select:{passageId:true}}),seen=seenAssessmentBodies(assessmentPassages(),starts.map(s=>s.passageId));
-  const items=readingPassages.filter(p=>p.level===level&&assessmentAvailable({id:p.id,body:passageText(p)},seen)).map(p=>({id:p.id,title:'未开启测评材料',zh:'',level:p.level,theme:'',source:p.source,coverage:{tokens:tokenize(passageText(p)).length},questions:p.questions.length,locateQuestions:p.questions.filter(q=>isLocationQuestion(q.focus)).length,previous:null})).sort((a,b)=>b.coverage.tokens-a.coverage.tokens||a.id.localeCompare(b.id));
-  return {level,items,notice:'仅列出未有开始记录的材料，正文及生词提示在开始前保持隐藏。已开启即计入接触历史。'};
+  const [starts,completed]=await Promise.all([db.readingLabSession.findMany({distinct:['passageId'],select:{passageId:true}}),db.readingLabSession.findMany({where:{assessment:true,finishedAt:{not:null},level},orderBy:[{finishedAt:'desc'},{id:'asc'}],take:200})]);
+  const seen=seenAssessmentBodies(assessmentPassages(),starts.map(s=>s.passageId)),available=readingPassages.filter(p=>assessmentAvailable({id:p.id,body:passageText(p)},seen));
+  const history:AssessmentEvidence[]=completed.flatMap(s=>{const p=readingPassages.find(p=>p.id===s.passageId);if(!p||p.level!==s.level||passageDigest(p)!==s.passageDigest||!s.finishedAt||s.finishedAt<s.startedAt||!s.readingSeconds||s.lookups.length||!Array.isArray(s.answers))return [];
+   try{const g=gradeReading(p,s.answers as number[]);if(g.correct!==s.correct||g.total!==s.total)return [];const gist=assessmentSkillGroups(g.items).find(x=>x.key==='gist')!,scan=scanResult(g.items,s.scanMillis,s.readingSeconds,s.assessment,s.strategy);return [{id:s.id,body:passageText(p),level:s.level,strategy:s.strategy,finishedAt:s.finishedAt,correct:g.correct,total:g.total,gistCorrect:gist.correct,gistTotal:gist.total,scanCorrect:scan?.correct??null,scanTotal:scan?.total??null}]}catch{return []}});
+  const inventory=available.map(p=>({level:p.level,body:passageText(p),locateQuestions:p.questions.filter(q=>isLocationQuestion(q.focus)).length}));
+  const guidance=(['full','skim','scan'] as const).map(strategy=>assessmentGuidance(level as Level,strategy,history,inventory));
+  const items=available.filter(p=>p.level===level).map(p=>({id:p.id,title:'未开启测评材料',zh:'',level:p.level,theme:'',source:p.source,coverage:{tokens:tokenize(passageText(p)).length},questions:p.questions.length,locateQuestions:p.questions.filter(q=>isLocationQuestion(q.focus)).length,previous:null})).sort((a,b)=>b.coverage.tokens-a.coverage.tokens||a.id.localeCompare(b.id));
+  return {level,items,guidance,notice:'仅列出未有开始记录的材料，正文及生词提示在开始前保持隐藏。已开启即计入接触历史。'};
  }
  const [lex,attempts]=await Promise.all([loadLexicalEvidence(db),db.readingLabSession.findMany({where:{level,finishedAt:{not:null}},orderBy:{finishedAt:'desc'},select:{passageId:true,correct:true,total:true,passageDigest:true}})]);
  const rows=readingPassages.filter(p=>p.level===level).map(p=>{
