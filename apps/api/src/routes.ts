@@ -404,12 +404,13 @@ export class AppController {
   }
   @Get('practice/collocation-recognition') async collocationRecognitionHistory(){return readRecognitionRounds(this.db);}
   @Post('practice/collocation-recognition') async recordCollocationRecognition(@Body() raw:unknown){return saveRecognitionRound(this.db,raw);}
-  @Get('practice/collocation-reviews') async collocationReviews(@Query('bankId') bankId?:string,@Query('limit') rawLimit?:string,@Query('senseId') senseId?:string){
+  @Get('practice/collocation-reviews') async collocationReviews(@Query('bankId') bankId?:string,@Query('limit') rawLimit?:string,@Query('senseId') senseId?:string,@Query('recognition') recognition?:string){
     if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库范围');
     const limit=rawLimit===undefined?10:Number(rawLimit);
     if(rawLimit!==undefined&&(typeof rawLimit!=='string'||!Number.isInteger(limit)||limit<1||limit>10))throw new BadRequestException('每轮搭配数须为 1–10');
     if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
-    return collocationReviewQueue(this.db,bankId,new Date(),limit,senseId);
+    if(recognition!==undefined&&recognition!=='1')throw new BadRequestException('无效识别模式');
+    return collocationReviewQueue(this.db,bankId,new Date(),limit,senseId,recognition==='1');
   }
   @Post('practice/collocation-reviews/:id') async collocationRating(@Param('id') id:string,@Body() dto:CollocationRatingDto){
     return rateCollocation(this.db,id,dto);

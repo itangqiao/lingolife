@@ -6,7 +6,7 @@ import LoadingSkeleton from './LoadingSkeleton.vue';
 import SenseExampleQueue from './SenseExampleQueue.vue';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null;limit?:number;senseId?:string}>();
 type Item={id:string;wordId?:string;version?:number;text:string;part:string;meaning:string;example:string;exampleId?:string|null;reviewDueAt:string|null;reviewVersion:number};
-type Queue={due:number;newCount:number;upcoming:number;missingExample:number;nextDueAt:string|null;items:Item[]};
+type Queue={due:number;newCount:number;upcoming:number;missingExample:number;nextDueAt:string|null;items:Item[];recognition?:{ready:number;reinforce:number;cooling:number;historyLimited:boolean}};
 const mode=ref<'sense'|'collocation'>('sense');
 const direction=ref<'recall'|'recognition'>('recall'),recognitionResults=ref<RecognitionResult[]>([]);
 const recognition=computed(()=>mode.value==='collocation'&&direction.value==='recognition');
@@ -37,6 +37,7 @@ async function load(){
  const query=new URLSearchParams({limit:String(props.limit??10)});
  if(scope.value)query.set('bankId',scope.value);
  if(props.senseId)query.set('senseId',props.senseId);
+ if(recognition.value)query.set('recognition','1');
  summary.value=await api<Queue>((mode.value==='collocation'?'/practice/collocation-reviews?':'/practice/personal-senses?')+query);
 }
 function refresh(){void run(async()=>{summary.value=null;await load()})}
@@ -97,18 +98,21 @@ defineExpose({allowLeave,hasUnsavedWork});
   <div class="section-title"><div><h2>{{recognition?'词块速览':mode==='collocation'?'搭配复习 · FSRS':'义项复习 · FSRS'}}</h2><p class="sub">{{recognition?'先看英文表达，回忆含义后揭晓释义，快速筛查陌生词块。完成整轮后保存独立识别记录，FSRS 和星级保持原样。':mode==='collocation'?'根据中文含义主动回忆完整词块；自评后独立安排下次复习。':'按不同语境回忆同一义项；优先近期未练习的例句，保留同一 FSRS 卡片。'}}</p></div></div>
   <template v-if="!started">
    <label class="scope">复习对象 <select v-model="mode" :disabled="busy||exampleQueueOpen" @change="refresh"><option value="sense">个人义项</option><option value="collocation">搭配与固定短语</option></select></label>
-   <label v-if="mode==='collocation'" class="scope">学习方式 <select v-model="direction" :disabled="busy"><option value="recognition">词块速览 · 英→中</option><option value="recall">主动回忆 · 中→英（FSRS）</option></select></label>
+   <label v-if="mode==='collocation'" class="scope">学习方式 <select v-model="direction" :disabled="busy" @change="refresh"><option value="recognition">词块速览 · 英→中</option><option value="recall">主动回忆 · 中→英（FSRS）</option></select></label>
    <label class="scope">练习范围 <select v-model="scope" :disabled="busy||!!props.senseId||exampleQueueOpen" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
-   <div v-if="summary" class="sense-counts">
+   <div v-if="recognition&&summary?.recognition" class="sense-counts">
+    <div><strong>{{summary.recognition.ready}}</strong><span>可速览</span></div><div><strong>{{summary.recognition.reinforce}}</strong><span>优先补强</span></div><div><strong>{{summary.recognition.cooling}}</strong><span>冷却中</span></div>
+   </div>
+   <div v-else-if="summary" class="sense-counts">
     <div><strong>{{summary.due}}</strong><span>已到期</span></div>
     <div><strong>{{summary.newCount}}</strong><span>待学习</span></div>
     <div><strong>{{summary.upcoming}}</strong><span>未来复习</span></div>
     <div v-if="mode==='sense'"><strong>{{summary.missingExample}}</strong><span>待补例句</span></div>
    </div>
-   <p v-if="props.senseId" class="sub">指定义项复习 · 仅加载当前义项，遵守 FSRS 到期规则。</p><p v-if="summary" class="sub">每轮最多 {{props.limit??10}} {{mode==='collocation'?'条搭配':'个义项'}}，优先最早到期的卡片，再加入新卡；归档记录不参与。</p>
-   <p v-if="summary?.nextDueAt" class="sub">下一次计划复习：{{new Date(summary.nextDueAt).toLocaleString()}}</p>
+   <p v-if="props.senseId" class="sub">指定义项复习 · 仅加载当前义项，遵守 FSRS 到期规则。</p><p v-if="recognition&&summary?.recognition" class="sub">在到期与新卡范围内，待巩固24小时后优先复现，能理解7天后重入候选。按服务器保存时间及当前内容版本核对最近7天、最多200轮识别记录。{{summary.recognition.historyLimited?'历史超过200轮，较早记录可能未参与本次排序。':''}}</p><p v-else-if="summary" class="sub">每轮最多 {{props.limit??10}} {{mode==='collocation'?'条搭配':'个义项'}}，优先最早到期的卡片，再加入新卡；归档记录不参与。</p>
+   <p v-if="!recognition&&summary?.nextDueAt" class="sub">下一次计划复习：{{new Date(summary.nextDueAt).toLocaleString()}}</p>
    <SenseExampleQueue ref="exampleQueue" v-if="mode==='sense'&&summary&&(summary.missingExample>0||exampleQueueOpen)" :key="scope+':'+(props.senseId||'')" :bank-id="scope" :sense-id="props.senseId" @saved="run(load)" @open-change="exampleQueueOpen=$event" />
-   <p v-if="summary&&!summary.items.length" class="sub">{{mode==='collocation'?'当前暂无到期或新搭配。可在义项搭配库新增词块，或等待复习到期。':'当前范围暂无可练习的义项。可在目标词库的词汇编辑面板添加义项及例句，或等待已安排的复习到期。'}}</p>
+   <p v-if="summary&&!summary.items.length" class="sub">{{recognition&&summary.recognition?.cooling?'本范围的识别候选正在冷却，可稍后复现或切换主动回忆。':mode==='collocation'?'当前暂无到期或新搭配。可在义项搭配库新增词块，或等待复习到期。':'当前范围暂无可练习的义项。可在目标词库的词汇编辑面板添加义项及例句，或等待已安排的复习到期。'}}</p>
    <div v-if="recognition" class="recognition-history"><button type="button" class="quiet" :disabled="busy" @click="loadRecognitionHistory">读取最近词块速览记录</button>
     <p v-if="recognitionHistory&&!recognitionHistory.length" class="sub">暂无已保存轮次。</p>
     <template v-if="recognitionHistory?.length"><p class="sub">最近10轮（全部词库范围），按服务器保存时间排列。</p><details v-for="row in recognitionHistory" :key="row.id"><summary>{{new Date(row.savedAt).toLocaleString()}} · {{row.items.filter(i=>i.known).length}} / {{row.items.length}} 能理解</summary><p v-for="item in row.items" :key="item.id"><strong lang="en">{{item.phrase}}</strong> · {{item.meaning}} · {{item.known?'能理解':'待巩固'}}</p></details></template>
