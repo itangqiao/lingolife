@@ -71,7 +71,8 @@ function clearPage(){focusedWord.value='';denseFilter.value='all';resetQuality()
 function canLeavePage(){return !loading.value&&!saving.value&&!exampleQueueOpen.value&&!historyPanel.value?.isUndoPending()}
 function isStudioLocked(){return !canLeavePage()||qualityBusy.value}
 function allowStudioLeave(){return !isStudioLocked()&&(!unsynced||window.confirm('部分建卡草稿仅保存在内存中，离开将丢失这些修改。继续？'))}
-defineExpose({isStudioLocked,allowStudioLeave});
+function hasUnsavedWork(){return unsynced||isStudioLocked()}
+defineExpose({isStudioLocked,allowStudioLeave,allowLeave:allowStudioLeave,hasUnsavedWork});
 function storeChangedDrafts(){
   if(hydrating||!result.value)return;
   for(const item of result.value.items){

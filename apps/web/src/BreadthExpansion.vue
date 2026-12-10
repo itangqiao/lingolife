@@ -67,7 +67,7 @@ async function confirm(item:Item,action:'known'|'later'='known'){
   requests.delete(item.id);rows.value=rows.value.filter(x=>x.id!==item.id);if(action==='known')confirmed.value++;else deferred.value++;persist();stop();emit('refresh');
  }catch(e){error.value=e instanceof Error?e.message:'保存失败，请重试或跳过'}finally{busy.value=false}
 }
-defineExpose({startPlanned,isActive:()=>restoring.value||busy.value||rows.value.length>0||!!checkpointError.value,allowLeave:()=>!restoring.value&&!busy.value&&(!rows.value.length||!checkpointError.value||window.confirm('专项断点可能无法保存，仍要离开？'))});
+defineExpose({startPlanned,hasUnsavedWork:()=>busy.value||restoring.value||!!(rows.value.length&&checkpointError.value),isActive:()=>restoring.value||busy.value||rows.value.length>0||!!checkpointError.value,allowLeave:()=>!restoring.value&&!busy.value&&(!rows.value.length||!checkpointError.value||window.confirm('专项断点可能无法保存，仍要离开？'))});
 function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('跳过未确认提交？已成功的数据库操作仍保留。'))return;requests.delete(item.id);rows.value=rows.value.filter(x=>x.id!==item.id);skipped.value++;persist();stop()}
 </script>
 <template>
