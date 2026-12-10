@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type {SeriesImageBatch} from './studio-series-image-apply';
-import {ref,computed} from 'vue';
+import {ref,computed,watch} from 'vue';
 import {planSeriesMedia} from './studio-series-media-plan';
 import {safeIllustrationPath} from './studio-reading-illustrations';
 import type {CanonAuditRow,SeriesMediaCheck,SeriesCanon} from './studio-series-canon-rules';
@@ -9,7 +9,8 @@ type Media={path:string;tags?:string[];note?:string};
 const media=ref<Media[]>([]),loaded=ref(false),busy=ref(false),error=ref(''),limited=ref(false);
 const plan=computed(()=>planSeriesMedia(props.rows,props.checks,media.value,(props.canon?.characters??[]).flatMap(c=>c.referenceImage?[c.referenceImage]:[])));
 const selected=ref<string[]>([]),alts=ref<Record<string,string>>({}),saved=ref(false);
-const canApply=computed(()=>!saved.value&&selected.value.length>0&&plan.value.filter(t=>selected.value.includes(key(t))).every(t=>t.suggestion&&props.rows.find(r=>r.id===t.id)?.source==='original'&&alts.value[key(t)]?.trim()));
+watch(()=>JSON.stringify(props.rows.map(r=>[r.id,r.bodySnapshot,r.images])),()=>{selected.value=[];alts.value={};saved.value=false});
+const canApply=computed(()=>!saved.value&&selected.value.length>0&&plan.value.filter(t=>selected.value.includes(key(t))).length===selected.value.length&&plan.value.filter(t=>selected.value.includes(key(t))).every(t=>t.suggestion&&props.rows.find(r=>r.id===t.id)?.source==='original'&&alts.value[key(t)]?.trim()));
 function apply(){if(props.disabled||busy.value||!canApply.value)return;error.value='';try{props.applyImages({rows:props.rows,checks:props.checks,picks:plan.value.filter(t=>t.suggestion&&selected.value.includes(key(t))).map(t=>({id:t.id,image:{paragraph:t.slot,src:t.suggestion!.path,alt:alts.value[key(t)].trim(),caption:''}}))});saved.value=true}catch(e){error.value=e instanceof Error?e.message:'保存失败'}}
 const key=(t:{id:string;slot:number})=>t.id+':'+t.slot;
 const exportText=computed(()=>plan.value.filter(t=>t.suggestion&&selected.value.includes(key(t))).map(t=>['第 '+(t.ordinal+1)+' 章 · '+t.title+' · '+(t.slot===0?'封面':'段落 '+t.slot),t.suggestion!.path].join('\n')).join('\n\n'));

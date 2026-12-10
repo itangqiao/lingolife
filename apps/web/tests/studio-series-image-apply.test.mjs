@@ -10,3 +10,17 @@ const rows=auditSeriesCanon(null,[{id:'a',ordinal:0,title:'Market',status:'succe
 const batch={rows,checks:[],picks:[{id:'a',image:{paragraph:0,src:'/media/story/market.webp',alt:'A market',caption:''}}]};
 test('apply only changes illustrations and preserves source',()=>{const next=applySeriesImageBatch(library,batch,asset.updatedAt);assert.deepEqual(JSON.parse(next.assets[0].content),{...raw,illustrations:[batch.picks[0].image]});assert.equal(library.assets[0].content,asset.content)});
 test('reject changed candidate and invalid alt without mutation',()=>{assert.throws(()=>applySeriesImageBatch({...library,assets:[{...asset,content:JSON.stringify({...raw,paragraphs:[paragraphs[0]+' Changed.',paragraphs[1]]})}]},batch,asset.updatedAt));assert.throws(()=>applySeriesImageBatch(library,{...batch,picks:[{id:'a',image:{...batch.picks[0].image,alt:''}}]},asset.updatedAt));assert.equal(library.assets[0].content,asset.content)});
+
+import {syncSeriesCandidateImages} from '../src/studio-series-image-sync.ts';
+test('saved local images override original candidate associations, never published evidence',()=>{
+ const next=applySeriesImageBatch(library,batch,asset.updatedAt);
+ const synced=syncSeriesCandidateImages(rows,next.assets);
+ assert.equal(synced[0].localState,'local');assert.deepEqual(synced[0].images,[batch.picks[0].image]);
+ assert.equal(syncSeriesCandidateImages([{...rows[0],source:'published'}],next.assets)[0].images.length,0);
+ assert.equal(syncSeriesCandidateImages(rows,[{...asset,content:JSON.stringify({...raw,paragraphs:[paragraphs[0]+' Changed.',paragraphs[1]]})}])[0].localState,'conflict');
+});
+test('failure on second candidate preserves entire original library',()=>{
+ const second={...rows[0],id:'missing',ordinal:1};
+ assert.throws(()=>applySeriesImageBatch(library,{...batch,rows:[...rows,second],picks:[...batch.picks,{id:'missing',image:{...batch.picks[0].image,src:'/media/story/another.webp'}}]},asset.updatedAt));
+ assert.equal(library.assets[0].content,asset.content);
+});
