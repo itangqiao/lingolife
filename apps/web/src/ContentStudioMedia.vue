@@ -2,6 +2,7 @@
 import LoadingSkeleton from './LoadingSkeleton.vue';
 import LoadingImage from './LoadingImage.vue';
 import {mediaNavigationDecision,defaultMediaBrowseState,restoreMediaPosition,type MediaBrowseState} from './studio-media-navigation';
+import {buildMediaSearchIndex,filterMediaSearchIndex,mediaSourceCounts} from './studio-media-search';
 import {computed,ref,watch} from 'vue';
 import StudioMediaBackup from './StudioMediaBackup.vue';
 import StoryIllustration from './StoryIllustration.vue';
@@ -15,9 +16,6 @@ const initial={...defaultMediaBrowseState(),...props.browseState};
 const query=ref(initial.query),kind=ref(initial.kind),filter=ref(initial.filter),selected=ref(initial.selected),page=ref(initial.page),preview=ref(false),previewError=ref(false);
 const view=ref<'grid'|'list'>(initial.view),source=ref<'all'|'story'|'reading'|'shared'|'none'>(initial.source);
 const sources=[{id:'all',label:'全部'},{id:'story',label:'故事引用'},{id:'reading',label:'阅读引用'},{id:'shared',label:'跨内容复用'},{id:'none',label:'未发现引用'}] as const;
-const storyRef=(r:MediaRow)=>r.references.some(x=>x.role!=='reading-illustration'&&x.role!=='series-character'&&x.role!=='series-scene'&&x.role!=='series-style');
-const readingRef=(r:MediaRow)=>r.references.some(x=>x.role==='reading-illustration'||x.role==='series-character'||x.role==='series-scene'||x.role==='series-style');
-function matchesSource(r:MediaRow,id:typeof source.value){return id==='all'||(id==='story'?storyRef(r):id==='reading'?readingRef(r):id==='shared'?storyRef(r)&&readingRef(r):!r.references.length)}
 const failedThumbnails=ref(new Set<string>());
 const items=computed(()=>props.catalog?.items??[]);
 const folder=ref(initial.folder),level=ref(initial.level),usage=ref(initial.usage);
@@ -31,13 +29,13 @@ const folderOf=(r:MediaRow)=>r.locator.startsWith('/media/story/')?r.locator.sli
 const folders=computed(()=>[...new Set(items.value.map(folderOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b)));
 const levels=computed(()=>[...new Set(items.value.flatMap(r=>r.references.map(x=>x.level)).filter(Boolean))].sort());
 const usages=computed(()=>[...new Set(items.value.flatMap(r=>r.references.map(x=>x.role)))].sort());
-const facetMatch=(r:MediaRow)=>(!folder.value||folderOf(r)===folder.value)&&((!level.value&&!usage.value)||r.references.some(x=>(!level.value||x.level===level.value)&&(!usage.value||x.role===usage.value)));
 const advanced=ref(initial.advanced);
 const facetCount=computed(()=>Number(!!folder.value)+Number(!!level.value)+Number(!!usage.value)+Number(!!tag.value));
 function clearFacets(){folder.value='';level.value='';usage.value='';tag.value=''}
 watch([folders,levels,usages],([f,l,u])=>{if(folder.value&&!f.includes(folder.value))folder.value='';if(level.value&&!l.includes(level.value))level.value='';if(usage.value&&!u.some(v=>v===usage.value))usage.value=''});
-const hasIssues=(r:MediaRow)=>r.status==='missing'||r.status==='invalid'||r.references.some(x=>x.issues.length);
-const filtered=computed(()=>items.value.filter(r=>matchesSource(r,source.value)&&facetMatch(r)&&(!tag.value||metadataFor(r)?.tags.includes(tag.value))&&(!kind.value||r.kind===kind.value)&&(!filter.value||(filter.value==='issues'?hasIssues(r):filter.value==='unreferenced'?!r.references.length:r.references.length>0))&&[r.locator,r.id,...(metadataFor(r)?.tags??[]),metadataFor(r)?.note,...r.references.map(x=>[x.title,x.chapterId,x.documentId,x.level,roles[x.role]].join(' '))].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())));
+const searchIndex=computed(()=>buildMediaSearchIndex(items.value,metadataFor,roles));
+const sourceCounts=computed(()=>mediaSourceCounts(searchIndex.value));
+const filtered=computed(()=>filterMediaSearchIndex(searchIndex.value,{query:query.value,source:source.value,folder:folder.value,level:level.value,usage:usage.value,tag:tag.value,kind:kind.value,filter:filter.value}));
 const pages=computed(()=>Math.max(1,Math.ceil(filtered.value.length/40)));
 const visible=computed(()=>filtered.value.slice((page.value-1)*40,page.value*40));
 const detail=computed(()=>visible.value.find(r=>r.id===selected.value)??visible.value[0]);
@@ -139,7 +137,7 @@ function size(bytes:number|null){return bytes===null?'—':bytes<1024?bytes+' B'
   <div class="row facet-toolbar"><button type="button" class="quiet" :aria-expanded="advanced" @click="advanced=!advanced">高级筛选{{facetCount?'（'+facetCount+'）':''}}</button><button v-if="facetCount" type="button" class="quiet"  :disabled="browsingLocked" @click="clearFacets">清除高级筛选</button></div>
   <div v-show="advanced" class="row media-filters"><select v-model="folder" :disabled="browsingLocked" aria-label="素材目录"><option value="">全部目录</option><option v-for="f in folders" :key="f" :value="f">{{f}}</option></select><select v-model="level" :disabled="browsingLocked" aria-label="引用等级"><option value="">全部等级</option><option v-for="l in levels" :key="l" :value="l">{{l}}</option></select><select v-model="usage" :disabled="browsingLocked" aria-label="素材用途"><option value="">全部用途</option><option v-for="u in usages" :key="u" :value="u">{{roles[u]}}</option></select></div>
   <div v-show="advanced" class="row media-filters"><select v-model="tag" :disabled="browsingLocked" aria-label="自定义标签"><option value="">全部标签</option><option v-for="t in tagOptions" :key="t" :value="t">{{t}}</option></select></div>
-  <nav class="source-tabs" aria-label="素材引用来源"><button v-for="tab in sources" :key="tab.id" type="button" class="quiet" :aria-pressed="source===tab.id"  :disabled="browsingLocked" @click="source=tab.id">{{tab.label}} <small>{{items.filter(r=>matchesSource(r,tab.id)).length}}</small></button></nav>
+  <nav class="source-tabs" aria-label="素材引用来源"><button v-for="tab in sources" :key="tab.id" type="button" class="quiet" :aria-pressed="source===tab.id"  :disabled="browsingLocked" @click="source=tab.id">{{tab.label}} <small>{{sourceCounts[tab.id]}}</small></button></nav>
   <div class="row browser-toolbar"><span class="sub">{{filtered.length}} 条匹配记录</span><button type="button" class="quiet" :disabled="browsingLocked||busy" @click="toggleBackup">{{backupOpen?'返回素材库':'备份与恢复'}}</button><button type="button" class="quiet" :disabled="browsingLocked||busy" :aria-expanded="historyOpen" @click="toggleHistory">操作历史（{{history.length}}）</button><button type="button" class="quiet" :disabled="browsingLocked||busy" @click="toggleTagManager">{{tagManager?'返回素材库':'标签管理'}}</button><button type="button" class="quiet" :disabled="browsingLocked||busy" @click="toggleBatch">{{batchMode?'退出批量管理':'批量管理'}}</button><div class="row" aria-label="浏览模式"><button type="button" class="quiet" :aria-pressed="view==='grid'" @click="view='grid'">网格</button><button type="button" class="quiet" :aria-pressed="view==='list'" @click="view='list'">列表</button></div></div>
   <StudioMediaBackup v-if="backupOpen" :rows="backupRows" :complete="catalog.scanComplete&&catalog.referenceComplete" :disabled="busy||metadataBusy||batchBusy" @busy="backupBusy=$event" @restored="onBackupRestored"/>
   <section v-if="historyOpen" class="batch-tools"><div class="row"><strong>数据库操作历史</strong><button type="button" class="quiet" :disabled="historyLoading||batchBusy" @click="loadHistory">刷新历史</button></div><p class="sub">显示最近20个批次。撤销采用全批次事务，后续修改将阻止撤销。原本无元数据的素材恢复为空标签及备注。</p><LoadingSkeleton v-if="historyLoading" layout="list" label="正在读取操作历史"/><p v-if="historyError" role="alert">{{historyError}}</p><p v-if="!history.length&&!historyLoading&&!historyError" class="sub">暂无批次记录。</p><details v-for="h in history" :key="h.id"><summary>{{h.label}} · {{new Date(h.createdAt).toLocaleString()}} · {{h.items.length}} 项 · {{h.undoneAt?'已撤销':'已提交'}}</summary><button type="button" class="quiet" :disabled="browsingLocked||busy||!!h.undoneAt" @click="undoHistory(h.id)">撤销整个批次</button><div v-for="e in h.items" :key="e.path" class="media-reference"><strong>{{e.path}}</strong><span class="sub">{{e.beforeTags.join('、')||'空'}} → {{e.afterTags.join('、')||'空'}}</span></div></details></section>
