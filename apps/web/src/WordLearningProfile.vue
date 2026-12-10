@@ -42,7 +42,7 @@ function gapRoute(g:Gap){
  <div class="profile-heading"><div><h3>个人词汇知识档案</h3><p class="sub">个人知识与实际学习证据 · 北京时间</p></div><button class="quiet" :disabled="busy||disabled" @click="load">刷新档案</button></div>
  <p v-if="error" role="alert" class="notice error">{{error}}</p>
  <LoadingSkeleton v-if="busy&&!profile" layout="list" label="正在读取档案" /><LoadingSkeleton v-else-if="busy" layout="lines" :rows="1" label="正在刷新学习档案"/>
- <template v-else-if="profile">
+ <template v-if="profile">
   <div class="profile-metrics"><div><span>当前词头</span><b>{{mastery(profile.word.mastery)}}</b></div><div><span>义项已理解 / 总数</span><b>{{profile.knowledge.senseKnown}} / {{profile.knowledge.senseTotal}}</b></div><div><span>搭配已理解 / 总数</span><b>{{profile.knowledge.collocationKnown}} / {{profile.knowledge.collocationTotal}}</b></div><div><span>90日首次回忆成功</span><b>{{profile.recall.days?(profile.recall.days-profile.recall.missedDays)+' / '+profile.recall.days:'暂无样本'}}</b></div></div>
   <p class="sub">速览复现 {{format(profile.breadthState?.dueAt)}} · 单词回忆复习 {{format(profile.reviewSchedule?.dueAt)}}。两套安排独立；词条收录于 {{format(profile.word.createdAt)}}。</p>
   <section class="profile-gap" aria-label="建议补学">
