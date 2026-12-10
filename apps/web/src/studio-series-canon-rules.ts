@@ -52,7 +52,7 @@ export function buildSeriesImageBrief(canon:SeriesCanon|null,title:string,paragr
  'Visual direction: '+JSON.stringify(canon?.visual??{}),
  'Named characters in excerpt: '+JSON.stringify(characters.map(({referenceImage,...c})=>c)),
  'Preserve established appearance and clothing unless the story explicitly changes them. Do not add absent characters solely because they are in the series. Use provided reference images only if actually attached. Keep composition clear and grounded in the excerpt.'].join('\n');
- return {prompt,references};
+ return {prompt,references,context:context.slice(0,1800)};
 }
 
 export function summarizeSeriesImages(rows:readonly CanonAuditRow[]){
