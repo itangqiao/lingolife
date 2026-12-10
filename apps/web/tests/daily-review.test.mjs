@@ -26,3 +26,12 @@ test('reading is grouped by actual level and selected date',()=>{
  const r=dailyReview(date,activity,[],[row(date,'B2',2),row(date,'A2',1),row('2026-12-09','B1',3)],[],budget,now);
  assert.equal(r.readingAttempts,3);assert.deepEqual(r.reading.map(x=>x.level),['A2','B2']);
 });
+
+test('server observations survive a slow browser clock without admitting future local timing',()=>{
+ const capturedAt='2026-12-10T12:01:00+08:00';
+ const snapshot={...snap(date,105),capturedAt};
+ const result=dailyReview(date,activity,[snap('2026-12-09',100),snapshot],[],[{id:'future',createdAt:capturedAt,milliseconds:12000,promoted:true}],budget,now);
+ assert.deepEqual(result.snapshot,snapshot);
+ assert.equal(result.change.headwords,5);
+ assert.equal(result.timing.samples,0);
+});

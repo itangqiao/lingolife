@@ -1065,6 +1065,10 @@ model ReadingLabSession {
   passageId String
   level String
   strategy String @default("full")
+  assessment Boolean @default(false)
+  knownFormsAtStart Int?
+  headwordsAtStart Int?
+  vocabularyMethod String?
   passageDigest String
   tokenCount Int
   exactKnown Int
@@ -1072,6 +1076,7 @@ model ReadingLabSession {
   startedAt DateTime @default(now())
   finishedAt DateTime?
   readingSeconds Int?
+  scanMillis Int[] @default([])
   answers Json?
   correct Int?
   total Int?
