@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import MasteryRating from './MasteryRating.vue';
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
 import { bankFilterKeys, bankFilterQuery, readBankFilters } from './bank-filter-route';
 import { api, useVocabulary, type Bank, type Word, type Mastery } from './vocabulary-state';
@@ -69,7 +69,7 @@ async function loadFile(e:Event){const input=e.target as HTMLInputElement,file=i
 function createBank(){void run(async()=>{const b=await api<{id:string}>('/banks',{method:'POST',body:JSON.stringify({name:name.value})});name.value='';await api(`/banks/${b.id}/select`,{method:'POST'});await refresh();message.value='词库已创建'})}
 function browseBank(id:string){browseScope.value='bank:'+id;masteryFilter.value='all';search.value='';partFilter.value='';missingPart.value=false;qualityFilter.value='all';posFilter.value='all';bankPage.value=1;document.getElementById('bank-overview')?.scrollIntoView({block:'start'})}
 function selectBank(id:string){void run(async()=>{await api(`/banks/${id}/select`,{method:'POST'});await refresh()})}
-function importWords(){void run(async()=>{if(!selected.value)throw new Error('请先选择词库');const entries=format.value==='xlsx'?preview.value:parse();if(!entries.length||entries.length>5000)throw new Error('请输入 1 至 5000 个有效词汇');const result=await api<{added:number;existing:number}>(`/banks/${selected.value.id}/words`,{method:'POST',body:JSON.stringify({words:entries})});await refresh();message.value=`导入完成：新增 ${result.added} 个，已有 ${result.existing} 个`;preview.value=[]})}
+function importWords(){void run(async()=>{if(!selected.value)throw new Error('请先选择词库');const entries=format.value==='xlsx'?preview.value:parse();if(!entries.length||entries.length>5000)throw new Error('请输入 1 至 5000 个有效词汇');const result=await api<{added:number;existing:number}>(`/banks/${selected.value.id}/words`,{method:'POST',body:JSON.stringify({words:entries})});await refresh();message.value=`导入完成：新增 ${result.added} 个，已有 ${result.existing} 个`;source.value='';preview.value=[]})}
 function setMastery(w:Word,level:Mastery){void run(async()=>{await api(`/words/${w.id}/mastery`,{method:'PATCH',body:JSON.stringify({mastery:level})});await refresh();message.value='星级已同步到所有词库'})}
 function saveEdit(){void run(async()=>{if(!editing.value)return;const {id,text,meaning,part,phonetic,example}=editing.value;const data={text,meaning,part,phonetic,example};if(id){await api('/words/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({spelling:text,meaning,part,phonetic,example})})}else if(addBankId.value){await api('/banks/'+encodeURIComponent(addBankId.value)+'/words',{method:'POST',body:JSON.stringify({words:[data]})});browseScope.value='bank:'+addBankId.value}else{await api('/words',{method:'POST',body:JSON.stringify({...data,mastery:'NEW'})});browseScope.value='all'}editing.value=null;await refresh();message.value='词汇资料已保存'})}
 function addMembership(){void run(async()=>{if(!editing.value?.id||!memberBankId.value)return;await api('/banks/'+encodeURIComponent(memberBankId.value)+'/members',{method:'POST',body:JSON.stringify({wordId:editing.value.id})});memberBankId.value='';await refresh();message.value='已加入自定义词库'})}
@@ -134,7 +134,10 @@ onMounted(()=>void run(refreshArchives));
 function fillPronunciation(value:string){if(editing.value)editing.value.phonetic=value}
 const curationPanel=ref<{allowLeave:()=>boolean;hasUnsavedWork:()=>boolean}|null>(null);
 function allowLeave(){return !busy.value&&(curationPanel.value?.allowLeave()??true)}
-function hasUnsavedWork(){return busy.value||!!editing.value||!!preview.value.length||!!legacyPreview.value||(curationPanel.value?.hasUnsavedWork()??false)}
+function hasUnsavedWork(){return busy.value||!!editing.value||!!source.value.trim()||!!preview.value.length||!!legacyPreview.value||(curationPanel.value?.hasUnsavedWork()??false)}
+function guardCachedBank(event:BeforeUnloadEvent){if(hasUnsavedWork()){event.preventDefault();event.returnValue=''}}
+onMounted(()=>window.addEventListener('beforeunload',guardCachedBank));
+onUnmounted(()=>window.removeEventListener('beforeunload',guardCachedBank));
 defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>

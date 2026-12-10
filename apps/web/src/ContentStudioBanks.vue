@@ -4,7 +4,7 @@ import {useVocabulary} from './vocabulary-state';
 import {qualityByBank,qualityCounts} from './bank-overview';
 import {bankLabel} from './vocabulary-tags';
 defineProps<{studioBusy:boolean}>();
-const emit=defineEmits<{dictionary:[bankId:string]}>();
+const emit=defineEmits<{dictionary:[bankId:string];cards:[bankId:string]}>();
 const {banks,allWords,busy,error,loaded,refresh,run}=useVocabulary();
 const query=ref(''),filter=ref<'all'|'incomplete'|'complete'>('all');
 const totals=computed(()=>qualityCounts(allWords.value));
@@ -22,7 +22,7 @@ function reset(){query.value='';filter.value='all'}
    <div class="row bank-studio-filters"><input v-model="query" aria-label="搜索词库" placeholder="搜索词库名称"><select v-model="filter" aria-label="词库完整性"><option value="all">全部词库</option><option value="incomplete">含待补充词条</option><option value="complete">资料完整</option></select><button type="button" class="quiet" @click="reset">重置</button></div>
    <div class="row"><RouterLink :to="{name:'banks'}">管理与导入词库 ›</RouterLink><RouterLink :to="{name:'banks',query:{gaps:'1'}}">进入资料缺口维护 ›</RouterLink></div>
    <div class="bank-studio-table"><table><thead><tr><th scope="col">词库</th><th scope="col">词条</th><th scope="col">缺词性</th><th scope="col">缺释义</th><th scope="col">缺音标</th><th scope="col">缺例句</th><th scope="col">操作</th></tr></thead><tbody>
-   <tr v-for="row in visible" :key="row.id"><th scope="row">{{row.name}}<small>{{row.incomplete}} 项词条待补充</small></th><td>{{row.total}}</td><td>{{row.missing.part}}</td><td>{{row.missing.meaning}}</td><td>{{row.missing.phonetic}}</td><td>{{row.missing.example}}</td><td><button type="button" class="quiet" :disabled="busy||studioBusy" @click="emit('dictionary',row.id)">审核义项</button></td></tr>
+   <tr v-for="row in visible" :key="row.id"><th scope="row">{{row.name}}<small>{{row.incomplete}} 项词条待补充</small></th><td>{{row.total}}</td><td>{{row.missing.part}}</td><td>{{row.missing.meaning}}</td><td>{{row.missing.phonetic}}</td><td>{{row.missing.example}}</td><td><button type="button" class="quiet" :disabled="busy||studioBusy" @click="emit('dictionary',row.id)">审核义项</button> <button type="button" class="quiet" :disabled="busy||studioBusy" @click="emit('cards',row.id)">批量建卡</button></td></tr>
    </tbody></table></div>
    <p v-if="!visible.length" class="sub">{{banks.length?'没有匹配词库。':'尚未收录词库，请先导入。'}}</p>
    <p class="sub">词库之间可能共享同一词条；各字段缺口可以重叠。字段完整性仅检查内容是否为空。</p>

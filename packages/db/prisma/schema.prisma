@@ -1013,6 +1013,17 @@ model WordBreadthState {
   word Word @relation(fields: [wordId], references: [id], onDelete: Restrict)
   @@index([dueAt])
 }
+// Independent breadth history for specific senses and chunks; historical IDs survive archival.
+model ExpansionBreadthDecision {
+  id String @id @default(cuid())
+  kind String
+  entityId String
+  action String
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@index([kind, entityId, createdAt])
+}
+
 model WordBreadthDecision {
   id String @id
   wordId String
@@ -1362,4 +1373,22 @@ model PersonalSentenceReadingAttempt {
  focus String
  createdAt DateTime @default(now())
  @@index([analysisId,createdAt])
+}
+
+ // Historical snapshots intentionally survive bank and sense changes.
+model SenseCurationBatch {
+  id String @id @default(cuid())
+  bankId String
+  bankName String
+  submitted Int
+  created Int
+  duplicates Int
+  updatedWords Int
+  items Json
+  partChanges Json
+  undoneAt DateTime?
+  undoneSenseIds Json?
+  createdAt DateTime @default(now())
+  @@index([bankId, createdAt, id])
+  @@index([createdAt, id])
 }

@@ -50,7 +50,7 @@ const panelProps=computed<Record<string,unknown>>(()=>{
     default:return {};
   }
 });
-const panelEvents=computed<Record<string,Function>>(()=>{
+const panelEvents=computed<Record<string,Function>>(():Record<string,Function>=>{
   switch(view.value){
     case 'home':return {go:navigate,storyGo:openStory,personalTask:openPersonalTask,personalManage:managePersonalGaps};
     case 'words':case 'sprint':return {refresh:refreshSafely,review:openWordReview};

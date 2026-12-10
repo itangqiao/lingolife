@@ -19,7 +19,7 @@ test('reject blank, oversized, loading and duplicate submissions',()=>{
  assert.equal(needsChatLeaveConfirmation(' ',false),false);
 });
 test('content navigation has stable sections and preview belongs to editor',()=>{
- assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','banks','dictionary','edit','assets','assistant','import','quality']);
+ assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','banks','dictionary','edit','assets','cards','assistant','import','quality']);
  assert.equal(studioSection('preview'),'edit');
  assert.equal(studioSection('quality'),'quality');
 });
@@ -40,4 +40,11 @@ test('chat request id works without randomUUID in ordinary HTTP contexts',()=>{
  const id=chatRequestId({getRandomValues(bytes){bytes.fill(255);return bytes}});
  assert.equal(id,'ffffffff-ffff-4fff-bfff-ffffffffffff');
  assert.match(chatRequestId(),/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+});
+
+test('batch card production belongs to production and review, not study links',()=>{
+ const group=studioGroups.find(g=>g.items.some(i=>i.id==='cards'));
+ assert.equal(group?.title,'生产与审核');
+ assert.equal(studioSection('cards'),'cards');
+ assert.ok(!studioManagementLinks.some(item=>item.route==='chat'));
 });

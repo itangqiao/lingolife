@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { storyLocation } from './route-state';
 import { bankLabel, hasMeaning } from './vocabulary-tags';
+import { masteryDistribution } from './vocabulary-focus';
 import DailyRoutePanel from './DailyRoutePanel.vue';
 import PersonalDailyPanel from './PersonalDailyPanel.vue';
 import type { PersonalTask } from './personal-daily';
@@ -34,8 +35,16 @@ const pool=computed(()=>bank.value?bank.value.words.map(w=>liveWords.value.get(w
 const scheduleByWord=computed(()=>new Map(schedules.value.map(s=>[s.wordId,s.dueAt])));
 const due=computed(()=>pool.value.filter(w=>{const d=scheduleByWord.value.get(w.id);return hasMeaning(w)&&(!d||Date.parse(d)<=Date.now())}).length);
 const missingMeaning=computed(()=>pool.value.filter(w=>!hasMeaning(w)).length);
-const understood=computed(()=>words.value.filter(w=>['PASSIVE','LEARNING','ACTIVE'].includes(w.mastery)).length);
-const active=computed(()=>words.value.filter(w=>w.mastery==='ACTIVE').length);
+const masteryCounts=computed(()=>masteryDistribution(words.value));
+const understood=computed(()=>masteryCounts.value.PASSIVE+masteryCounts.value.LEARNING+masteryCounts.value.ACTIVE);
+const active=computed(()=>masteryCounts.value.ACTIVE);
+const masterySegments=[
+ {key:'NEW',label:'生词',color:'#b5becc'},
+ {key:'PASSIVE',label:'能理解',color:'#8597df'},
+ {key:'LEARNING',label:'正在运用',color:'#c89c66'},
+ {key:'ACTIVE',label:'主动使用',color:'#658b78'},
+] as const;
+const masteryTotal=computed(()=>masterySegments.reduce((n,s)=>n+masteryCounts.value[s.key],0));
 const dateLabel=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
 const tools=[
  {label:'情境阅读',detail:'从文章中理解词汇和表达',page:'reading'},
@@ -100,7 +109,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
     <p class="hero-kicker">词汇积累 · 接受性理解</p>
     <h2>向 10,000 词迈进</h2>
     <p>快速浏览高频词、释义与搭配，遇到已认识的词直接确认，逐步减少阅读中的查词次数。</p>
-    <div class="row hero-actions"><button @click="emit('go','sprint')">开始万词速览 →</button><button class="quiet" @click="emit('go','practice')">进入复习</button></div>
+    <div class="row hero-actions"><button @click="emit('go','sprint')">开始万词速览 →</button><button class="quiet" @click="emit('go','practice')">进入复习</button><button class="quiet" @click="router.push({name:'reading',hash:'#reading-preview'})">分析英文文章</button></div>
     <div v-if="breadthStatus" class="hero-today" aria-live="polite"><div class="hero-today-header"><strong>今日速览</strong><span class="sub">{{breadthStatus.date}} · 北京时间</span></div><div class="hero-today-metrics"><span>已处理 <b>{{breadthStatus.today.words}}</b></span><span>实际升星 <b>{{breadthStatus.today.promoted}}</b></span><span>到期复现 <b>{{breadthStatus.due}}</b></span></div><progress :value="Math.min(goalReached,breadthStatus.recommended.budget)" :max="Math.max(1,breadthStatus.recommended.budget)" aria-label="今日速览建议预算进度"></progress><p class="sub">建议预算剩余 {{breadthStatus.recommended.left}} / {{breadthStatus.recommended.budget}} 词</p></div>
     <p v-else-if="breadthUnavailable" class="sub">今日速览记录暂不可用，仍可进入万词速览。</p>
    </div>
@@ -109,6 +118,12 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
     <strong>{{wordsReady?understood.toLocaleString():'—'}}<small> / 10,000</small></strong>
     <progress :value="wordsReady?Math.min(understood,10000):0" :max="10000" aria-label="个人词库理解词汇目标进度"></progress>
     <p class="sub">依据已标记掌握度统计，属于词库记录。</p>
+    <div v-if="wordsReady" class="mastery-overview" aria-label="个人词库掌握度分布">
+      <div class="mastery-overview-title"><strong>掌握度分布</strong><span class="sub">{{masteryTotal.toLocaleString()}} 个词条</span></div>
+      <div v-if="masteryTotal" class="mastery-track" aria-hidden="true"><span v-for="segment in masterySegments" :key="segment.key" :style="{width:(masteryCounts[segment.key]/masteryTotal*100)+'%',background:segment.color}"></span></div>
+      <div v-else class="mastery-track empty-track" aria-hidden="true"></div>
+      <div class="mastery-legend"><button v-for="segment in masterySegments" :key="segment.key" type="button" @click="openVocabulary({mastery:segment.key})" :aria-label="'查看'+segment.label+' '+masteryCounts[segment.key]+' 词'"><span class="mastery-dot" :style="{background:segment.color}"></span><span>{{segment.label}}</span><b>{{masteryCounts[segment.key].toLocaleString()}}</b></button></div>
+    </div>
     <button class="text-link" @click="openVocabulary()">查看我的词汇 →</button>
    </div>
   </section>
@@ -165,4 +180,6 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
 .home-section-heading{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:12px}.workspace-switch{display:inline-flex;gap:3px;padding:3px;border:1px solid #e3e7ee;background:#edf0f5;border-radius:9px;flex-shrink:0}.workspace-switch button{background:transparent;color:#59677a;font-size:13px;padding:7px 11px;border-radius:6px;white-space:nowrap}.workspace-switch button.selected{background:white;color:#344dbb;box-shadow:0 1px 3px #27344a18}.home-content-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr);gap:14px;align-items:start}.home-primary,.home-secondary{min-width:0}.home-primary :deep(.personal-daily){margin-bottom:10px;padding:16px}.home-primary :deep(.daily-task){padding:11px 0}.home-primary :deep(.daily-task button){padding:9px 12px;font-size:13px}.home-gap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:0 4px}.home-quick,.home-recent,.story-intro{padding:15px;margin-bottom:12px}.home-quick h2{margin-bottom:10px}.quick-grid{display:grid;grid-template-columns:1fr;gap:0}.quick-link{display:grid;gap:3px;text-align:left;background:white;color:#27344a;padding:9px 6px;border-bottom:1px solid #edf0f3;border-radius:0;min-width:0}.quick-link:last-child{border:0}.quick-link:hover{background:#f4f5fc;color:#344dbb}.quick-link strong{font-size:14px}.quick-link span,.quick-link small{font-size:12px;font-weight:400;color:#59677a}.home-recent .section-title,.story-intro .section-title{margin-bottom:8px}.recent-word{padding:8px 0;border-bottom:1px solid #edf0f3;overflow-wrap:anywhere}.recent-word:last-child{border:0;padding-bottom:0}.recent-word .sub{margin-bottom:0}.story-intro .section-title{flex-wrap:wrap}.story-actions{margin-top:12px}
 @container(max-width:760px){.home-hero{grid-template-columns:1fr;gap:14px}.hero-progress{border-left:0;border-top:1px solid #dce2f5;padding:14px 0 0}.home-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.home-content-grid{grid-template-columns:1fr}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.quick-link{border:1px solid #edf0f3;border-radius:8px;padding:10px}.quick-link:last-child{border:1px solid #edf0f3}}@container(max-width:420px){.home-hero{padding:16px}.hero-copy h2{font-size:22px}.home-section-heading{align-items:flex-start;flex-direction:column}.home-stats{gap:7px}.metric-card{padding:10px}.metric-card strong{font-size:20px}.quick-grid{grid-template-columns:1fr}.home-heading>button{margin-top:8px}}
 .hero-today{border-top:1px solid #dce2f5;margin-top:14px;padding-top:11px;display:grid;gap:6px}.hero-today-header{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}.hero-today-header strong{font-size:13px;color:#27366a}.hero-today-metrics{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:#59677a}.hero-today-metrics b{color:#27366a;font-variant-numeric:tabular-nums}.hero-today progress{width:100%;height:6px;accent-color:#5268d8}.hero-today p{margin:0}.recent-link{display:block;width:100%;text-align:left;background:transparent;border-radius:0;color:#27344a;font-weight:400;min-width:0}.recent-link:hover{background:#f4f5fc}.recent-link strong span{color:#5268d8;font-size:12px}
+
+.mastery-overview{border-top:1px solid #dce2f5;padding-top:10px;margin-top:3px;display:grid;gap:7px}.mastery-overview-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.mastery-overview-title strong{font-size:13px;color:#27366a}.mastery-overview-title .sub{font-size:12px}.mastery-track{display:flex;height:8px;border-radius:6px;overflow:hidden;background:#e0e4ef}.mastery-track span{height:100%;min-width:0}.mastery-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.mastery-legend button{display:flex;gap:5px;align-items:center;background:transparent;color:#475675;padding:5px 3px;text-align:left;font-size:12px;font-weight:400;min-width:0}.mastery-legend button:hover{background:#e4e9fb;color:#344dbb}.mastery-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}.mastery-legend button b{font-size:12px;color:#27366a;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
 </style>
