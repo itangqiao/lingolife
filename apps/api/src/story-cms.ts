@@ -1,4 +1,5 @@
 import {parseMediaMetadata,parseMediaBatch,parseMediaBackup} from './studio-media-metadata';
+import {generateStudioImage,studioImageStatus} from './studio-image-generation';
 import {safeIllustrationPath} from './studio-reading-illustrations';
 import {readSeriesCanonAudit} from './studio-series-canon';
 import {readStudioRoadmap} from './studio-roadmap';
@@ -276,6 +277,8 @@ export class StoryCmsController{
   const {candidate}=this.readingInput(raw,false);
   return auditStudioReading(this.db,candidate);
  }
+ @Get('reading/image-generation/status') imageGenerationStatus(){return studioImageStatus()}
+ @Post('reading/image-generation') async generateReadingImage(@Body() raw:unknown){return generateStudioImage(raw)}
  @Post('reading/media-check') async checkReadingMedia(@Body() raw:unknown){
   let paths:string[];try{paths=parseReadingMediaCheck(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'素材路径无效')}
   return checkReadingMediaFiles(paths);

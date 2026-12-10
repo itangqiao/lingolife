@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm,readFile,symlink} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {imageEndpoint,parseImageRequest,decodeGeneratedPng,generateStudioImage} from './studio-image-generation';
+const c={base:'https://example.com/v1',model:'test-image',key:'secret'};
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Z1sAAAAASUVORK5CYII=','base64');
+test('generation requires explicit confirmation and secure config',()=>{assert.equal(imageEndpoint(c),'https://example.com/v1/images/generations');assert.throws(()=>imageEndpoint({...c,base:'http://example.com'}));assert.throws(()=>parseImageRequest({prompt:'scene'}));assert.throws(()=>decodeGeneratedPng({data:[{url:'https://example.com/image'}]}));assert.throws(()=>decodeGeneratedPng({data:[{b64_json:'AAAA'}]}))});
+test('single generated PNG is saved under unique local path',async()=>{const root=await mkdtemp(join(tmpdir(),'studio-image-'));try{const result=await generateStudioImage({prompt:'market',confirmed:true},c,async(_url,init)=>{assert.equal(JSON.parse(String(init?.body)).n,1);return new Response(JSON.stringify({data:[{b64_json:png.toString('base64')}]}))},root);assert.match(result.path,/^\/media\/story\/generated\/[a-f0-9-]+\.png$/);assert.deepEqual(await readFile(join(root,result.path.slice('/media/story/'.length))),png)}finally{await rm(root,{recursive:true,force:true})}});
+test('unsafe generated directory blocks external request',async()=>{const root=await mkdtemp(join(tmpdir(),'studio-image-link-'));try{await symlink(root,join(root,'generated'));await assert.rejects(()=>generateStudioImage({prompt:'market',confirmed:true},c,async()=>{assert.fail('must not call provider')},root))}finally{await rm(root,{recursive:true,force:true})}});
