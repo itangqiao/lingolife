@@ -23,7 +23,7 @@ import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading-plan-retention';
 import {readJointLearningProgress} from './joint-learning-progress';
-import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive} from './joint-plan-store';
+import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
@@ -543,6 +543,9 @@ async function verify(){
    await assert.rejects(()=>readJointLearningProgress(db,fixture.since,JSON.stringify(fixture.ids),later),/计划观察范围已过期/);
    assert.equal(saved.store.history.length,30);
    assert.equal(await db.jointLearningPlanArchive.count(),31);
+   const comparison=await readJointPlanComparison(db,later);assert.equal(comparison.total,31);assert.equal(comparison.scanned,30);
+   assert.equal(comparison.groups.find(g=>g.kind==='mixed')?.plans,30);assert.equal(comparison.groups.find(g=>g.kind==='sprint')?.plans,0);
+   assert.equal(comparison.groups.find(g=>g.kind==='mixed')?.sprintTarget,300);
    const page=await listJointPlanArchive(db,saved.store.history[29].plan.since,later);
    assert.deepEqual(page,{items:[archivedFixtures[29]],hasMore:false});
    assert.equal((await readStoredJointPlanProgress(db,archivedFixtures[29].plan.since,later)).closed,true);

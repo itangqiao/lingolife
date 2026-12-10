@@ -2,6 +2,8 @@ import {BadRequestException,ConflictException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {parseJointStore,parseJointMutation,replaceServerJointPlan,type JointStore,type JointSnapshot} from './joint-plan-store-rules';
 import {readJointLearningProgress} from './joint-learning-progress';
+import {dayWindow} from './breadth-learning';
+import {summarizePlanComparison} from './joint-plan-comparison';
 const key=1;
 const pageSize=30;
 const iso=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
@@ -56,4 +58,37 @@ export async function listJointPlanArchive(db:PrismaClient,before:unknown,now=ne
  if(!iso(before)||before>now.toISOString())throw new BadRequestException('无效历史计划游标');
  const rows=await db.jointLearningPlanArchive.findMany({where:{since:{lt:before}},orderBy:{since:'desc'},take:pageSize+1});
  return {items:rows.slice(0,pageSize).map(row=>decodeArchive(row,now)),hasMore:rows.length>pageSize};
+}
+
+export async function readJointPlanComparison(db:PrismaClient,now=new Date()){
+ const from=new Date(now.getTime()-90*86400000).toISOString(),asOf=now.toISOString(),limit=30;
+ return db.$transaction(async tx=>{
+  const where={since:{gte:from,lt:asOf},until:{lte:asOf}};
+  const [total,rows]=await Promise.all([tx.jointLearningPlanArchive.count({where}),tx.jointLearningPlanArchive.findMany({where,orderBy:{since:'desc'},take:limit})]);
+  const entries=rows.map(row=>decodeArchive(row,now));
+  const evidence=entries.length?await tx.$queryRaw<{since:string;processed:number;promoted:number;reviewed:number;correct:number}[]>(Prisma.sql`
+   WITH plans("since","startAt","endAt","dayEnd","ids") AS (VALUES ${Prisma.join(entries.map(({plan,until})=>{
+    const start=new Date(plan.since),end=dayWindow(start).end,cutoff=new Date(Math.min(end.getTime(),Date.parse(until)));
+    return Prisma.sql`(${plan.since}::text,${start}::timestamp,${cutoff}::timestamp,${end}::timestamp,${JSON.stringify(plan.ids)}::jsonb)`;
+   }))})
+   SELECT p.since,b.processed,b.promoted,r.reviewed,r.correct FROM plans p
+   CROSS JOIN LATERAL (
+    SELECT COUNT(DISTINCT d."wordId")::int AS processed,
+     COUNT(DISTINCT d."wordId") FILTER (WHERE d.action='known' AND d."before"='NEW' AND d."after"='PASSIVE')::int AS promoted
+    FROM "WordBreadthDecision" d WHERE d.action IN ('known','later') AND d."createdAt">p."startAt" AND d."createdAt"<=p."endAt" AND d."createdAt"<p."dayEnd"
+   ) b
+   CROSS JOIN LATERAL (
+    SELECT COUNT(*)::int AS reviewed,COUNT(*) FILTER (WHERE first_review.correct)::int AS correct
+    FROM (SELECT DISTINCT ON (a."wordId") a."wordId",a.correct FROM "PracticeAttempt" a
+     WHERE a.kind='review' AND a."wordId" IN (SELECT jsonb_array_elements_text(p.ids)) AND a."createdAt">p."startAt" AND a."createdAt"<=p."endAt" AND a."createdAt"<p."dayEnd"
+     ORDER BY a."wordId",a."createdAt",a.id) first_review
+   ) r
+  `):[];
+  const bySince=new Map(evidence.map(e=>[e.since,e]));
+  const points=entries.map(({plan})=>{
+   const row=bySince.get(plan.since);if(!row)throw Error('历史计划观察数据缺失');
+   return {...row,sprintTarget:plan.sprintTarget,reviewTarget:plan.ids.length,minutes:plan.total};
+  });
+  return {asOf,from,total,scanned:entries.length,limit,groups:summarizePlanComparison(points)};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
 }

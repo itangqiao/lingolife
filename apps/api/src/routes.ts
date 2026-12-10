@@ -12,7 +12,7 @@ import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading-plan-retention';
 import {readJointLearningProgress,parseJointIds} from './joint-learning-progress';
-import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive} from './joint-plan-store';
+import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
@@ -178,6 +178,7 @@ export class AppController {
   @Get('vocabulary/reading/learning-trend') async learningTrend(){return readLearningTrend(this.db);}
   @Get('vocabulary/reading/joint-plan') async jointPlan(){return readServerJointPlan(this.db);}
   @Post('vocabulary/reading/joint-plan') async saveJointPlan(@Body() raw:unknown){return mutateServerJointPlan(this.db,raw);}
+  @Get('vocabulary/reading/joint-plan/comparison') async jointPlanComparison(){return readJointPlanComparison(this.db);}
   @Get('vocabulary/reading/joint-plan/archive') async jointPlanArchive(@Query('before') before:unknown){return listJointPlanArchive(this.db,before);}
   @Get('vocabulary/reading/joint-plan/progress') async storedJointProgress(@Query('since') since:unknown){return readStoredJointPlanProgress(this.db,since);}
   @Get('vocabulary/reading/joint-progress') async jointLearningProgress(@Query('since') since:unknown,@Query('ids') ids:unknown,@Query('until') until:unknown){return readJointLearningProgress(this.db,since,ids,new Date(),until);}
