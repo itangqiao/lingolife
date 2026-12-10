@@ -57,7 +57,7 @@ export function dictionaryCurationCandidates(translation:string,snapshotId:strin
   const part=match[1].toLowerCase()+'.',meaning=match[2].trim();
   if(!meaning||meaning.length>2000||!/[\u3400-\u9fff]/u.test(meaning))continue;
   // A second POS marker on the same line makes the boundary ambiguous.
-  if(/(?:^|[\s;；,，/／])(?:n|v|vt|vi|adj|adv|prep|conj|pron|det|num|int|interj|art|aux|modal)\./iu.test(meaning))continue;
+  if(/(?:^|[\s\p{P}])(?:n|v|vt|vi|adj|adv|prep|conj|pron|det|num|int|interj|art|aux|modal)\./iu.test(meaning))continue;
   const key=JSON.stringify([part,meaning]);if(seen.has(key))continue;
   seen.add(key);rows.push({part,meaning,snapshotId,sourceLine:line});
   if(!options.uncapped&&rows.length>=20)break;

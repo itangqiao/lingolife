@@ -53,9 +53,9 @@ test('summary updates group all parts by distinct word in a consistent order',()
   assert.deepEqual(groupCurationParts([]),[]);
 });
 
-test('dictionary pairs reject slash-separated POS markers but preserve ordinary slash gloss groups',()=>{
- const rows=dictionaryCurationCandidates(['n. 计划/v. 策划','n. 计划／v. 策划','n. 计划；方案','n. 计划/方案'].join('\n'),'s');
- assert.deepEqual(rows.map(r=>r.meaning),['计划；方案','计划/方案']);
+test('dictionary pairs reject punctuation-separated POS markers but preserve ordinary gloss groups',()=>{
+ const rows=dictionaryCurationCandidates(['n. 计划/v. 策划','n. 计划／v. 策划','n. 计划、v. 策划','n. 计划：v. 策划','n. 计划（v. 策划）','n. 计划；方案','n. 计划/方案','n. 计划、方案'].join('\n'),'s');
+ assert.deepEqual(rows.map(r=>r.meaning),['计划；方案','计划/方案','计划、方案']);
 });
 test('dictionary parsing caps interactive candidates but allows exhaustive audit',()=>{
  const translation=Array.from({length:25},(_,i)=>'n. 释义'+i).join('\n');
