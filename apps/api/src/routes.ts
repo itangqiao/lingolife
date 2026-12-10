@@ -113,7 +113,7 @@ class RadarPlanDto { @IsString() @MaxLength(64) digest!:string; @IsArray() @Arra
 class RadarMeaningDto { @IsString() @MaxLength(200) token!:string; @IsString() @MaxLength(2000) meaning!:string; }
 class ReadingLabStartDto { @IsUUID() id!:string; @IsString() @MaxLength(200) passageId!:string; @IsIn(['full','skim','scan']) strategy!:'full'|'skim'|'scan'; @IsOptional() @IsBoolean() assessment?:boolean; }
 class ReadingLabLookupDto { @IsString() @MaxLength(200) token!:string; @IsBoolean() capture!:boolean; }
-class ReadingLabFinishDto { @IsInt() @Min(1) @Max(3600) readingSeconds!:number; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) answers!:number[]; }
+class ReadingLabFinishDto { @IsInt() @Min(1) @Max(3600) readingSeconds!:number; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) answers!:number[]; @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) @Min(1,{each:true}) @Max(3600000,{each:true}) scanMillis?:number[]; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
 class AttemptDto { @IsUUID() id!:string; @IsString() @MaxLength(100) wordId!:string; @IsIn(['choice','meaning','listen','mistakes','review']) kind!:string; @IsBoolean() correct!:boolean; }
 class SpatialDto { @IsInt() @Min(0) @Max(6) expected!:number; }

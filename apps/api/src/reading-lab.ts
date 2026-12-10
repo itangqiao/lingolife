@@ -11,6 +11,7 @@ import { readingYield } from './reading-yield';
 import { readingTransfer } from './reading-transfer';
 import { assessmentAvailable, seenAssessmentBodies, assessmentSkillGroups } from './reading-assessment';
 import { assessmentGrowth, countKnownVocabulary, vocabularySnapshotMethod } from './assessment-growth';
+import {isLocationQuestion,validateScanMillis,scanResult} from './reading-scan-timing';
 export type ReadingStrategy='full'|'skim'|'scan';
 const passageText=(p:Passage)=>p.paragraphs.join('\n\n');
 export function passageDigest(p:Passage){return createHash('sha256').update(JSON.stringify(p)).digest('hex')}
@@ -24,7 +25,7 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
  if(!['A1','A2','B1','B2','C1','C2'].includes(level))throw new BadRequestException('无效等级');
  if(assessment){
   const starts=await db.readingLabSession.findMany({distinct:['passageId'],select:{passageId:true}}),seen=seenAssessmentBodies(assessmentPassages(),starts.map(s=>s.passageId));
-  const items=readingPassages.filter(p=>p.level===level&&assessmentAvailable({id:p.id,body:passageText(p)},seen)).map(p=>({id:p.id,title:'未开启测评材料',zh:'',level:p.level,theme:'',source:p.source,coverage:{tokens:tokenize(passageText(p)).length},questions:p.questions.length,previous:null})).sort((a,b)=>b.coverage.tokens-a.coverage.tokens||a.id.localeCompare(b.id));
+  const items=readingPassages.filter(p=>p.level===level&&assessmentAvailable({id:p.id,body:passageText(p)},seen)).map(p=>({id:p.id,title:'未开启测评材料',zh:'',level:p.level,theme:'',source:p.source,coverage:{tokens:tokenize(passageText(p)).length},questions:p.questions.length,locateQuestions:p.questions.filter(q=>isLocationQuestion(q.focus)).length,previous:null})).sort((a,b)=>b.coverage.tokens-a.coverage.tokens||a.id.localeCompare(b.id));
   return {level,items,notice:'仅列出未有开始记录的材料，正文及生词提示在开始前保持隐藏。已开启即计入接触历史。'};
  }
  const [lex,attempts]=await Promise.all([loadLexicalEvidence(db),db.readingLabSession.findMany({where:{level,finishedAt:{not:null}},orderBy:{finishedAt:'desc'},select:{passageId:true,correct:true,total:true,passageDigest:true}})]);
@@ -42,7 +43,7 @@ export async function startReadingLab(db:PrismaClient,id:string,passageId:string
  const session=await db.$transaction(async tx=>{
   // Both practice and assessment starts share a transaction lock for the same current body.
   const bodyHash=createHash('sha256').update(passageText(p).trim()).digest();
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(491076, ${bodyHash.readInt32BE(0)})`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(491076::int, ${bodyHash.readInt32BE(0)}::int)`;
   const old=await tx.readingLabSession.findUnique({where:{id}});
   if(old){
    if(old.passageId!==p.id||old.passageDigest!==digest||old.strategy!==strategy||old.assessment!==assessment||old.finishedAt)throw new ConflictException('训练标识已使用');
@@ -83,20 +84,21 @@ export async function lookupReadingLab(db:PrismaClient,id:string,rawToken:string
   return {token,word,reference,captured:capture||s.captures.includes(token)};
  });
 }
-export async function finishReadingLab(db:PrismaClient,id:string,input:{readingSeconds:number;answers:number[]},now=new Date()){
+export async function finishReadingLab(db:PrismaClient,id:string,input:{readingSeconds:number;answers:number[];scanMillis?:number[]},now=new Date()){
  return db.$transaction(async tx=>{
   await tx.$queryRaw`SELECT id FROM "ReadingLabSession" WHERE id = ${id} FOR UPDATE`;
   const s=await tx.readingLabSession.findUnique({where:{id}});if(!s)throw new NotFoundException('训练不存在');
   const p=findPassage(s.passageId);
   if(s.passageDigest!==passageDigest(p))throw new ConflictException('文章版本已变化，请开启新训练');
   const result=gradeReading(p,input.answers);
+  let scanMillis:number[];try{scanMillis=validateScanMillis(input.scanMillis,p.questions,s.assessment,s.strategy,input.readingSeconds)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'定位计时无效')}
   if(s.finishedAt){
-   if(JSON.stringify(s.answers)!==JSON.stringify(input.answers)||s.readingSeconds!==input.readingSeconds)throw new ConflictException('训练已提交');
-   return {session:s,...result};
+   if(JSON.stringify(s.answers)!==JSON.stringify(input.answers)||s.readingSeconds!==input.readingSeconds||JSON.stringify(s.scanMillis)!==JSON.stringify(scanMillis))throw new ConflictException('训练已提交');
+   return {session:s,...result,scan:scanResult(result.items,s.scanMillis,input.readingSeconds,s.assessment,s.strategy)};
   }
   if(!Number.isInteger(input.readingSeconds)||input.readingSeconds<1||input.readingSeconds>3600||input.readingSeconds>Math.ceil((now.getTime()-s.startedAt.getTime())/1000)+2)throw new BadRequestException('阅读计时超出有效范围，请重新开始');
-  const session=await tx.readingLabSession.update({where:{id},data:{finishedAt:now,readingSeconds:input.readingSeconds,answers:input.answers,correct:result.correct,total:result.total}});
-  return {session,...result};
+  const session=await tx.readingLabSession.update({where:{id},data:{finishedAt:now,readingSeconds:input.readingSeconds,answers:input.answers,correct:result.correct,total:result.total,scanMillis}});
+  return {session,...result,scan:scanResult(result.items,scanMillis,input.readingSeconds,s.assessment,s.strategy)};
  });
 }
 export async function readDocumentCoverage(db:PrismaClient,id:string){
@@ -135,5 +137,6 @@ export async function readReadingGrowth(db:PrismaClient){
  const bodyKeys=new Map(readingPassages.map(p=>[p.id,createHash('sha256').update(passageText(p).trim()).digest('hex')]));
  const transferRows=readingTransfer(valid,firstStarts,decisions,tokensByPassage,bodyKeys);
  const assessmentRows=valid.filter(s=>s.assessment&&s.lookups.length===0&&s.tokenCount>0).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,startedAt:s.startedAt,finishedAt:s.finishedAt,tokenCount:s.tokenCount,exactCoverage:Math.round(s.exactKnown/s.tokenCount*1000)/10,wpm:s.wpm,correct:s.grade.correct,total:s.grade.total,knownFormsAtStart:s.knownFormsAtStart,headwordsAtStart:s.headwordsAtStart,vocabularyMethod:s.vocabularyMethod,skills:assessmentSkillGroups(s.grade.items)}));
- return {assessmentGrowth:assessmentGrowth(assessmentRows),assessmentRows,transferRows,yieldRows,completed:valid.length,coverageSeries:coverageSeries(valid),levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:Math.round(g.tokens*60/g.seconds),accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:s.readingSeconds,correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。速度为用户主动阅读计时，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
+ const scanRows=valid.flatMap(s=>{const scan=scanResult(s.grade.items,s.scanMillis,s.readingSeconds!,s.assessment,s.strategy);return scan&&s.lookups.length===0?[{id:s.id,title:s.title,level:s.level,finishedAt:s.finishedAt,tokenCount:s.tokenCount,...scan}]:[]});
+ return {scanRows,assessmentGrowth:assessmentGrowth(assessmentRows),assessmentRows,transferRows,yieldRows,completed:valid.length,coverageSeries:coverageSeries(valid),levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:Math.round(g.tokens*60/g.seconds),accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:s.readingSeconds,correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。速度为用户主动阅读计时，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
 }
