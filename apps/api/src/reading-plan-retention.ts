@@ -1,6 +1,6 @@
 import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
-import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,type RetentionHit,type Retest} from './reading-plan-retention-rules';
+import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,mergeRetentionFailures,type RetentionHit,type Retest,type RetentionMember,type RetentionFailure} from './reading-plan-retention-rules';
 export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new Date()){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw new BadRequestException('无效阅读计划标识');
  return db.$transaction(async tx=>{
@@ -10,6 +10,12 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
   const evidence=plan.archivedEvidence as {vocabulary?:{promoted?:unknown;cohort?:unknown}}|null;
   const cohort=parseRetentionCohort(evidence?.vocabulary?.cohort,evidence?.vocabulary?.promoted,plan.archivedAt);
   if(!cohort)return {available:false as const,reason:'legacy' as const};
+  const hits=await readRetentionHits(tx,cohort,now);
+  const failures=retentionFailures(cohort,hits,now);
+  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:await readReinforcement(tx,cohort,failures,now)};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
+}
+async function readRetentionHits(tx:Prisma.TransactionClient,cohort:readonly RetentionMember[],now:Date){
   const windows=retentionWindows(cohort,now);
   const hits=windows.length?await tx.$queryRaw<RetentionHit[]>(Prisma.sql`
    SELECT v."wordId",v.days,hit."createdAt" AS at,hit.correct
@@ -20,7 +26,9 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
     ORDER BY a."createdAt" ASC,a.id ASC LIMIT 1
    ) hit ON true
   `):[];
-  const failures=retentionFailures(cohort,hits,now);
+ return hits;
+}
+async function readReinforcement(tx:Prisma.TransactionClient,cohort:readonly RetentionMember[],failures:readonly RetentionFailure[],now:Date){
   const due=failures.map(f=>({wordId:f.wordId,after:new Date(f.lastMiss.getTime()+retestGapMs)})).filter(f=>f.after<=now);
   const [retests,words,lastReviews]=await Promise.all([
    due.length?tx.$queryRaw<Retest[]>(Prisma.sql`
@@ -49,6 +57,30 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
     ) latest ON true
    `):[]
   ]);
-  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:reinforcementSummary(cohort,failures,retests,words,now,lastReviews)};
- },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
+ return reinforcementSummary(cohort,failures,retests,words,now,lastReviews);
+}
+export const globalReinforcementPlanLimit=10;
+export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Date()){
+ return db.$transaction(async tx=>{
+  const where={archivedAt:{not:null,lte:now}};
+  const [total,plans]=await Promise.all([
+   tx.readingQueuePlan.count({where}),
+   tx.readingQueuePlan.findMany({where,orderBy:[{archivedAt:'desc'},{id:'asc'}],take:globalReinforcementPlanLimit,select:{archivedAt:true,archivedEvidence:true}})
+  ]);
+  const members=new Map<string,RetentionMember>(),groups:RetentionFailure[][]=[];
+  let supported=0;
+  // Each plan keeps its own observation windows; merge only verified failure
+  // events, never recompute a different window from a deduplicated cohort.
+  for(const plan of plans){
+   const evidence=plan.archivedEvidence as {vocabulary?:{promoted?:unknown;cohort?:unknown}}|null;
+   const cohort=plan.archivedAt?parseRetentionCohort(evidence?.vocabulary?.cohort,evidence?.vocabulary?.promoted,plan.archivedAt):null;
+   if(!cohort)continue;
+   supported++;
+   for(const w of cohort)if(!members.has(w.id))members.set(w.id,w);
+   const hits=await readRetentionHits(tx,cohort,now);
+   groups.push(retentionFailures(cohort,hits,now));
+  }
+  const failures=mergeRetentionFailures(groups);
+  return {asOf:now.toISOString(),scope:{total,scanned:plans.length,supported,legacy:plans.length-supported,limit:globalReinforcementPlanLimit,cohort:members.size},reinforcement:await readReinforcement(tx,[...members.values()],failures,now)};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
 }

@@ -79,3 +79,12 @@ export function reinforcementSummary(cohort:readonly RetentionMember[],failures:
  const nextBatchAt=ready.filter(r=>r.timing!=='eligible').map(r=>r.nextEligibleAt).sort()[0]??null;
  return {nextBatchAt,failed:rows.length,confirmed:rows.length-pending.length,pending:pending.length,ready:ready.length,eligible:eligible.length,waitingInterval:ready.filter(r=>r.timing==='wait-interval').length,reviewedToday:ready.filter(r=>r.timing==='reviewed-today').length,reviewCooldown:ready.filter(r=>r.timing==='review-cooldown').length,needsMeaning:pending.filter(r=>r.availability==='needs-meaning').length,missing:pending.filter(r=>r.availability==='missing').length,batch:eligible.slice(0,10).map(r=>r.id),items:rows.slice(0,20)};
 }
+
+export function mergeRetentionFailures(groups:readonly (readonly RetentionFailure[])[]){
+ const merged=new Map<string,RetentionFailure>();
+ for(const group of groups)for(const f of group){
+  const old=merged.get(f.wordId);
+  merged.set(f.wordId,{wordId:f.wordId,days:[...new Set([...(old?.days??[]),...f.days])].sort((a,b)=>a-b),lastMiss:old&&old.lastMiss>f.lastMiss?old.lastMiss:f.lastMiss});
+ }
+ return [...merged.values()].sort((a,b)=>a.wordId.localeCompare(b.wordId));
+}

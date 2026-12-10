@@ -13,6 +13,7 @@ import { readTiming,TIMING_PREFIX,type TimingSample } from './breadth-timing';
 import DailyRoutePanel from './DailyRoutePanel.vue';
 import ExamCoveragePanel from './ExamCoveragePanel.vue';
 import PersonalDailyPanel from './PersonalDailyPanel.vue';
+import GlobalReadingReinforcement from './GlobalReadingReinforcement.vue';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
 
@@ -198,6 +199,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
    <div class="home-primary">
     <div v-show="workspace==='vocabulary'">
      <PersonalDailyPanel :banks="banks" :current="current" @practice="emit('personalTask',$event)" @manage="emit('personalManage')"/>
+     <GlobalReadingReinforcement/>
      <p v-if="wordsReady&&missingMeaning" class="home-gap sub">{{missingMeaning}} 个词待补释义 <button class="text-link" @click="openVocabulary({readiness:'missing',...(bank?{source:'bank:'+bank.id}:{})})">直接补充释义 →</button></p>
     </div>
     <div v-if="storyVisited" v-show="workspace==='story'" class="story-workspace">

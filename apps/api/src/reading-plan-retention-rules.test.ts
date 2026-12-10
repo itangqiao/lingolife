@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary} from './reading-plan-retention-rules';
+import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,mergeRetentionFailures} from './reading-plan-retention-rules';
 const start=new Date('2026-10-01T00:00:00Z'),at=(d:number)=>new Date(start.getTime()+d*86400000);
 const member=(id:string,d=0)=>({id,text:id,promotionAt:at(d).toISOString()});
 const hit=(wordId:string,days:number,d:number,correct:boolean)=>({wordId,days,at:at(d),correct});
@@ -76,4 +76,14 @@ test('rotation prefers unreviewed words and then oldest actual review over repea
  const words=cohort.map(w=>({...w,meaning:'释义'}));
  const r=reinforcementSummary(cohort,failures,[],words,now,[{wordId:'a',at:at(18)},{wordId:'b',at:at(16)},{wordId:'d',at:at(21)}]);
  assert.deepEqual(r.batch,['c','d','b','a']);
+});
+
+test('global scope merges only observed failures, taking latest miss across plans',()=>{
+ const groups=[[{wordId:'a',days:[7],lastMiss:at(8)},{wordId:'b',days:[14],lastMiss:at(16)}],[{wordId:'a',days:[7,30],lastMiss:at(32)}]];
+ const merged=mergeRetentionFailures(groups);
+ assert.deepEqual(merged,[{wordId:'a',days:[7,30],lastMiss:at(32)},{wordId:'b',days:[14],lastMiss:at(16)}]);
+ const words=[{id:'a',text:'a',meaning:'甲'},{id:'b',text:'b',meaning:'乙'}];
+ const r=reinforcementSummary([member('a'),member('b')],merged,[{wordId:'a',at:at(9),correct:true}],words,at(32.5));
+ assert.equal(r.failed,2);assert.equal(r.waitingInterval,1);assert.equal(r.pending,2);assert.deepEqual(r.batch,['b']);
+ assert.deepEqual(mergeRetentionFailures([]),[]);
 });
