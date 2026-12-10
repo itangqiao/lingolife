@@ -1634,3 +1634,10 @@ model JointLearningPlanStore {
   snapshot Json
   updatedAt DateTime @updatedAt
 }
+
+// Canonical ISO timestamps serve as stable keyset cursors; snapshots outlive word edits.
+model JointLearningPlanArchive {
+  since String @id
+  until String
+  snapshot Json
+}

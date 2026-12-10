@@ -87,7 +87,7 @@ async function savePlan(){
  if(props.blocked||loading.value||planBusy.value||progressBusy.value||resuming.value||!snapshotReadable.value||props.minutes===undefined)return;
  if(serverRevision.value===null&&legacyAvailable.value){progressError.value='请先导入本机已有计划，再保存新计划。';return}
  const raw=snapshotRaw,expectedRevision=serverRevision.value;
- if(snapshot.value&&!window.confirm('替换服务器当前联合计划？旧计划将进入最近30份历史，实际学习记录仍保留。'))return;
+ if(snapshot.value&&!window.confirm('替换服务器当前联合计划？旧计划将进入服务器长期档案，实际学习记录仍保留。'))return;
  const token=++planEpoch;planBusy.value=true;progressError.value='';
  try{
   const latest=await load();if(token!==planEpoch||!latest?.jointReview||!latest.reviewBudget||props.blocked||props.minutes===undefined||!snapshotUnchanged(raw))return;
@@ -184,7 +184,7 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
       <div v-else class="row"><button v-if="snapshot.sprintMinutes&&observed.sprintWords<snapshot.sprintTarget" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming||!snapshotReadable" @click="resumeSprint">核验并继续速览 →</button><button v-if="observed.remaining.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming||!snapshotReadable" @click="resumeSaved">核验并继续剩余 {{observed.remaining.length}} 词</button><span v-else class="sub">目标复习已处理完成。</span></div>
      </template>
      <button class="quiet" type="button" :disabled="planBusy||progressBusy||resuming" @click="syncPlan">刷新执行记录</button>
-     <p class="sub">服务器保留当前计划及最近30份历史；保存时检查版本，续学前重新核对服务器计划、原目标顺序、当前资格与配额。本机有效计时仍保存在原浏览器。观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
+     <p class="sub">服务器保留当前计划及长期档案，默认载入最近30份；保存时检查版本，续学前重新核对服务器计划、原目标顺序、当前资格与配额。本机有效计时仍保存在原浏览器。观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
     </template>
     <p v-else class="sub">读取服务器计划后保存建议，开始记录实际学习表现。</p>
     <JointPlanHistory :history="history" server/>

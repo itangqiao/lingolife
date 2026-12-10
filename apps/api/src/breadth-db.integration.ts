@@ -23,7 +23,7 @@ import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading-plan-retention';
 import {readJointLearningProgress} from './joint-learning-progress';
-import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress} from './joint-plan-store';
+import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
@@ -496,7 +496,9 @@ async function verify(){
   await verifyReadingAssessment(db,original.id);
   const jt=new Date(),fixture={version:1,since:new Date(jt.getTime()-40*86400000).toISOString(),total:20,sprintMinutes:10,sprintTarget:10,ids:[original.id],reinforcement:0,secondsPerWord:30};
   assert.equal((await readServerJointPlan(db)).revision,null);
-  const importedJointPlan=await mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:fixture},jt);assert.equal(importedJointPlan.revision,1);
+  const archivedFixtures=Array.from({length:30},(_,i)=>({plan:{...fixture,since:new Date(Date.parse(fixture.since)-(i+1)*86400000).toISOString()},until:new Date(Date.parse(fixture.since)-i*86400000).toISOString()}));
+  assert.equal(await db.jointLearningPlanArchive.count(),0);
+  const importedJointPlan=await mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:{version:2,current:fixture,history:archivedFixtures}},jt);assert.equal(importedJointPlan.revision,1);
   try{
    await assert.rejects(()=>mutateServerJointPlan(db,{mode:'save',expectedRevision:null,plan:fixture},jt),/服务器联合计划已更新/);
    const later=new Date(jt.getTime()+1),saved=await mutateServerJointPlan(db,{mode:'save',expectedRevision:1,plan:fixture},later);
@@ -504,11 +506,17 @@ async function verify(){
    await assert.rejects(()=>mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:fixture},later),/服务器联合计划已更新/);
    assert.equal((await db.jointLearningPlanStore.findUniqueOrThrow({where:{id:1}})).revision,2);
    await assert.rejects(()=>readJointLearningProgress(db,fixture.since,JSON.stringify(fixture.ids),later),/计划观察范围已过期/);
+   assert.equal(saved.store.history.length,30);
+   assert.equal(await db.jointLearningPlanArchive.count(),31);
+   const page=await listJointPlanArchive(db,saved.store.history[29].plan.since,later);
+   assert.deepEqual(page,{items:[archivedFixtures[29]],hasMore:false});
+   assert.equal((await readStoredJointPlanProgress(db,archivedFixtures[29].plan.since,later)).closed,true);
+   await assert.rejects(()=>listJointPlanArchive(db,'invalid',later),/无效历史计划游标/);
    const archived=await readStoredJointPlanProgress(db,fixture.since,later);
    assert.equal(archived.closed,true);assert.equal(archived.since,fixture.since);
    assert.equal((await readStoredJointPlanProgress(db,later.toISOString(),later)).closed,false);
-   await assert.rejects(()=>readStoredJointPlanProgress(db,new Date(jt.getTime()-41*86400000).toISOString(),later),/服务器未保留/);
-  }finally{await db.jointLearningPlanStore.deleteMany({where:{id:1}})}
+   await assert.rejects(()=>readStoredJointPlanProgress(db,new Date(jt.getTime()-71*86400000).toISOString(),later),/服务器未保留/);
+  }finally{await db.jointLearningPlanArchive.deleteMany();await db.jointLearningPlanStore.deleteMany({where:{id:1}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.
   // This runs last on the explicitly isolated CI database.
