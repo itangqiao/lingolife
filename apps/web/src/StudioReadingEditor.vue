@@ -46,7 +46,7 @@ async function run(path:'audit'|'publish'){
   <label>英文标题<input v-model="form.title" maxlength="120" :disabled="locked"></label>
   <div class="row"><strong>正文段落</strong><span class="sub">{{readingWordCount(form)}} 词次</span><button type="button" class="quiet" :disabled="locked||form.paragraphs!.length>=12" @click="form.paragraphs!.push('')">添加段落</button></div>
   <div v-for="(_,i) in form.paragraphs" :key="i" class="edit-row"><label>段落 {{i+1}}<textarea v-model="form.paragraphs![i]" rows="4" maxlength="4000" :disabled="locked"></textarea></label><button type="button" class="quiet" :disabled="locked||form.paragraphs!.length<=2" @click="removeParagraph(i)">移除</button></div>
-  <StudioReadingIllustrations :key="assetId" :images="form.illustrations??[]" :paragraphs="form.paragraphs??[]" :disabled="locked" @update="updateIllustrations"/>
+  <StudioReadingIllustrations :key="assetId" :images="form.illustrations??[]" :paragraphs="form.paragraphs??[]" :title="form.title" :disabled="locked" @update="updateIllustrations"/>
   <label>文章主旨<textarea v-model="form.mainIdea" rows="2" maxlength="1000" :disabled="locked"></textarea></label>
   <div class="row"><strong>目标词汇</strong><button type="button" class="quiet" :disabled="locked||form.vocabulary!.length>=20" @click="form.vocabulary!.push({text:'',meaning:''})">添加词汇</button></div>
   <div v-for="(v,i) in form.vocabulary" :key="i" class="word-row"><input v-model="v.text" aria-label="英文词汇" maxlength="200" :disabled="locked"><input v-model="v.meaning" aria-label="中文释义" maxlength="1000" :disabled="locked"><button type="button" class="quiet" :disabled="locked||form.vocabulary!.length<=1" @click="form.vocabulary!.splice(i,1)">移除</button></div>
