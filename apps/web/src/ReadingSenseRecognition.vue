@@ -2,6 +2,7 @@
 import {ref} from 'vue';
 import LoadingSkeleton from './LoadingSkeleton.vue';
 const props=defineProps<{sessionId:string;term:string;paragraphs:number[]}>();
+const emit=defineEmits<{saving:[pending:boolean]}>();
 type Choice={id:string;fingerprint:string;part:string;meaning:string;mastery:string};
 type Saved={id:string;term:string;paragraph:number;part:string;meaning:string;result:'recognized'|'reinforce';context:string;createdAt:string};
 type Context={context:string;items:Choice[];saved:Saved|null};
@@ -21,12 +22,12 @@ function toggle(){open.value=!open.value;if(open.value&&!data.value)void load()}
 async function save(result:Saved['result']){
  const sense=data.value?.items.find(row=>row.id===selected.value);
  if(busy.value||!sense||data.value?.saved)return;
- busy.value=true;error.value='';
+ busy.value=true;error.value='';emit('saving',true);
  try{
   const saved=await request<Saved>(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({term:props.term,paragraph:paragraph.value,senseId:sense.id,senseFingerprint:sense.fingerprint,result})});
   if(saved.term!==props.term||saved.paragraph!==paragraph.value)throw Error('保存结果无法确认');
   data.value={context:saved.context,items:[],saved};
- }catch(e){error.value=e instanceof Error?e.message:'保存失败；请重试或重新读取'}finally{busy.value=false}
+ }catch(e){error.value=e instanceof Error?e.message:'保存失败；请重试或重新读取'}finally{busy.value=false;emit('saving',false)}
 }
 </script>
 <template>
