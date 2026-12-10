@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import './studio-ui.css';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ContentStudioAssistant from './ContentStudioAssistant.vue';
@@ -348,7 +349,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  <ContentStudioBanks v-else-if="tab==='banks'" :studio-busy="busy" @dictionary="openBankDictionary" @cards="openBankCards" @contexts="openBankContexts"/>
  <ContentStudioContexts v-else-if="tab==='contexts'" ref="contextPanel" :initial-bank-id="contextBankId" @saved="refreshCardVocabulary"/>
  <template v-else-if="tab==='cards'">
-  <section v-if="!cardBanksLoaded" class="panel"><p class="sub" role="status">{{vocabulary.busy.value?'正在读取词库…':vocabulary.error.value||'词库尚未加载。'}}</p><button type="button" class="quiet" :disabled="vocabulary.busy.value" @click="refreshCardVocabulary">刷新词库</button></section>
+  <section v-if="!cardBanksLoaded" class="panel"><LoadingSkeleton v-if="vocabulary.busy.value" layout="list" :rows="4" label="正在读取词库" /><template v-else><p class="sub" :role="vocabulary.error.value?'alert':'status'">{{vocabulary.error.value||'词库尚未加载。'}}</p><button type="button" class="quiet" @click="refreshCardVocabulary">刷新词库</button></template></section>
   <section v-else-if="!cardBanks.length" class="panel"><h2>尚无可建卡的词库</h2><p class="sub">先导入目标词库，再从待建卡队列生成个人义项。</p><button type="button" class="quiet" @click="changeTab('banks')">进入词库管理</button></section>
   <SenseCurationPanel v-else ref="cardPanel" :banks="cardBanks" :current-bank-id="currentCardBank" :initial-bank-id="cardBankId" standalone @saved="refreshCardVocabulary"/>
  </template>

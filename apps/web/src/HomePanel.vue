@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue';
 import {moveTabFocus} from './tab-navigation';
 import { useRouter } from 'vue-router';
@@ -157,7 +158,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
   <section class="home-hero panel" aria-label="开始学习">
    <div class="hero-copy">
-    <section class="home-next" aria-label="当前推荐任务"><div class="home-next-heading"><div><span class="sub">下一步学习</span><h2>{{taskTitle}}</h2></div><label v-if="homeTask.kind!=='resume'">可用时间 <select v-model.number="homeMinutes" :disabled="busy"><option v-for="m in HOME_MINUTES" :key="m" :value="m">{{m}} 分钟</option></select></label></div>
+    <section class="home-next" aria-label="当前推荐任务"><div class="home-next-heading"><div><span class="sub">下一步学习</span><LoadingSkeleton v-if="homeTask.kind==='loading'" layout="lines" :rows="2" label="正在读取学习计划" /><h2 v-else>{{taskTitle}}</h2></div><label v-if="homeTask.kind!=='resume'">可用时间 <select v-model.number="homeMinutes" :disabled="busy"><option v-for="m in HOME_MINUTES" :key="m" :value="m">{{m}} 分钟</option></select></label></div>
     <template v-if="homeTask.kind==='resume'"><p>本地断点还有 {{homeTask.count}} 个待处理词条<span v-if="homeTask.pending">（{{homeTask.pending}} 个待确认提交）</span>。进入后会重新校验数据库状态。</p></template>
     <template v-else-if="homeTask.kind==='batch'"><div class="home-next-metrics"><span><b>{{homeTask.target}}</b> 推荐词条</span><span><b>{{homeTask.due}}</b> 到期复现</span><span><b>{{homeTask.fresh}}</b> 新词候选</span></div><p>{{homeTask.estimatedMinutes===null?'样本不足，先小批试学；时长待测。':'预计有效计时 '+homeTask.estimatedMinutes+' 分钟；实际总用时可能更长。'}}</p></template>
     <p v-else-if="homeTask.kind==='fill'">{{homeTask.count}} 个未处理生词待补释义。</p><p v-else-if="homeTask.kind==='import'">导入雅思、考研或其他目标词表后开始积累。</p><p v-else-if="homeTask.kind==='reading'">{{homeTask.reason==='budget'?'今日词条建议预算已完成，可转向阅读。':homeTask.reason==='cooling'?'部分生词处于暂缓期，先用阅读复现英语语境。':'当前暂无符合条件的可学词，可继续阅读并积累新词。'}}</p><p v-else-if="homeTask.kind==='time'">当前时间较短，请选择更长的学习时间。</p><p v-else-if="homeTask.kind==='unavailable'">刷新词汇及速览状态后重新推荐。</p>

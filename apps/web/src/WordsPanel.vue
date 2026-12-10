@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import MasteryRating from './MasteryRating.vue';
 import { useRoute } from 'vue-router';
 import { readFrequencyTarget } from './frequency-route';
@@ -497,7 +498,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
   <section class="panel vocabulary-list" :aria-busy="wordsLoading" aria-label="词汇列表">
     <div class="vocabulary-list-heading"><div><h2>词汇列表 <span v-if="!wordsLoading" class="sub">{{visible.length.toLocaleString()}} 词</span></h2><p v-if="!wordsLoading" class="sub">筛选范围 {{matching.length}} · 已有释义 {{readyCount}} · 待补释义 {{matching.length-readyCount}}</p></div><div class="row list-view-actions"><label>每页 <select v-model.number="pageSize" aria-label="每页词汇数量" :disabled="busy"><option :value="25">25</option><option :value="50">50</option><option :value="100">100</option></select></label><button ref="focusStartButton" type="button" :disabled="busy||wordsLoading||!paged.length||!!editing||adding" @click="startFocus">专注浏览本页 →</button></div></div>
     <p v-if="bulkNotice" class="notice" role="status">{{bulkNotice}}</p>
-    <p v-if="wordsLoading" class="empty" role="status">正在读取个人词汇…</p>
+    <LoadingSkeleton v-if="wordsLoading" layout="list" :rows="6" label="正在读取个人词汇" />
     <template v-else-if="!visible.length"><p class="empty">{{error?'词汇暂时不可用':hasFilters?'没有匹配的词汇':'词汇库暂无词汇'}}</p><div class="vocabulary-empty-actions"><button v-if="hasFilters" class="quiet" @click="resetFilters">清除筛选</button><button v-else-if="!error" @click="openEditor()">添加词汇</button></div></template>
     <template v-else>
       <div class="vocabulary-batch-bar">
