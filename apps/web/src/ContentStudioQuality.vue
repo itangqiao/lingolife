@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import StudioPagination from './StudioPagination.vue';
 import {computed,ref,watch} from 'vue';
 import {rowPriority,priorityOrder,type AuditReport,type AuditRow,type Domain,type Priority} from './studio-quality-types';
@@ -24,7 +25,7 @@ function exportQueue(){
 </script>
 <template>
 <section class="unified-quality">
- <p v-if="!report" role="status" class="sub">{{busy?'正在扫描各模块…':'暂无统一检查报告，请重新扫描。'}}</p>
+ <LoadingSkeleton v-if="!report&&busy" layout="list" label="正在扫描各模块" /><p v-else-if="!report" class="sub">暂无统一检查报告，请重新扫描。</p>
  <template v-else>
   <p class="sub">扫描时间：{{new Date(report.scannedAt).toLocaleString()}} · {{groups.filter(g=>g.status==='ok').length}} / {{groups.length}} 个模块成功</p>
   <div class="quality-modules"><button v-for="g in groups" :key="g.domain" type="button" class="quiet module" :class="{selected:domain===g.domain}" :aria-pressed="domain===g.domain" @click="domain=domain===g.domain?'':g.domain"><strong>{{labels[g.domain]}}</strong><span v-if="g.status==='ok'">{{g.flagged}} / {{g.checked}} 项待处理</span><span v-else>扫描失败 · 未知</span><small>{{g.limited?'扫描受限 · ':''}}{{g.returned<g.flagged?'队列已截断':''}}</small></button></div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed,onMounted,onUnmounted,ref,watch } from 'vue';
 import { nextReadyStep,type Dashboard,type StoryDestination,type StoryLevel } from './story-dashboard';
 import { adaptiveLabels } from './story-adaptive';
@@ -56,7 +57,7 @@ watch(()=>props.level,()=>{board.value=null;void load()});onMounted(()=>void loa
    <div class="evidence-body"><div><p class="note">原句还原 {{board.usage.choiceCorrect}} / {{board.usage.choiceAttempts}} 次正确 · 英文表达 {{board.usage.expressionAttempts}} 次 · 已解锁角色 {{board.role.unlocked}} 个</p><p class="note">听力材料 {{board.listening.completed}} / {{board.listening.total}} · 累计答对 {{board.listening.correct}} / {{board.listening.questions}} 题 · 今日 {{board.listening.today}} 次作答</p><p class="note">近期理解题 {{board.adaptive.accuracy===null?'暂无':board.adaptive.accuracy+'%'}} · 回忆自评 {{board.adaptive.recallRate===null?'暂无':board.adaptive.recallRate+'%'}}（最近 {{board.adaptive.chapters}} 章）</p><p class="note">{{board.notice}}</p></div><button class="quiet" :disabled="navigationLocked" @click="emit('go','missions')">待领取 {{board.route.rewards}} 项</button></div>
   </details>
  </template>
- <p v-else-if="busy" class="note" role="status">读取学习记录…</p>
+ <LoadingSkeleton v-else-if="busy" layout="dashboard" label="读取学习记录" />
  <button v-else class="quiet" @click="load">重新读取学习记录</button>
 </div>
 </template>

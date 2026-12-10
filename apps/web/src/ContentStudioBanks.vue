@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,ref} from 'vue';
 import {useVocabulary} from './vocabulary-state';
 import {qualityByBank,qualityCounts} from './bank-overview';
@@ -16,7 +17,7 @@ function reset(){query.value='';filter.value='all'}
  <section class="panel bank-studio">
   <div class="section-title"><div><h2>目标词库管理</h2><p class="sub">查看数据库中的个人词库资产及字段缺口，按词库进入共享义项审核。</p></div><button type="button" class="quiet" :disabled="busy||studioBusy" @click="run(refresh)">刷新词库</button></div>
   <p v-if="error" role="alert" class="sub">{{error}}</p>
-  <p v-if="!loaded" class="sub" role="status">{{busy?'正在读取词库…':'词库数据尚未加载，请刷新。'}}</p>
+  <LoadingSkeleton v-if="!loaded&&busy" layout="list" label="正在读取词库" /><p v-else-if="!loaded&&!error" class="sub">词库数据尚未加载，请刷新。</p><template v-else-if="!loaded"></template>
   <template v-else>
    <div class="bank-studio-metrics"><div><small>个人词条（去重）</small><strong>{{allWords.length}}</strong></div><div><small>资料完整</small><strong>{{totals.complete}}</strong></div><div><small>资料待补充</small><strong>{{totals.incomplete}}</strong></div><div><small>已收录词库</small><strong>{{banks.length}}</strong></div></div>
    <div class="row bank-studio-filters"><input v-model="query" aria-label="搜索词库" placeholder="搜索词库名称"><select v-model="filter" aria-label="词库完整性"><option value="all">全部词库</option><option value="incomplete">含待补充词条</option><option value="complete">资料完整</option></select><button type="button" class="quiet" @click="reset">重置</button></div>

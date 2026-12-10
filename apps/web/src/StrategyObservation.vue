@@ -21,7 +21,9 @@ function viewKey(event:KeyboardEvent){const next=moveTabFocus(event,views,view.v
 async function openForm(){formOpen.value=true;await nextTick();labelInput.value?.focus()}
 let epoch=0;
 const today=computed(()=>new Date(Date.parse(props.asOf)+8*3600000).toISOString().slice(0,10));
-const first=computed(()=>props.rows[7]?.date??today.value);
+const evidenceDate=ref('');
+const formToday=computed(()=>evidenceDate.value>today.value?evidenceDate.value:today.value);
+const first=computed(()=>{const serverFirst=new Date(Date.parse(formToday.value+'T00:00:00Z')-358*86400000).toISOString().slice(0,10);const trendFirst=props.rows[7]?.date??serverFirst;return trendFirst>serverFirst?trendFirst:serverFirst});
 const options=computed(()=>{const items=archive.value?.items??[];if(!pinned.value)return items;const row=pinned.value;return items.some(r=>r.id===row.id)?items.map(r=>r.id===row.id?row:r):[row,...items]});
 const evidenceFilter=ref<'all'|EvidenceKind>('all');
 const evidenceIndex=computed(()=>indexStrategyEvidence(options.value,archive.value?.overlapCounts??{}));
@@ -66,7 +68,7 @@ const adviceLabels={implementation:'重复改善已观察到，实施证据仍�
 async function loadRepeat(){
  const entry=serverMarker.value;if(!entry||repeatBusy.value||busy.value||saving.value)return;
  const token=++repeatEpoch;repeatBusy.value=true;repeatData.value=null;repeatError.value='';
- try{const r=await fetch('/api/vocabulary/reading/strategy-observations/'+encodeURIComponent(entry.id)+'/repeat-evidence',{cache:'no-store'});if(!r.ok)throw Error('完整证据读取失败，请重试');const next=await r.json() as RepeatData;if(token===repeatEpoch)repeatData.value=next}
+ try{const r=await fetch('/api/vocabulary/reading/strategy-observations/'+encodeURIComponent(entry.id)+'/repeat-evidence',{cache:'no-store'});if(!r.ok)throw Error('完整证据读取失败，请重试');const next=await r.json() as RepeatData;if(token===repeatEpoch){repeatData.value=next;if(next.today>evidenceDate.value)evidenceDate.value=next.today}}
  catch(e){if(token===repeatEpoch)repeatError.value=e instanceof Error?e.message:'读取失败'}finally{if(token===repeatEpoch)repeatBusy.value=false}
 }
 function prepareRetest(){
@@ -77,7 +79,7 @@ const repeatedLabels={insufficient:'可比较实验不足',mixed:'存在改善�
 const excludedLabels={pending:'未归档',unsupported:'快照版本未知',unchecked:'重叠待核对',overlap:'窗口重叠',insufficient:'指标证据不足'};
 function searchSameLabel(){
  const entry=serverMarker.value;if(!entry||busy.value||saving.value)return;
- filter.value='all';keyword.value=entry.label;evidenceFilter.value='all';void load(entry.id);
+ pinned.value=entry;filter.value='all';keyword.value=entry.label;evidenceFilter.value='all';void load(entry.id);
 }
 const marker=computed(()=>serverMarker.value??(selected.value==='local'?legacy.value:null));
 const frozen=computed(()=>serverMarker.value?.snapshot?.version===1&&serverMarker.value.frozenAt?serverMarker.value.snapshot:null);
@@ -106,7 +108,7 @@ function toggle(e:Event){if((e.currentTarget as HTMLDetailsElement).open&&!archi
 async function save(input:ObservationMarker={date:date.value,label:label.value.trim()}){
  if(props.stale||busy.value||saving.value)return;
  const next=decodeObservation(JSON.stringify({version:1,...input}));
- if(!next||next.date<first.value||next.date>today.value){error.value='请输入有效的调整日期及80字以内的策略说明。';return}
+ if(!next||next.date<first.value||next.date>formToday.value){error.value='请输入有效的调整日期及80字以内的策略说明。';return}
  invalidateRepeat();saving.value=true;error.value='';const token=epoch;
  try{const r=await fetch('/api/vocabulary/reading/strategy-observations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(next)});
  if(!r.ok)throw Error('服务器策略记录保存失败，可安全重试。');const item=await r.json() as Entry;if(token!==epoch)return;label.value='';formOpen.value=false;view.value='result';filter.value='all';keyword.value='';evidenceFilter.value='all';pinned.value=item;selected.value=item.id;if(archive.value)archive.value={...archive.value,overlapCounts:{}};await load(item.id)
@@ -129,7 +131,7 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
  <details class="observation" @toggle="toggle"><summary>策略实验档案</summary>
   <p class="sub">保存每次策略调整，比较调整日前后各7个完整北京时间学习日。调整当天单独排除。</p>
   <div class="row observation-heading"><button type="button" class="quiet" :disabled="busy||saving" @click="formOpen?formOpen=false:openForm()">{{formOpen?'收起新增表单':'新增观察'}}</button></div>
-  <form v-if="formOpen" class="observe-form" @submit.prevent="save()"><label>调整日期 <input type="date" v-model="date" :min="first" :max="today" required></label><label>策略说明 <input ref="labelInput" v-model="label" maxlength="80" required placeholder="例如：每天先复习10词"></label><button class="quiet" type="submit" :disabled="stale||busy||saving">保存观察</button><button class="quiet" type="button" :disabled="saving" @click="formOpen=false">取消</button></form>
+  <form v-if="formOpen" class="observe-form" @submit.prevent="save()"><label>调整日期 <input type="date" v-model="date" :min="first" :max="formToday" required></label><label>策略说明 <input ref="labelInput" v-model="label" maxlength="80" required placeholder="例如：每天先复习10词"></label><button class="quiet" type="submit" :disabled="stale||busy||saving">保存观察</button><button class="quiet" type="button" :disabled="saving" @click="formOpen=false">取消</button></form>
   <form class="row" @submit.prevent="load()"><label>档案 <select v-model="filter" :disabled="busy||saving"><option value="all">全部</option><option value="pending">未归档</option><option value="frozen">已归档</option></select></label><input v-model="keyword" :disabled="busy||saving" maxlength="80" placeholder="搜索日期或策略说明" aria-label="搜索策略档案"><button class="quiet" type="submit" :disabled="busy||saving">筛选 / 刷新</button></form>
   <div v-if="archive" class="row"><span class="sub">已加载 {{archive.items.length}} / {{archive.matched}} 份 · 全部 {{archive.total}} 份 · {{applied.status==='all'?'全部':applied.status==='frozen'?'已归档':'未归档'}}<template v-if="applied.q"> · {{applied.q}}</template></span><button v-if="archive.nextCursor" class="quiet" type="button" :disabled="busy||saving" @click="load(undefined,true)">加载更多</button></div>
   <p v-if="archive&&!archive.items.length" class="sub">当前已应用筛选暂无服务器档案。</p>
@@ -146,7 +148,7 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
    <div class="observation-tabs" role="tablist" aria-label="策略实验详情" @keydown="viewKey">
     <button v-for="tab in views" :id="viewId+'-tab-'+tab" :key="tab" type="button" role="tab" :aria-selected="view===tab" :aria-controls="viewId+'-panel-'+tab" :tabindex="view===tab?0:-1" @click="view=tab">{{viewLabels[tab]}}</button>
    </div>
-   <section v-show="view==='result'" :id="viewId+'-panel-result'" role="tabpanel" :aria-labelledby="viewId+'-tab-result'" class="observation-panel">
+   <section v-show="view==='result'" :id="viewId+'-panel-result'" role="tabpanel" tabindex="0" :aria-labelledby="viewId+'-tab-result'" class="observation-panel">
   <div v-if="canFreeze" class="row"><button type="button" class="quiet" :disabled="busy||saving||stale" @click="freeze">永久归档观察结果</button><span class="sub">建议先同步本机计时，再归档。</span></div>
   <template v-if="frozen&&serverMarker">
    <p class="sub">已归档：{{serverMarker.date}} · {{serverMarker.label}} · {{new Date(serverMarker.frozenAt!).toLocaleString()}}</p>
@@ -190,7 +192,7 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
    </template>
   </template>
    </section>
-   <section v-show="view==='execution'" :id="viewId+'-panel-execution'" role="tabpanel" :aria-labelledby="viewId+'-tab-execution'" class="observation-panel">
+   <section v-show="view==='execution'" :id="viewId+'-panel-execution'" role="tabpanel" tabindex="0" :aria-labelledby="viewId+'-tab-execution'" class="observation-panel">
   <div v-if="serverMarker" class="repeat-evidence">
    <p class="sub">自评反馈与实际学习成果分开；缺少反馈的日期显示未记录。仅当日可提交一次。</p>
    <p v-if="executionSummary" class="sub">七日反馈 {{executionSummary.recorded}}/7（{{executionSummary.coverage}}%） · 完整执行 {{executionSummary.done}} 日 · 部分 {{executionSummary.partial}} 日 · 未执行 {{executionSummary.skipped}} 日 · 其余 {{executionSummary.missing}} 日暂无反馈。<template v-if="executionSummary.fullRate!==null"> 已反馈日期中完整执行占 {{executionSummary.fullRate}}%。</template></p>
@@ -199,7 +201,7 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
   </div>
     <p v-if="!serverMarker" class="sub">迁入服务器后可查看或记录执行反馈。</p>
    </section>
-   <section v-show="view==='retest'" :id="viewId+'-panel-retest'" role="tabpanel" :aria-labelledby="viewId+'-tab-retest'" class="observation-panel">
+   <section v-show="view==='retest'" :id="viewId+'-panel-retest'" role="tabpanel" tabindex="0" :aria-labelledby="viewId+'-tab-retest'" class="observation-panel">
   <div v-if="repeated&&serverMarker" class="repeat-evidence"><h4>同策略复测 · {{repeatedLabels[repeated.status]}}</h4>
    <div class="row"><span class="sub">同说明 {{repeated.matched}} 份 · 可比较 {{repeated.comparable}} 份</span><button class="quiet" type="button" :disabled="busy||saving" @click="searchSameLabel">检索同说明</button></div>
    <p v-for="(count,kind) in repeated.excluded" :key="kind" v-show="count>0" class="sub">{{excludedLabels[kind]}}：{{count}} 份</p>

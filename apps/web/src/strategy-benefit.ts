@@ -101,5 +101,5 @@ export function strategyRetestAdvice(selected:RepeatedEvidenceEntry,items:readon
  // Keep all outcomes in the main report, including weak implementation and adverse outcomes.
  const implementationReport=repeatedStrategyEvidence(selected,implemented,counts);
  const reason: 'partial'|'pending'|'excluded'|'implementation'|'candidate'|'observe'=!complete?'partial':report.excluded.pending>0?'pending':report.comparable!==report.matched?'excluded':report.status!=='repeated'?'observe':implementationReport.status!=='repeated'?'implementation':'candidate';
- return {report,implementationReport,implementationCount:implemented.length,reason,ready:reason==='candidate'&&earliest===today,earliest};
+ return {report,implementationReport,implementationCount:implemented.length,reason,ready:reason==='candidate'&&earliest===today,earliest} as const;
 }

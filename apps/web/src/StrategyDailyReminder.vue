@@ -10,7 +10,7 @@ let epoch=0;
 async function load(){
  if(busy.value)return;
  const token=++epoch;busy.value=true;error.value='';
- try{const r=await fetch('/api/vocabulary/reading/strategy-observations/daily',{cache:'no-store'});if(!r.ok)throw Error('策略观察提醒读取失败');const next=await r.json() as Daily;if(token===epoch)data.value=next}
+ try{const r=await fetch('/api/vocabulary/reading/strategy-observations/daily',{cache:'no-store'});if(!r.ok)throw Error('策略观察提醒读取失败');const next=await r.json() as Daily;if(token===epoch){data.value=next;reportError.value=''}}
  catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'读取失败'}
  finally{if(token===epoch)busy.value=false}
 }

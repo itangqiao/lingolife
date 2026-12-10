@@ -31,3 +31,15 @@ test('legacy low-feedback records do not hide an adverse result or block suffici
  assert.equal(advice([a,b,c],{a:0,b:0,c:0}).reason,'candidate');
  assert.equal(advice([a,b,{...entry('c','2026-04-10',35),executionDays:[]}],{a:0,b:0,c:0}).reason,'observe');
 });
+
+import {readFileSync} from 'node:fs';
+test('same-label search retains its selected entry and uses consistent form date limits',()=>{
+ const source=readFileSync(new URL('../src/StrategyObservation.vue',import.meta.url),'utf8');
+ assert.match(source,/pinned\.value=entry;filter\.value='all';keyword\.value=entry\.label;evidenceFilter\.value='all';void load\(entry\.id\)/);
+ assert.match(source,/next\.today>evidenceDate\.value/);
+ assert.match(source,/next\.date>formToday\.value/);
+ assert.match(source,/:max="formToday"/);
+ assert.equal([...source.matchAll(/role="tabpanel" tabindex="0"/g)].length,3);
+ const reminder=readFileSync(new URL('../src/StrategyDailyReminder.vue',import.meta.url),'utf8');
+ assert.match(reminder,/if\(token===epoch\)\{data\.value=next;reportError\.value=''\}/);
+});

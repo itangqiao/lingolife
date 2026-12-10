@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import {computed,onMounted,onUnmounted,ref} from 'vue';
 import RewriteDiagnosticPanel from './RewriteDiagnosticPanel.vue';
@@ -62,7 +63,7 @@ onMounted(()=>void load());onUnmounted(()=>{active=false;epoch++});
  <RewriteDiagnosticPanel v-if="archiveOpen" @back="closeArchive" @busy="diagnosticBusy=$event"/>
  <div v-else-if="!task&&!result">
   <div class="row rewrite-controls"><label>目标语域 <select v-model="kind" :disabled="loading||busy"><option value="all">全部</option><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select></label><button type="button" class="quiet" :disabled="loading||busy" @click="load">刷新</button><button type="button" class="quiet" :disabled="busy" @click="historyOpen=!historyOpen">{{historyOpen?'返回任务列表':'查看历史'}}</button><button type="button" class="quiet" :disabled="busy||loading" @click="archiveOpen=true">个人错误档案</button></div>
-  <p v-if="loading" class="sub" role="status">正在读取任务与自评记录…</p>
+  <LoadingSkeleton v-if="loading" layout="list" label="正在读取任务与自评记录" />
   <div class="rewrite-stats"><article v-for="stat in stats" :key="stat.kind"><strong>{{labels[stat.kind]}}</strong><small>提交 {{stat.submitted}} 次 · 待自评 {{stat.pending}}</small><small>需重练 {{stat.retry}} · 基本符合 {{stat.mostly}} · 独立表达 {{stat.comfortable}}</small></article></div>
   <template v-if="historyOpen"><h3>最近提交记录（最多 50 条）</h3><p v-if="!visibleHistory.length&&!loading" class="sub">暂无记录。</p><div class="rewrite-list"><button v-for="row in visibleHistory" :key="row.id" type="button" class="quiet" :disabled="busy" @click="show(row)"><strong>{{row.title}} · {{labels[row.kind]}}</strong><small>{{row.rating?ratings[row.rating]:'待自评'}} · {{new Date(row.createdAt).toLocaleString()}}</small><span class="preview" lang="en">{{row.response}}</span></button></div></template>
   <template v-else><p class="sub">待自评、需要重练的任务优先排列。完成后可在历史中恢复自评。</p><div class="rewrite-list"><button v-for="item in relevant" :key="item.id" type="button" class="quiet" :disabled="loading||busy" @click="start(item)"><strong>{{item.title}}</strong><small>{{labels[item.kind]}} · 建议 {{item.level}}</small><span lang="en">{{item.source}}</span></button></div></template>

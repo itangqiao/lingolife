@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { ref, watch } from 'vue';
 const props=defineProps<{bankId:string;revision:number;standalone?:boolean;disabled?:boolean}>();
 const emit=defineEmits<{archived:[];busy:[value:boolean]}>();
@@ -59,11 +60,11 @@ async function confirmUndo(){
   <template v-if="open">
    <p class="sub">记录功能上线后的成功提交，包含重复跳过和词性摘要更新；历史内容保留提交时快照。</p>
    <label><input v-model="all" type="checkbox" :disabled="standalone||disabled||undoBusy"> 所有词库（含已移除的词库）</label>
-   <p v-if="undoNotice" role="status">{{undoNotice}}</p><p v-if="undoError" role="alert">{{undoError}}</p><p v-if="busy" role="status">正在读取…</p><p v-if="error" role="alert">{{error}} <button type="button" class="quiet" @click="load">重试</button></p>
+   <p v-if="undoNotice" role="status">{{undoNotice}}</p><p v-if="undoError" role="alert">{{undoError}}</p><LoadingSkeleton v-if="busy&&!rows.length" layout="list" label="正在读取批次" /><p v-if="error" role="alert">{{error}} <button type="button" class="quiet" @click="load">重试</button></p>
    <p v-if="!busy&&!error&&!rows.length" class="sub">暂无已记录的批次。</p>
    <article v-for="row in rows" :key="row.id" class="batch row"><div><strong>{{row.bankName}}</strong><small>{{new Date(row.createdAt).toLocaleString()}}{{row.undoneAt?' · 已执行撤销':''}}</small><p>提交 {{row.submitted}} · 新增 {{row.created}} · 跳过 {{row.duplicates}} · 更新词条 {{row.updatedWords}}</p></div><button type="button" class="quiet" :disabled="disabled||undoBusy" @click="show(row.id)">详情</button></article>
    <div v-if="total" class="row"><button type="button" class="quiet" :disabled="disabled||undoBusy||busy||page===1" @click="move(-1)">上一页</button><span class="sub">第 {{page}} / {{Math.ceil(total/20)}} 页 · {{total}} 批</span><button type="button" class="quiet" :disabled="disabled||undoBusy||busy||page*20>=total" @click="move(1)">下一页</button></div>
-   <p v-if="detailBusy" role="status">读取批次详情…</p><p v-if="detailError" role="alert">{{detailError}}</p>
+   <LoadingSkeleton v-if="detailBusy&&!detail" layout="lines" label="读取批次详情" /><p v-if="detailError" role="alert">{{detailError}}</p>
    <section v-if="detail" class="details">
     <div class="row"><strong>{{detail.bankName}} · 批次详情</strong><button type="button" class="quiet" :disabled="disabled||undoBusy" @click="closeDetail">关闭</button></div>
     <p class="sub">批次 ID：{{detail.id}}</p>
