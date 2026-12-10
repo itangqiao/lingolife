@@ -7,7 +7,7 @@ import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
 import { readVocabularyMilestones, captureVocabularySnapshot } from './vocabulary-milestones';
 import { previewKnownWords, applyKnownWords } from './known-word-import';
-import { readReadingCatalog, startReadingLab, lookupReadingLab, finishReadingLab, readDocumentCoverage, readReadingGrowth } from './reading-lab';
+import { readReadingCatalog, startReadingLab, resumeReadingLab, lookupReadingLab, finishReadingLab, readDocumentCoverage, readReadingGrowth } from './reading-lab';
 import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -171,6 +171,7 @@ export class AppController {
   @Post('vocabulary/reading/plans/:id/archive') async archiveReadingPlan(@Param('id') id:string,@Body() raw:unknown){return archiveReadingPlan(this.db,id,raw);}
   @Post('vocabulary/reading/plans/:id/report') async reportReadingPlan(@Param('id') id:string,@Body() raw:unknown){return reportReadingPlan(this.db,id,raw);}
   @Post('vocabulary/reading/start') async readingLabStart(@Body() dto:ReadingLabStartDto){return startReadingLab(this.db,dto.id,dto.passageId,dto.strategy,dto.assessment??false);}
+  @Get('vocabulary/reading/:id/resume') async readingLabResume(@Param('id') id:string){return resumeReadingLab(this.db,id);}
   @Post('vocabulary/reading/:id/lookup') async readingLabLookup(@Param('id') id:string,@Body() dto:ReadingLabLookupDto){return lookupReadingLab(this.db,id,dto.token,dto.capture);}
   @Post('vocabulary/reading/:id/finish') async readingLabFinish(@Param('id') id:string,@Body() dto:ReadingLabFinishDto){return finishReadingLab(this.db,id,dto);}
   @Get('vocabulary/reading/growth') async readingLabGrowth(){return readReadingGrowth(this.db);}
