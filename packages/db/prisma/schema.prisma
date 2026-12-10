@@ -240,6 +240,8 @@ model StoryRevision {
   roleSessions StoryRoleSession[]
   worldDecisions StoryWorldDecision[]
   listeningLessons StoryListeningLesson[]
+  reviewWorkflow StudioStoryReview?
+  reviewEvents StudioStoryReviewEvent[]
   @@unique([chapterId, version])
   @@index([chapterId, publishedAt])
 }
@@ -1399,5 +1401,26 @@ model StudioRepairBatch {
  plan Json
  results Json
  createdAt DateTime @default(now())
+ @@index([createdAt])
+}
+
+model StudioStoryReview {
+ revisionId String @id
+ revision StoryRevision @relation(fields:[revisionId],references:[id],onDelete:Restrict)
+ state String
+ version Int
+ note String
+ updatedAt DateTime @updatedAt
+}
+model StudioStoryReviewEvent {
+ id String @id @default(cuid())
+ revisionId String
+ revision StoryRevision @relation(fields:[revisionId],references:[id],onDelete:Restrict)
+ version Int
+ fromState String
+ toState String
+ note String
+ createdAt DateTime @default(now())
+ @@unique([revisionId,version])
  @@index([createdAt])
 }

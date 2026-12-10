@@ -18,6 +18,7 @@ import { trainingCatalog } from './studio-training';
 import { studioSearch } from './studio-search';
 import { studioQuality } from './studio-quality';
 import { studioRelations } from './studio-relations';
+import { lifecycleCatalog, lifecycleDetail, transitionStoryReview, compareStoryVersions } from './studio-lifecycle';
 import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './studio-repair-batch';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 
@@ -34,7 +35,7 @@ export class StoryCmsGuard implements CanActivate{
   return true;
  }
 }
-const previewSelect={id:true,version:true,title:true,zh:true,words:true,createdAt:true,publishedAt:true} satisfies Prisma.StoryRevisionSelect;
+const previewSelect={id:true,version:true,title:true,zh:true,words:true,createdAt:true,publishedAt:true,reviewWorkflow:{select:{state:true,version:true}}} satisfies Prisma.StoryRevisionSelect;
 function bundleError(e:unknown):never{
  if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('内容发生并发修改，请重新载入再提交');
  if(e instanceof Error&&e.message.includes('已有更新版本'))throw new ConflictException(e.message);
@@ -61,6 +62,10 @@ export class StoryCmsController{
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('quality/overview') async qualityOverview(){return studioQuality(this.db)}
  @Get('relations') relations(@Query('q') q:unknown){return studioRelations(this.db,q)}
+ @Get('lifecycle') lifecycle(){return lifecycleCatalog(this.db)}
+ @Get('lifecycle/:id') lifecycleChapter(@Param('id') id:string){return lifecycleDetail(this.db,id)}
+ @Post('lifecycle/:id/transition') lifecycleTransition(@Param('id') id:string,@Body() raw:unknown){return transitionStoryReview(this.db,id,raw)}
+ @Get('lifecycle/:id/compare') lifecycleCompare(@Param('id') id:string,@Query('from') from:unknown,@Query('to') to:unknown){return compareStoryVersions(this.db,id,from,to)}
  @Get('training') training(){return trainingCatalog()}
  @Get('search') search(@Query() query:{q?:unknown;kind?:unknown}){return studioSearch(this.db,query)}
  @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown;lexemeKey?:unknown}){
@@ -74,7 +79,7 @@ export class StoryCmsController{
   if(!latest)throw new NotFoundException('章节尚无版本');
   const selected=await this.db.storyRevision.findFirst({where:{chapterId:id,id:revision||latest.id},include:revisionInclude});
   if(!selected)throw new NotFoundException('版本不存在');
-  return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
+  return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt,reviewState:row.revisions.find(r=>r.id===selected.id)?.reviewWorkflow?.state??null},latestId:latest.id,revisions:row.revisions};
  }
  @Post('assistant') async assistant(@Body() raw:unknown){
   let input;try{input=parseStudioRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'创作请求无效')}
