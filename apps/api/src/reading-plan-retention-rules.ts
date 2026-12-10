@@ -20,13 +20,17 @@ export function retentionWindows(cohort:readonly RetentionMember[],now:Date):Ret
   return start<=now?[{wordId:w.id,days,start,end}]:[];
  }));
 }
-export function summarizeRetention(cohort:readonly RetentionMember[],hits:readonly RetentionHit[],now:Date){
+function firstWindowHits(cohort:readonly RetentionMember[],hits:readonly RetentionHit[],now:Date){
  const windows=retentionWindows(cohort,now),byKey=new Map(windows.map(w=>[w.wordId+':'+w.days,w])),first=new Map<string,RetentionHit>();
  for(const hit of hits){
   const key=hit.wordId+':'+hit.days,w=byKey.get(key),at=hit.at.getTime();
   if(!w||!Number.isFinite(at)||hit.at<w.start||hit.at>=w.end||hit.at>now||typeof hit.correct!=='boolean')continue;
   const old=first.get(key);if(!old||hit.at<old.at)first.set(key,hit);
  }
+ return {windows,first};
+}
+export function summarizeRetention(cohort:readonly RetentionMember[],hits:readonly RetentionHit[],now:Date){
+ const {windows,first}=firstWindowHits(cohort,hits,now);
  const rows=retentionDays.map(days=>{
   const due=windows.filter(w=>w.days===days);
   let correct=0,missed=0,awaiting=0,unobserved=0;
@@ -35,4 +39,34 @@ export function summarizeRetention(cohort:readonly RetentionMember[],hits:readon
   return {days,windowDays,eligible:due.length,notDue:cohort.length-due.length,tested,correct,missed,awaiting,unobserved,rate:tested?Math.round(correct*1000/tested)/10:null};
  });
  return {asOf:now.toISOString(),cohort:cohort.length,rows};
+}
+
+export type RetentionFailure={wordId:string;days:number[];lastMiss:Date};
+export type Retest={wordId:string;at:Date;correct:boolean};
+export const retestGapMs=86400000;
+export function retentionFailures(cohort:readonly RetentionMember[],hits:readonly RetentionHit[],now:Date){
+ const {first}=firstWindowHits(cohort,hits,now),byWord=new Map<string,RetentionFailure>();
+ for(const h of first.values()){
+  if(h.correct)continue;
+  const f=byWord.get(h.wordId)??{wordId:h.wordId,days:[],lastMiss:h.at};
+  f.days.push(h.days);if(h.at>f.lastMiss)f.lastMiss=h.at;byWord.set(h.wordId,f);
+ }
+ return [...byWord.values()].map(f=>({...f,days:f.days.sort((a,b)=>a-b)}));
+}
+export function reinforcementSummary(cohort:readonly RetentionMember[],failures:readonly RetentionFailure[],retests:readonly Retest[],words:readonly {id:string;text:string;meaning:string}[],now:Date){
+ const members=new Map(cohort.map(w=>[w.id,w])),live=new Map(words.map(w=>[w.id,w])),failed=new Map(failures.map(f=>[f.wordId,f])),latest=new Map<string,Retest>();
+ for(const r of retests){
+  const f=failed.get(r.wordId);
+  if(!f||!Number.isFinite(r.at.getTime())||r.at.getTime()<f.lastMiss.getTime()+retestGapMs||r.at>now||typeof r.correct!=='boolean')continue;
+  const prev=latest.get(r.wordId);if(!prev||r.at>prev.at)latest.set(r.wordId,r);
+ }
+ const rows=failures.flatMap(f=>{
+  const w=members.get(f.wordId);if(!w)return [];
+  const current=live.get(f.wordId),r=latest.get(f.wordId);
+  const status=r?(r.correct?'retested-success' as const:'retested-miss' as const):'awaiting-retest' as const;
+  const availability=!current?'missing' as const:current.meaning.trim()?'ready' as const:'needs-meaning' as const;
+  return [{id:w.id,text:current?.text??w.text,days:f.days,lastMiss:f.lastMiss.toISOString(),retestAt:r?.at.toISOString()??null,status,availability}];
+ }).sort((a,b)=>Number(a.status==='retested-success')-Number(b.status==='retested-success')||Number(b.availability==='ready')-Number(a.availability==='ready')||b.days.length-a.days.length||b.lastMiss.localeCompare(a.lastMiss)||a.id.localeCompare(b.id));
+ const pending=rows.filter(r=>r.status!=='retested-success'),ready=pending.filter(r=>r.availability==='ready');
+ return {failed:rows.length,confirmed:rows.length-pending.length,pending:pending.length,ready:ready.length,needsMeaning:pending.filter(r=>r.availability==='needs-meaning').length,missing:pending.filter(r=>r.availability==='missing').length,batch:ready.slice(0,10).map(r=>r.id),items:rows.slice(0,20)};
 }

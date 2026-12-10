@@ -77,6 +77,9 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  try{
   const retention=await readReadingPlanRetention(db,oldPlan.id,eight);
   assert.ok(retention.available);assert.equal(retention.cohort,1);assert.equal(retention.rows[0].tested,1);assert.equal(retention.rows[0].rate,0);assert.equal(retention.rows[1].notDue,1);
+  assert.equal(retention.reinforcement.failed,1);assert.equal(retention.reinforcement.pending,1);assert.deepEqual(retention.reinforcement.batch,[tracked.id]);
+  const laterId=randomUUID();await db.practiceAttempt.create({data:{id:laterId,wordId:tracked.id,kind:'review',correct:true,createdAt:eight}});
+  try{const retested=await readReadingPlanRetention(db,oldPlan.id,new Date(eight.getTime()+1));assert.ok(retested.available);assert.equal(retested.reinforcement.confirmed,1);assert.equal(retested.reinforcement.pending,0);assert.equal(retested.rows[0].rate,0)}finally{await db.practiceAttempt.delete({where:{id:laterId}})}
   assert.equal((await readReadingPlans(db)).history[0].vocabulary?.expressed,1);
  }finally{await db.practiceAttempt.deleteMany({where:{id:{in:lateIds}}})}
  await reportReadingPlan(db,replacement.id,{revision:0,kind:'document',id:'ci-queue-doc',done:true});

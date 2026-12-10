@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseRetentionCohort,retentionWindows,summarizeRetention} from './reading-plan-retention-rules';
+import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary} from './reading-plan-retention-rules';
 const start=new Date('2026-10-01T00:00:00Z'),at=(d:number)=>new Date(start.getTime()+d*86400000);
 const member=(id:string,d=0)=>({id,text:id,promotionAt:at(d).toISOString()});
 const hit=(wordId:string,days:number,d:number,correct:boolean)=>({wordId,days,at:at(d),correct});
@@ -29,4 +29,24 @@ test('first review wins; retry and out-of-window evidence are excluded',()=>{
 test('rate denominator includes only tested words',()=>{
  const r=summarizeRetention([member('a'),member('b'),member('c')],[hit('a',7,7,true),hit('b',7,8,false),hit('c',7,16,true)],at(20));
  assert.equal(r.rows[0].rate,50);assert.equal(r.rows[0].tested,2);assert.equal(r.rows[0].unobserved,1);assert.equal(r.rows[1].rate,null);
+});
+
+test('deduplicate failed windows and preserve first failure despite retry',()=>{
+ const cohort=[member('a'),member('b'),member('c')];
+ const failures=retentionFailures(cohort,[hit('a',7,7,false),hit('a',7,8,true),hit('a',14,14,false),hit('b',7,7,true),hit('c',7,7,false)],at(20));
+ assert.deepEqual(failures.map(f=>[f.wordId,f.days]),[['a',[7,14]],['c',[7]]]);
+ const r=reinforcementSummary(cohort,failures,[{wordId:'a',at:at(14.5),correct:true},{wordId:'c',at:at(8),correct:true}],[{id:'a',text:'a',meaning:'一'},{id:'c',text:'c',meaning:'三'}],at(20));
+ assert.equal(r.failed,2);assert.equal(r.confirmed,1);assert.equal(r.pending,1);assert.deepEqual(r.batch,['a']);assert.equal(r.items[0].status,'awaiting-retest');
+});
+test('missing words and meanings excluded from bounded batch',()=>{
+ const cohort=Array.from({length:14},(_,i)=>member('w'+i));
+ const failures=retentionFailures(cohort,cohort.map(w=>hit(w.id,7,7,false)),at(10));
+ const words=cohort.slice(0,13).map((w,i)=>({...w,meaning:i===0?' ':'释义'}));
+ const r=reinforcementSummary(cohort,failures,[],words,at(10));
+ assert.equal(r.pending,14);assert.equal(r.ready,12);assert.equal(r.needsMeaning,1);assert.equal(r.missing,1);assert.equal(r.batch.length,10);assert.ok(r.batch.every(id=>id!=='w0'&&id!=='w13'));
+});
+test('latest interval retest may reopen previously successful word',()=>{
+ const cohort=[member('a')],failures=retentionFailures(cohort,[hit('a',7,7,false)],at(20));
+ const r=reinforcementSummary(cohort,failures,[{wordId:'a',at:at(8),correct:true},{wordId:'a',at:at(10),correct:false},{wordId:'a',at:at(21),correct:true}],[{id:'a',text:'a',meaning:'一'}],at(20));
+ assert.equal(r.items[0].status,'retested-miss');assert.equal(r.pending,1);
 });

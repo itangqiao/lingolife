@@ -1,6 +1,6 @@
 import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
-import {parseRetentionCohort,retentionWindows,summarizeRetention,type RetentionHit} from './reading-plan-retention-rules';
+import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,type RetentionHit,type Retest} from './reading-plan-retention-rules';
 export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new Date()){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw new BadRequestException('无效阅读计划标识');
  return db.$transaction(async tx=>{
@@ -20,6 +20,27 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
     ORDER BY a."createdAt" ASC,a.id ASC LIMIT 1
    ) hit ON true
   `):[];
-  return {available:true as const,...summarizeRetention(cohort,hits,now)};
+  const failures=retentionFailures(cohort,hits,now);
+  const due=failures.map(f=>({wordId:f.wordId,after:new Date(f.lastMiss.getTime()+retestGapMs)})).filter(f=>f.after<=now);
+  const [retests,words]=await Promise.all([
+   due.length?tx.$queryRaw<Retest[]>(Prisma.sql`
+    SELECT v."wordId",first."createdAt" AS at,first.correct
+    FROM (VALUES ${Prisma.join(due.map(f=>Prisma.sql`(${f.wordId}::text,${f.after}::timestamp)`))}) AS v("wordId","afterAt")
+    JOIN LATERAL (
+     SELECT a."createdAt" FROM "PracticeAttempt" a
+     WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."afterAt" AND a."createdAt"<=${now}::timestamp
+     ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1
+    ) latest ON true
+    JOIN LATERAL (
+     SELECT a."createdAt",a.correct FROM "PracticeAttempt" a
+     WHERE a."wordId"=v."wordId" AND a.kind='review'
+      AND a."createdAt">=GREATEST(v."afterAt",date_trunc('day',latest."createdAt"+interval '8 hours')-interval '8 hours')
+      AND a."createdAt"<=latest."createdAt"
+     ORDER BY a."createdAt" ASC,a.id ASC LIMIT 1
+    ) first ON true
+   `):[],
+   failures.length?tx.word.findMany({where:{id:{in:failures.map(f=>f.wordId)}},select:{id:true,text:true,meaning:true}}):[]
+  ]);
+  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:reinforcementSummary(cohort,failures,retests,words,now)};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
 }
