@@ -15,7 +15,7 @@ export function learningTaskLocation(task:{kind:string;query?:Record<string,stri
   case 'exam':return {name:'words',query:task.query};
   case 'fill':return {name:'words',query:{mastery:'NEW',readiness:'missing'}};
   case 'import':return {name:'banks',hash:'#bank-management'};
-  case 'reading':return {name:'reading'};
+  case 'reading':return task.query?.targets?{name:'reading-lab',query:task.query}:{name:'reading'};
   case 'done':return {name:'growth',hash:'#learning-roadmap'};
   default:return null;
  }
