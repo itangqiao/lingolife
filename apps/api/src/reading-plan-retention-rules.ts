@@ -53,8 +53,11 @@ export function retentionFailures(cohort:readonly RetentionMember[],hits:readonl
  }
  return [...byWord.values()].map(f=>({...f,days:f.days.sort((a,b)=>a-b)}));
 }
-export function reinforcementSummary(cohort:readonly RetentionMember[],failures:readonly RetentionFailure[],retests:readonly Retest[],words:readonly {id:string;text:string;meaning:string}[],now:Date,reviewedToday:readonly string[]=[]){
- const today=new Set(reviewedToday);
+export function reinforcementSummary(cohort:readonly RetentionMember[],failures:readonly RetentionFailure[],retests:readonly Retest[],words:readonly {id:string;text:string;meaning:string}[],now:Date,lastReviews:readonly {wordId:string;at:Date}[]=[]){
+ const recent=new Map<string,Date>();
+ for(const review of lastReviews){if(!Number.isFinite(review.at.getTime())||review.at>now)continue;const old=recent.get(review.wordId);if(!old||review.at>old)recent.set(review.wordId,review.at)}
+ const beijingDay=(at:Date)=>new Date(at.getTime()+8*3600000).toISOString().slice(0,10);
+ const today=beijingDay(now);
  const members=new Map(cohort.map(w=>[w.id,w])),live=new Map(words.map(w=>[w.id,w])),failed=new Map(failures.map(f=>[f.wordId,f])),latest=new Map<string,Retest>();
  for(const r of retests){
   const f=failed.get(r.wordId);
@@ -66,10 +69,13 @@ export function reinforcementSummary(cohort:readonly RetentionMember[],failures:
   const current=live.get(f.wordId),r=latest.get(f.wordId);
   const status=r?(r.correct?'retested-success' as const:'retested-miss' as const):'awaiting-retest' as const;
   const availability=!current?'missing' as const:current.meaning.trim()?'ready' as const:'needs-meaning' as const;
-  const timing=f.lastMiss.getTime()+retestGapMs>now.getTime()?'wait-interval' as const:today.has(w.id)?'reviewed-today' as const:'eligible' as const;
-  return [{id:w.id,text:current?.text??w.text,days:f.days,lastMiss:f.lastMiss.toISOString(),retestAt:r?.at.toISOString()??null,status,availability,timing}];
- }).sort((a,b)=>Number(a.status==='retested-success')-Number(b.status==='retested-success')||Number(b.availability==='ready')-Number(a.availability==='ready')||Number(b.timing==='eligible')-Number(a.timing==='eligible')||b.days.length-a.days.length||b.lastMiss.localeCompare(a.lastMiss)||a.id.localeCompare(b.id));
+  const observed=recent.get(w.id),lastReview=observed&&observed>f.lastMiss?observed:null;
+  const nextEligible=new Date(Math.max(f.lastMiss.getTime(),lastReview?.getTime()??0)+retestGapMs);
+  const timing=f.lastMiss.getTime()+retestGapMs>now.getTime()?'wait-interval' as const:nextEligible>now?(lastReview&&beijingDay(lastReview)===today?'reviewed-today' as const:'review-cooldown' as const):'eligible' as const;
+  return [{id:w.id,text:current?.text??w.text,days:f.days,lastMiss:f.lastMiss.toISOString(),retestAt:r?.at.toISOString()??null,lastReviewAt:lastReview?.toISOString()??null,nextEligibleAt:nextEligible.toISOString(),status,availability,timing}];
+ }).sort((a,b)=>Number(a.status==='retested-success')-Number(b.status==='retested-success')||Number(b.availability==='ready')-Number(a.availability==='ready')||Number(b.timing==='eligible')-Number(a.timing==='eligible')||Number(!!a.lastReviewAt)-Number(!!b.lastReviewAt)||(a.lastReviewAt??'').localeCompare(b.lastReviewAt??'')||b.days.length-a.days.length||a.lastMiss.localeCompare(b.lastMiss)||a.id.localeCompare(b.id));
  const pending=rows.filter(r=>r.status!=='retested-success'),ready=pending.filter(r=>r.availability==='ready');
  const eligible=ready.filter(r=>r.timing==='eligible');
- return {failed:rows.length,confirmed:rows.length-pending.length,pending:pending.length,ready:ready.length,eligible:eligible.length,waitingInterval:ready.filter(r=>r.timing==='wait-interval').length,reviewedToday:ready.filter(r=>r.timing==='reviewed-today').length,needsMeaning:pending.filter(r=>r.availability==='needs-meaning').length,missing:pending.filter(r=>r.availability==='missing').length,batch:eligible.slice(0,10).map(r=>r.id),items:rows.slice(0,20)};
+ const nextBatchAt=ready.filter(r=>r.timing!=='eligible').map(r=>r.nextEligibleAt).sort()[0]??null;
+ return {nextBatchAt,failed:rows.length,confirmed:rows.length-pending.length,pending:pending.length,ready:ready.length,eligible:eligible.length,waitingInterval:ready.filter(r=>r.timing==='wait-interval').length,reviewedToday:ready.filter(r=>r.timing==='reviewed-today').length,reviewCooldown:ready.filter(r=>r.timing==='review-cooldown').length,needsMeaning:pending.filter(r=>r.availability==='needs-meaning').length,missing:pending.filter(r=>r.availability==='missing').length,batch:eligible.slice(0,10).map(r=>r.id),items:rows.slice(0,20)};
 }

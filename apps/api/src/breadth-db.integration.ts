@@ -75,9 +75,10 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const lateIds=[randomUUID(),randomUUID()];
  await db.practiceAttempt.createMany({data:[{id:lateIds[0],wordId:tracked.id,kind:'review',correct:false,createdAt:seven},{id:lateIds[1],wordId:tracked.id,kind:'review',correct:true,createdAt:new Date(seven.getTime()+1)}]});
  try{
-  const retention=await readReadingPlanRetention(db,oldPlan.id,eight);
+  const retention=await readReadingPlanRetention(db,oldPlan.id,new Date(eight.getTime()+2));
   assert.ok(retention.available);assert.equal(retention.cohort,1);assert.equal(retention.rows[0].tested,1);assert.equal(retention.rows[0].rate,0);assert.equal(retention.rows[1].notDue,1);
   assert.equal(retention.reinforcement.failed,1);assert.equal(retention.reinforcement.pending,1);assert.deepEqual(retention.reinforcement.batch,[tracked.id]);
+  const rolling=await readReadingPlanRetention(db,oldPlan.id,eight);assert.ok(rolling.available);assert.equal(rolling.reinforcement.eligible,0);assert.equal(rolling.reinforcement.nextBatchAt,new Date(eight.getTime()+1).toISOString());
   const early=await readReadingPlanRetention(db,oldPlan.id,new Date(seven.getTime()+2));assert.ok(early.available);assert.equal(early.reinforcement.waitingInterval,1);assert.deepEqual(early.reinforcement.batch,[]);
   const missId=randomUUID();await db.practiceAttempt.create({data:{id:missId,wordId:tracked.id,kind:'review',correct:false,createdAt:eight}});
   try{const cooled=await readReadingPlanRetention(db,oldPlan.id,new Date(eight.getTime()+1));assert.ok(cooled.available);assert.equal(cooled.reinforcement.pending,1);assert.equal(cooled.reinforcement.reviewedToday,1);assert.deepEqual(cooled.reinforcement.batch,[])}finally{await db.practiceAttempt.delete({where:{id:missId}})}

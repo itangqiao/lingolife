@@ -54,9 +54,26 @@ test('latest interval retest may reopen previously successful word',()=>{
 test('daily reinforcement skips words awaiting interval or already reviewed today, while retaining risk',()=>{
  const cohort=Array.from({length:15},(_,i)=>member('w'+String(i).padStart(2,'0'))),now=at(15);
  const failures=retentionFailures(cohort,cohort.map((w,i)=>hit(w.id,i===0?14:7,i===0?14.5:7,false)),now);
- const words=cohort.map(w=>({...w,meaning:'释义'})),reviewed=cohort.slice(1,4).map(w=>w.id);
+ const words=cohort.map(w=>({...w,meaning:'释义'})),reviewed=cohort.slice(1,4).map(w=>({wordId:w.id,at:at(14.8)}));
  const r=reinforcementSummary(cohort,failures,[],words,now,reviewed);
  assert.equal(r.pending,15);assert.equal(r.ready,15);assert.equal(r.waitingInterval,1);assert.equal(r.reviewedToday,3);assert.equal(r.eligible,11);assert.equal(r.batch.length,10);
  assert.deepEqual(r.batch,cohort.slice(4,14).map(w=>w.id));
- const next=reinforcementSummary(cohort,failures,[],words,at(16));assert.equal(next.eligible,15);assert.equal(next.batch[0],'w00');
+ const next=reinforcementSummary(cohort,failures,[],words,at(16));assert.equal(next.eligible,15);assert.equal(next.batch[0],'w04');
+});
+
+test('rolling review cooldown crosses Beijing midnight and unlocks exactly at 24 hours',()=>{
+ const cohort=[member('a')],failures=retentionFailures(cohort,[hit('a',7,7,false)],at(12));
+ const words=[{id:'a',text:'a',meaning:'一'}],review={wordId:'a',at:at(10.65)};
+ const before=reinforcementSummary(cohort,failures,[],words,at(10.8),[review]);
+ assert.equal(before.reviewCooldown,1);assert.equal(before.reviewedToday,0);assert.deepEqual(before.batch,[]);
+ assert.equal(before.nextBatchAt,at(11.65).toISOString());
+ const exact=reinforcementSummary(cohort,failures,[],words,at(11.65),[review]);
+ assert.deepEqual(exact.batch,['a']);assert.equal(exact.nextBatchAt,null);
+});
+test('rotation prefers unreviewed words and then oldest actual review over repeated priority',()=>{
+ const cohort=[member('a'),member('b'),member('c'),member('d')],now=at(20);
+ const failures=retentionFailures(cohort,[hit('a',7,7,false),hit('a',14,14,false),hit('b',7,7,false),hit('c',7,7,false),hit('d',7,8,false)],now);
+ const words=cohort.map(w=>({...w,meaning:'释义'}));
+ const r=reinforcementSummary(cohort,failures,[],words,now,[{wordId:'a',at:at(18)},{wordId:'b',at:at(16)},{wordId:'d',at:at(21)}]);
+ assert.deepEqual(r.batch,['c','d','b','a']);
 });
