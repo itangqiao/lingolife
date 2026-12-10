@@ -10,8 +10,13 @@ type Queue={due:number;newCount:number;upcoming:number;missingExample:number;nex
 const mode=ref<'sense'|'collocation'>('sense');
 const direction=ref<'recall'|'recognition'>('recall'),recognitionResults=ref<RecognitionResult[]>([]);
 const recognition=computed(()=>mode.value==='collocation'&&direction.value==='recognition');
-const previewProgress=computed(()=>recognitionProgress(recognitionResults.value,session.value.length));
 const scope=ref(props.current??''),summary=ref<Queue|null>(null),session=ref<Item[]>([]),index=ref(0),ratings=ref<number[]>([]),started=ref(false),revealed=ref(false),busy=ref(false),error=ref('');
+type RecognitionSubmission={version:1;id:string;startedAt:string;finishedAt:string;items:{id:string;version:number;known:boolean}[]};
+type RecognitionSaved={id:string;startedAt:string;finishedAt:string;savedAt:string;items:{id:string;version:number;known:boolean;phrase:string;meaning:string;example:string}[]};
+const previewProgress=computed(()=>recognitionProgress(recognitionResults.value,session.value.length));
+const roundStart=ref<{id:string;startedAt:string}|null>(null),roundSubmission=ref<RecognitionSubmission|null>(null),roundSaved=ref<RecognitionSaved|null>(null);
+const recognitionHistory=ref<RecognitionSaved[]|null>(null);
+const unsavedRecognition=computed(()=>recognition.value&&started.value&&recognitionResults.value.length>0&&!roundSaved.value);
 const pending=ref<{id:string;version:number;rating:number;reviewVersion?:number;example?:string;exampleId?:string}|null>(null);
 const exampleQueueOpen=ref(false);
 const currentItem=computed(()=>session.value[index.value]);
@@ -38,6 +43,8 @@ function refresh(){void run(async()=>{summary.value=null;await load()})}
 function start(){void run(async()=>{
  await load();
  if(!summary.value?.items.length)return;
+ if(recognition.value&&(summary.value.items.some(item=>!Number.isInteger(item.version)||item.version!<0)||new Set(summary.value.items.map(item=>item.id)).size!==summary.value.items.length))throw Error('搭配队列版本无效，请重新读取');
+ roundStart.value=recognition.value?{id:crypto.randomUUID(),startedAt:new Date().toISOString()}:null;roundSubmission.value=null;roundSaved.value=null;
  session.value=summary.value.items;index.value=0;ratings.value=[];recognitionResults.value=[];pending.value=null;revealed.value=false;started.value=true;
 })}
 function recordRecognition(known:boolean){
@@ -45,7 +52,18 @@ function recordRecognition(known:boolean){
  const next=recognitionFeedback(recognitionResults.value,index.value,currentItem.value.id,known);
  if(!next)return;
  recognitionResults.value=next;index.value++;revealed.value=false;
+ if(index.value===session.value.length&&roundStart.value){
+  roundSubmission.value={version:1,...roundStart.value,finishedAt:new Date().toISOString(),items:session.value.map((item,i)=>({id:item.id,version:item.version!,known:next[i].known}))};
+  saveRecognition();
+ }
 }
+function saveRecognition(){void run(async()=>{
+ if(!roundSubmission.value||roundSaved.value)return;
+ const saved=await api<RecognitionSaved>('/practice/collocation-recognition',{method:'POST',body:JSON.stringify(roundSubmission.value)});
+ if(saved.id!==roundSubmission.value.id)throw Error('轮次保存结果无法确认');
+ roundSaved.value=saved;recognitionHistory.value=null;
+})}
+function loadRecognitionHistory(){void run(async()=>{recognitionHistory.value=await api<RecognitionSaved[]>('/practice/collocation-recognition')})}
 function submit(rating:number){if(recognition.value)return;void run(async()=>{
  const item=currentItem.value;
  if(!item||!revealed.value)return;
@@ -64,18 +82,19 @@ function submit(rating:number){if(recognition.value)return;void run(async()=>{
 function finish(){
  if(busy.value)return;
  if(pending.value&&!window.confirm('本次评分提交结果尚未确认，退出后请重新读取队列。仍要退出吗？'))return;
- if(currentItem.value&&!pending.value&&!window.confirm('结束本轮？已保存的复习记录将保留。'))return;
- started.value=false;session.value=[];recognitionResults.value=[];pending.value=null;refresh();
+ if(unsavedRecognition.value&&!window.confirm('本轮词块识别结果尚未确认保存，退出后本机结果将丢失。仍要退出吗？'))return;
+ if(!unsavedRecognition.value&&currentItem.value&&!pending.value&&!window.confirm('结束本轮？已保存的复习记录将保留。'))return;
+ started.value=false;session.value=[];recognitionResults.value=[];roundStart.value=null;roundSubmission.value=null;roundSaved.value=null;pending.value=null;refresh();
 }
 onMounted(refresh);
 const exampleQueue=ref<InstanceType<typeof SenseExampleQueue>|null>(null);
-function hasUnsavedWork(){return busy.value||!!pending.value||(started.value&&!!currentItem.value)||!!exampleQueue.value?.hasUnsavedWork()}
-function allowLeave(){return !busy.value&&(exampleQueue.value?.allowLeave()??true)&&(!(pending.value||started.value&&currentItem.value)||window.confirm('离开未完成的学习？已提交的复习评分将保留，速览结果仅在本轮内显示。'))}
+function hasUnsavedWork(){return busy.value||!!pending.value||unsavedRecognition.value||(started.value&&!!currentItem.value)||!!exampleQueue.value?.hasUnsavedWork()}
+function allowLeave(){return !busy.value&&(exampleQueue.value?.allowLeave()??true)&&(!(pending.value||unsavedRecognition.value||started.value&&currentItem.value)||window.confirm('离开未完成或尚未确认保存的学习？已确认保存的记录将保留。'))}
 defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
  <section class="personal-practice panel" aria-label="个人义项复习">
-  <div class="section-title"><div><h2>{{recognition?'词块速览':mode==='collocation'?'搭配复习 · FSRS':'义项复习 · FSRS'}}</h2><p class="sub">{{recognition?'先看英文表达，回忆含义后揭晓释义，快速筛查陌生词块。速览自评仅本轮显示，FSRS 和星级保持原样。':mode==='collocation'?'根据中文含义主动回忆完整词块；自评后独立安排下次复习。':'按不同语境回忆同一义项；优先近期未练习的例句，保留同一 FSRS 卡片。'}}</p></div></div>
+  <div class="section-title"><div><h2>{{recognition?'词块速览':mode==='collocation'?'搭配复习 · FSRS':'义项复习 · FSRS'}}</h2><p class="sub">{{recognition?'先看英文表达，回忆含义后揭晓释义，快速筛查陌生词块。完成整轮后保存独立识别记录，FSRS 和星级保持原样。':mode==='collocation'?'根据中文含义主动回忆完整词块；自评后独立安排下次复习。':'按不同语境回忆同一义项；优先近期未练习的例句，保留同一 FSRS 卡片。'}}</p></div></div>
   <template v-if="!started">
    <label class="scope">复习对象 <select v-model="mode" :disabled="busy||exampleQueueOpen" @change="refresh"><option value="sense">个人义项</option><option value="collocation">搭配与固定短语</option></select></label>
    <label v-if="mode==='collocation'" class="scope">学习方式 <select v-model="direction" :disabled="busy"><option value="recognition">词块速览 · 英→中</option><option value="recall">主动回忆 · 中→英（FSRS）</option></select></label>
@@ -90,6 +109,10 @@ defineExpose({allowLeave,hasUnsavedWork});
    <p v-if="summary?.nextDueAt" class="sub">下一次计划复习：{{new Date(summary.nextDueAt).toLocaleString()}}</p>
    <SenseExampleQueue ref="exampleQueue" v-if="mode==='sense'&&summary&&(summary.missingExample>0||exampleQueueOpen)" :key="scope+':'+(props.senseId||'')" :bank-id="scope" :sense-id="props.senseId" @saved="run(load)" @open-change="exampleQueueOpen=$event" />
    <p v-if="summary&&!summary.items.length" class="sub">{{mode==='collocation'?'当前暂无到期或新搭配。可在义项搭配库新增词块，或等待复习到期。':'当前范围暂无可练习的义项。可在目标词库的词汇编辑面板添加义项及例句，或等待已安排的复习到期。'}}</p>
+   <div v-if="recognition" class="recognition-history"><button type="button" class="quiet" :disabled="busy" @click="loadRecognitionHistory">读取最近词块速览记录</button>
+    <p v-if="recognitionHistory&&!recognitionHistory.length" class="sub">暂无已保存轮次。</p>
+    <template v-if="recognitionHistory?.length"><p class="sub">最近10轮（全部词库范围），按服务器保存时间排列。</p><details v-for="row in recognitionHistory" :key="row.id"><summary>{{new Date(row.savedAt).toLocaleString()}} · {{row.items.filter(i=>i.known).length}} / {{row.items.length}} 能理解</summary><p v-for="item in row.items" :key="item.id"><strong lang="en">{{item.phrase}}</strong> · {{item.meaning}} · {{item.known?'能理解':'待巩固'}}</p></details></template>
+   </div>
    <div class="row"><button type="button" :disabled="busy||exampleQueueOpen||!summary?.items.length" @click="start">{{recognition?'开始词块速览':mode==='collocation'?'开始搭配复习':'开始一轮义项复习'}}</button><button type="button" class="quiet" :disabled="busy||exampleQueueOpen" @click="refresh">刷新队列</button></div>
   </template>
   <template v-else>
@@ -106,7 +129,8 @@ defineExpose({allowLeave,hasUnsavedWork});
    <template v-else-if="recognition">
     <h3>本轮词块速览完成</h3>
     <div class="sense-counts"><div><strong>{{previewProgress.known}}</strong><span>能理解</span></div><div><strong>{{previewProgress.unfamiliar}}</strong><span>待巩固</span></div></div>
-    <p class="sub">以下为本轮自评结果。保留原有复习计划，主动回忆模式仍可练习这些搭配。</p>
+    <p v-if="roundSaved" role="status">本轮识别记录已保存至服务器。</p><p v-else class="sub">本轮记录尚未确认保存。完成提交前请保留页面。</p><button v-if="!roundSaved&&roundSubmission" type="button" :disabled="busy" @click="saveRecognition">保存 / 重试本轮记录</button>
+    <p class="sub">自评记录与主动回忆计划独立；未完成的轮次不进入历史。</p>
     <details v-if="previewProgress.unfamiliar"><summary>待巩固词块（{{previewProgress.unfamiliar}}）</summary><p v-for="item in session.filter(row=>recognitionResults.some(result=>result.id===row.id&&!result.known))" :key="item.id"><strong lang="en">{{item.text}}</strong> · {{item.meaning}}</p></details>
    </template>
    <template v-else>

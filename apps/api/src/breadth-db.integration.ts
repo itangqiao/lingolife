@@ -13,6 +13,7 @@ import { recordBreadthDecision, readBreadthStatus } from './breadth-learning';
 import { readFrequencyQueue } from './frequency-queue';
 import { captureVocabularySnapshot, readVocabularyMilestones, tokenize } from './vocabulary-milestones';
 import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expansion';
+import {readRecognitionRounds,saveRecognitionRound} from './collocation-recognition';
 import { readBreadthGaps } from './breadth-gaps';
 import { readBreadthPool } from './breadth-pool';
 import { readVocabularyTransfer } from './vocabulary-transfer-report';
@@ -435,7 +436,20 @@ async function verify(){
   assert.equal((await db.word.findUniqueOrThrow({where:{id:original.id}})).mastery,'ACTIVE');
   assert.equal((await db.wordSense.findUniqueOrThrow({where:{id:s1.id}})).reviewVersion,s1.reviewVersion);
   assert.equal((await db.wordSenseCollocation.findUniqueOrThrow({where:{id:chunk.id}})).reviewVersion,chunk.reviewVersion);
+  // Recognition snapshots are independent from both breadth mastery and FSRS.
+  const recognitionBefore=await db.wordSenseCollocation.findUniqueOrThrow({where:{id:chunk.id}});
+  const recognition={version:1,id:randomUUID(),startedAt:'2026-12-11T01:00:00.000Z',finishedAt:'2026-12-11T01:01:00.000Z',items:[{id:chunk.id,version:recognitionBefore.version,known:false}]};
+  const recognized=await Promise.all([saveRecognitionRound(db,recognition),saveRecognitionRound(db,recognition)]);
+  assert.deepEqual(recognized[0],recognized[1]);
+  assert.equal(await db.collocationRecognitionRound.count({where:{id:recognition.id}}),1);
+  assert.deepEqual(recognized[0].items,[{...recognition.items[0],phrase:recognitionBefore.phrase,meaning:recognitionBefore.meaning,example:recognitionBefore.sourceText??'',senseFingerprint:recognitionBefore.senseFingerprint,collocationFingerprint:recognitionBefore.fingerprint}]);
+  assert.deepEqual(await db.wordSenseCollocation.findUniqueOrThrow({where:{id:chunk.id}}),recognitionBefore);
+  assert.deepEqual((await readRecognitionRounds(db))[0],recognized[0]);
+  await assert.rejects(()=>saveRecognitionRound(db,{...recognition,items:[{...recognition.items[0],known:true}]}),/轮次标识/);
+  await assert.rejects(()=>saveRecognitionRound(db,{...recognition,id:randomUUID(),items:[{...recognition.items[0],version:recognitionBefore.version+1}]}),/已变化/);
   await db.wordSense.update({where:{id:s1.id},data:{archivedAt:new Date()}});
+  assert.deepEqual(await saveRecognitionRound(db,recognition),recognized[0]);
+  await assert.rejects(()=>saveRecognitionRound(db,{...recognition,id:randomUUID()}),/已变化/);
   await assert.rejects(()=>confirmExpansion(db,'collocation',chunk.id,c));
   const snapshotTime=new Date('2026-12-09T02:00:00Z');
   await captureVocabularySnapshot(db,snapshotTime);
