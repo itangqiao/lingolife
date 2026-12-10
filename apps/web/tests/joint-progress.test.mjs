@@ -18,3 +18,10 @@ test('missing timing stays unknown and unrelated observations cannot complete pl
  const r=summarizeJointProgress(plan,data,[],[]);assert.equal(r.totalMilliseconds,null);assert.equal(r.reviewed,0);assert.deepEqual(r.remaining,plan.ids);
  assert.throws(()=>summarizeJointProgress(plan,{...data,since:asOf},[],[]));
 });
+
+test('server timing takes precedence and remains visible without local samples',()=>{
+ const data={since,asOf,closed:false,truncated:false,reviews:[{id:'r1',wordId:'a',createdAt:at,correct:true,activeMillis:12000}],breadth:[{id:'s1',wordId:'n',createdAt:at,action:'known',before:'NEW',after:'PASSIVE',activeMillis:18000}]};
+ const r=summarizeJointProgress(plan,data,[{id:'r1',wordId:'a',milliseconds:30000}],[]);
+ assert.equal(r.totalMilliseconds,30000);assert.equal(r.reviewTime.timed,1);assert.equal(r.sprintTime.timed,1);
+ assert.equal(summarizeJointProgress(plan,data,[],[]).totalMilliseconds,30000);
+});

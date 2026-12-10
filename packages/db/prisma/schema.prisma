@@ -120,6 +120,7 @@ model ReviewSchedule {
 
 model PracticeAttempt {
   id String @id
+  activeMillis Int?
   wordId String
   kind String
   correct Boolean
@@ -1040,6 +1041,7 @@ model ExpansionBreadthDecision {
 
 model WordBreadthDecision {
   id String @id
+  activeMillis Int?
   wordId String
   action String
   before Mastery

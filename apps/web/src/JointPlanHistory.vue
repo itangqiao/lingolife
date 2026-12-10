@@ -41,7 +41,7 @@ async function loadOlder(){
   <label>查看计划 <select :value="selected" @change="load"><option value="">选择历史计划</option><option v-for="h in entries" :key="h.plan.since" :value="h.plan.since">{{new Date(h.plan.since).toLocaleString('zh-CN')}} · {{h.plan.total}} 分钟</option></select></label>
   <p v-if="loading" aria-busy="true" class="history-skeleton" aria-label="正在核对历史记录"></p>
   <p v-if="error" class="sub" role="alert">{{error}}</p>
-  <template v-if="result"><p class="sub">速览处理 {{result.sprintWords}} 词 · 认识确认 {{result.promoted}} 词 · 目标复习 {{result.reviewed}} 词 · 首次成功 {{result.correct}} 词。<template v-if="truncated">速览仅核查前2000条操作。</template></p></template>
+  <template v-if="result"><p class="sub">速览处理 {{result.sprintWords}} 词 · 认识确认 {{result.promoted}} 词 · 目标复习 {{result.reviewed}} 词 · 首次成功 {{result.correct}} 词。<template v-if="truncated">速览仅核查前2000条操作。</template></p><p class="sub">服务器有效计时 {{result.totalMilliseconds===null?'—':(result.totalMilliseconds/60000).toFixed(1)+' 分'}} · 已计时 {{result.reviewTime.timed+result.sprintTime.timed}} / {{result.reviewTime.records+result.sprintTime.records}} 条；缺失时长保留未知。</p></template>
   <div v-if="server&&history.length>=30&&hasMore"><button type="button" :disabled="olderLoading" @click="loadOlder">载入更早的计划</button><p v-if="olderLoading" class="history-skeleton" aria-busy="true" aria-label="加载较早档案"></p><p v-if="olderError" role="alert" class="sub">{{olderError}}</p></div>
   <p class="sub">{{server?'服务器长期归档，默认载入最近30份，可按需翻阅较早计划。此前已丢失的旧快照无法恢复。':'本机保留最近30份替换计划。'}}观察截止于替换时间或原学习日结束（较早者），数据按需查询；不汇总为专属会话收益。</p>
  </details>

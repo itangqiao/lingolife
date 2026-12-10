@@ -2,6 +2,7 @@
 import {ref,onBeforeUnmount,computed,onMounted} from 'vue';
 import {JOINT_PLAN_KEY,decodeJointSnapshot,summarizeJointProgress,type JointSnapshot,type JointProgress} from './joint-progress';
 import {readTiming} from './breadth-timing';
+import {syncLocalActiveTiming} from './sync-active-timing';
 import {resumeJointReview,sameSnapshotRaw} from './joint-resume';
 import {decodeJointPlanStore,type JointPlanStore,type ArchivedJointPlan} from './joint-history';
 import JointPlanHistory from './JointPlanHistory.vue';
@@ -32,6 +33,13 @@ const joint=computed(()=>props.minutes!==undefined&&data.value?.jointReview&&dat
 const snapshot=ref<JointSnapshot|null>(null),progress=ref<JointProgress|null>(null),progressBusy=ref(false),progressError=ref('');
 const observed=ref<ReturnType<typeof summarizeJointProgress>|null>(null);
 let progressEpoch=0,resumeEpoch=0,planEpoch=0,snapshotRaw:string|null=null;
+const timingSyncBusy=ref(false),timingSyncMessage=ref('');
+async function syncTiming(){
+ if(timingSyncBusy.value||props.blocked||planBusy.value||progressBusy.value||resuming.value)return;
+ timingSyncBusy.value=true;timingSyncMessage.value='';
+ try{const r=await syncLocalActiveTiming(localStorage);timingSyncMessage.value='新增 '+r.saved+' 条，已存在 '+r.existing+' 条，未匹配 '+r.unmatched+' 条，冲突保留服务器 '+r.conflicting+' 条。';await syncPlan()}
+ catch{timingSyncMessage.value='部分计时可能已同步，本机样本保留，可安全重试。'}finally{timingSyncBusy.value=false}
+}
 const snapshotReadable=ref(false),resuming=ref(false),history=ref<ArchivedJointPlan[]>([]);
 const serverRevision=ref<number|null>(null),planBusy=ref(false),legacy=ref<JointPlanStore|null>(null),legacyError=ref('');
 let legacyRaw:string|null=null;
@@ -179,14 +187,16 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
      <p class="sub">服务器计划 {{new Date(snapshot.since).toLocaleString('zh-CN')}} · {{snapshot.total}} 分钟；速览建议 {{snapshot.sprintTarget}} 词 / {{snapshot.sprintMinutes}} 分钟，定向复习 {{snapshot.ids.length}} 词。</p>
      <template v-if="observed&&progress">
       <p class="sub">计划开始后：速览处理 {{observed.sprintWords}} 词<template v-if="progress.truncated">（仅前2000条操作）</template> · 实际认识确认 {{observed.promoted}} 词；目标复习 {{observed.reviewed}} / {{snapshot.ids.length}}（首次成功 {{observed.correct}}，补强 {{observed.reinforced}}）。</p>
-      <p class="sub">本机有效计时：速览 {{observed.sprintTime.milliseconds===null?'—':(observed.sprintTime.milliseconds/60000).toFixed(1)+' 分'}}（{{observed.sprintTime.timed}}/{{observed.sprintTime.records}} 条）；目标首次复习 {{observed.reviewTime.milliseconds===null?'—':(observed.reviewTime.milliseconds/60000).toFixed(1)+' 分'}}（{{observed.reviewTime.timed}}/{{observed.reviewTime.records}} 条）；合计 {{observed.totalMilliseconds===null?'—':(observed.totalMilliseconds/60000).toFixed(1)+' 分'}}。</p>
+      <p class="sub">有效计时（服务器优先、本机补充）：速览 {{observed.sprintTime.milliseconds===null?'—':(observed.sprintTime.milliseconds/60000).toFixed(1)+' 分'}}（{{observed.sprintTime.timed}}/{{observed.sprintTime.records}} 条）；目标首次复习 {{observed.reviewTime.milliseconds===null?'—':(observed.reviewTime.milliseconds/60000).toFixed(1)+' 分'}}（{{observed.reviewTime.timed}}/{{observed.reviewTime.records}} 条）；合计 {{observed.totalMilliseconds===null?'—':(observed.totalMilliseconds/60000).toFixed(1)+' 分'}}。</p>
       <p v-if="progress.closed" class="sub">该计划已到北京时间学习日结束，观察截止于当日。</p>
       <div v-else class="row"><button v-if="snapshot.sprintMinutes&&observed.sprintWords<snapshot.sprintTarget" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming||!snapshotReadable" @click="resumeSprint">核验并继续速览 →</button><button v-if="observed.remaining.length" type="button" :disabled="blocked||loading||planBusy||progressBusy||resuming||!snapshotReadable" @click="resumeSaved">核验并继续剩余 {{observed.remaining.length}} 词</button><span v-else class="sub">目标复习已处理完成。</span></div>
      </template>
      <button class="quiet" type="button" :disabled="planBusy||progressBusy||resuming" @click="syncPlan">刷新执行记录</button>
-     <p class="sub">服务器保留当前计划及长期档案，默认载入最近30份；保存时检查版本，续学前重新核对服务器计划、原目标顺序、当前资格与配额。本机有效计时仍保存在原浏览器。观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
+     <p class="sub">服务器保留当前计划及长期档案，默认载入最近30份；保存时检查版本，续学前重新核对服务器计划、原目标顺序、当前资格与配额。新计时尝试同步至服务器，可手动重试本机最近31天样本。观察期截至北京时间当日结束。期间其他入口的同目标复习和全部速览操作也计入；计时仅汇总有匹配样本的作答，缺失保留未知。</p>
     </template>
     <p v-else class="sub">读取服务器计划后保存建议，开始记录实际学习表现。</p>
+    <div class="row"><button class="quiet" type="button" :disabled="blocked||planBusy||progressBusy||resuming||timingSyncBusy" @click="syncTiming">{{timingSyncBusy?'同步中…':'同步本机学习计时'}}</button></div>
+    <p v-if="timingSyncMessage" class="sub" role="status">{{timingSyncMessage}}</p>
     <JointPlanHistory :history="history" server/>
     <LearningTrend/>
    </section>

@@ -1,6 +1,6 @@
 export const JOINT_PLAN_KEY='lingolife.joint.plan.v1';
 export type JointSnapshot={version:1;since:string;total:number;sprintMinutes:number;sprintTarget:number;ids:string[];reinforcement:number;secondsPerWord:number};
-export type ProgressEvent={id:string;wordId:string;createdAt:string};
+export type ProgressEvent={id:string;wordId:string;createdAt:string;activeMillis?:number|null};
 export type JointProgress={since:string;asOf:string;closed:boolean;reviews:(ProgressEvent&{correct:boolean})[];breadth:(ProgressEvent&{action:string;before:string;after:string})[];truncated:boolean};
 type Sample={id:string;wordId:string;milliseconds:number};
 const validTime=(s:unknown):s is string=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s;
@@ -19,7 +19,7 @@ export function summarizeJointProgress(plan:JointSnapshot,data:JointProgress,rev
  const breadth=[...new Map(data.breadth.filter(e=>within(e)&&['known','later'].includes(e.action)).map(e=>[e.id,e])).values()];
  const timing=(events:readonly ProgressEvent[],samples:readonly Sample[])=>{
   const byId=new Map(samples.filter(s=>Number.isSafeInteger(s.milliseconds)&&s.milliseconds>=1000&&s.milliseconds<=3600000).map(s=>[s.id,s]));
-  let ms=0,timed=0;for(const e of events){const s=byId.get(e.id);if(s?.wordId===e.wordId){ms+=s.milliseconds;timed++}}
+  let ms=0,timed=0;for(const e of events){const s=byId.get(e.id);const duration=e.activeMillis??(s?.wordId===e.wordId?s.milliseconds:null);if(typeof duration==='number'&&Number.isSafeInteger(duration)&&duration>=1000&&duration<=3600000){ms+=duration;timed++}}
   return {milliseconds:timed?ms:null,timed,records:events.length};
  };
  const completed=plan.ids.filter(id=>reviews.has(id)),remaining=plan.ids.filter(id=>!reviews.has(id));

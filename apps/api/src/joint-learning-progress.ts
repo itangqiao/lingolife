@@ -15,8 +15,8 @@ export async function readJointLearningProgress(db:PrismaClient,since:unknown,ra
  return db.$transaction(async tx=>{
   const createdAt={gt:start,lte:cutoff,lt:end};
   const [reviews,breadth]=await Promise.all([
-   ids.length?tx.practiceAttempt.findMany({where:{wordId:{in:ids},kind:'review',createdAt},orderBy:[{createdAt:'asc'},{id:'asc'}],distinct:['wordId'],select:{id:true,wordId:true,correct:true,createdAt:true}}):[],
-   tx.wordBreadthDecision.findMany({where:{createdAt,action:{in:['known','later']}},orderBy:[{createdAt:'asc'},{id:'asc'}],take:2001,select:{id:true,wordId:true,action:true,before:true,after:true,createdAt:true}})
+   ids.length?tx.practiceAttempt.findMany({where:{wordId:{in:ids},kind:'review',createdAt},orderBy:[{createdAt:'asc'},{id:'asc'}],distinct:['wordId'],select:{id:true,wordId:true,correct:true,createdAt:true,activeMillis:true}}):[],
+   tx.wordBreadthDecision.findMany({where:{createdAt,action:{in:['known','later']}},orderBy:[{createdAt:'asc'},{id:'asc'}],take:2001,select:{id:true,wordId:true,action:true,before:true,after:true,createdAt:true,activeMillis:true}})
   ]);
   return {since,asOf:cutoff.toISOString(),closed:now>=boundary,reviews,breadth:breadth.slice(0,2000),truncated:breadth.length>2000};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});

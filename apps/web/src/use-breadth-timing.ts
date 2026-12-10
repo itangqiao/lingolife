@@ -1,5 +1,6 @@
 import {computed,onMounted,onBeforeUnmount,ref,watch,type Ref} from 'vue';
 import {IDLE_MS,TIMING_PREFIX,newClock,tickClock,takeClock,timingSample,readTiming,type TimingSample} from './breadth-timing';
+import {syncActiveTiming} from './sync-active-timing';
 export function useActiveStudyClock(eligible:Readonly<Ref<boolean>>,region:Readonly<Ref<HTMLElement|null>>){
  const clock=ref(newClock(performance.now())),mounted=ref(false);
  const foreground=()=>mounted.value&&eligible.value&&document.visibilityState==='visible'&&document.hasFocus();
@@ -35,6 +36,7 @@ export function useBreadthTiming(eligible:Readonly<Ref<boolean>>,region:Readonly
   const sample=timingSample(value);if(!sample)return;
   try{const key=TIMING_PREFIX+sample.id;if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(sample));storageError.value=''}
   catch{storageError.value='计时样本无法保存；已提交的词汇学习记录仍然有效。'}
+  void syncActiveTiming([{...sample,kind:'breadth'}]).catch(()=>{storageError.value='服务器计时同步失败，可在学习计划中重试本机样本。'})
  }
  return {...clock,storageError,save};
 }

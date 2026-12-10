@@ -3,7 +3,8 @@ import WordFamilyPanel from './WordFamilyPanel.vue';
 import GrammarPathPanel from './GrammarPathPanel.vue';
 import { computed, onMounted, ref } from 'vue';
 import {useActiveStudyClock} from './use-breadth-timing';
-import {readReviewTiming,saveReviewTiming} from './review-timing';
+import {readReviewTiming,saveReviewTiming,reviewTimingSample} from './review-timing';
+import {syncActiveTiming} from './sync-active-timing';
 import {useRoute} from 'vue-router';
 import {parseTargetedReview,targetedReviewWords} from './targeted-review';
 import { useWordSpeech } from './use-word-speech';
@@ -68,7 +69,7 @@ async function submit(ok:boolean){if(!current.value||!mode.value||busy.value||fe
  busy.value=true;error.value='';stop();try{
   await api('/practice/attempts',{method:'POST',body:JSON.stringify({id:questionId.value,wordId:current.value.id,kind:mode.value==='listen-choice'?'listen':mode.value,correct:ok})});
   feedback.value=ok;if(ok)correctCount.value++;
-  if(sample){try{saveReviewTiming(localStorage,sample);timingWarning.value=''}catch{timingWarning.value='本机复习计时未保存，答题记录已保存。'}}
+  if(sample){try{saveReviewTiming(localStorage,sample);timingWarning.value=''}catch{timingWarning.value='本机复习计时未保存，答题记录已保存。'}if(reviewTimingSample(sample))void syncActiveTiming([{...sample,kind:'review'}]).catch(()=>{timingWarning.value='服务器计时同步失败，可在学习计划中重试本机样本。'})}
   try{await refresh()}catch(e){error.value='答案已保存，统计刷新失败：'+(e as Error).message}
 }catch(e){error.value='保存失败，请重试：'+(e as Error).message}finally{busy.value=false}}
 function selectListeningOption(option:string){if(current.value)void submit(normalizeListeningAnswer(option)===normalizeListeningAnswer(current.value.text))}

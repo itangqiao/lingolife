@@ -25,6 +25,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
+import {syncActiveSamples} from './vocabulary-active-timing';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -96,8 +97,14 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
    const after=await readGlobalReadingReinforcement(db,new Date(eight.getTime()+2));
    assert.equal(after.reviewBudget.goal,global.reviewBudget.goal);assert.deepEqual(after.reviewBudget.policy,global.reviewBudget.policy);assert.equal(after.reviewBudget.processed,global.reviewBudget.processed+1);
    assert.equal(after.reviewBudget.left,Math.max(0,after.reviewBudget.goal-after.reviewBudget.processed));
+   const timedSample={kind:'review',id:budgetIds[0],wordId:tracked.id,milliseconds:12000};
+   assert.deepEqual(await syncActiveSamples(db,[timedSample]),{saved:1,existing:0,unmatched:0,conflicting:0});
+   assert.deepEqual(await syncActiveSamples(db,[timedSample]),{saved:0,existing:1,unmatched:0,conflicting:0});
+   assert.equal((await syncActiveSamples(db,[{...timedSample,milliseconds:24000}])).conflicting,1);
+   assert.equal((await syncActiveSamples(db,[{...timedSample,id:budgetIds[2],wordId:knownWordId}])).unmatched,1);
+   await assert.rejects(()=>syncActiveSamples(db,[{...timedSample,milliseconds:0}]),/无效计时样本/);
    const jointProgress=await readJointLearningProgress(db,new Date(eight.getTime()-1).toISOString(),JSON.stringify([tracked.id,knownWordId]),new Date(eight.getTime()+2));
-   assert.equal(jointProgress.reviews.length,1);assert.equal(jointProgress.reviews[0].id,budgetIds[0]);assert.equal(jointProgress.reviews[0].correct,false);
+   assert.equal(jointProgress.reviews.length,1);assert.equal(jointProgress.reviews[0].id,budgetIds[0]);assert.equal(jointProgress.reviews[0].correct,false);assert.equal(jointProgress.reviews[0].activeMillis,12000);
    const archivedProgress=await readJointLearningProgress(db,new Date(eight.getTime()-2).toISOString(),JSON.stringify([tracked.id]),new Date(eight.getTime()+2),new Date(eight.getTime()-1).toISOString());
    assert.equal(archivedProgress.closed,true);assert.equal(archivedProgress.reviews.length,0);assert.equal(archivedProgress.asOf,new Date(eight.getTime()-1).toISOString());
    await assert.rejects(()=>readJointLearningProgress(db,eight.toISOString(),JSON.stringify([tracked.id]),new Date(eight.getTime()+2),eight.toISOString()),/无效计划截止时间/);
