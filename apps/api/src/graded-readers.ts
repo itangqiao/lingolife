@@ -81,6 +81,7 @@ export function verifyChapterPlan(text:string,plan:ReturnType<typeof planChapter
   if(terms.length&&terms.filter(t=>matchVocabulary(text,t.text)).length<Math.ceil(terms.length*.7))throw new BadGatewayException(label+'实际出现不足 70%，本章未保存');
  }
 }
+export function canMarkReaderComplete(position:number,length:number){return Number.isInteger(position)&&Number.isInteger(length)&&position>=0&&length>0&&position<length&&position+4000>=length}
 const continuing=new Set<string>();
 
 @Controller('graded-readers')
@@ -92,6 +93,17 @@ export class GradedReadersController{
   const total=input.chapters??1;
   const context=total>1?{key:randomUUID(),index:1,total,bookTitle:'',bookZh:'',history:[]}:undefined;
   return this.generateChapter(input,context);
+ }
+ @Post(':id/complete') async completeReader(@Param('id') id:string,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
+  if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new ForbiddenException('不允许此来源');
+  if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+  const doc=await this.db.readingDocument.findUnique({where:{id},select:{id:true,text:true,position:true,generation:true,completedAt:true}});
+  if(!doc)throw new NotFoundException('读物不存在');
+  if(!doc.generation)throw new BadRequestException('仅分级读物支持此完成记录');
+  if(doc.completedAt)return {completedAt:doc.completedAt};
+  if(!canMarkReaderComplete(doc.position,doc.text.length))throw new BadRequestException('请阅读至末段后再确认完成');
+  await this.db.readingDocument.updateMany({where:{id,completedAt:null},data:{completedAt:new Date()}});
+  return this.db.readingDocument.findUniqueOrThrow({where:{id},select:{completedAt:true}});
  }
  @Post(':id/continue') async continueReader(@Param('id') id:string,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
   if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new ForbiddenException('不允许此来源访问模型服务');

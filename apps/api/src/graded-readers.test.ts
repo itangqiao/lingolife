@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateReader, planChapter, verifyChapterPlan } from './graded-readers';
+import { validateReader, planChapter, verifyChapterPlan, canMarkReaderComplete } from './graded-readers';
 
 const candidates=[{id:'1',text:'train',meaning:'火车',part:'n.',mastery:'NEW',levels:['A1']},{id:'2',text:'station',meaning:'车站',part:'n.',mastery:'NEW',levels:['A1']},{id:'3',text:'ticket',meaning:'票',part:'n.',mastery:'NEW',levels:['A1']}];
 const paragraphs=Array.from({length:3},()=>('The train is at the station. I have a ticket. I walk slowly and look at the sky. ').repeat(4));
@@ -35,4 +35,12 @@ test('serial generation requires synopsis, standalone remains compatible',()=>{
  const payload={title:'A Trip',zh:'旅行',paragraphs};
  assert.throws(()=>validateReader(JSON.stringify(payload),'A1',candidates,true));
  assert.equal(validateReader(JSON.stringify({...payload,synopsis:'Mia arrives at the station.'}),'A1',candidates,true).synopsis,'Mia arrives at the station.');
+});
+
+test('completion only becomes available on last page',()=>{
+ assert.equal(canMarkReaderComplete(0,4001),false);
+ assert.equal(canMarkReaderComplete(4000,4001),true);
+ assert.equal(canMarkReaderComplete(0,4000),true);
+ assert.equal(canMarkReaderComplete(4001,4001),false);
+ assert.equal(canMarkReaderComplete(0,0),false);
 });

@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {poolCandidates,type PoolWord} from './breadth-pool-rules';
+const now=new Date('2026-12-09T02:00:00Z');
+const word=(id:string,extra:Partial<PoolWord>={}):PoolWord=>({id,text:id,mastery:'NEW',meaning:'义',dueAt:null,rank:null,lookups:0,pendingSenses:0,pendingCollocations:0,...extra});
+test('pool deduplicated inputs prioritize due, then reading and rank; known and incomplete stay separate',()=>{
+ const rows=poolCandidates([word('rank',{rank:1}),word('read',{lookups:5}),word('due',{dueAt:now}),word('cool',{rank:2,dueAt:new Date(now.getTime()+1)}),word('missing',{lookups:2,meaning:' '}),word('handled',{rank:3}),word('depth',{mastery:'ACTIVE',pendingCollocations:1}),word('known',{mastery:'PASSIVE',lookups:3}),word('unrelated')],new Set(['handled']),now);
+ assert.deepEqual(rows.map(r=>[r.id,r.state]),[['due','due'],['read','ready'],['rank','ready'],['depth','depth'],['missing','missing'],['cool','cooling'],['handled','handled'],['known','known']]);
+});

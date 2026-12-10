@@ -18,7 +18,7 @@ const contextKey=computed(()=>routeViewKey(route.name,route.fullPath));
 
 const removeGuard=router.beforeEach((to,from)=>{
   if(to.path===from.path&&JSON.stringify(to.query)===JSON.stringify(from.query))return true;
-  if(from.name==='story'||from.name==='cms'||from.name==='breadth'||from.name==='words')return activePanel.value?.allowLeave?.()??true;
+  if(from.name==='story'||from.name==='cms'||from.name==='breadth'||from.name==='words'||from.name==='chat')return activePanel.value?.allowLeave?.()??true;
   return true;
 });
 onUnmounted(removeGuard);

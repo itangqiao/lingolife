@@ -1,0 +1,24 @@
+import {BadRequestException} from '@nestjs/common';
+import {Prisma,PrismaClient} from '@prisma/client';
+import {dayWindow} from './breadth-learning';
+import {dailyBudget} from './breadth-plan';
+import {poolCandidates} from './breadth-pool-rules';
+export async function readBreadthPool(db:PrismaClient,input:{filter?:unknown;page?:unknown}={},now=new Date()){
+ const filter=input.filter??'all',page=Number(input.page??1);
+ if(typeof filter!=='string'||!['all','reading','ready','depth','missing','cooling'].includes(filter)||!Number.isSafeInteger(page)||page<1||page>1000)throw new BadRequestException('无效词汇池筛选');
+ const {start}=dayWindow(now);
+ return db.$transaction(async tx=>{
+  const [words,snapshot,encounters,history]=await Promise.all([
+   tx.word.findMany({select:{id:true,text:true,normalized:true,meaning:true,part:true,mastery:true,breadthState:{select:{dueAt:true}},personalSenses:{where:{archivedAt:null},select:{mastery:true,meaning:true,fingerprint:true,collocations:{where:{archivedAt:null,mastery:'NEW'},select:{meaning:true,senseFingerprint:true}}}}}}),
+   tx.vocabularyFrequencySnapshot.findFirst({where:{unit:'lemma',sourceKey:'lingevo-oanc-written'},orderBy:[{importedAt:'desc'},{id:'asc'}],select:{id:true,entries:{where:{rank:{lte:10000}},select:{lexemeKey:true,rank:true}}}}),
+   tx.vocabularyEncounter.groupBy({by:['wordId'],where:{kind:{in:['reading_lookup','story_lookup']},createdAt:{gte:new Date(now.getTime()-30*86400000),lte:now}},_count:{_all:true}}),
+   tx.wordBreadthDecision.findMany({where:{createdAt:{gte:new Date(start.getTime()-7*86400000),lte:now}},select:{wordId:true,action:true,before:true,after:true,createdAt:true}})
+  ]);
+  const rank=new Map((snapshot?.entries??[]).map(e=>[e.lexemeKey,e.rank])),lookups=new Map(encounters.map(e=>[e.wordId,e._count._all]));
+  const budget=dailyBudget(history,now);
+  const rows=poolCandidates(words.map(w=>({id:w.id,text:w.text,mastery:w.mastery,meaning:w.meaning,part:w.part,dueAt:w.breadthState?.dueAt??null,rank:rank.get(w.normalized)??null,lookups:lookups.get(w.id)??0,pendingSenses:w.personalSenses.filter(s=>s.mastery==='NEW'&&s.meaning.trim()).length,pendingCollocations:w.personalSenses.reduce((n,s)=>n+s.collocations.filter(c=>c.senseFingerprint===s.fingerprint&&c.meaning.trim()).length,0)})),budget.handled,now);
+  const ready=rows.filter(w=>w.state==='ready'||w.state==='due');
+  const selected=rows.filter(w=>filter==='all'||filter==='reading'&&w.lookups>0||filter==='ready'&&(w.state==='ready'||w.state==='due')||filter==='depth'&&(w.pendingSenses+w.pendingCollocations>0)||filter==='missing'&&w.state==='missing'||filter==='cooling'&&w.state==='cooling');
+  return {asOf:now,snapshotId:snapshot?.id??null,budget:budget.budget,processed:budget.handled.size,left:budget.left,summary:{total:rows.length,reading:rows.filter(w=>w.lookups>0).length,ready:ready.length,due:rows.filter(w=>w.state==='due').length,depth:rows.filter(w=>w.pendingSenses+w.pendingCollocations>0).length,missing:rows.filter(w=>w.state==='missing').length,cooling:rows.filter(w=>w.state==='cooling').length},total:selected.length,items:selected.slice((page-1)*30,page*30),recommendedIds:ready.slice(0,Math.min(100,budget.left)).map(w=>w.id)};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:30000});
+}
