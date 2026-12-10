@@ -25,7 +25,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
-import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation} from './strategy-observation';
+import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation,readStrategyRepeatEvidence,readDailyStrategyObservations,saveStrategyExecution} from './strategy-observation';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
 import { readDailyBreadthSchedule } from './breadth-schedule';
@@ -581,16 +581,49 @@ async function verify(){
    assert.deepEqual(frozen.snapshot,{version:1,...expected.observation});assert.equal(frozen.frozenAt?.toISOString(),end.toISOString());
    const repeated=await freezeStrategyObservation(db,a.id,new Date('2028-01-01T00:00:00Z'));
    assert.deepEqual(repeated,frozen);
-   assert.deepEqual((await readStrategyObservations(db)).items.find(x=>x.id===a.id),frozen);
+   const archivedRow=(await readStrategyObservations(db)).items.find(x=>x.id===a.id);assert.deepEqual(archivedRow,{...frozen,executionDays:[]});
    const prefix=strategyInput.label;
    for(let i=0;i<31;i++){const item=await saveStrategyObservation(db,{...strategyInput,label:prefix+' extra '+i},strategyNow);strategyIds.push(item.id)}
-   const filtered=await readStrategyObservations(db,'all',prefix);assert.equal(filtered.matched,33);assert.equal(filtered.items.length,30);assert.ok(filtered.nextCursor);
+   const filtered=await readStrategyObservations(db,'all',prefix,null,strategyNow);assert.equal(filtered.today,'2026-12-10');assert.equal(filtered.matched,33);assert.equal(filtered.items.length,30);assert.ok(filtered.nextCursor);
    const second=await readStrategyObservations(db,'all',prefix,filtered.nextCursor);assert.equal(second.items.length,3);assert.equal(second.nextCursor,null);
    assert.equal(new Set([...filtered.items,...second.items].map(x=>x.id)).size,33);
    assert.ok(filtered.overlapCounts[filtered.items[0].id]>=32);
    const onlyFrozen=await readStrategyObservations(db,'frozen',prefix);assert.equal(onlyFrozen.matched,1);assert.equal(onlyFrozen.items[0].id,a.id);assert.ok(onlyFrozen.overlapCounts[a.id]>=32);
    const onlyPending=await readStrategyObservations(db,'pending',prefix);assert.equal(onlyPending.matched,32);assert.ok(onlyPending.items.every(x=>!x.frozenAt));
    await assert.rejects(()=>readStrategyObservations(db,'all',prefix,'missingcursor'),/分页位置失效/);
+   const evidence=await readStrategyRepeatEvidence(db,a.id,strategyNow);
+   assert.equal(evidence.total,1);assert.equal(evidence.items[0].id,a.id);assert.ok(evidence.overlapCounts[a.id]>=32);
+   assert.ok(evidence.earliest>='2026-12-25');assert.equal(evidence.today,'2026-12-10');
+   await assert.rejects(()=>readStrategyRepeatEvidence(db,'missing-observation',strategyNow),/策略档案不存在/);
+   const reportAt=new Date('2026-12-11T04:00:00Z'),execution={date:'2026-12-11',status:'partial'};
+   await assert.rejects(()=>saveStrategyExecution(db,b.id,{...execution,date:'2026-12-10'},strategyNow),/只能记录/);
+   const feedback=await saveStrategyExecution(db,b.id,execution,reportAt);
+   const executionEvidence=await readStrategyRepeatEvidence(db,b.id,reportAt);assert.deepEqual(executionEvidence.items[0].executionDays,[feedback]);
+   assert.deepEqual(await saveStrategyExecution(db,b.id,execution,reportAt),feedback);
+   await assert.rejects(()=>saveStrategyExecution(db,b.id,{...execution,status:'done'},reportAt),/已记录/);
+   await assert.rejects(()=>saveStrategyExecution(db,a.id,execution,reportAt),/只能记录/);
+   assert.deepEqual((await readStrategyObservations(db,'all',strategyInput.label+' second')).items[0].executionDays,[feedback]);
+   const daily=await readDailyStrategyObservations(db,new Date('2026-12-17T15:59:59Z'));
+   assert.ok(daily.active>=32);assert.equal(daily.today,'2026-12-17');assert.ok(daily.items.every(x=>x.date<='2026-12-17'&&x.observedDays<=6));
+   assert.ok(daily.items.length<=3);
+   const nextDaily=await readDailyStrategyObservations(db,new Date('2026-12-17T16:00:00Z'));
+   await assert.rejects(()=>saveStrategyExecution(db,b.id,{date:'2026-12-18',status:'done'},new Date('2026-12-17T16:00:00Z')),/只能记录/);
+   assert.ok(nextDaily.ready>=32);assert.equal(nextDaily.today,'2026-12-18');assert.ok(nextDaily.items.every(x=>x.date>='2026-12-11'));
+   const concurrentDate='2026-12-12',concurrentAt=new Date('2026-12-12T04:00:00Z');
+   const race=await Promise.allSettled([
+    saveStrategyExecution(db,b.id,{date:concurrentDate,status:'done'},concurrentAt),
+    saveStrategyExecution(db,b.id,{date:concurrentDate,status:'skipped'},concurrentAt)
+   ]);
+   assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+   const winner=race.find(r=>r.status==='fulfilled'),loser=race.find(r=>r.status==='rejected');
+   if(!winner||!loser)throw Error('Expected one committed feedback and one conflict');
+   assert.match(String(loser.reason),/已记录/);
+   assert.deepEqual(await saveStrategyExecution(db,b.id,{date:concurrentDate,status:winner.value.status},concurrentAt),winner.value);
+   const freezes=await Promise.all([freezeStrategyObservation(db,b.id,end),freezeStrategyObservation(db,b.id,new Date(end.getTime()+1000))]);
+   assert.deepEqual(freezes[0],freezes[1]);
+   assert.deepEqual(freezes[0].executionDays,[feedback,winner.value]);
+   assert.deepEqual((await readStrategyRepeatEvidence(db,b.id,end)).items[0],freezes[0]);
+   assert.equal((await readStrategyObservations(db,'all',prefix,null,end)).today,'2026-12-18');
   }finally{await db.strategyObservation.deleteMany({where:{id:{in:strategyIds}}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.

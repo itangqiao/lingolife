@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
@@ -27,7 +28,7 @@ onMounted(()=>void refresh());
 <section class="panel sense-diagnostics" aria-label="个人义项学习诊断">
  <div class="section-title"><div><h2>义项学习诊断</h2><p class="sub">从实际作答、复习日程及自评证据安排下一步。</p></div><button class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
  <label class="scope">统计范围 <select v-model="scope" :disabled="busy" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
- <p v-if="busy" class="sub" aria-live="polite">正在读取数据库记录…</p><p v-if="error" role="alert">{{error}}</p>
+ <LoadingSkeleton v-if="busy&&!report" layout="dashboard" label="正在读取数据库记录" /><p v-if="error" role="alert">{{error}}</p>
  <template v-if="report">
   <h3>资料覆盖</h3>
   <div class="sense-grid"><div><strong>{{report.senses}}</strong><span>有效义项</span></div><div><strong>{{coverage===null?'—':coverage+'%'}}</strong><span>词条义项覆盖率</span></div><div><strong>{{report.wordsWithoutSenses}}</strong><span>词条待建义项</span></div><div><strong>{{report.review.missingExample}}</strong><span>义项待补例句</span></div></div>

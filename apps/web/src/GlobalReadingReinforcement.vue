@@ -7,6 +7,7 @@ import {resumeJointReview,sameSnapshotRaw} from './joint-resume';
 import {decodeJointPlanStore,type JointPlanStore,type ArchivedJointPlan} from './joint-history';
 import JointPlanHistory from './JointPlanHistory.vue';
 import LearningTrend from './LearningTrend.vue';
+import StrategyDailyReminder from './StrategyDailyReminder.vue';
 import {planJointLearning,type JointReview,type JointAllocationOptions} from './joint-learning';
 import {readReviewTiming,reviewPace,selectReviewPace,type ReviewPace} from './review-timing';
 import {REVIEW_GOAL_KEY,reviewGoals,decodeReviewGoal,effectiveReviewBudget,type ReviewGoal} from './review-goal';
@@ -183,6 +184,7 @@ onBeforeUnmount(()=>{document.removeEventListener('visibilitychange',refreshVisi
   <div v-if="sprintTargets" class="reinforcement-switch" role="group" aria-label="补强学习视图"><button v-for="item in views" :key="item.id" type="button" :aria-pressed="view===item.id" @click="selectView(item.id)">{{item.label}}</button></div>
   <div v-show="!sprintTargets||view==='today'" class="reinforcement-today">
   <template v-if="data&&!loading">
+   <StrategyDailyReminder v-if="sprintTargets&&view==='today'" @review="selectView('analysis')"/>
    <div v-if="sprintTargets&&snapshot" class="row saved-plan-entry"><span class="sub">已保存 {{snapshot.total}} 分钟联合计划</span><button type="button" class="quiet" @click="selectView('plans')">查看执行记录 →</button></div>
    <div v-if="budget&&data.reviewBudget" class="row"><label>每日建议复习量 <select :value="String(reviewGoal)" :disabled="blocked||loading||planBusy||progressBusy||resuming" @change="changeGoal"><option value="auto">自动（{{data.reviewBudget.goal}}词）</option><option v-for="goal in reviewGoals" :key="goal" :value="String(goal)">{{goal}}词/天</option></select></label></div>
    <p v-if="goalError" class="sub" role="alert">{{goalError}}</p>

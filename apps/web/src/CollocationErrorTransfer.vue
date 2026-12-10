@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed,ref } from 'vue';
 const props=defineProps<{bankId?:string;senseId?:string}>();
 type Item={id:string;prompt:string;options:string[];level:string;sourceCount:number;seen:boolean};
@@ -52,7 +53,7 @@ function stop(){if(!busy.value&&(!item.value||window.confirm('结束本轮？已
    <template v-if="reportOpen">
     <p class="sub">统计当前范围内来源搭配关联的已答迁移题。前一次答对、下一次换题后答错，计为一次跨题复发；同题反复作答不计入该指标。该指标仅反映本模块客观题。</p>
     <button type="button" class="quiet" :disabled="reportBusy" @click="loadReport">刷新统计</button>
-    <p v-if="reportError" role="alert">{{reportError}}</p><p v-if="reportBusy" class="sub">正在读取…</p>
+    <p v-if="reportError" role="alert">{{reportError}}</p><LoadingSkeleton v-if="reportBusy&&!report" layout="lines" label="正在读取错误迁移统计" />
     <template v-if="report">
      <p>已练 {{report.summary.rules}} 个知识点 · {{report.summary.attempts}} 次作答 · {{report.summary.latestMissed}} 个最近答错</p>
      <p>跨题复发 {{report.summary.crossContextMisses}} / {{report.summary.crossContextRetests}} 次可比较复测</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, ref } from 'vue';
 const props=defineProps<{wordId:string;wordText:string}>();
 type Partner={partner:string;count:number;logDice:number;rank:number};
@@ -39,7 +40,7 @@ async function toggle(){
  <div class="row"><h3>语料搭配参考</h3><button type="button" class="quiet" :aria-expanded="open" @click="toggle">{{open?'收起':'扩展 '+wordText+' 的搭配'}}</button></div>
  <template v-if="open">
   <p class="sub">来自 OANC 自动语料统计；词元关联提示并非完整原句。共现次数和 logDice 强度提供独立证据。个人收藏与掌握度保持不变。</p>
-  <p v-if="busy" role="status">读取中…</p><p v-if="error" role="alert">{{error}}（收起后重试）</p>
+  <LoadingSkeleton v-if="busy&&!data" layout="list" :rows="3" label="读取搭配参考" /><LoadingSkeleton v-else-if="busy" layout="lines" :rows="1" label="正在读取个人义项或保存搭配"/><p v-if="error" role="alert">{{error}}（收起后重试）</p>
   <template v-if="data">
    <p v-if="!data.snapshot" class="sub">尚未导入 OANC 搭配数据。</p>
    <p v-else-if="!data.groups.length" class="sub">当前快照暂无这个词头的搭配记录。</p>
@@ -54,7 +55,7 @@ async function toggle(){
     </article>
     <form v-if="selected" class="corpus-save" @submit.prevent="save">
      <strong>确认实际搭配与中文释义</strong><p class="sub">请核对冠词、词形及实际用法。语料关系仅提供参考。</p>
-     <p v-if="!senses.length" class="sub">请先在目标词库编辑词条并创建具体个人义项。</p>
+     <p v-if="!busy&&!senses.length" class="sub">请先在目标词库编辑词条并创建具体个人义项。</p>
      <label>所属义项 <select v-model="draft.senseId" required><option value="">请选择</option><option v-for="s in senses" :key="s.id" :value="s.id">{{s.part}} {{s.meaning}}</option></select></label>
      <label>实际搭配 <input v-model="draft.phrase" required maxlength="200"></label><label>中文释义 <textarea v-model="draft.meaning" required maxlength="1000" rows="2"></textarea></label>
      <div class="row"><button :disabled="busy||!draft.senseId||!draft.phrase.trim()||!draft.meaning.trim()">确认收藏</button><button type="button" class="quiet" :disabled="busy" @click="selected=null">取消</button></div>

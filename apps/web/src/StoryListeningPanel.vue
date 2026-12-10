@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { StoryLevel } from './story-dashboard';
 import TrainingModuleHeader from './TrainingModuleHeader.vue';
@@ -74,7 +75,7 @@ defineExpose({allowLeave,hasUnsavedWork});
   <div v-for="(q,i) in lesson.questions" :key="i" class="listen-question training-question-card"><h3 lang="en">{{i+1}}. {{q.question}}</h3><button v-for="(option,j) in q.options" :key="j" class="quiet option training-choice" :class="{selected:answers[i]===j,correct:result&&result.questions[i].correct===j}" :disabled="busy||pending||!!result" :aria-pressed="answers[i]===j" @click="answers[i]=j" lang="en">{{option}}</button><template v-if="result"><p>{{result.questions[i].selected===result.questions[i].correct?'答对':'待复习'}} · {{result.questions[i].explanation}}</p><p class="evidence" lang="en">{{result.questions[i].evidence}}</p></template></div>
   <button v-if="!result" :disabled="!ready||busy" @click="submit">{{busy?'保存中…':pending?'重试同一答案':'提交并查看解析'}}</button>
   <template v-else><h3>本次答对 {{result.correct}} / {{result.total}} 题</h3><p class="note">已保存真实答案与正确结果，可结合原文复听。此结果仅衡量本材料的理解。</p><button class="quiet" @click="showTranscript=!showTranscript">{{showTranscript?'隐藏原文':'查看原文'}}</button><div v-if="showTranscript" class="transcript training-content-card"><article v-for="(t,i) in result.turns" :key="i"><small>{{t.speaker}}</small><p lang="en">{{t.text}}</p><button class="quiet" :disabled="playing" @click="play([t])">单句复听</button></article></div><div class="listen-actions"><button @click="open(lesson.id)" :disabled="busy">重新练习</button><button class="quiet" @click="back">返回目录</button></div></template>
- </template><p v-else class="note">正在读取听力材料…</p>
+ </template><LoadingSkeleton v-else-if="busy" layout="list" label="正在读取听力材料" />
 </section>
 </template>
 <style scoped>

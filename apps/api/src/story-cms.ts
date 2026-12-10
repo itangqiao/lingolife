@@ -4,6 +4,7 @@ import {reserveBudget,studioBudgetStatus} from './studio-image-budget';
 import {reviewStudioImage,visionStatus} from './studio-image-vision';
 import {generateStudioImage,studioImageStatus,generatedImageMetadata} from './studio-image-generation';
 import {safeIllustrationPath} from './studio-reading-illustrations';
+import {readingVisualPreflight,readVisualReviews,saveVisualReviews} from './studio-visual-review';
 import {readSeriesCanonAudit} from './studio-series-canon';
 import {readStudioRoadmap} from './studio-roadmap';
 import {readNextPlan} from './studio-next-plan';
@@ -281,6 +282,7 @@ export class StoryCmsController{
   const {candidate}=this.readingInput(raw,false);
   return auditStudioReading(this.db,candidate);
  }
+ @Post('reading/visual-preflight') async visualPreflight(@Body() raw:unknown){const {assetId,candidate,level}=this.readingInput(raw);return readingVisualPreflight(this.db,assetId,level,candidate)}
  @Get('reading/image-budget') async imageBudget(){return studioBudgetStatus()}
  @Get('reading/image-vision/status') imageVisionStatus(){return visionStatus()}
  @Post('reading/image-vision') async reviewReadingImage(@Body() raw:unknown){return reviewStudioImage(raw,undefined,undefined,undefined,()=>reserveBudget('vision'))}
@@ -329,6 +331,9 @@ export class StoryCmsController{
  @Get('reading/next-plan') async nextPlan(@Query('bankId') bankId:string,@Query('level') level:string,@Query('provider') provider:string,@Query('cap') cap:string,@Query('requested') requested:string){return readNextPlan(this.db,bankId,level,provider,cap,requested)}
  @Get('reading/production-efficiency') async productionEfficiency(){return readProductionEfficiency(this.db)}
  @Get('batch-plans') async batchPlans(){return listBatchPlans(this.db)}
+ @Get('batch-plans/:id/visual-reviews') async visualReviews(@Param('id') id:string){return readVisualReviews(this.db,id)}
+ @Post('batch-plans/:id/visual-reviews/preview') async previewVisualReviews(@Param('id') id:string,@Body() raw:unknown){return readVisualReviews(this.db,id,(raw as {snapshots?:unknown}|null)?.snapshots)}
+ @Post('batch-plans/:id/visual-reviews') async saveVisualReview(@Param('id') id:string,@Body() raw:unknown){return saveVisualReviews(this.db,id,raw)}
  @Get('batch-plans/:id/series-audit') async seriesAudit(@Param('id') id:string){return readSeriesCanonAudit(this.db,id)}
  @Get('batch-plans/:id') async batchPlan(@Param('id') id:string){return getBatchPlan(this.db,id)}
  @Post('batch-plans') async createPlan(@Body() raw:unknown){return createBatchPlan(this.db,raw)}

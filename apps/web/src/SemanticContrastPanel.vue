@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onUnmounted,ref} from 'vue';
 import RegisterRewritePanel from './RegisterRewritePanel.vue';
 type Member={word:string;part:string;meaning:string;usage:string;collocation:string;example:string;translation:string;personal:{mastery:string;part:string;meaning:string}|null};
@@ -53,7 +54,7 @@ onMounted(()=>void load());onUnmounted(()=>active=false);
  <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="sub" role="status">{{notice}}</p>
  <template v-if="mode==='study'">
   <div class="row contrast-controls"><label>训练类别 <select :value="kind" :disabled="busy||loading" @change="chooseKind(($event.target as HTMLSelectElement).value as 'all'|Kind)"><option value="all">全部课程</option><option v-for="(label,key) in kindLabels" :key="key" :value="key">{{label}}</option></select></label><button type="button" :disabled="busy||loading||!filtered.length" @click="start('all')">当前类别混合练习</button><button type="button" class="quiet" :disabled="busy||loading" @click="rewriteOpen=true">情景表达改写</button><button type="button" class="quiet" :disabled="busy||loading" @click="load">刷新</button></div>
-  <p v-if="loading" class="sub">正在读取辨析课程…</p>
+  <LoadingSkeleton v-if="loading&&!groups.length" layout="list" label="正在读取辨析课程" /><LoadingSkeleton v-else-if="loading" layout="lines" :rows="1" label="正在刷新辨析课程，保留上次结果"/>
   <div class="contrast-layout">
    <nav class="contrast-groups" aria-label="辨析组"><button v-for="group in filtered" :key="group.id" type="button" class="quiet" :disabled="busy||loading" :aria-pressed="selected===group.id" @click="selected=group.id"><strong>{{group.title}}</strong><small>{{group.members.map(m=>m.word).join(' / ')}}</small><small>{{kindLabels[group.kind]}} · 历史 {{group.correct}} / {{group.total}} 正确</small></button></nav>
    <div v-if="current" class="contrast-content"><div class="row contrast-controls"><h3>{{current.title}}</h3><button type="button" :disabled="busy||loading" @click="start(current.id)">练习本组（{{current.questionCount}} 题）</button></div><p>{{current.summary}}</p><section v-if="current.dimension" class="dimension" :aria-label="current.dimension.label"><h4>{{current.dimension.label}}</h4><div class="dimension-items" :class="{'degree':current.kind==='intensity'}"><div v-for="([word,label],i) in current.dimension.items" :key="word" class="dimension-item"><span v-if="current.kind==='intensity'" class="sub">{{i+1}} / {{current.dimension.items.length}}</span><strong lang="en">{{word}}</strong><small>{{label}}</small></div></div><p class="sub">{{current.dimension.note}}</p></section>
