@@ -71,9 +71,9 @@ export async function studioRelations(db:PrismaClient,q:unknown){
    if(!object(r.payload)||!Array.isArray(r.payload.scenes))continue;
    for(const [i,scene] of r.payload.scenes.entries()){
     if(!object(scene))continue;
-    if(typeof scene.art==='string')media.push(rel(r.id+':'+i+':art','media',scene.art,r.title+' · V'+r.version+' · 第 '+(i+1)+' 幕 · 内置插画',active.has(r.id)&&(!word||linked)?'reference':'historical',{type:'story',id:r.chapterId,extra:r.id}));
-    if(isValidStorySceneMedia(scene.media))media.push(rel(r.id+':'+i+':media','media',scene.media.src,r.title+' · V'+r.version+' · 第 '+(i+1)+' 幕 · '+scene.media.type,active.has(r.id)&&(!word||linked)?'reference':'historical',{type:'story',id:r.chapterId,extra:r.id}));
-    if(isValidStorySceneMedia(scene.media)&&scene.media.poster)media.push(rel(r.id+':'+i+':poster','media',scene.media.poster,r.title+' · V'+r.version+' · 第 '+(i+1)+' 幕 · 封面',active.has(r.id)&&(!word||linked)?'reference':'historical',{type:'story',id:r.chapterId,extra:r.id}));
+    if(typeof scene.art==='string')media.push(rel(r.id+':'+i+':art','media',scene.art,r.title+' · V'+r.version+' · 第 '+(i+1)+' 幕 · 内置插画',word&&!linked?'surface':active.has(r.id)?'reference':'historical',{type:'story',id:r.chapterId,extra:r.id}));
+    if(isValidStorySceneMedia(scene.media))media.push(rel(r.id+':'+i+':media','media',scene.media.src,r.title+' · V'+r.version+' · 第 '+(i+1)+' 幕 · '+scene.media.type,word&&!linked?'surface':active.has(r.id)?'reference':'historical',{type:'story',id:r.chapterId,extra:r.id}));
+    if(isValidStorySceneMedia(scene.media)&&scene.media.poster)media.push(rel(r.id+':'+i+':poster','media',scene.media.poster,r.title+' · V'+r.version+' · 第 '+(i+1)+' 幕 · 封面',word&&!linked?'surface':active.has(r.id)?'reference':'historical',{type:'story',id:r.chapterId,extra:r.id}));
    }
   }
   add('media',media.length,'已列出故事版本所引用的场景素材；章节级间接关联，不代表素材中出现该词',media);
