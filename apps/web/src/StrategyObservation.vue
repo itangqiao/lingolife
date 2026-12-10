@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,onMounted,onBeforeUnmount} from 'vue';
 import {STRATEGY_OBSERVATION_KEY,decodeObservation,compareObservation,type ObservationMarker,type ObservationDay} from './learning-strategy-observation';
-type Timing={events:number;timed:number;coverage:number|null;activeMinutes:number|null;successesPerHour:number|null};
-type WindowSummary={start:string;end:string;activeDays:number;promoted:number;reviewed:number;recallRate:number|null;timing:{breadth:Timing;review:Timing}};
-type FrozenSnapshot={version:1;baseline:WindowSummary;followup:WindowSummary};
+import {assessStrategy,overlappingMarkers,type FrozenSnapshot} from './strategy-benefit';
 type Entry=ObservationMarker&{id:string;createdAt:string;frozenAt?:string|null;snapshot?:FrozenSnapshot|null};
 type Archive={items:Entry[];total:number;limit:number};
 const props=defineProps<{rows:readonly ObservationDay[];asOf:string;stale:boolean}>();
@@ -14,6 +12,10 @@ const first=computed(()=>props.rows[7]?.date??today.value);
 const serverMarker=computed(()=>archive.value?.items.find(r=>r.id===selected.value));
 const marker=computed(()=>serverMarker.value??(selected.value==='local'?legacy.value:null));
 const frozen=computed(()=>serverMarker.value?.snapshot?.version===1&&serverMarker.value.frozenAt?serverMarker.value.snapshot:null);
+const overlaps=computed(()=>serverMarker.value?overlappingMarkers(serverMarker.value,archive.value?.items??[]):0);
+const benefit=computed(()=>frozen.value?assessStrategy(frozen.value,overlaps.value):null);
+const benefitLabels={overlap:'存在重叠实验，单独复测',tradeoff:'指标出现取舍',caution:'观察到部分指标下降',insufficient:'可比证据不足',retest:'值得再次验证',stable:'指标变化较小'};
+const directionLabels={up:'上升',down:'下降',stable:'变化较小',unknown:'样本不足或基线为零'};
 const canFreeze=computed(()=>!!serverMarker.value&&!serverMarker.value.frozenAt&&Date.parse(props.asOf)>=Date.parse(serverMarker.value.date+'T00:00:00Z')+8*86400000-8*3600000);
 const result=computed(()=>marker.value?compareObservation(props.rows,marker.value):null);
 const legacySaved=computed(()=>!!legacy.value&&!!archive.value?.items.some(r=>r.date===legacy.value?.date&&r.label===legacy.value?.label));
@@ -75,6 +77,12 @@ const fmt=(n:number|null)=>n===null?'—':n+'%';
    </tbody></table>
    <p v-if="frozen.baseline.activeDays<3||frozen.followup.activeDays<3||frozen.baseline.reviewed<20||frozen.followup.reviewed<20" class="sub">两侧各至少3个活跃日、20次首次复习后才具备初步参考价值。</p>
    <p class="sub">每小时结果仅基于已计时事件，至少5条且累计60秒；覆盖偏低时谨慎比较。后续补录及修改不会覆盖归档。</p>
+   <details v-if="benefit" class="benefit"><summary>策略收益观察 · {{benefitLabels[benefit.status]}}</summary>
+    <p v-for="m in benefit.metrics" :key="m.label" class="sub">{{m.label}}：{{m.delta===null?'—':(m.delta>0?'+':'')+m.delta+m.unit}} · {{directionLabels[m.direction]}}</p>
+    <p v-if="overlaps" class="sub">已加载档案中有 {{overlaps}} 个其他调整日期与本观察窗口重叠（间隔不超过14日），建议分开验证。</p>
+    <p v-if="archive&&archive.total>archive.items.length" class="sub">重叠核对仅覆盖已加载档案。</p>
+    <p class="sub">初始阈值：两侧各3个活跃日及20次速览处理，认识确认变化至少20%且5词次；各20次首次复习，回忆成功率变化至少5个百分点；两侧各10条计时、2分钟、70%覆盖且覆盖差不超过20个百分点，单位小时变化至少15%。零基线不计算相对变化。结果仅表示同期变化，保留人工选择与原配额。</p>
+   </details>
   </template>
   <template v-else-if="marker&&result">
    <p class="sub">已保存：{{marker.date}} · {{marker.label}}</p>

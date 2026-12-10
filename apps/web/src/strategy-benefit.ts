@@ -1,0 +1,33 @@
+type Timing={events:number;timed:number;coverage:number|null;activeMinutes:number|null;successesPerHour:number|null};
+export type WindowSummary={start:string;end:string;activeDays:number;processed:number;promoted:number;reviewed:number;recallRate:number|null;timing:{breadth:Timing;review:Timing}};
+export type FrozenSnapshot={version:1;baseline:WindowSummary;followup:WindowSummary};
+export type BenefitMetric={label:string;delta:number|null;unit:string;direction:'up'|'down'|'stable'|'unknown'};
+const finite=(n:number|null):n is number=>n!==null&&Number.isFinite(n);
+function metric(label:string,before:number|null,after:number|null,eligible:boolean,relative:boolean,threshold:number,minAbsolute=0):BenefitMetric{
+ const unit=relative?'%':'个百分点';
+ if(!eligible||!finite(before)||!finite(after)||(relative&&before<=0))return {label,delta:null,unit,direction:'unknown'};
+ const raw=relative?(after-before)/before*100:after-before;
+ const significant=Math.abs(raw)>=threshold&&Math.abs(after-before)>=minAbsolute;
+ return {label,delta:Math.round(raw*10)/10,unit,direction:significant?(raw>0?'up':'down'):'stable'};
+}
+function timedEnough(a:Timing,b:Timing){
+ return [a,b].every(t=>t.timed>=10&&finite(t.activeMinutes)&&t.activeMinutes>=2&&finite(t.coverage)&&t.coverage>=70)
+ &&Math.abs(a.coverage!-b.coverage!)<=20;
+}
+export function assessStrategy(snapshot:FrozenSnapshot,overlaps=0){
+ const {baseline:a,followup:b}=snapshot;
+ const activity=a.activeDays>=3&&b.activeDays>=3;
+ const metrics=[
+  metric('认识确认词次',a.promoted,b.promoted,activity&&a.processed>=20&&b.processed>=20,true,20,5),
+  metric('首次回忆成功率',a.recallRate,b.recallRate,a.reviewed>=20&&b.reviewed>=20,false,5),
+  metric('速览每小时认识确认',a.timing.breadth.successesPerHour,b.timing.breadth.successesPerHour,timedEnough(a.timing.breadth,b.timing.breadth),true,15),
+  metric('复习每小时自评成功',a.timing.review.successesPerHour,b.timing.review.successesPerHour,timedEnough(a.timing.review,b.timing.review),true,15)
+ ];
+ const up=metrics.some(m=>m.direction==='up'),down=metrics.some(m=>m.direction==='down'),unknown=metrics.some(m=>m.direction==='unknown');
+ const status=overlaps>0?'overlap':down?(up?'tradeoff':'caution'):unknown?'insufficient':up?'retest':'stable';
+ return {status,metrics} as const;
+}
+export function overlappingMarkers(selected:{id:string;date:string},items:readonly {id:string;date:string}[]){
+ const at=Date.parse(selected.date+'T00:00:00Z');
+ return items.filter(x=>x.id!==selected.id&&Math.abs(Date.parse(x.date+'T00:00:00Z')-at)<=14*86400000).length;
+}
