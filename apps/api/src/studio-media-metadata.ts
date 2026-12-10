@@ -1,0 +1,8 @@
+export function parseMediaMetadata(raw:unknown){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('素材元数据格式无效');
+ const v=raw as Record<string,unknown>;
+ if(typeof v.path!=='string'||v.path.length>300||typeof v.version!=='number'||!Number.isSafeInteger(v.version)||v.version<0||v.version>=2147483647||!Array.isArray(v.tags)||v.tags.length>12||typeof v.note!=='string'||v.note.length>500)throw Error('素材元数据字段无效');
+ const tags:string[]=[];
+ for(const t of v.tags){if(typeof t!=='string'||!t.trim()||t.trim().length>40||/[\u0000-\u001f\u007f]/u.test(t))throw Error('标签格式无效');const tag=t.trim();if(!tags.includes(tag))tags.push(tag)}
+ return {path:v.path,version:v.version,tags,note:v.note.trim()};
+}
