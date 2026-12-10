@@ -28,7 +28,7 @@ const duration=(s:number|null)=>s===null?'—':Math.floor(s/60)+'分'+s%60+'秒'
    <div class="review-metrics"><div><span>查词后确认认识</span><b>{{vocabulary.promoted}}</b></div><div><span>认识后回忆成功</span><b>{{vocabulary.recalled}}</b></div><div><span>回忆后表达含词</span><b>{{vocabulary.expressed}}</b></div></div>
    <p class="sub">仅在计划期内核验专项查词会话对应的个人词条，跨篇去重；认识确认须有速览 NEW→PASSIVE 记录，回忆为复习成功，表达为后续聊天、故事或人生场景输入含词。按严格先后顺序计数，无法据此确认阅读的独立因果效果或表达正确性。</p>
    <p v-if="!vocabulary.items.length" class="sub">当前范围暂无符合顺序的认识确认记录。</p>
-   <p v-for="w in vocabulary.items" :key="w.id" class="sub"><RouterLink :to="{name:'words',query:{q:w.text,profile:w.id}}">{{w.text}}</RouterLink> · 已确认认识<template v-if="w.recallAt"> · 回忆成功</template><template v-if="w.outputAt"> · 表达含词</template></p>
+   <p v-for="w in vocabulary.items" :key="w.id" class="sub"><RouterLink :to="{name:'words',query:{profile:w.id}}">{{w.text}}</RouterLink> · 已确认认识<template v-if="w.recallAt"> · 回忆成功</template><template v-if="w.outputAt"> · 表达含词</template></p>
    <p v-if="vocabulary.promoted>vocabulary.items.length" class="sub">仅展示前20个词条，汇总计数覆盖全部已核查关联词。</p>
   </template>
   <p v-else class="sub">旧归档未保存此类证据，无法回填当时的学习收益。</p>

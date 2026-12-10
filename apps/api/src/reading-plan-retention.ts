@@ -1,5 +1,6 @@
 import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
+import {dayWindow} from './breadth-learning';
 import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,type RetentionHit,type Retest} from './reading-plan-retention-rules';
 export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new Date()){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw new BadRequestException('无效阅读计划标识');
@@ -22,7 +23,7 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
   `):[];
   const failures=retentionFailures(cohort,hits,now);
   const due=failures.map(f=>({wordId:f.wordId,after:new Date(f.lastMiss.getTime()+retestGapMs)})).filter(f=>f.after<=now);
-  const [retests,words]=await Promise.all([
+  const [retests,words,today]=await Promise.all([
    due.length?tx.$queryRaw<Retest[]>(Prisma.sql`
     SELECT v."wordId",first."createdAt" AS at,first.correct
     FROM (VALUES ${Prisma.join(due.map(f=>Prisma.sql`(${f.wordId}::text,${f.after}::timestamp)`))}) AS v("wordId","afterAt")
@@ -39,8 +40,9 @@ export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new
      ORDER BY a."createdAt" ASC,a.id ASC LIMIT 1
     ) first ON true
    `):[],
-   failures.length?tx.word.findMany({where:{id:{in:failures.map(f=>f.wordId)}},select:{id:true,text:true,meaning:true}}):[]
+   failures.length?tx.word.findMany({where:{id:{in:failures.map(f=>f.wordId)}},select:{id:true,text:true,meaning:true}}):[],
+   failures.length?tx.$queryRaw<{wordId:string}[]>(Prisma.sql`SELECT DISTINCT "wordId" FROM "PracticeAttempt" WHERE "wordId" IN (${Prisma.join(failures.map(f=>f.wordId))}) AND kind='review' AND "createdAt">=${dayWindow(now).start}::timestamp AND "createdAt"<=${now}::timestamp`):[]
   ]);
-  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:reinforcementSummary(cohort,failures,retests,words,now)};
+  return {available:true as const,...summarizeRetention(cohort,hits,now),reinforcement:reinforcementSummary(cohort,failures,retests,words,now,today.map(x=>x.wordId))};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
 }

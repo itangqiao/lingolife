@@ -50,3 +50,13 @@ test('latest interval retest may reopen previously successful word',()=>{
  const r=reinforcementSummary(cohort,failures,[{wordId:'a',at:at(8),correct:true},{wordId:'a',at:at(10),correct:false},{wordId:'a',at:at(21),correct:true}],[{id:'a',text:'a',meaning:'一'}],at(20));
  assert.equal(r.items[0].status,'retested-miss');assert.equal(r.pending,1);
 });
+
+test('daily reinforcement skips words awaiting interval or already reviewed today, while retaining risk',()=>{
+ const cohort=Array.from({length:15},(_,i)=>member('w'+String(i).padStart(2,'0'))),now=at(15);
+ const failures=retentionFailures(cohort,cohort.map((w,i)=>hit(w.id,i===0?14:7,i===0?14.5:7,false)),now);
+ const words=cohort.map(w=>({...w,meaning:'释义'})),reviewed=cohort.slice(1,4).map(w=>w.id);
+ const r=reinforcementSummary(cohort,failures,[],words,now,reviewed);
+ assert.equal(r.pending,15);assert.equal(r.ready,15);assert.equal(r.waitingInterval,1);assert.equal(r.reviewedToday,3);assert.equal(r.eligible,11);assert.equal(r.batch.length,10);
+ assert.deepEqual(r.batch,cohort.slice(4,14).map(w=>w.id));
+ const next=reinforcementSummary(cohort,failures,[],words,at(16));assert.equal(next.eligible,15);assert.equal(next.batch[0],'w00');
+});
