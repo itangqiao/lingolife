@@ -1,10 +1,10 @@
 import type { PrismaClient } from '@prisma/client';
 import { cefrLevels } from './shared-lexicon';
-import type { PublishedLevel } from './story-content';
+type ProfileLevel=typeof cefrLevels[number];
 import { analyzeMorphology, morphologyKeys, type MorphToken } from './english-morphology';
 
 type Profile={lexemeKey:string;cefr:string;pos:string;sourceId:string};
-export function profileText(text:string,profiles:Profile[],level:PublishedLevel,tokens:MorphToken[]=analyzeMorphology(text)){
+export function profileText(text:string,profiles:Profile[],level:ProfileLevel,tokens:MorphToken[]=analyzeMorphology(text)){
  const byWord=new Map<string,Profile[]>();
  for(const p of profiles){if(!cefrLevels.some(l=>l===p.cefr))continue;const list=byWord.get(p.lexemeKey)||[];list.push(p);byWord.set(p.lexemeKey,list)}
  const threshold=cefrLevels.indexOf(level),counts={atOrBelow:0,above:0,ambiguous:0,unlisted:0};
@@ -27,8 +27,8 @@ export function profileText(text:string,profiles:Profile[],level:PublishedLevel,
  }
  return {total:tokens.length,...counts,matched:exact+inferred,exact,inferred,posHints,lemmaExamples:[...lemmas.values()].sort((a,b)=>b.count-a.count||a.text.localeCompare(b.text)).slice(0,20),top:[...flagged.values()].sort((a,b)=>Number(b.status==='above')-Number(a.status==='above')||Number(b.status==='ambiguous')-Number(a.status==='ambiguous')||b.count-a.count||a.text.localeCompare(b.text)).slice(0,24),method:'surface-and-pos-compatible-lemma' as const,notice:'精确词形优先；未匹配时用 Compromise 推断原形和词性，再与词表匹配。推断仍待核查，精确匹配保留全部等级，词性提示不等于语境义项消歧；未收录不等于超纲。'};
 }
-export async function auditVocabularyProfile(db:PrismaClient,text:string,level:PublishedLevel){
- const tokens=analyzeMorphology(text),keys=morphologyKeys(tokens);
+export async function auditVocabularyProfile(db:PrismaClient,text:string,level:ProfileLevel,tokens=analyzeMorphology(text)){
+ const keys=morphologyKeys(tokens);
  const [sources,profiles]=await Promise.all([
   db.vocabularyProfileSource.findMany({select:{id:true,title:true,version:true,sourceUrl:true,license:true,attribution:true},orderBy:{id:'asc'}}),
   db.lexemeProfile.findMany({where:{lexemeKey:{in:keys}},select:{lexemeKey:true,cefr:true,pos:true,sourceId:true}})

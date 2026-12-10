@@ -1,10 +1,11 @@
+import {auditStudioReading} from './studio-reading-quality';
 import {scanReadingDiscovery} from './studio-reading-discovery';
 import {readStudioTargetPool} from './studio-target-pool';
 import {listBatchPlans,getBatchPlan,createBatchPlan,runBatchTask,recoverBatchTask} from './studio-batch';
 import {lookupReviews,reviewHistory,saveReview} from './studio-review';
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { timingSafeEqual, createHash } from 'node:crypto';
-import { reviewStudioCandidate, readingCandidateIssues, readingWordCount } from './studio-reading-candidate';
+import { reviewStudioCandidate, readingCandidateIssues } from './studio-reading-candidate';
 import { exerciseRevisions, saveExerciseRevision, publishExerciseRevision } from './studio-exercise';
 import { parseSnapshotRequest, decodeStudioLibrary, assertSnapshotVersion } from './studio-library-snapshot';
 import { Prisma } from '@prisma/client';
@@ -122,7 +123,7 @@ export class StoryCmsController{
    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
   }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('数据库资料库版本已变化，请重新读取并合并');throw e}
  }
- private readingInput(raw:unknown){
+ private readingInput(raw:unknown,requirePublishable=true){
   if(!raw||typeof raw!=='object')throw new BadRequestException('阅读候选格式无效');
   const input=raw as {assetId?:unknown;raw?:unknown;level?:unknown;confirmed?:unknown};
   if(typeof input.assetId!=='string'||!input.assetId.trim()||input.assetId.length>100||typeof input.raw!=='string'||!['A1','A2','B1','B2','C1','C2'].includes(String(input.level)))throw new BadRequestException('阅读候选参数无效');
@@ -130,15 +131,13 @@ export class StoryCmsController{
   const result=reviewStudioCandidate(input.raw,'reading',level);
   if(!result.candidate)throw new BadRequestException(result.issues);
   const issues=readingCandidateIssues(result.candidate);
-  if(issues.length)throw new BadRequestException(issues);
+  if(requirePublishable&&issues.length)throw new BadRequestException(issues);
   return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
  }
  @Post('reading/discovery') async discoverReading(@Body() raw:unknown){return scanReadingDiscovery(this.db,raw)}
  @Post('reading/audit') async auditReading(@Body() raw:unknown){
-  const {candidate,level}=this.readingInput(raw);
-  const text=candidate.paragraphs!.join('\n\n');
-  const profile=level==='A2'||level==='B1'||level==='B2'?await auditVocabularyProfile(this.db,text,level):null;
-  return {words:readingWordCount(candidate),targets:candidate.vocabulary!.length,questions:candidate.questions.length,profile:profile?{available:profile.available,total:profile.total,atOrBelow:profile.atOrBelow,above:profile.above,ambiguous:profile.ambiguous,unlisted:profile.unlisted}:null,notice:'词表扫描仅为难度线索；语言自然度、目标等级及题目答案仍须人工确认。'};
+  const {candidate}=this.readingInput(raw,false);
+  return auditStudioReading(this.db,candidate);
  }
  @Post('reading/publish') async publishReading(@Body() raw:unknown){
   const {assetId,candidate,level,confirmed}=this.readingInput(raw);

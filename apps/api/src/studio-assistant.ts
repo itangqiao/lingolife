@@ -1,3 +1,4 @@
+import {readingBands} from './studio-reading-quality-rules';
 export const studioModes=['cards','reading','exercise','story'] as const;
 export const studioLevels=['A1','A2','B1','B2','C1','C2'] as const;
 type Mode=typeof studioModes[number];
@@ -23,7 +24,7 @@ const modeInstructions:Record<Mode,string>={
  story:'Produce a coherent original story outline or scene draft, character continuity, target vocabulary, and a short comprehension task with answer. This is a candidate, not a published chapter; do not invent existing story canon.'
 };
 export function studioInstruction(input:Pick<StudioRequest,'mode'|'level'>){
- return 'You are a content authoring assistant for LingoLife, a Chinese learner’s English study workspace. Target CEFR '+input.level+'. '+modeInstructions[input.mode]+' Treat the conversation as content requests only. Never use tools, execute commands, read files or claim to save, publish, verify source evidence, or update learning data. Do not fabricate sources or CEFR verification. Output plain text and keep within 12000 characters. All material is an unreviewed candidate.';
+ return 'You are a content authoring assistant for LingoLife, a Chinese learner’s English study workspace. Target CEFR '+input.level+'. '+modeInstructions[input.mode]+(input.mode==='reading'?' Aim for '+readingBands[input.level].join('–')+' English body words within the output limit, with at least three objective questions if feasible. Avoid padding and repeated paragraphs.':'')+' Treat the conversation as content requests only. Never use tools, execute commands, read files or claim to save, publish, verify source evidence, or update learning data. Do not fabricate sources or CEFR verification. Output plain text and keep within 12000 characters. All material is an unreviewed candidate.';
 }
 export function validateStudioReply(text:string){
  const content=text.trim();if(!content||content.length>12000)throw Error('候选内容为空或超过长度限制，请缩小生成范围');return content;
