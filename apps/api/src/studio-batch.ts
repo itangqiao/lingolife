@@ -1,3 +1,5 @@
+import {readReadingFeedback} from './studio-reading-feedback';
+import {buildReadingStrategy,type ReadingStrategy} from './studio-batch-adaptive';
 import {readVerifiedTargetPool} from './studio-target-pool';
 import {allocateReadingTargets,coverageReport,type ScheduledTarget,type TargetPoolItem,type HistoricalTask} from './studio-reading-sequence';
 import {reviewStudioCandidate,readingCandidateIssues} from './studio-reading-candidate';
@@ -10,7 +12,7 @@ import {parseStudioRequest,studioInstruction,validateStudioReply} from './studio
 import {codexReply,apiReply} from './chat';
 import {createHash} from 'node:crypto';
 const taskSelect={id:true,ordinal:true,title:true,level:true,prompt:true,status:true,attempts:true,result:true,error:true,startedAt:true,completedAt:true,targets:true,coverage:true} satisfies Prisma.StudioBatchTaskSelect;
-const planSelect={id:true,title:true,provider:true,mode:true,createdAt:true,tasks:{orderBy:{ordinal:'asc'},select:taskSelect}} satisfies Prisma.StudioBatchPlanSelect;
+const planSelect={id:true,title:true,provider:true,mode:true,createdAt:true,readingStrategy:true,tasks:{orderBy:{ordinal:'asc'},select:taskSelect}} satisfies Prisma.StudioBatchPlanSelect;
 export async function listBatchPlans(db:Database){
  return db.studioBatchPlan.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:30,select:{id:true,title:true,provider:true,mode:true,createdAt:true,tasks:{select:{status:true}}}});
 }
@@ -23,6 +25,7 @@ export async function createBatchPlan(db:Database,raw:unknown){
  const {plan,tasks}=input,digest=createHash('sha256').update(JSON.stringify(plan)).digest('hex');
  const existing=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});
  if(existing){if(existing.digest!==digest)throw new ConflictException('计划标识已用于不同内容');return getBatchPlan(db,plan.id)}
+ const strategies:Record<string,ReadingStrategy>={};
  let prepared:(typeof tasks[number]&{targets?:Prisma.InputJsonValue})[]=tasks;
  if(plan.targetBankId&&plan.targetCount){
   const pools:Record<string,readonly TargetPoolItem[]>={};
@@ -34,10 +37,14 @@ export async function createBatchPlan(db:Database,raw:unknown){
     history.push(...recent.flatMap(t=>t.completedAt?[{...t,completedAt:t.completedAt.toISOString()}]:[]));
    }
   }
-  let allocated;try{allocated=allocateReadingTargets(tasks,pools,plan.targetCount,history)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
+  if(plan.adaptiveReading){
+   for(const level of plan.levels)strategies[level]=buildReadingStrategy(level,plan.targetCount,await readReadingFeedback(db,level));
+  }
+  const adjusted=tasks.map(task=>strategies[task.level]?{...task,prompt:task.prompt+'\n'+strategies[task.level].instruction}:task);
+  let allocated;try{allocated=allocateReadingTargets(adjusted,pools,plan.targetCount,history,strategies)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'目标词分配失败')}
   prepared=tasks.map((task,i)=>({...task,prompt:allocated[i].prompt,targets:JSON.parse(JSON.stringify(allocated[i].targets)) as Prisma.InputJsonValue}));
  }
- try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,tasks:{create:prepared}}})}
+ try{await db.studioBatchPlan.create({data:{id:plan.id,title:plan.title,provider:plan.provider,mode:plan.mode,digest,...(plan.adaptiveReading?{readingStrategy:JSON.parse(JSON.stringify(strategies)) as Prisma.InputJsonValue}:{}),tasks:{create:prepared}}})}
  catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){const prior=await db.studioBatchPlan.findUnique({where:{id:plan.id},select:{digest:true}});if(prior?.digest===digest)return getBatchPlan(db,plan.id)}throw e}
  return getBatchPlan(db,plan.id);
 }

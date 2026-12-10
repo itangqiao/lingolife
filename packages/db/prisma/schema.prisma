@@ -1481,6 +1481,7 @@ model StudioBatchPlan {
  provider String
  mode String
  digest String
+ readingStrategy Json?
  createdAt DateTime @default(now())
  tasks StudioBatchTask[]
  @@index([createdAt])

@@ -1,4 +1,5 @@
 // Scheduling is editorial: a planned repeat is not evidence of learning or exposure.
+import type {AllocationPolicy} from './studio-batch-adaptive';
 export type TargetPoolItem={id:string;text:string;meaning:string;part:string;role:'new'|'review';level:string|null;score:number};
 export type ScheduledTarget={id:string;text:string;meaning:string;part:string;role:'new'|'review'|'repeat';previousOrdinal:number|null;previousTaskId?:string;previousTaskTitle?:string};
 export type TaskSlot={ordinal:number;level:string;prompt:string};
@@ -27,23 +28,28 @@ export function historyForLevel(history:readonly HistoricalTask[],level:string,p
  }
  return seen;
 }
-export function allocateReadingTargets(tasks:readonly TaskSlot[],pools:Readonly<Record<string,readonly TargetPoolItem[]>>,count:number,history:readonly HistoricalTask[]=[]):TargetAllocation[]{
+export function allocateReadingTargets(tasks:readonly TaskSlot[],pools:Readonly<Record<string,readonly TargetPoolItem[]>>,count:number,history:readonly HistoricalTask[]=[],policies:Readonly<Record<string,AllocationPolicy>>={}):TargetAllocation[]{
  if(!Number.isInteger(count)||count<4||count>10)throw Error('每篇目标词数量须为4–10');
  const byLevel=new Map<string,{index:number;seen:Map<string,SeenTarget>}>();
  const result:TargetAllocation[]=[];
  for(const task of tasks){
+  const policy=policies[task.level],limit=policy?.count??count;
+  if(!Number.isInteger(limit)||limit<4||limit>count||policy&&(!Number.isFinite(policy.reviewRatio)||policy.reviewRatio<0||policy.reviewRatio>1))throw Error('无效的分级目标词策略');
+  const quota=Math.max(1,Math.floor(limit*(policy?.reviewRatio??.3)));
   const pool=(pools[task.level]||[]).filter(w=>w.level!==null&&w.text.trim()&&w.text.length<=100&&w.meaning.trim()&&w.meaning.length<=180&&w.part.length<=50);
   const state=byLevel.get(task.level)||{index:0,seen:historyForLevel(history,task.level,pool)};
   byLevel.set(task.level,state);
   const selected:ScheduledTarget[]=[];
   const used=new Set<string>();
-  const add=(target:ScheduledTarget)=>{const k=key(target);if(selected.length>=count||used.has(k))return;used.add(k);selected.push(target)};
+  const add=(target:ScheduledTarget)=>{const k=key(target);if(selected.length>=limit||used.has(k))return;used.add(k);selected.push(target)};
   const repeat=[...state.seen.values()].sort((a,b)=>Number(state.index-b.index>=2)-Number(state.index-a.index>=2)||a.uses-b.uses||a.index-b.index||a.target.text.localeCompare(b.target.text));
   const repeatTarget=(old:SeenTarget):ScheduledTarget=>({id:old.target.id,text:old.target.text,meaning:old.target.meaning,part:old.target.part,role:'repeat',previousOrdinal:old.ordinal,...(old.taskId?{previousTaskId:old.taskId,previousTaskTitle:old.taskTitle}: {})});
-  for(const old of repeat){if(selected.length>=Math.max(1,Math.floor(count*.3)))break;add(repeatTarget(old))}
+  for(const old of repeat){if(selected.length>=quota)break;add(repeatTarget(old))}
   const unused=pool.filter(w=>!state.seen.has(key(w)));
-  // Reserve fresh vocabulary; recognized but not active terms are also useful.
-  for(const w of unused.filter(w=>w.role==='new')){if(selected.length>=Math.ceil(count*.7))break;add({...w,previousOrdinal:null})}
+  // Adaptive quota covers both prior planned repeats and currently eligible review words.
+  if(policy)for(const w of unused.filter(w=>w.role==='review')){if(selected.length>=quota)break;add({...w,previousOrdinal:null})}
+  // Preserve the original selection behavior for plans without a policy.
+  for(const w of unused.filter(w=>w.role==='new')){if(selected.length>=(policy?limit:Math.ceil(limit*.7)))break;add({...w,previousOrdinal:null})}
   for(const w of unused.filter(w=>w.role==='review'))add({...w,previousOrdinal:null});
   for(const w of unused)add({...w,previousOrdinal:null});
   // If a small pool is exhausted, repeat older terms rather than inventing new ones.

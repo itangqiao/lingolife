@@ -16,3 +16,12 @@ test('retries are bounded and only stale running tasks can be recovered',()=>{
  assert.equal(canRecoverTask('running',time,now+599999),false);assert.equal(canRecoverTask('running',time,now+600000),true);
  assert.equal(canRecoverTask('succeeded',time,now+600000),false);
 });
+
+test('adaptive reading is explicit, only with a reading target pool, and part of plan identity',()=>{
+ const base={...plan,targetBankId:'bank',targetCount:8,reuseHistory:true};
+ assert.equal(buildBatchPlan({...base,adaptiveReading:true}).plan.adaptiveReading,true);
+ assert.equal(buildBatchPlan(base).plan.adaptiveReading,undefined);
+ assert.throws(()=>buildBatchPlan({...plan,adaptiveReading:true}));
+ assert.throws(()=>buildBatchPlan({...base,mode:'cards',adaptiveReading:true}));
+ assert.throws(()=>buildBatchPlan({...base,adaptiveReading:'true'}));
+});
