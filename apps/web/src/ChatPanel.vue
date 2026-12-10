@@ -12,7 +12,8 @@ const sessions=ref<Session[]>([]),selected=ref<string|null>(null),provider=ref<P
 const loadingSession=ref(false),pendingText=ref(''),composer=ref<HTMLTextAreaElement|null>(null),messageList=ref<HTMLElement|null>(null);
 const canSend=computed(()=>canSendChat(draft.value,busy.value,loadingSession.value));
 function allowLeave(){return !busy.value&&!loadingSession.value&&(!needsChatLeaveConfirmation(draft.value,!!pendingRequest)||window.confirm('放弃当前未发送的内容或待重试请求？'))}
-defineExpose({allowLeave});
+function hasUnsavedWork(){return busy.value||loadingSession.value||needsChatLeaveConfirmation(draft.value,!!pendingRequest)}
+defineExpose({allowLeave,hasUnsavedWork});
 function beforeUnload(event:BeforeUnloadEvent){if(busy.value||loadingSession.value||needsChatLeaveConfirmation(draft.value,!!pendingRequest)){event.preventDefault();event.returnValue=''}}
 function onComposeKey(event:KeyboardEvent){if(shouldSendOnEnter(event)){event.preventDefault();void send()}}
 async function scrollBottom(){await nextTick();if(messageList.value)messageList.value.scrollTop=messageList.value.scrollHeight}

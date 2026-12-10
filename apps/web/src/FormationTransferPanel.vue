@@ -34,7 +34,10 @@ async function submit(blank=false){
  catch(e){if(active)error.value='提交失败，请重试同一答案：'+(e instanceof Error?e.message:'请求失败')}finally{if(active)busy.value=false}
 }
 function reset(){if(busy.value)return;if(question.value&&!feedback.value&&!window.confirm('返回后可以恢复这道已发放的题目，继续？'))return;question.value=null;feedback.value=null;input.value='';pending.value=null;error.value='';notice.value=''}
-function back(){if(busy.value)return;if(question.value&&!feedback.value&&!window.confirm('离开后可以恢复这道已发放的题目，继续？'))return;emit('back')}
+function hasUnsavedWork(){return busy.value||!!(question.value&&!feedback.value&&(input.value.trim()||pending.value!==null))}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开本题？题目可以恢复，尚未提交的输入将丢失。'))}
+function back(){if(allowLeave())emit('back')}
+defineExpose({hasUnsavedWork,allowLeave});
 onMounted(()=>void refresh());onUnmounted(()=>active=false);
 </script>
 <template>

@@ -1,5 +1,18 @@
+import {readProductionEfficiency} from './studio-production-efficiency';
+import {readStudioLibraryCoverage} from './studio-library-coverage';
+import {readStudioTopicInsights} from './studio-topic-insights';
+import {readReadingContribution} from './studio-reading-contribution';
+import {readReadingFeedback} from './studio-reading-feedback';
+import {auditStudioReading} from './studio-reading-quality';
+import {scanReadingDiscovery} from './studio-reading-discovery';
+import {readStudioTargetPool} from './studio-target-pool';
+import {listBatchPlans,getBatchPlan,createBatchPlan,runBatchTask,recoverBatchTask} from './studio-batch';
+import {lookupReviews,reviewHistory,saveReview} from './studio-review';
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, createHash } from 'node:crypto';
+import { reviewStudioCandidate, readingCandidateIssues } from './studio-reading-candidate';
+import { exerciseRevisions, saveExerciseRevision, publishExerciseRevision } from './studio-exercise';
+import { parseSnapshotRequest, decodeStudioLibrary, assertSnapshotVersion } from './studio-library-snapshot';
 import { Prisma } from '@prisma/client';
 import { Database } from './routes';
 import { decodeRevision, revisionInclude } from './story-store';
@@ -49,6 +62,26 @@ export class StoryCmsController{
   ]);
   return {seasons:seasons.map(s=>({level:s.level,title:s.title,summary:s.summary,art:s.coverAssetKey,volumes:s.volumes.map(v=>({id:v.number,title:v.title}))})),assets,chapters:chapters.map(c=>({id:c.id,level:c.level,index:c.chapterIndex,volume:c.volumeNumber,latest:c.revisions[0]??null,published:c.revisions.find(r=>r.publishedAt!==null)??null,revisionCount:c.revisions.length}))};
  }
+ @Get('content-catalog') async contentCatalog(){
+  // Read only summaries; candidate text and answer keys stay out of the directory.
+  const limit=100;
+  const [reading,exercises,publishedExercises,batches]=await this.db.$transaction([
+   this.db.studioReadingPublication.findMany({orderBy:[{createdAt:'desc'},{documentId:'desc'}],take:limit+1,select:{documentId:true,assetId:true,level:true,createdAt:true,document:{select:{name:true}}}}),
+   this.db.studioExerciseRevision.findMany({distinct:['assetId'],orderBy:[{version:'desc'},{createdAt:'desc'},{id:'desc'}],take:limit+1,select:{id:true,assetId:true,version:true,title:true,level:true,createdAt:true,publishedAt:true}}),
+   this.db.studioExerciseRevision.findMany({where:{publishedAt:{not:null}},distinct:['assetId'],orderBy:[{version:'desc'},{createdAt:'desc'},{id:'desc'}],take:limit+1,select:{id:true,assetId:true,version:true,title:true,level:true,createdAt:true,publishedAt:true}}),
+   this.db.senseCurationBatch.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],take:limit+1,select:{id:true,bankId:true,bankName:true,created:true,submitted:true,createdAt:true,undoneAt:true}})
+  ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+  return {reading:reading.slice(0,limit),exercises:exercises.slice(0,limit),publishedExercises:publishedExercises.slice(0,limit),batches:batches.slice(0,limit),limited:[reading,exercises,publishedExercises,batches].some(rows=>rows.length>limit),limit};
+ }
+ @Get('content-catalog/exercise/:id') async catalogExercise(@Param('id') id:string){
+  const row=await this.db.studioExerciseRevision.findUnique({where:{id}});
+  if(!row)throw new NotFoundException('练习版本不存在');
+  const latest=await this.db.studioExerciseRevision.findFirst({where:{assetId:row.assetId},orderBy:{version:'desc'},select:{id:true}});
+  return {id:row.id,assetId:row.assetId,version:row.version,level:row.level,publishedAt:row.publishedAt,isLatest:latest?.id===row.id,candidate:row.candidate};
+ }
+ @Post('content-review/lookup') async lookupReview(@Body() raw:unknown){return lookupReviews(this.db,raw)}
+ @Get('content-review/history') async readReviewHistory(@Query('key') key?:string,@Query('before') before?:string){return reviewHistory(this.db,key,before)}
+ @Post('content-review/save') async writeReview(@Body() raw:unknown){return saveReview(this.db,raw)}
  @Get('quality/senses') async qualitySenses(){return this.db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000})}
  @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
@@ -73,6 +106,85 @@ export class StoryCmsController{
   if(!selected)throw new NotFoundException('版本不存在');
   return {chapter:{...decodeRevision(selected),level:row.level,index:row.chapterIndex,volume:row.volumeNumber},selected:{id:selected.id,version:selected.version,publishedAt:selected.publishedAt},latestId:latest.id,revisions:row.revisions};
  }
+ @Get('library/revisions') async libraryRevisions(@Query('before') rawBefore?:string){
+  const before=rawBefore===undefined?undefined:Number(rawBefore);
+  if(before!==undefined&&(!Number.isSafeInteger(before)||before<1||before>2147483647))throw new BadRequestException('版本游标无效');
+  const select={version:true,checksum:true,createdAt:true} as const;
+  const [latest,rows]=await this.db.$transaction([
+   this.db.studioLibraryRevision.findFirst({orderBy:{version:'desc'},select}),
+   this.db.studioLibraryRevision.findMany({where:before===undefined?{}:{version:{lt:before}},orderBy:{version:'desc'},take:31,select})
+  ]);
+  return {latestVersion:latest?.version??0,items:rows.slice(0,30),nextBefore:rows.length>30?rows[29].version:null};
+ }
+ @Get('library/revisions/:version') async libraryRevision(@Param('version') raw:string){
+  const version=Number(raw);
+  if(!Number.isSafeInteger(version)||version<1||version>2147483647)throw new BadRequestException('版本号无效');
+  const row=await this.db.studioLibraryRevision.findUnique({where:{version}});
+  if(!row)throw new NotFoundException('资料库版本不存在');
+  if(createHash('sha256').update(row.payload).digest('hex')!==row.checksum)throw new ConflictException('资料库快照校验失败');
+  return {version:row.version,createdAt:row.createdAt,checksum:row.checksum,library:decodeStudioLibrary(row.payload)};
+ }
+ @Post('library/revisions') async saveLibraryRevision(@Body() raw:unknown){
+  let input;try{input=parseSnapshotRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'快照格式无效')}
+  const checksum=createHash('sha256').update(input.payload).digest('hex');
+  try{
+   return await this.db.$transaction(async tx=>{
+    const latest=await tx.studioLibraryRevision.findFirst({orderBy:{version:'desc'},select:{version:true,checksum:true,createdAt:true}});
+    try{assertSnapshotVersion(input.expectedVersion,latest?.version??0)}catch(e){throw new ConflictException(e instanceof Error?e.message:'版本冲突')}
+    if(latest?.checksum===checksum)return {...latest,unchanged:true};
+    const created=await tx.studioLibraryRevision.create({data:{version:input.expectedVersion+1,payload:input.payload,checksum},select:{version:true,checksum:true,createdAt:true}});
+    return {...created,unchanged:false};
+   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+  }catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('数据库资料库版本已变化，请重新读取并合并');throw e}
+ }
+ private readingInput(raw:unknown,requirePublishable=true){
+  if(!raw||typeof raw!=='object')throw new BadRequestException('阅读候选格式无效');
+  const input=raw as {assetId?:unknown;raw?:unknown;level?:unknown;confirmed?:unknown};
+  if(typeof input.assetId!=='string'||!input.assetId.trim()||input.assetId.length>100||typeof input.raw!=='string'||!['A1','A2','B1','B2','C1','C2'].includes(String(input.level)))throw new BadRequestException('阅读候选参数无效');
+  const level=input.level as 'A1'|'A2'|'B1'|'B2'|'C1'|'C2';
+  const result=reviewStudioCandidate(input.raw,'reading',level);
+  if(!result.candidate)throw new BadRequestException(result.issues);
+  const issues=readingCandidateIssues(result.candidate);
+  if(requirePublishable&&issues.length)throw new BadRequestException(issues);
+  return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
+ }
+ @Get('reading/library-coverage') async readingLibraryCoverage(@Query('bankId') bankId:string,@Query('level') level:string){return readStudioLibraryCoverage(this.db,bankId,level)}
+ @Get('reading/topics') async readingTopics(@Query('level') level:string){return readStudioTopicInsights(this.db,level)}
+ @Get('reading/contribution') async readingContribution(@Query('level') level:string){return readReadingContribution(this.db,level)}
+ @Get('reading/feedback') async readingFeedback(@Query('level') level:string){return readReadingFeedback(this.db,level)}
+ @Post('reading/discovery') async discoverReading(@Body() raw:unknown){return scanReadingDiscovery(this.db,raw)}
+ @Post('reading/audit') async auditReading(@Body() raw:unknown){
+  const {candidate}=this.readingInput(raw,false);
+  return auditStudioReading(this.db,candidate);
+ }
+ @Post('reading/publish') async publishReading(@Body() raw:unknown){
+  const {assetId,candidate,level,confirmed}=this.readingInput(raw);
+  if(!confirmed)throw new BadRequestException('需要人工确认阅读内容与答案');
+  const digest=createHash('sha256').update(JSON.stringify(candidate)).digest('hex');
+  const where={assetId_digest:{assetId,digest}};
+  const existing=await this.db.studioReadingPublication.findUnique({where});
+  if(existing)return {documentId:existing.documentId,unchanged:true};
+  try{
+   return await this.db.$transaction(async tx=>{
+    const document=await tx.readingDocument.create({data:{name:candidate.title,text:candidate.paragraphs!.join('\n\n')}});
+    await tx.studioReadingPublication.create({data:{documentId:document.id,assetId,digest,level,candidate:JSON.parse(JSON.stringify(candidate)) as Prisma.InputJsonValue}});
+    return {documentId:document.id,unchanged:false};
+   });
+  }catch(e){
+   if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002'){const row=await this.db.studioReadingPublication.findUnique({where});if(row)return {documentId:row.documentId,unchanged:true}}
+   throw e;
+  }
+ }
+ @Get('exercise/:assetId/revisions') async exerciseRevisions(@Param('assetId') assetId:string){return exerciseRevisions(this.db,assetId)}
+ @Post('exercise/revisions') async saveExercise(@Body() raw:unknown){return saveExerciseRevision(this.db,raw)}
+ @Post('exercise/:assetId/publish') async publishExercise(@Param('assetId') assetId:string,@Body() raw:unknown){return publishExerciseRevision(this.db,assetId,raw)}
+ @Get('reading/production-efficiency') async productionEfficiency(){return readProductionEfficiency(this.db)}
+ @Get('batch-plans') async batchPlans(){return listBatchPlans(this.db)}
+ @Get('batch-plans/:id') async batchPlan(@Param('id') id:string){return getBatchPlan(this.db,id)}
+ @Post('batch-plans') async createPlan(@Body() raw:unknown){return createBatchPlan(this.db,raw)}
+ @Post('batch-tasks/:id/run') async runTask(@Param('id') id:string,@Body() raw:unknown){return runBatchTask(this.db,id,raw)}
+ @Post('batch-tasks/:id/recover') async recoverTask(@Param('id') id:string,@Body() raw:unknown){return recoverBatchTask(this.db,id,raw)}
+ @Post('target-pool') async targetPool(@Body() raw:unknown){return readStudioTargetPool(this.db,raw)}
  @Post('assistant') async assistant(@Body() raw:unknown){
   let input;try{input=parseStudioRequest(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'创作请求无效')}
   const instruction=studioInstruction(input);

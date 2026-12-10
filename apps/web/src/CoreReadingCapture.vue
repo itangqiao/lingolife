@@ -24,7 +24,7 @@ async function save(){
  try{const r=await fetch('/api/story/topics/'+encodeURIComponent(props.unit.id)+'/capture?level='+props.level,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({surface:surface.value,paragraph:paragraph.value,meaning:meaning.value})});const d=await r.json();if(!r.ok)throw Error(Array.isArray(d.message)?d.message.join('；'):d.message||'收藏失败');if(e!==epoch)return;const saved=d as Saved;message.value=(saved.created?'已收藏至 ':'已在词库 ')+saved.bankName+'。'+(saved.reviewReady?'已有释义，可在个人词库复习。':'待补释义，暂缓词义复习。');emit('saved');await load()}catch(err){if(e===epoch)error.value=err instanceof Error?err.message:'保存失败'}finally{if(e===epoch)busy.value=false}
 }
 watch(()=>[props.unit.id,props.level],()=>{epoch++;busy.value=false;items.value=[];total.value=0;chooseParagraph(1);void load()});onMounted(()=>void load());onUnmounted(()=>epoch++);
-defineExpose({allowLeave:()=>!busy.value});
+defineExpose({allowLeave:()=>!busy.value,hasUnsavedWork:()=>busy.value});
 </script>
 <template>
 <section class="capture-panel">

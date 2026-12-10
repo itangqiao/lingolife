@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import {computed,onMounted,ref} from 'vue';
-import {expansionCheckpointKey,restoreExpansion,type Identity} from './expansion-checkpoint';
+import {computed,onMounted,reactive,ref} from 'vue';
+import {expansionCheckpointKey,parseExpansionCheckpoint,restoreExpansionCheckpoint} from './expansion-checkpoint';
 import {useWordSpeech} from './use-word-speech';
 type Kind='sense'|'collocation'|'phrase';
 type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:Kind;category:string;rank:number|null;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:string|null};
 type Snapshot={id:string;unit:string;_count:{entries:number}};
 const props=defineProps<{snapshots:Snapshot[];blocked:boolean}>();
 const emit=defineEmits<{refresh:[]}>();
-const open=ref(false),kind=ref<Kind>('sense'),category=ref('all'),multiOnly=ref(true),snapshotId=ref(''),band=ref(1),size=ref(30),rows=ref<Item[]>([]),total=ref(0),loaded=ref(false),busy=ref(false),error=ref(''),confirmed=ref(0),promoted=ref(0),skipped=ref(0),deferred=ref(0),checkpointError=ref(''),restoring=ref(true);
-const requests=new Map<string,{id:string;action:'known'|'later'}>();
+const open=ref(false),kind=ref<Kind>('sense'),category=ref('all'),multiOnly=ref(true),snapshotId=ref(''),band=ref(1),size=ref(30),rows=ref<Item[]>([]),total=ref(0),loaded=ref(false),busy=ref(false),error=ref(''),confirmed=ref(0),promoted=ref(0),skipped=ref(0),deferred=ref(0),checkpointError=ref(''),restoreNotice=ref(''),restoring=ref(true);
+const requests=reactive(new Map<string,{id:string;action:'known'|'later'}>());
 const {supported,play,stop,playing,spokenText}=useWordSpeech();
 const lemmas=computed(()=>props.snapshots.filter(s=>s.unit==='lemma'));
 const maxBand=computed(()=>Math.min(10,Math.max(1,Math.ceil((lemmas.value.find(s=>s.id===snapshotId.value)?._count.entries??1000)/1000))));
@@ -17,22 +17,28 @@ async function api<T>(path:string,init?:RequestInit):Promise<T>{const res=await 
 const query=()=>new URLSearchParams({kind:kind.value,category:category.value,multiOnly:String(multiOnly.value),snapshotId:kind.value==='phrase'?'':snapshotId.value,band:String(band.value)});
 function persist(){try{if(rows.value.length)localStorage.setItem(expansionCheckpointKey,JSON.stringify({version:1,kind:kind.value,category:category.value,multiOnly:multiOnly.value,snapshotId:snapshotId.value,band:band.value,size:size.value,rows:rows.value.map(({id,kind,senseFingerprint,fingerprint,version})=>({id,kind,senseFingerprint,fingerprint,version})),total:total.value,confirmed:confirmed.value,promoted:promoted.value,skipped:skipped.value,deferred:deferred.value,requests:[...requests]}));else localStorage.removeItem(expansionCheckpointKey);checkpointError.value=''}catch{checkpointError.value='专项断点保存失败；已提交的学习状态仍保留。'}}
 async function restore(){
- restoring.value=true;
- try{const raw=localStorage.getItem(expansionCheckpointKey);if(!raw)return;const data=JSON.parse(raw);if(data.version!==1||!['sense','collocation','phrase'].includes(data.kind)||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>100||data.rows.some((x:Identity)=>typeof x.id!=='string'||x.kind!==data.kind)||new Set(data.rows.map((x:Identity)=>x.id)).size!==data.rows.length)throw Error('断点无效');
- kind.value=data.kind;category.value=['all','collocation','fixed','phrasal','pattern'].includes(data.category)?data.category:'all';multiOnly.value=data.multiOnly!==false;snapshotId.value=typeof data.snapshotId==='string'?data.snapshotId:'';band.value=Number.isInteger(data.band)&&data.band>=1&&data.band<=10?data.band:1;size.value=[20,30,50,100].includes(data.size)?data.size:30;
- const q=query();q.set('ids',data.rows.map((x:Identity)=>x.id).join(','));const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
- requests.clear();rows.value=restoreExpansion(data.rows,result.items);const count=(n:unknown)=>typeof n==='number'&&Number.isInteger(n)&&n>=0?n:0;
- total.value=count(data.total);confirmed.value=count(data.confirmed);promoted.value=count(data.promoted);deferred.value=count(data.deferred);skipped.value=count(data.skipped)+data.rows.length-rows.value.length;
- if(Array.isArray(data.requests))for(const entry of data.requests){if(Array.isArray(entry)&&rows.value.some(x=>x.id===entry[0])&&typeof entry[1]?.id==='string'&&['known','later'].includes(entry[1]?.action))requests.set(entry[0],entry[1])}
- open.value=true;loaded.value=true;persist();if(data.rows.length!==rows.value.length)checkpointError.value='已恢复专项批次；状态变化或未确认已提交的项目计为跳过，请以数据库掌握度和复现时间为准。';
+ restoring.value=true;restoreNotice.value='';
+ try{
+  const raw=localStorage.getItem(expansionCheckpointKey);
+  if(raw===null){checkpointError.value='';return}
+  const data=parseExpansionCheckpoint(raw);if(!data)throw Error('断点无效');
+  kind.value=data.kind;category.value=data.category;multiOnly.value=data.multiOnly;snapshotId.value=data.snapshotId;band.value=data.band;size.value=data.size;
+  const q=query();q.set('ids',data.rows.map(x=>x.id).join(','));
+  const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
+  const restored=restoreExpansionCheckpoint(data,result.items);
+  requests.clear();rows.value=restored.rows;
+  total.value=data.total;confirmed.value=data.confirmed;promoted.value=data.promoted;deferred.value=data.deferred;skipped.value=data.skipped+restored.removed;
+  for(const [id,request] of restored.requests)requests.set(id,request);
+  open.value=true;loaded.value=true;persist();
+  if(restored.removed)restoreNotice.value='已恢复专项批次；'+restored.removed+' 项状态变化或未确认提交已跳过。请以数据库掌握度和复现时间为准。';
  }catch{checkpointError.value='专项断点恢复失败，原断点保留；可重试恢复或结束断点后新建批次。';open.value=true}finally{restoring.value=false}
 }
 onMounted(()=>void restore());
-function endBatch(){if(busy.value||!window.confirm('结束专项批次？已保存记录保留。'))return;rows.value=[];requests.clear();stop();persist()}
+function endBatch(){if(busy.value||!window.confirm('结束专项批次？已保存记录保留。'))return;rows.value=[];requests.clear();restoreNotice.value='';stop();persist()}
 async function load(){
  if(busy.value||props.blocked||restoring.value)return;
  if((rows.value.length||checkpointError.value)&&!window.confirm('更换当前专项批次或覆盖原断点？已保存的确认记录保留。'))return;
- busy.value=true;error.value='';stop();
+ busy.value=true;error.value='';restoreNotice.value='';stop();
  try{
   const q=query();
   const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
@@ -41,7 +47,7 @@ async function load(){
 }
 async function startPlanned(target:'sense'|'collocation'){
  if(busy.value||props.blocked||restoring.value||rows.value.length||checkpointError.value)return;
- busy.value=true;error.value='';open.value=true;stop();
+ busy.value=true;error.value='';restoreNotice.value='';open.value=true;stop();
  try{const q=new URLSearchParams({kind:target,multiOnly:'false',scheduled:'true'});const result=await api<{total:number;items:Item[]}>('/vocabulary/breadth/expansion?'+q);
  kind.value=target;category.value='all';multiOnly.value=false;snapshotId.value='';band.value=1;rows.value=result.items;total.value=result.total;confirmed.value=0;promoted.value=0;skipped.value=0;deferred.value=0;requests.clear();loaded.value=true;persist();if(!rows.value.length)error.value='当前专项建议已完成或暂无可学项目。';
  }catch(e){error.value=e instanceof Error?e.message:'计划读取失败'}finally{busy.value=false}
@@ -61,7 +67,7 @@ async function confirm(item:Item,action:'known'|'later'='known'){
   requests.delete(item.id);rows.value=rows.value.filter(x=>x.id!==item.id);if(action==='known')confirmed.value++;else deferred.value++;persist();stop();emit('refresh');
  }catch(e){error.value=e instanceof Error?e.message:'保存失败，请重试或跳过'}finally{busy.value=false}
 }
-defineExpose({startPlanned,isActive:()=>restoring.value||busy.value||rows.value.length>0||!!checkpointError.value,allowLeave:()=>!restoring.value&&!busy.value&&(!rows.value.length||!checkpointError.value||window.confirm('专项断点可能无法保存，仍要离开？'))});
+defineExpose({startPlanned,hasUnsavedWork:()=>busy.value||restoring.value||!!(rows.value.length&&checkpointError.value),isActive:()=>restoring.value||busy.value||rows.value.length>0||!!checkpointError.value,allowLeave:()=>!restoring.value&&!busy.value&&(!rows.value.length||!checkpointError.value||window.confirm('专项断点可能无法保存，仍要离开？'))});
 function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('跳过未确认提交？已成功的数据库操作仍保留。'))return;requests.delete(item.id);rows.value=rows.value.filter(x=>x.id!==item.id);skipped.value++;persist();stop()}
 </script>
 <template>
@@ -78,14 +84,14 @@ function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('
    <button :disabled="busy||blocked||restoring" @click="load">{{loaded?'重新取一批':'开始专项'}}</button><button v-if="rows.length" class="quiet" :disabled="busy" @click="endBatch">结束本批</button>
   </div>
   <p v-if="loaded" class="sub" aria-live="polite">批次开始时可学 {{total}} 项 · 本批确认 {{confirmed}} · 实际升星 {{promoted}} · 暂缓 {{deferred}} · 跳过 {{skipped}} · 剩余 {{rows.length}}</p>
-  <p v-if="checkpointError" class="notice error" role="alert">{{checkpointError}} <button v-if="!rows.length" class="quiet" :disabled="busy||restoring" @click="restore()">重试恢复</button><button v-if="!rows.length" class="quiet" :disabled="busy||restoring" @click="endBatch">清除断点</button></p>
+  <p v-if="restoreNotice" class="sub" role="status">{{restoreNotice}}</p><p v-if="checkpointError" class="notice error" role="alert">{{checkpointError}} <button v-if="!rows.length" class="quiet" :disabled="busy||restoring" @click="restore()">重试恢复</button><button v-if="!rows.length" class="quiet" :disabled="busy||restoring" @click="endBatch">清除断点</button></p>
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
   <p v-if="loaded&&!rows.length" class="sub">本批已结束或暂无可学内容。可切换范围；缺少个人义项或搭配时请先在目标词库建卡。</p>
   <article v-for="item in rows" :key="item.id" class="expansion-row">
    <div><strong>{{item.text}}</strong> <span class="sub">{{item.kind==='collocation'?labels[item.category]||item.category:item.category}} · {{item.part}}</span> <button v-if="supported" class="quiet" type="button" @click="playing&&spokenText===item.text?stop():play(item.text)">朗读</button>
-    <p>{{item.meaning}}</p><p v-if="requests.has(item.id)" class="sub">上次提交尚未确认，请重试原操作。</p><p v-if="item.example" class="sub">{{item.example}}</p>
+    <p>{{item.meaning}}</p><p v-if="requests.has(item.id)" class="sub">上次提交尚未确认，请重试{{requests.get(item.id)?.action==='later'?'暂缓':'确认理解'}}。</p><p v-if="item.example" class="sub">{{item.example}}</p>
     <p v-if="item.dueAt" class="sub">到期复现</p><p v-if="item.rank!==null" class="sub">词头 {{item.headword}} · 排名 #{{item.rank}}（词头词频）</p>
-   </div><div class="row"><button class="quiet" :disabled="busy" @click="skip(item)">跳过</button><button class="quiet" :disabled="busy||blocked" @click="confirm(item,'later')">暂缓</button><button :disabled="busy||blocked" @click="confirm(item)">确认理解 · 1 星</button></div>
+   </div><div class="row"><button class="quiet" :disabled="busy" @click="skip(item)">跳过</button><button class="quiet" :disabled="busy||blocked||requests.get(item.id)?.action==='known'" @click="confirm(item,'later')">暂缓</button><button :disabled="busy||blocked||requests.get(item.id)?.action==='later'" @click="confirm(item)">确认理解 · 1 星</button></div>
   </article>
  </template>
 </section>

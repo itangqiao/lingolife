@@ -117,3 +117,18 @@ export function posCounts(words:readonly {part:string}[]){
 export function filterPos<W extends {part:string}>(words:W[],facet:PosFacet|'all'):W[]{
   return facet==='all'?words:words.filter(w=>classifyPart(w.part).includes(facet));
 }
+
+export function posMasteryMatrix(words:readonly {id:string;part:string;mastery:string}[]){
+ const rows=posFacets.map(facet=>({...facet,NEW:0,PASSIVE:0,LEARNING:0,ACTIVE:0,unavailable:0,total:0}));
+ const index=new Map(rows.map(row=>[row.id,row]));
+ const unique=new Map(words.map(word=>[word.id,word]));
+ for(const word of unique.values()){
+  for(const facet of classifyPart(word.part)){
+   const row=index.get(facet)!;row.total++;
+   const mastery=word.mastery;
+   if(mastery==='NEW'||mastery==='PASSIVE'||mastery==='LEARNING'||mastery==='ACTIVE')row[mastery]++;
+   else row.unavailable++;
+  }
+ }
+ return rows;
+}

@@ -66,6 +66,9 @@ async function save(item:SentenceCandidate){
   notice.value=row.archivedAt?'句库中已有归档记录，原资料保留；可在个人句库恢复。':row.version?'句库已有解析版本，原资料已保留。':'已保存至个人长难句收藏，待解析。';
  }catch(e){if(token===epoch)error.value=e instanceof Error?e.message:'收藏失败'}finally{if(token===epoch)busy.value=false}
 }
+function hasUnsavedWork(){return busy.value}
+function allowLeave(){return !busy.value}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
  <section class="sentence-capture" aria-label="从阅读收藏长难句">

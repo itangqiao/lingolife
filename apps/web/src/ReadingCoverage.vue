@@ -49,6 +49,9 @@ function decide(row:Row,action:'known'|'later'){void run(async()=>{
  delete pending.value[key];await reload();emit('refresh');notice.value=action==='known'?'已记录确认理解，覆盖率已重新计算。':'已暂缓，按万词速览复现计划处理。';
 })}
 function formatDelta(n:number){return (n>0?'+':'')+n.toFixed(1)+' 个百分点'}
+function hasUnsavedWork(){return busy.value||Object.keys(pending.value).length>0||Object.values(drafts.value).some(text=>text.trim())}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开本次词汇雷达？尚未确认的学习操作和释义草稿需要重新检查。'))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template><section class="panel radar">
  <div class="row"><h2>阅读词汇雷达</h2><button class="quiet" :disabled="busy" @click="load">{{busy?'处理中…':result?'重新分析':'分析全文'}}</button></div>
