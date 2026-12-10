@@ -15,6 +15,8 @@ import { expansionQueue, confirmExpansion, deferExpansion } from './breadth-expa
 import { readBreadthGaps } from './breadth-gaps';
 import { readBreadthPool } from './breadth-pool';
 import { readVocabularyTransfer } from './vocabulary-transfer-report';
+import { readWordLifecycle } from './word-lifecycle';
+import { readWordProfile } from './word-profile';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -368,6 +370,17 @@ async function verify(){
   await assert.rejects(()=>readVocabularyTransfer(db,{filter:'bad'},transferNow));
   await assert.rejects(()=>readVocabularyTransfer(db,{page:0},transferNow));
   assert.deepEqual(await db.word.findUniqueOrThrow({where:{id:transferId}}),beforeTransfer);
+  const lifecycle=await readWordLifecycle(db,transferId,transferNow);
+  assert.equal(lifecycle.milestones.find(m=>m.kind==='promotion')?.at,'2026-12-01T00:00:00.000Z');
+  assert.equal(lifecycle.milestones.find(m=>m.kind==='recall')?.at,'2026-12-04T00:00:00.000Z');
+  assert.equal(lifecycle.milestones.find(m=>m.kind==='output')?.at,'2026-08-01T00:00:00.000Z','lifecycle includes history beyond 90 days');
+  assert.equal(lifecycle.milestones.find(m=>m.kind==='context')?.at,null);
+  assert.ok(lifecycle.recent.some(e=>e.kind==='review'&&e.correct===false));
+  const profile=await readWordProfile(db,transferId,transferNow);
+  assert.equal(profile.recall.days,2);assert.equal(profile.recall.missedDays,1);assert.equal(profile.transfer?.counts.chat_used,1);
+  assert.equal(profile.knowledge.senseTotal,0);
+  assert.deepEqual(await db.word.findUniqueOrThrow({where:{id:transferId}}),beforeTransfer);
+  await assert.rejects(()=>readWordLifecycle(db,'missing-profile-fixture',transferNow));
   await verifyReadingAssessment(db,original.id);
   await verifyRecallPool(db,original.id);
   console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
