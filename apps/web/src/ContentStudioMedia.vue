@@ -2,7 +2,7 @@
 import LoadingSkeleton from './LoadingSkeleton.vue';
 import LoadingImage from './LoadingImage.vue';
 import {mediaNavigationDecision,defaultMediaBrowseState,restoreMediaPosition,type MediaBrowseState} from './studio-media-navigation';
-import {buildMediaSearchIndex,filterMediaSearchIndex,mediaSourceCounts} from './studio-media-search';
+import {buildMediaSearchIndex,filterMediaSearchIndex,mediaSourceCounts,mediaHasIssues as hasIssues} from './studio-media-search';
 import {computed,ref,watch} from 'vue';
 import StudioMediaBackup from './StudioMediaBackup.vue';
 import StoryIllustration from './StoryIllustration.vue';

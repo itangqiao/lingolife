@@ -2,9 +2,10 @@ import type {MediaRow,MediaRef} from './studio-media-types.ts';
 type Source='all'|'story'|'reading'|'shared'|'none';
 type Metadata=MediaRow['metadata'];
 const readingRoles=new Set<MediaRef['role']>(['reading-illustration','series-character','series-scene','series-style']);
+export function mediaHasIssues(row:MediaRow){return row.status==='missing'||row.status==='invalid'||row.references.some(r=>r.issues.length>0)}
 export function buildMediaSearchIndex(rows:readonly MediaRow[],metadataFor:(row:MediaRow)=>Metadata,roles:Record<MediaRef['role'],string>){
  return rows.map(row=>{const metadata=metadataFor(row),reading=row.references.some(r=>readingRoles.has(r.role)),story=row.references.some(r=>!readingRoles.has(r.role));
- return {row,reading,story,folder:row.locator.startsWith('/media/story/')?row.locator.slice('/media/story/'.length).split('/').slice(0,-1).join('/')||'根目录':'',tags:new Set(metadata?.tags??[]),issues:row.status==='missing'||row.status==='invalid'||row.references.some(r=>r.issues.length>0),text:[row.locator,row.id,...(metadata?.tags??[]),metadata?.note,...row.references.map(r=>[r.title,r.chapterId,r.documentId,r.level,roles[r.role]].join(' '))].join(' ').toLowerCase()}})
+ return {row,reading,story,folder:row.locator.startsWith('/media/story/')?row.locator.slice('/media/story/'.length).split('/').slice(0,-1).join('/')||'根目录':'',tags:new Set(metadata?.tags??[]),issues:mediaHasIssues(row),text:[row.locator,row.id,...(metadata?.tags??[]),metadata?.note,...row.references.map(r=>[r.title,r.chapterId,r.documentId,r.level,roles[r.role]].join(' '))].join(' ').toLowerCase()}})
 }
 type Entry=ReturnType<typeof buildMediaSearchIndex>[number];
 type Filters={query:string;source:Source;folder:string;level:string;usage:string;tag:string;kind:string;filter:string};
