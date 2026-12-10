@@ -1,4 +1,5 @@
 import type {YieldSession,YieldDecision} from './reading-yield';
+import {readingWpm} from './reading-speed';
 type Exposure={id:string;passageId:string;startedAt:Date};
 const round=(n:number)=>Math.round(n*10)/10;
 export function readingTransfer(sessions:readonly YieldSession[],firstStarts:readonly Exposure[],decisions:readonly YieldDecision[],tokensByPassage:ReadonlyMap<string,readonly string[]>,bodyKeys:ReadonlyMap<string,string>){
@@ -27,7 +28,7 @@ export function readingTransfer(sessions:readonly YieldSession[],firstStarts:rea
   const lookup=new Set(s.lookups);
   const words=[...source].map(([token,texts])=>({token,sourceTexts:texts.size,positions:counts.get(token)!,lookedUp:lookup.has(token)})).sort((a,b)=>b.sourceTexts-a.sourceTexts||b.positions-a.positions||a.token.localeCompare(b.token));
   const positions=words.reduce((n,w)=>n+w.positions,0);
-  output.push({id:s.id,title:s.title,level:s.level,strategy:s.strategy,startedAt:s.startedAt,tokens:s.tokenCount,coverage:round(100*s.exactKnown/s.tokenCount),accuracy:round(100*s.correct!/s.total!),wpm:round(60*s.tokenCount/s.readingSeconds!),lookupPer100:round(100*lookup.size/s.tokenCount),matched:words.length,positions,positionShare:round(100*positions/s.tokenCount),lookedUp:words.filter(w=>w.lookedUp).length,notLookedUp:words.filter(w=>!w.lookedUp).length,words:words.slice(0,50)});
+  output.push({id:s.id,title:s.title,level:s.level,strategy:s.strategy,startedAt:s.startedAt,tokens:s.tokenCount,coverage:round(100*s.exactKnown/s.tokenCount),accuracy:round(100*s.correct!/s.total!),wpm:readingWpm(s),lookupPer100:round(100*lookup.size/s.tokenCount),matched:words.length,positions,positionShare:round(100*positions/s.tokenCount),lookedUp:words.filter(w=>w.lookedUp).length,notLookedUp:words.filter(w=>!w.lookedUp).length,words:words.slice(0,50)});
  }
  return output.sort((a,b)=>b.startedAt.getTime()-a.startedAt.getTime()||a.id.localeCompare(b.id));
 }

@@ -1,4 +1,4 @@
-export type StageAssessment={id:string;level:string;strategy:string;startedAt:string;correct:number;total:number;exactCoverage:number;wpm:number;skills:readonly {key:string;correct:number;total:number}[]};
+export type StageAssessment={id:string;level:string;strategy:string;startedAt:string;correct:number;total:number;exactCoverage:number;wpm:number|null;skills:readonly {key:string;correct:number;total:number}[]};
 export type StageScan={id:string;level:string;correct:number;total:number;millis:number};
 type Score={correct:number;total:number};
 const valid=(s:Score)=>Number.isSafeInteger(s.correct)&&Number.isSafeInteger(s.total)&&s.total>0&&s.correct>=0&&s.correct<=s.total;
@@ -16,7 +16,7 @@ export function readingStage(assessments:readonly StageAssessment[],scans:readon
   return {key,samples:sample.length,correct,total,required,accuracy:total?round(100*correct/total):null,status};
  };
  const dimensions=[scores('full',full,10),scores('gist',group('skim','gist'),5),scores('reason',group('full','reason'),5),scores('locate',timed,5)];
- const speeds=full.filter(a=>Number.isFinite(a.wpm)&&a.wpm>0).map(a=>a.wpm).sort((a,b)=>a-b);
+ const speeds=full.flatMap(a=>a.wpm!==null&&Number.isFinite(a.wpm)&&a.wpm>0?[a.wpm]:[]).sort((a,b)=>a-b);
  const middle=Math.floor(speeds.length/2),median=speeds.length?round(speeds.length%2?speeds[middle]:(speeds[middle-1]+speeds[middle])/2):null;
  const coverage=full.filter(a=>Number.isFinite(a.exactCoverage)&&a.exactCoverage>=0&&a.exactCoverage<=100);
  const timing=timed.reduce((n,s)=>n+s.millis,0),questions=timed.reduce((n,s)=>n+s.total,0);

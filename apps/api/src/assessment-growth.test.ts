@@ -17,3 +17,5 @@ test('missing, incompatible or malformed snapshots stay unpaired; zero observed 
  assert.deepEqual(assessmentGrowth([point('a',{knownFormsAtStart:null}),point('b',{vocabularyMethod:'old'}),point('c',{headwordsAtStart:3000}),point('d',{total:0})]),[]);
  const rows=assessmentGrowth([point('zero',{knownFormsAtStart:0,headwordsAtStart:0})]);assert.equal(rows[0].points[0].headwordsAtStart,0);assert.equal(rows[0].delta,null);
 });
+
+test('scan snapshots retain coverage and score while speed is unavailable',()=>{const r=assessmentGrowth([point('a',{strategy:'scan',wpm:999}),point('b',{strategy:'scan',wpm:null,startedAt:new Date('2026-12-02'),correct:4})])[0];assert.deepEqual(r.points.map(p=>p.wpm),[null,null]);assert.equal(r.delta?.wpm,null);assert.equal(r.delta?.accuracy,50)});

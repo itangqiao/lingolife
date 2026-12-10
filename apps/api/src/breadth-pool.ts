@@ -3,7 +3,7 @@ import {Prisma,PrismaClient} from '@prisma/client';
 import {dailyBudget} from './breadth-plan';
 import {poolCandidates,readingRelated,readingPoolBatch} from './breadth-pool-rules';
 import {retentionEvidence} from './breadth-retention';
-import {readingSampleEvidence,potentialReadingCoverage,readingSampleLimit,readingCharacterLimit,type ReadingSample} from './breadth-reading-evidence';
+import {readingEvidenceKey,readingSampleEvidence,potentialReadingCoverage,readingSampleLimit,readingCharacterLimit,type ReadingSample} from './breadth-reading-evidence';
 import {tokenize} from './vocabulary-milestones';
 export async function readBreadthPool(db:PrismaClient,input:{filter?:unknown;page?:unknown}={},now=new Date()){
  const filter=input.filter??'all',page=Number(input.page??1);
@@ -19,8 +19,8 @@ export async function readBreadthPool(db:PrismaClient,input:{filter?:unknown;pag
   ]);
   const rank=new Map((snapshot?.entries??[]).map(e=>[e.lexemeKey,e.rank])),lookups=new Map(encounters.map(e=>[e.wordId,e._count._all]));
   const budget=dailyBudget(history,now),retention=retentionEvidence(history,encounters.map(e=>({wordId:e.wordId,count:e._count._all,latestAt:e._max.createdAt})),now);
-  const reading=readingSampleEvidence(documents,new Set(words.filter(w=>w.mastery==='NEW').map(w=>w.normalized)),tokenize);
-  const rows=poolCandidates(words.map(w=>({id:w.id,text:w.text,mastery:w.mastery,meaning:w.meaning,part:w.part,dueAt:w.breadthState?.dueAt??null,rank:rank.get(w.normalized)??null,lookups:lookups.get(w.id)??0,retention:retention(w),reading:reading.evidence.get(w.normalized)??{documents:0,positions:0},pendingSenses:w.personalSenses.filter(s=>s.mastery==='NEW'&&s.meaning.trim()).length,pendingCollocations:w.personalSenses.reduce((n,s)=>n+s.collocations.filter(c=>c.senseFingerprint===s.fingerprint&&c.meaning.trim()).length,0)})),budget.handled,now);
+  const reading=readingSampleEvidence(documents,new Set(words.filter(w=>w.mastery==='NEW').map(w=>readingEvidenceKey(w.normalized))),tokenize);
+  const rows=poolCandidates(words.map(w=>({id:w.id,text:w.text,mastery:w.mastery,meaning:w.meaning,part:w.part,dueAt:w.breadthState?.dueAt??null,rank:rank.get(w.normalized)??null,lookups:lookups.get(w.id)??0,retention:retention(w),readingKey:readingEvidenceKey(w.normalized),reading:reading.evidence.get(readingEvidenceKey(w.normalized))??{documents:0,positions:0},pendingSenses:w.personalSenses.filter(s=>s.mastery==='NEW'&&s.meaning.trim()).length,pendingCollocations:w.personalSenses.reduce((n,s)=>n+s.collocations.filter(c=>c.senseFingerprint===s.fingerprint&&c.meaning.trim()).length,0)})),budget.handled,now);
   const ready=rows.filter(w=>w.state==='ready'||w.state==='due');
   const selected=rows.filter(w=>filter==='all'||filter==='readingRelated'&&readingRelated(w)||filter==='reading'&&w.lookups>0||filter==='ready'&&(w.state==='ready'||w.state==='due')||filter==='depth'&&(w.pendingSenses+w.pendingCollocations>0)||filter==='missing'&&w.state==='missing'||filter==='cooling'&&w.state==='cooling'||filter==='retention'&&w.retention.flagged||filter==='crossReading'&&w.reading.documents>=2);
   const recommended=ready.slice(0,Math.min(100,budget.left));

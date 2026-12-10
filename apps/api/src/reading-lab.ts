@@ -9,6 +9,7 @@ import { dayWindow } from './breadth-learning';
 import { coverageSeries } from './breadth-analytics';
 import { readingDiagnostics } from './reading-diagnostics';
 import { readingYield } from './reading-yield';
+import {readingWpm,wholeReadingSeconds} from './reading-speed';
 import { readingTransfer } from './reading-transfer';
 import { assessmentAvailable, seenAssessmentBodies, assessmentSkillGroups } from './reading-assessment';
 import { assessmentGrowth, countKnownVocabulary, vocabularySnapshotMethod } from './assessment-growth';
@@ -133,20 +134,20 @@ export async function readReadingGrowth(db:PrismaClient){
  const sessions=await db.readingLabSession.findMany({where:{finishedAt:{not:null}},orderBy:{finishedAt:'desc'},take:200});
  const valid=sessions.flatMap(s=>{const p=readingPassages.find(p=>p.id===s.passageId);if(!p||passageDigest(p)!==s.passageDigest||!Array.isArray(s.answers)||!s.readingSeconds)return [];
   try{const grade=gradeReading(p,s.answers as number[]);if(s.correct!==grade.correct||s.total!==grade.total)return [];
-   return [{...s,title:p.title,grade,wpm:Math.round(s.tokenCount*60/s.readingSeconds)}]}catch{return []}
+   return [{...s,title:p.title,grade,wpm:readingWpm(s)}]}catch{return []}
  });
  const levels=['A1','A2','B1','B2','C1','C2'].map(level=>{
   const rows=valid.filter(s=>s.level===level),first=new Map<string,typeof rows[number]>();
   for(const row of [...rows].reverse())if(!first.has(row.passageId))first.set(row.passageId,row);
-  const sampled=[...first.values()],minutes=sampled.reduce((n,r)=>n+r.readingSeconds!,0)/60,total=sampled.reduce((n,r)=>n+r.grade.total,0),correct=sampled.reduce((n,r)=>n+r.grade.correct,0);
-  return {level,attempts:rows.length,passages:sampled.length,wpm:minutes?Math.round(sampled.reduce((n,r)=>n+r.tokenCount,0)/minutes):null,accuracy:total?Math.round(correct/total*100):null,lookupPer100:sampled.length?Math.round(sampled.reduce((n,r)=>n+r.lookups.length,0)/sampled.reduce((n,r)=>n+r.tokenCount,0)*1000)/10:null};
+  const sampled=[...first.values()],speedSample=sampled.filter(r=>wholeReadingSeconds(r)!==null),minutes=speedSample.reduce((n,r)=>n+wholeReadingSeconds(r)!,0)/60,total=sampled.reduce((n,r)=>n+r.grade.total,0),correct=sampled.reduce((n,r)=>n+r.grade.correct,0);
+  return {level,attempts:rows.length,passages:sampled.length,wpm:minutes?Math.round(speedSample.reduce((n,r)=>n+r.tokenCount,0)/minutes):null,accuracy:total?Math.round(correct/total*100):null,lookupPer100:sampled.length?Math.round(sampled.reduce((n,r)=>n+r.lookups.length,0)/sampled.reduce((n,r)=>n+r.tokenCount,0)*1000)/10:null};
  });
  const latest=new Map<string,typeof valid[number]>();for(const s of valid)if(!latest.has(s.passageId))latest.set(s.passageId,s);
  const skills=new Map<string,{focus:string;correct:number;total:number}>();
  for(const row of latest.values())for(const q of row.grade.items){const v=skills.get(q.focus)??{focus:q.focus,correct:0,total:0};v.total++;if(q.ok)v.correct++;skills.set(q.focus,v)}
  const strategies=['full','skim','scan'].map(strategy=>{const rows=valid.filter(s=>s.strategy===strategy);return {strategy,attempts:rows.length,accuracy:rows.length?Math.round(100*rows.reduce((n,r)=>n+r.grade.correct,0)/rows.reduce((n,r)=>n+r.grade.total,0)):null}});
- const trend=new Map<string,{date:string;level:string;attempts:number;tokens:number;seconds:number;correct:number;total:number;lookups:number}>();
- for(const s of valid){const date=dayWindow(s.finishedAt!).date,key=date+':'+s.level,g=trend.get(key)??{date,level:s.level,attempts:0,tokens:0,seconds:0,correct:0,total:0,lookups:0};g.attempts++;g.tokens+=s.tokenCount;g.seconds+=s.readingSeconds!;g.correct+=s.grade.correct;g.total+=s.grade.total;g.lookups+=s.lookups.length;trend.set(key,g)}
+ const trend=new Map<string,{date:string;level:string;attempts:number;tokens:number;speedTokens:number;seconds:number;correct:number;total:number;lookups:number}>();
+ for(const s of valid){const date=dayWindow(s.finishedAt!).date,key=date+':'+s.level,g=trend.get(key)??{date,level:s.level,attempts:0,tokens:0,speedTokens:0,seconds:0,correct:0,total:0,lookups:0};g.attempts++;g.tokens+=s.tokenCount;const whole=wholeReadingSeconds(s);if(whole!==null){g.speedTokens+=s.tokenCount;g.seconds+=whole;}g.correct+=s.grade.correct;g.total+=s.grade.total;g.lookups+=s.lookups.length;trend.set(key,g)}
  // Match only actual successful word-level promotions strictly between comparable sessions.
  const earliest=valid.reduce<Date|null>((min,s)=>!min||s.startedAt<min?s.startedAt:min,null);
  const latestStart=valid.reduce<Date|null>((max,s)=>!max||s.startedAt>max?s.startedAt:max,null);
@@ -158,7 +159,7 @@ export async function readReadingGrowth(db:PrismaClient){
  const firstStarts=valid.length?await db.readingLabSession.findMany({where:{passageId:{in:readingPassages.map(p=>p.id)}},orderBy:[{startedAt:'asc'},{id:'asc'}],distinct:['passageId'],select:{id:true,passageId:true,startedAt:true}}):[];
  const bodyKeys=new Map(readingPassages.map(p=>[p.id,createHash('sha256').update(passageText(p).trim()).digest('hex')]));
  const transferRows=readingTransfer(valid,firstStarts,decisions,tokensByPassage,bodyKeys);
- const assessmentRows=valid.filter(s=>s.assessment&&s.lookups.length===0&&s.tokenCount>0).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,startedAt:s.startedAt,finishedAt:s.finishedAt,tokenCount:s.tokenCount,exactCoverage:Math.round(s.exactKnown/s.tokenCount*1000)/10,wpm:s.wpm,correct:s.grade.correct,total:s.grade.total,knownFormsAtStart:s.knownFormsAtStart,headwordsAtStart:s.headwordsAtStart,vocabularyMethod:s.vocabularyMethod,skills:assessmentSkillGroups(s.grade.items)}));
+ const assessmentRows=valid.filter(s=>s.assessment&&s.lookups.length===0&&s.tokenCount>0).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,startedAt:s.startedAt,finishedAt:s.finishedAt,tokenCount:s.tokenCount,exactCoverage:Math.round(s.exactKnown/s.tokenCount*1000)/10,wpm:s.strategy==='scan'?null:s.wpm,correct:s.grade.correct,total:s.grade.total,knownFormsAtStart:s.knownFormsAtStart,headwordsAtStart:s.headwordsAtStart,vocabularyMethod:s.vocabularyMethod,skills:assessmentSkillGroups(s.grade.items)}));
  const scanRows=valid.flatMap(s=>{const scan=scanResult(s.grade.items,s.scanMillis,s.readingSeconds!,s.assessment,s.strategy);return scan&&s.lookups.length===0?[{id:s.id,title:s.title,level:s.level,finishedAt:s.finishedAt,tokenCount:s.tokenCount,...scan}]:[]});
- return {scanRows,assessmentGrowth:assessmentGrowth(assessmentRows),assessmentRows,transferRows,yieldRows,completed:valid.length,coverageSeries:coverageSeries(valid),levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:Math.round(g.tokens*60/g.seconds),accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:s.readingSeconds,correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。速度为用户主动阅读计时，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
+ return {scanRows,assessmentGrowth:assessmentGrowth(assessmentRows),assessmentRows,transferRows,yieldRows,completed:valid.length,coverageSeries:coverageSeries(valid),levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:g.seconds?Math.round(g.speedTokens*60/g.seconds):null,accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:wholeReadingSeconds(s),correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。全文速度使用阅读计时，逐题定位耗时不参与WPM，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
 }

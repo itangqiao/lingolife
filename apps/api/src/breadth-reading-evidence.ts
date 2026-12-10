@@ -1,4 +1,6 @@
+import {normalizeStoryTerm} from './story-forms';
 export type ReadingEvidence={documents:number;positions:number};
+export const readingEvidenceKey=normalizeStoryTerm;
 export type ReadingSample={id:string;text:string|null};
 export const readingSampleLimit=10;
 export const readingCharacterLimit=100000;
@@ -19,8 +21,8 @@ export function readingSampleEvidence(documents:readonly ReadingSample[],candida
  }
  return {evidence,scope:{sampled:Math.min(documents.length,readingSampleLimit),analyzed,duplicate,oversized,empty,tokens}};
 }
-export function potentialReadingCoverage(rows:readonly {id:string;reading?:ReadingEvidence}[],tokens:number){
+export function potentialReadingCoverage(rows:readonly {id:string;readingKey?:string;reading?:ReadingEvidence}[],tokens:number){
  const seen=new Set<string>();let positions=0;
- for(const row of rows){if(seen.has(row.id))continue;seen.add(row.id);positions+=row.reading?.positions??0}
+ for(const row of rows){const key=row.readingKey??row.id;if(seen.has(key))continue;seen.add(key);positions+=row.reading?.positions??0}
  return {positions,percent:tokens>0?Math.round(positions/tokens*1000)/10:null};
 }

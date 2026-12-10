@@ -1,4 +1,4 @@
-export type AssessmentSample={id:string;level:string;strategy:string;startedAt:string;headwordsAtStart:number|null;vocabularyMethod:string|null;exactCoverage:number;wpm:number;correct:number;total:number};
+export type AssessmentSample={id:string;level:string;strategy:string;startedAt:string;headwordsAtStart:number|null;vocabularyMethod:string|null;exactCoverage:number;wpm:number|null;correct:number;total:number};
 export type ScanSample={id:string;level:string;meanSeconds:number;correct:number;total:number};
 export type Cohort='full'|'skim'|'scan-timed'|'scan-legacy';
 export type Metric='headwords'|'coverage'|'accuracy'|'wpm'|'scanSeconds'|'scanAccuracy';

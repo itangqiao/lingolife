@@ -25,3 +25,5 @@ test('currently known is independent of historical promotion and observed lookup
  const row=readingYield([session('a',0),session('b',4,{lookups:['gain','other']})],[decision('a','gain',2,{mastery:'NEW'})],tokens)[0];
  assert.equal(row.matched,1);assert.equal(row.currentlyKnown,0);assert.equal(row.lookupNoLongerObserved,0);
 });
+
+test('separates timed scans from whole-reading scans and excludes speed',()=>{const rows=readingYield([session('a',0,{strategy:'scan'}),session('b',3,{strategy:'scan',scanMillis:[5000]}),session('c',5,{strategy:'scan',scanMillis:[3000]})],[],tokens);assert.equal(rows.length,1);assert.equal(rows[0].attempts,2);assert.equal(rows[0].delta.wpm,null)});

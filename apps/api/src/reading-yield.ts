@@ -1,4 +1,5 @@
-export type YieldSession={id:string;passageId:string;passageDigest:string;title:string;level:string;strategy:string;startedAt:Date;finishedAt:Date|null;tokenCount:number;exactKnown:number;readingSeconds:number|null;correct:number|null;total:number|null;lookups:string[]};
+import {readingWpm} from './reading-speed';
+export type YieldSession={id:string;passageId:string;passageDigest:string;title:string;level:string;strategy:string;startedAt:Date;finishedAt:Date|null;tokenCount:number;exactKnown:number;readingSeconds:number|null;correct:number|null;total:number|null;lookups:string[];scanMillis?:number[]};
 export type YieldDecision={wordId:string;normalized:string;mastery:string;action:string;before:string;after:string;createdAt:Date};
 const round=(n:number)=>Math.round(n*10)/10;
 function valid(s:YieldSession){
@@ -6,7 +7,7 @@ function valid(s:YieldSession){
 }
 export function readingYield(sessions:readonly YieldSession[],decisions:readonly YieldDecision[],tokensByPassage:ReadonlyMap<string,readonly string[]>){
  const groups=new Map<string,YieldSession[]>();
- for(const s of sessions){if(!valid(s))continue;const key=JSON.stringify([s.passageId,s.passageDigest,s.strategy,s.tokenCount]);const rows=groups.get(key)??[];rows.push(s);groups.set(key,rows)}
+ for(const s of sessions){if(!valid(s))continue;const key=JSON.stringify([s.passageId,s.passageDigest,s.strategy,s.tokenCount,!!s.scanMillis?.length]);const rows=groups.get(key)??[];rows.push(s);groups.set(key,rows)}
  const results=[];
  for(const [key,rows] of groups){
   rows.sort((a,b)=>a.startedAt.getTime()-b.startedAt.getTime()||a.id.localeCompare(b.id));
@@ -23,9 +24,9 @@ export function readingYield(sessions:readonly YieldSession[],decisions:readonly
   const retained=new Set([...studied.values()].filter(d=>['PASSIVE','LEARNING','ACTIVE'].includes(d.mastery)).map(d=>d.normalized));
   const words=matched.map(token=>({token,occurrences:counts.get(token)!,currentlyKnown:retained.has(token),lookupBefore:beforeLookup.has(token),lookupAfter:afterLookup.has(token)})).sort((a,b)=>b.occurrences-a.occurrences||a.token.localeCompare(b.token));
   const positions=words.reduce((n,w)=>n+w.occurrences,0);
-  const stats=(s:YieldSession)=>({coverage:round(100*s.exactKnown/s.tokenCount),wpm:round(60*s.tokenCount/s.readingSeconds!),accuracy:round(100*s.correct!/s.total!),lookups:round(100*new Set(s.lookups).size/s.tokenCount)});
+  const stats=(s:YieldSession)=>({coverage:round(100*s.exactKnown/s.tokenCount),wpm:readingWpm(s),accuracy:round(100*s.correct!/s.total!),lookups:round(100*new Set(s.lookups).size/s.tokenCount)});
   const before=stats(first),after=stats(last);
-  results.push({key,title:first.title,level:first.level,strategy:first.strategy,attempts:rows.length,tokens:first.tokenCount,firstAt:first.finishedAt!,lastAt:last.startedAt,before,after,delta:{coverage:round(100*(last.exactKnown-first.exactKnown)/first.tokenCount),wpm:round(60*first.tokenCount*(1/last.readingSeconds!-1/first.readingSeconds!)),accuracy:round(100*(last.correct!/last.total!-first.correct!/first.total!)),lookups:round(100*(afterLookup.size-beforeLookup.size)/first.tokenCount)},promoted:studied.size,matched:words.length,positions,positionShare:round(100*positions/first.tokenCount),currentlyKnown:words.filter(w=>w.currentlyKnown).length,lookupNoLongerObserved:words.filter(w=>w.lookupBefore&&!w.lookupAfter).length,words:words.slice(0,100)});
+  results.push({key,title:first.title,level:first.level,strategy:first.strategy,attempts:rows.length,tokens:first.tokenCount,firstAt:first.finishedAt!,lastAt:last.startedAt,before,after,delta:{coverage:round(100*(last.exactKnown-first.exactKnown)/first.tokenCount),wpm:before.wpm===null||after.wpm===null?null:round(60*first.tokenCount*(1/last.readingSeconds!-1/first.readingSeconds!)),accuracy:round(100*(last.correct!/last.total!-first.correct!/first.total!)),lookups:round(100*(afterLookup.size-beforeLookup.size)/first.tokenCount)},promoted:studied.size,matched:words.length,positions,positionShare:round(100*positions/first.tokenCount),currentlyKnown:words.filter(w=>w.currentlyKnown).length,lookupNoLongerObserved:words.filter(w=>w.lookupBefore&&!w.lookupAfter).length,words:words.slice(0,100)});
  }
  return results.sort((a,b)=>b.lastAt.getTime()-a.lastAt.getTime()||a.key.localeCompare(b.key));
 }

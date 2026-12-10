@@ -26,3 +26,5 @@ test('lookup boundaries and non-promotion actions cannot produce transfer eviden
  const matched=readingTransfer([a,b],[a,b],[d('gain',3)],tokens,bodies)[0];
  assert.equal(matched.lookedUp,1);assert.equal(matched.notLookedUp,0);
 });
+
+test('timed location tasks retain transfer evidence without whole-passage speed',()=>{const a=s('a','p',0,['gain']),b={...s('b','q',5),strategy:'scan',scanMillis:[1000]};const row=readingTransfer([a,b],[a,b],[d('gain',2)],tokens,bodies)[0];assert.equal(row.matched,1);assert.equal(row.wpm,null)});

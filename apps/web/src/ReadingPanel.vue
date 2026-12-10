@@ -136,7 +136,7 @@ onMounted(()=>{void loadTargets();window.addEventListener('keydown',onKey);windo
 </script>
 <template><main class="reading-page"><header><div><h1>故事阅读</h1><p>从目标词库生成完整分级故事，在阅读中积累词汇。</p></div></header>
 <nav class="reading-tabs" aria-label="阅读中心"><button class="quiet" :class="{active:tab==='library'}" @click="switchTab('library')">我的书架</button><button class="quiet" :class="{active:tab==='reader'}" @click="switchTab('reader')">阅读器</button><button class="quiet" :class="{active:tab==='training'}" @click="switchTab('training')">信息获取训练</button></nav>
-<div v-show="tab==='training'"><ReadingLab @refresh="refreshRadarWords"/></div>
+<div v-show="tab==='training'"><ReadingLab :active="tab==='training'" @refresh="refreshRadarWords"/></div>
 <section v-show="tab==='library'" class="library-area">
  <GradedReaderGenerator :banks="banks" :current="current" @created="generated"/>
  <section class="panel bookshelf"><div class="section-title"><div><h2>我的书架</h2><p class="sub">{{shelves.length}} 本读物 · {{docs.length}} 份已保存正文</p></div></div>
