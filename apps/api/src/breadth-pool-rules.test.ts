@@ -24,3 +24,9 @@ test('reading batch preserves eligible order and budget, with no unrelated fallb
  const batch=readingPoolBatch(rows,2);assert.equal(batch.eligible,3);assert.deepEqual(batch.rows.map(w=>w.id),['due','lookup']);
  assert.deepEqual(readingPoolBatch(rows,10).rows.map(w=>w.id),['due','lookup','corpus']);assert.equal(readingPoolBatch(rows,0).rows.length,0);assert.equal(readingPoolBatch(rows.filter(w=>w.id==='rank'),10).rows.length,0);
 });
+
+test('recall evidence makes otherwise unrelated known words visible without putting them in a new-word batch',()=>{
+ const recall={days:2,missedDays:2,latestCorrect:false,latestAt:now.toISOString(),delayedSuccesses:0,latestGapDays:1,repeatMiss:true,flagged:true};
+ const rows=poolCandidates([word('fresh',{rank:1}),word('missed',{recall}),word('known-recall',{mastery:'ACTIVE',recall}),word('cooling',{dueAt:new Date(now.getTime()+1),recall}),word('due',{dueAt:now})],new Set(),now);
+ assert.deepEqual(rows.map(r=>[r.id,r.state]),[['due','due'],['missed','ready'],['fresh','ready'],['cooling','cooling'],['known-recall','known']]);
+});
