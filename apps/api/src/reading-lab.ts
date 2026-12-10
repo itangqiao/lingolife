@@ -7,10 +7,10 @@ import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';
 import { dayWindow } from './breadth-learning';
 import { coverageSeries } from './breadth-analytics';
-import { readingDiagnostics } from './reading-diagnostics';
+import { readingDiagnostics,readingLookupExcerpt } from './reading-diagnostics';
 import { readingYield } from './reading-yield';
 import {readingWpm,wholeReadingSeconds} from './reading-speed';
-import { readingTransfer } from './reading-transfer';
+import { readingTransferReport } from './reading-transfer';
 import { assessmentAvailable, seenAssessmentBodies, assessmentSkillGroups } from './reading-assessment';
 import { assessmentGrowth, countKnownVocabulary, vocabularySnapshotMethod } from './assessment-growth';
 import {isLocationQuestion,validateScanMillis,scanResult} from './reading-scan-timing';
@@ -53,6 +53,9 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
   }catch{return []}
  });
  const pace=readingPace(paceSamples,now);
+ // For targeted practice, check all starts, including unfinished attempts and equivalent bodies.
+ const started=targets.length?await db.readingLabSession.findMany({distinct:['passageId'],select:{passageId:true}}):[];
+ const seen=targets.length?seenAssessmentBodies(assessmentPassages(),started.map(s=>s.passageId)):null;
  const candidates:PortfolioCandidate[]=[];
  // Portfolio scope is independent of the catalog level; collect every eligible passage.
  const rows=readingPassages.map(p=>{
@@ -61,7 +64,7 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
   const score=(previous?previous.correct!==null&&previous.total&&previous.correct/previous.total<0.8?5:-15:15)-distance/3+Math.min(5,coverage.unknown.filter(t=>t.state==='new').length)+(p.id.includes(':long-')?4:0);
   const hits=targets.length?targetHits(p.paragraphs,targets):[];
   if((!targets.length||hits.length)&&fullCoverage.tokens<=4000&&fullCoverage.withFormsPercent>=90)candidates.push({id:p.id,title:p.title,level:p.level,kind:'lab',tokens:fullCoverage.tokens,coverage:fullCoverage.withFormsPercent,ready:fullCoverage.unknown.filter(w=>w.state==='new').map(w=>w.token),targets:hits.map(h=>h.term)});
-  return {id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,coverage,value:corpusValue(fullCoverage,hits),targetHits:hits,questions:p.questions.length,previous:previous?{correct:previous.correct,total:previous.total}:null,score};
+  return {id:p.id,title:p.title,zh:p.zh,level:p.level,theme:p.theme,source:p.source,coverage,value:corpusValue(fullCoverage,hits),targetHits:hits,unopened:seen===null?null:assessmentAvailable({id:p.id,body:passageText(p)},seen),questions:p.questions.length,previous:previous?{correct:previous.correct,total:previous.total}:null,score};
  }).filter(p=>level==='all'||p.level===level).sort((a,b)=>b.score-a.score||b.coverage.tokens-a.coverage.tokens||a.id.localeCompare(b.id));
  const [diagnostics,corpus]=await Promise.all([level==='all'&&!targets.length?readCatalogDiagnostics(db,lex):Promise.resolve(null),targets.length?readPersonalCorpus(db,targets,lex,c=>candidates.push(c)):Promise.resolve(null)]);
  return {level,items:rows,diagnostics,targets,corpus,portfolios:readingPortfolios(candidates),timePlanning:{pace,plans:timedPortfolios(candidates,pace)},notice:'推荐优先考虑个人词形覆盖约 95%、待学词复现与最近理解题证据。未登记词保留未知；95% 为本项目选材启发式，并非保证理解的阈值。'};
@@ -74,8 +77,13 @@ async function readCatalogDiagnostics(db:PrismaClient,lex:Awaited<ReturnType<typ
   try{
    const grade=gradeReading(p,s.answers as number[]);
    if(grade.correct!==s.correct||grade.total!==s.total)return [];
-   const terms=new Set(tokenize(passageText(p)));
-   return [{id:s.id,passageId:p.id,title:p.title,level:p.level,finishedAt:s.finishedAt,lookups:s.lookups.filter(t=>terms.has(t)),questions:grade.items}];
+   const body=passageText(p),terms=new Set(tokenize(body)),lookups=s.lookups.filter(t=>terms.has(t));
+   const contexts=new Map<string,{paragraph:number;text:string}>();
+   for(const token of new Set(lookups)){
+    const excerpt=readingLookupExcerpt(p.paragraphs,token,normalizeStoryTerm);
+    if(excerpt)contexts.set(token,excerpt);
+   }
+   return [{id:s.id,passageId:p.id,title:p.title,level:p.level,finishedAt:s.finishedAt,lookups,questions:grade.items,bodyKey:createHash('sha256').update(body.trim()).digest('hex'),contexts}];
   }catch{return []}
  });
  return readingDiagnostics(valid,lex.words,lex.aliases);
@@ -194,8 +202,8 @@ export async function readReadingGrowth(db:PrismaClient){
  // Earliest start includes unfinished and previous-version sessions, independent of the last 200 completions.
  const firstStarts=valid.length?await db.readingLabSession.findMany({where:{passageId:{in:readingPassages.map(p=>p.id)}},orderBy:[{startedAt:'asc'},{id:'asc'}],distinct:['passageId'],select:{id:true,passageId:true,startedAt:true}}):[];
  const bodyKeys=new Map(readingPassages.map(p=>[p.id,createHash('sha256').update(passageText(p).trim()).digest('hex')]));
- const transferRows=readingTransfer(valid,firstStarts,decisions,tokensByPassage,bodyKeys);
+ const {rows:transferRows,wordReport:transferWordReport}=readingTransferReport(valid,firstStarts,decisions,tokensByPassage,bodyKeys);
  const assessmentRows=valid.filter(s=>s.assessment&&s.lookups.length===0&&s.tokenCount>0).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,startedAt:s.startedAt,finishedAt:s.finishedAt,tokenCount:s.tokenCount,exactCoverage:Math.round(s.exactKnown/s.tokenCount*1000)/10,wpm:s.strategy==='scan'?null:s.wpm,correct:s.grade.correct,total:s.grade.total,knownFormsAtStart:s.knownFormsAtStart,headwordsAtStart:s.headwordsAtStart,vocabularyMethod:s.vocabularyMethod,skills:assessmentSkillGroups(s.grade.items)}));
  const scanRows=valid.flatMap(s=>{const scan=scanResult(s.grade.items,s.scanMillis,s.readingSeconds!,s.assessment,s.strategy);return scan&&s.lookups.length===0?[{id:s.id,title:s.title,level:s.level,finishedAt:s.finishedAt,tokenCount:s.tokenCount,...scan}]:[]});
- return {scanRows,assessmentGrowth:assessmentGrowth(assessmentRows),assessmentRows,transferRows,yieldRows,completed:valid.length,coverageSeries:coverageSeries(valid),levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:g.seconds?Math.round(g.speedTokens*60/g.seconds):null,accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:wholeReadingSeconds(s),correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。全文速度使用阅读计时，逐题定位耗时不参与WPM，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
+ return {scanRows,assessmentGrowth:assessmentGrowth(assessmentRows),assessmentRows,transferRows,transferWordReport,yieldRows,completed:valid.length,coverageSeries:coverageSeries(valid),levels,strategies,trend:[...trend.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.level.localeCompare(b.level)).map(g=>({date:g.date,level:g.level,attempts:g.attempts,wpm:g.seconds?Math.round(g.speedTokens*60/g.seconds):null,accuracy:Math.round(g.correct/g.total*100),lookupPer100:Math.round(g.lookups/g.tokens*1000)/10})),skills:[...skills.values()],recent:valid.slice(0,20).map(s=>({id:s.id,title:s.title,level:s.level,strategy:s.strategy,date:dayWindow(s.finishedAt!).date,wpm:s.wpm,seconds:wholeReadingSeconds(s),correct:s.correct,total:s.total,lookups:s.lookups.length,lookupPer100:Math.round(s.lookups.length/s.tokenCount*1000)/10,coverage:Math.round(s.exactKnown/s.tokenCount*1000)/10})),notice:'最近 200 条有效完成训练。全文速度使用阅读计时，逐题定位耗时不参与WPM，查词为每篇去重词形，客观题由服务端判分。按等级统计取样范围内每篇最早记录，技能统计每篇最新记录；不同难度不直接比较。'};
 }
