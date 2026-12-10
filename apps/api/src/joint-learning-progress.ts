@@ -1,10 +1,10 @@
 import {BadRequestException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {dayWindow} from './breadth-learning';
-export async function readJointLearningProgress(db:PrismaClient,since:unknown,rawIds:unknown,now=new Date(),until?:unknown){
+export async function readJointLearningProgress(db:PrismaClient,since:unknown,rawIds:unknown,now=new Date(),until?:unknown,stored=false){
  if(typeof since!=='string'||!Number.isFinite(Date.parse(since))||new Date(since).toISOString()!==since)throw new BadRequestException('无效计划开始时间');
  const start=new Date(since),end=dayWindow(start).end;
- if(start>now||start.getTime()<now.getTime()-31*86400000)throw new BadRequestException('计划观察范围已过期');
+ if(start>now||(!stored&&start.getTime()<now.getTime()-31*86400000))throw new BadRequestException('计划观察范围已过期');
  const ids=parseJointIds(rawIds);
  let boundary=end;
  if(until!==undefined){

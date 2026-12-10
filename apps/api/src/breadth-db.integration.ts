@@ -23,7 +23,7 @@ import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading-plan-retention';
 import {readJointLearningProgress} from './joint-learning-progress';
-import {readServerJointPlan,mutateServerJointPlan} from './joint-plan-store';
+import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress} from './joint-plan-store';
 import { readDailyBreadthSchedule } from './breadth-schedule';
 import { saveGapBatch } from './breadth-gap-batch';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
@@ -489,7 +489,7 @@ async function verify(){
   await db.readingDocument.delete({where:{id:splitDoc.id}});
   assert.equal((await readPersonalCorpus(db,[term])).scope.candidateTotal,0,'Index follows deletion');
   await verifyReadingAssessment(db,original.id);
-  const jt=new Date(),fixture={version:1,since:new Date(jt.getTime()-1000).toISOString(),total:20,sprintMinutes:10,sprintTarget:10,ids:[original.id],reinforcement:0,secondsPerWord:30};
+  const jt=new Date(),fixture={version:1,since:new Date(jt.getTime()-40*86400000).toISOString(),total:20,sprintMinutes:10,sprintTarget:10,ids:[original.id],reinforcement:0,secondsPerWord:30};
   assert.equal((await readServerJointPlan(db)).revision,null);
   const importedJointPlan=await mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:fixture},jt);assert.equal(importedJointPlan.revision,1);
   try{
@@ -498,6 +498,11 @@ async function verify(){
    assert.equal(saved.revision,2);assert.equal(saved.store.current?.since,later.toISOString());assert.equal(saved.store.history[0].until,later.toISOString());
    await assert.rejects(()=>mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:fixture},later),/服务器联合计划已更新/);
    assert.equal((await db.jointLearningPlanStore.findUniqueOrThrow({where:{id:1}})).revision,2);
+   await assert.rejects(()=>readJointLearningProgress(db,fixture.since,JSON.stringify(fixture.ids),later),/计划观察范围已过期/);
+   const archived=await readStoredJointPlanProgress(db,fixture.since,later);
+   assert.equal(archived.closed,true);assert.equal(archived.since,fixture.since);
+   assert.equal((await readStoredJointPlanProgress(db,later.toISOString(),later)).closed,false);
+   await assert.rejects(()=>readStoredJointPlanProgress(db,new Date(jt.getTime()-41*86400000).toISOString(),later),/服务器未保留/);
   }finally{await db.jointLearningPlanStore.deleteMany({where:{id:1}})}
   await verifyRecallPool(db,original.id);
   // Positive fixture: make an A2 passage eligible even for a B1 catalog request.

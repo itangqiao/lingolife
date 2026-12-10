@@ -12,7 +12,7 @@ import {readQueueEvidence} from './reading-queue-evidence';
 import {readReadingPlans,saveReadingPlan,archiveReadingPlan,reportReadingPlan} from './reading-plans';
 import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading-plan-retention';
 import {readJointLearningProgress,parseJointIds} from './joint-learning-progress';
-import {readServerJointPlan,mutateServerJointPlan} from './joint-plan-store';
+import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress} from './joint-plan-store';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-radar';
 import { captureReadingLookup } from './reading-auto-capture';
 import { listFrequencySnapshots, readFrequencyQueue } from './frequency-queue';
@@ -172,6 +172,7 @@ export class AppController {
   @Get('vocabulary/reading/plans') async readingPlans(@Query('page') page?:unknown){return readReadingPlans(this.db,page);}
   @Get('vocabulary/reading/joint-plan') async jointPlan(){return readServerJointPlan(this.db);}
   @Post('vocabulary/reading/joint-plan') async saveJointPlan(@Body() raw:unknown){return mutateServerJointPlan(this.db,raw);}
+  @Get('vocabulary/reading/joint-plan/progress') async storedJointProgress(@Query('since') since:unknown){return readStoredJointPlanProgress(this.db,since);}
   @Get('vocabulary/reading/joint-progress') async jointLearningProgress(@Query('since') since:unknown,@Query('ids') ids:unknown,@Query('until') until:unknown){return readJointLearningProgress(this.db,since,ids,new Date(),until);}
   @Get('vocabulary/reading/reinforcement') async globalReadingReinforcement(@Query('resumeIds') rawIds?:unknown){return readGlobalReadingReinforcement(this.db,new Date(),rawIds===undefined?undefined:parseJointIds(rawIds));}
   @Get('vocabulary/reading/plans/:id/retention') async readingPlanRetention(@Param('id') id:string){return readReadingPlanRetention(this.db,id);}
