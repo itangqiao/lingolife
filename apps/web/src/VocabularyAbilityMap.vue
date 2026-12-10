@@ -17,7 +17,7 @@ const themeRows=computed(()=>showAllThemes.value?themes.value:themes.value.slice
 const posRows=computed(()=>posMasteryMatrix(props.words??[]));
 const states=[{key:'NEW',label:'生词',color:'#b5becc'},{key:'PASSIVE',label:'能理解',color:'#8597df'},{key:'LEARNING',label:'正在运用',color:'#c89c66'},{key:'ACTIVE',label:'主动使用',color:'#658b78'}] as const;
 function fmt(known:number,total:number){const p=coveragePercent(known,total);return p===null?'—':p.toFixed(1)+'%'}
-function frequencyLink(band:number){return {name:'breadth',query:{snapshot:props.frequency?.snapshotId??'',band:String(band)}}}
+function frequencyLink(band:number){return {name:'sprint',query:{snapshot:props.frequency?.snapshotId??'',band:String(band)}}}
 function themeLink(levels:string[]){const chosen=level.value!=='all'?level.value:levels.find(l=>['A2','B1','B2'].includes(l));return {name:'story',query:{destination:'topics',...(chosen&&['A2','B1','B2'].includes(chosen)?{level:chosen}:{})}}}
 </script>
 <template>

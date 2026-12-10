@@ -55,6 +55,8 @@ async function save(){
 }
 function next(){const i=filtered.value.findIndex(l=>l.id===lessonId.value);const next=filtered.value[i+1];if(next)choose(next.id);else discardTake()}
 onMounted(()=>void load());
+function hasUnsavedWork(){return busy.value||recognitionActive.value||recordActive.value||!!recordUrl.value&&!saved.value}
+defineExpose({allowLeave:canDiscard,hasUnsavedWork});
 </script>
 <template>
 <section class="panel shadowing-panel" aria-label="跟读录音工作台">

@@ -53,6 +53,9 @@ function next(){if(busy.value||!result.value)return;stop();index.value++;if(inde
 function menu(){if(busy.value)return;stop();phase.value='menu';error.value=''}
 function back(){if(busy.value)return;stop();emit('back')}
 onMounted(()=>void refreshStats());
+function hasUnsavedWork(){return busy.value||!!current.value&&!result.value}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开未完成的自然语流训练？已提交记录保留。'))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
 <section class="panel flow-panel" aria-label="自然语流训练">

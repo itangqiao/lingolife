@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { storyLocation } from './route-state';
 import { useVocabulary } from './vocabulary-state';
 import { bankLabel, hasMeaning } from './vocabulary-tags';
 import { masteryDistribution } from './vocabulary-focus';
@@ -17,7 +18,7 @@ import type { StoryDestination, StoryLevel } from './story-dashboard';
 type Word={id:string;text:string;meaning:string;mastery:string};
 type Bank={id:string;name:string;words:Word[]};
 const props=defineProps<{banks:Bank[];current:string|null}>();
-const emit=defineEmits<{go:[page:'banks'|'words'|'breadth'|'practice'|'reading'|'chat'|'life'|'mission'|'story'|'events'|'progress'];storyGo:[destination:StoryDestination];personalTask:[task:PersonalTask];personalManage:[]}>();
+const emit=defineEmits<{go:[page:'banks'|'words'|'sprint'|'practice'|'reading'|'chat'|'life'|'mission'|'story'|'events'|'progress'];storyGo:[destination:StoryDestination];personalTask:[task:PersonalTask];personalManage:[]}>();
 const router=useRouter();
 const {loaded:banksReady,busy:banksBusy,run:runVocabulary,refresh:refreshVocabulary}=useVocabulary();
 const words=ref<Word[]>([]),schedules=ref<{wordId:string;dueAt:string|null}[]>([]);
@@ -58,8 +59,8 @@ const taskTitle=computed(()=>{switch(homeTask.value.kind){
 function goNext(){
  const task=homeTask.value;
  switch(task.kind){
-  case 'resume':void router.push({name:'breadth'});break;
-  case 'batch':void router.push({name:'breadth',query:{minutes:String(homeMinutes.value)},hash:'#breadth-time'});break;
+  case 'resume':void router.push({name:'sprint'});break;
+  case 'batch':void router.push({name:'sprint',query:{minutes:String(homeMinutes.value)},hash:'#breadth-time'});break;
   case 'fill':openVocabulary({mastery:'NEW',readiness:'missing'});break;
   case 'import':emit('go','banks');break;
   case 'reading':emit('go','reading');break;
@@ -134,7 +135,7 @@ function chooseLevel(l:StoryLevel){
  storyLevel.value=l;try{localStorage.setItem('lingolife-story-level',l)}catch{}void loadStory();
 }
 function openStory(destination:StoryDestination,chapterId?:string){
- void router.push({name:'story',query:{destination,level:storyLevel.value,...(chapterId?{chapter:chapterId}:{})}});
+ void router.push(storyLocation(destination,{level:storyLevel.value,chapter:chapterId})).catch(()=>{});
 }
 onMounted(()=>{
  try{const l=localStorage.getItem('lingolife-story-level');if(l==='A2'||l==='B1'||l==='B2')storyLevel.value=l}catch{}
@@ -163,7 +164,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
     <button v-if="homeTask.kind!=='loading'&&homeTask.kind!=='time'" type="button" :disabled="busy&&homeTask.kind!=='resume'" @click="goNext">{{homeTask.kind==='resume'?'恢复速览 →':homeTask.kind==='batch'?'查看推荐批次 →':homeTask.kind==='fill'?'补充释义 →':homeTask.kind==='import'?'导入词库 →':homeTask.kind==='reading'?'进入阅读 →':'重新读取'}}</button>
     <p v-if="storageWarning" class="sub">本地学习记录部分不可读取，时间推荐可能采用试学方案。</p>
     </section>
-    <div class="row hero-actions"><button class="quiet" @click="emit('go','breadth')">万词速览</button><button class="quiet" @click="emit('go','practice')">进入复习</button><button class="quiet" @click="router.push({name:'reading',hash:'#reading-preview'})">分析英文文章</button></div>
+    <div class="row hero-actions"><button class="quiet" @click="emit('go','sprint')">万词速览</button><button class="quiet" @click="emit('go','practice')">进入复习</button><button class="quiet" @click="router.push({name:'reading',hash:'#reading-preview'})">分析英文文章</button></div>
     <div v-if="breadthStatus" class="hero-today" aria-live="polite"><div class="hero-today-header"><strong>今日速览</strong><span class="sub">{{breadthStatus.date}} · 北京时间</span></div><div class="hero-today-metrics"><span>已处理 <b>{{breadthStatus.today.words}}</b></span><span>实际升星 <b>{{breadthStatus.today.promoted}}</b></span><span>到期复现 <b>{{breadthStatus.due}}</b></span></div><progress :value="Math.min(goalReached,breadthStatus.recommended.budget)" :max="Math.max(1,breadthStatus.recommended.budget)" aria-label="今日速览建议预算进度"></progress><p class="sub">建议预算剩余 {{breadthStatus.recommended.left}} / {{breadthStatus.recommended.budget}} 词</p></div>
     <p v-else-if="breadthUnavailable" class="sub">今日速览记录暂不可用，仍可进入万词速览。</p>
    </div>
@@ -178,7 +179,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
       <div v-else class="mastery-track empty-track" aria-hidden="true"></div>
       <div class="mastery-legend"><button v-for="segment in masterySegments" :key="segment.key" type="button" @click="openVocabulary({mastery:segment.key})" :aria-label="'查看'+segment.label+' '+masteryCounts[segment.key]+' 词'"><span class="mastery-dot" :style="{background:segment.color}"></span><span>{{segment.label}}</span><b>{{masteryCounts[segment.key].toLocaleString()}}</b></button></div>
     </div>
-    <div class="row"><button class="text-link" @click="openVocabulary()">查看我的词汇 →</button><RouterLink class="text-link" :to="{name:'progress',hash:'#vocabulary-ability'}">能力地图 →</RouterLink><RouterLink class="text-link" :to="{name:'progress',hash:'#learning-roadmap'}">动态学习路线 →</RouterLink><RouterLink class="text-link" :to="{name:'progress',hash:'#daily-learning-review'}">每日复盘 →</RouterLink></div>
+    <div class="row"><button class="text-link" @click="openVocabulary()">查看我的词汇 →</button><RouterLink class="text-link" :to="{name:'growth',hash:'#vocabulary-ability'}">能力地图 →</RouterLink><RouterLink class="text-link" :to="{name:'growth',hash:'#learning-roadmap'}">动态学习路线 →</RouterLink><RouterLink class="text-link" :to="{name:'growth',hash:'#daily-learning-review'}">每日复盘 →</RouterLink></div>
    </div>
   </section>
   <section class="home-stats" aria-label="学习概况" :aria-busy="busy">

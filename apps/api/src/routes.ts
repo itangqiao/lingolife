@@ -50,6 +50,9 @@ import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-hi
 import { createHash } from 'node:crypto';
 import type { Response } from 'express';
 import { encounterId, matchVocabulary, rankVocabulary, sampleReading } from './recurrence';
+import {readVocabularyTransfer} from './vocabulary-transfer-report';
+import {readWordProfile} from './word-profile';
+import {readWordLifecycle} from './word-lifecycle';
 class BankDto { @IsString() @MaxLength(120) name!: string; }
 class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(100) part?: string; @IsOptional() @IsString() @MaxLength(200) phonetic?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
@@ -198,6 +201,7 @@ export class AppController {
     const recent=await this.db.vocabularyEncounter.findMany({take:12,orderBy:[{createdAt:'desc'},{id:'desc'}],include:{word:{select:{text:true}}}});
     return {targets,counts,distinctWords:records.size,recent};
   }
+  @Get('recurrence/transfer') async vocabularyTransfer(@Query('filter') filter:unknown,@Query('page') page:unknown){return readVocabularyTransfer(this.db,{filter,page});}
   @Post('recurrence/reading') async readingEncounter(@Body() dto:ReadingEncounterDto) {
     const word=await this.db.word.findUnique({where:{id:dto.wordId}});
     if(!word)throw new NotFoundException('词汇不存在');
@@ -390,6 +394,8 @@ export class AppController {
     const sources=await this.db.vocabularyProfileSource.findMany({where:{id:{in:ids}},select:{id:true,title:true,version:true,sourceUrl:true,attribution:true}});
     return {...reference,sources};
   }
+  @Get('words/:id/lifecycle') async wordLifecycle(@Param('id') id:string){return readWordLifecycle(this.db,id);}
+  @Get('words/:id/profile') async wordProfile(@Param('id') id:string){return readWordProfile(this.db,id);}
   @Get('words/:id/senses') async wordSenses(@Param('id') id:string){
     if(!await this.db.word.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词汇不存在');
     return this.db.wordSense.findMany({where:{wordId:id},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,part:true,meaning:true,example:true,archivedAt:true,mastery:true,reviewDueAt:true,reviewVersion:true}});

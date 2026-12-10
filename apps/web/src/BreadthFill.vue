@@ -31,7 +31,7 @@ function saveManual(){
  const m=manual.value;if(!m||!m.meaning.trim())return;
  void apply([{wordId:m.row.id,expectedText:m.row.text,mode:'manual',meaning:m.meaning,part:m.part,phonetic:m.phonetic}]);
 }
-defineExpose({allowLeave:()=>!busy.value&&(!manual.value&&!selected.value.length||window.confirm('离开补全工作台？未保存审核将丢失。'))});
+defineExpose({hasUnsavedWork:()=>busy.value||!!manual.value||selected.value.length>0,allowLeave:()=>!busy.value&&(!manual.value&&!selected.value.length||window.confirm('离开补全工作台？未保存审核将丢失。'))});
 </script>
 <template><section class="panel fill-panel" data-breadth-detail><div class="row"><h2>生词资料快速补全</h2><button class="quiet" :disabled="busy" :aria-expanded="open" @click="toggle">{{open?'收起':'展开补全'}}</button></div>
 <template v-if="open"><p class="sub">优先处理近30日查词较多的生词，其次书面词频。匹配已导入的精确词头词典参考，可审核后批量填入空白释义、词性与音标。无参考时手动录入；已有资料、星级及学习历史保持原样。</p>

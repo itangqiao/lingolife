@@ -37,7 +37,7 @@ async function choose(question:number,selected:number){
  finally{if(e===epoch)busy.value=false}
 }
 function allowLeave(){return !busy.value&&(!pending.value||window.confirm('离开语法练习？未确认的提交可能已保存。'))}
-defineExpose({allowLeave});
+defineExpose({allowLeave,hasUnsavedWork:()=>busy.value||!!pending.value});
 </script>
 <template>
 <section v-if="available" class="grammar-panel">
