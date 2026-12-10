@@ -2,7 +2,7 @@ import { dictionaryCurationCandidates } from './sense-curation';
 const canonical=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu,'');
 type Sense={id:string;part:string;meaning:string;archivedAt:Date|null;fingerprint:string;mastery:string;collocations:{phrase:string;archivedAt:Date|null;senseFingerprint:string;corpusEvidence:unknown}[]};
 export function missingGlosses(translation:string,snapshotId:string,senses:Sense[]){
- return dictionaryCurationCandidates(translation,snapshotId).filter(c=>!senses.some(s=>canonical(s.part)===canonical(c.part)&&canonical(s.meaning)===canonical(c.meaning)));
+ return dictionaryCurationCandidates(translation,snapshotId,{uncapped:true}).filter(c=>!senses.some(s=>canonical(s.part)===canonical(c.part)&&canonical(s.meaning)===canonical(c.meaning)));
 }
 type Group={snapshotId:string;headword:string;pos:string;partners:unknown};
 export function missingAssociations(groups:Group[],senses:Sense[],minimum=10){
