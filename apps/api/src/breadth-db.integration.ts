@@ -36,6 +36,7 @@ import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './reading-
 import { captureReadingLookup } from './reading-auto-capture';
 import { readBreadthFill, applyBreadthFill } from './breadth-fill';
 import {readReadingCatalog,startReadingLab,resumeReadingLab,lookupReadingLab,finishReadingLab,readReadingGrowth} from './reading-lab';
+import {readReadingSenseRecognition,saveReadingSenseRecognition} from './reading-sense-recognition';
 import {longPassages} from './reading-lab-content';
 import {isLocationQuestion} from './reading-scan-timing';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
@@ -61,6 +62,24 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const ordinaryInput={readingSeconds:1,answers:practice.questions.map(q=>q.correct)};
  const normal=await finishReadingLab(db,ordinary.id,ordinaryInput);
  const recoveredResult=await resumeReadingLab(db,ordinary.id);assert.equal(recoveredResult.grade?.correct,normal.correct);assert.equal(recoveredResult.grade?.session.id,ordinary.id);
+ // Explicit reading sense recognition is a separate, immutable self-report.
+ const learnedSense=await db.wordSense.create({data:{wordId:tracked.id,part:'det.',meaning:'每个',mastery:'PASSIVE',fingerprint:hash('reading-sense-fixture')}});
+ const recognitionInput={term:'every',paragraph:1,senseId:learnedSense.id,senseFingerprint:learnedSense.fingerprint,result:'recognized'};
+ const recognitionOptions=await readReadingSenseRecognition(db,ordinary.id,'every',1);
+ assert.equal(recognitionOptions.context,practice.paragraphs[0]);assert.ok(recognitionOptions.items.some(s=>s.id===learnedSense.id));assert.equal(recognitionOptions.saved,null);
+ await assert.rejects(()=>saveReadingSenseRecognition(db,ordinary.id,{...recognitionInput,term:'missingfixture'}),/未出现在/);
+ await assert.rejects(()=>saveReadingSenseRecognition(db,ordinary.id,{...recognitionInput,senseFingerprint:'stale'}),/已变化/);
+ const recognitionSaved=await Promise.all([saveReadingSenseRecognition(db,ordinary.id,recognitionInput),saveReadingSenseRecognition(db,ordinary.id,recognitionInput)]);
+ assert.deepEqual(recognitionSaved[0],recognitionSaved[1]);
+ assert.equal(await db.readingSenseRecognition.count({where:{sessionId:ordinary.id}}),1);
+ assert.equal(recognitionSaved[0].context,practice.paragraphs[0]);
+ assert.deepEqual((await readReadingSenseRecognition(db,ordinary.id,'every',1)).saved,recognitionSaved[0]);
+ assert.deepEqual(await db.wordSense.findUniqueOrThrow({where:{id:learnedSense.id}}),learnedSense);
+ assert.equal((await resumeReadingLab(db,ordinary.id)).grade?.correct,normal.correct);
+ await assert.rejects(()=>saveReadingSenseRecognition(db,ordinary.id,{...recognitionInput,result:'reinforce'}),/已有不同自评/);
+ // Remove only the synthetic fixtures so existing later aggregate assertions stay unchanged.
+ await db.readingSenseRecognition.deleteMany({where:{sessionId:ordinary.id}});
+ await db.wordSense.delete({where:{id:learnedSense.id}});
  const linkedEncounter=await db.vocabularyEncounter.findUniqueOrThrow({where:{id:hash(JSON.stringify(['reading-lab',ordinary.id,tracked.id]))}});
  const eventAt=new Date(linkedEncounter.createdAt.getTime()+1),recallAt=new Date(linkedEncounter.createdAt.getTime()+2),outputAt=new Date(linkedEncounter.createdAt.getTime()+3);
  await db.wordBreadthDecision.create({data:{id:randomUUID(),wordId:tracked.id,action:'known',before:'NEW',after:'PASSIVE',createdAt:eventAt}});
