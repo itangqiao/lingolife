@@ -16,3 +16,10 @@ export function restoreDraftAnswers(d:ReadingDraft,questions:readonly {id:string
  return Object.fromEntries(questions.flatMap(q=>{const v=Object.hasOwn(d.answers,q.id)?d.answers[q.id]:undefined;return v!==undefined&&Number.isInteger(v)&&v>=0&&v<q.options.length?[[q.id,v]]:[]}));
 }
 export function draftElapsed(ms:number){return Number.isFinite(ms)?Math.max(0,Math.min(3600000,Math.round(ms))):0}
+
+// Only an active reading phase may update the clock display. Answer/result
+// seconds are already finalized (including the minimum and timed-scan ceiling).
+export function pauseReadingClock(elapsedMs:number,startedAt:number|null,now:number,phase:'catalog'|'reading'|'questions'|'result',seconds:number){
+ const total=elapsedMs+(startedAt===null?0:Math.max(0,now-startedAt));
+ return {elapsedMs:total,seconds:phase==='reading'?Math.min(3600,Math.floor(total/1000)):seconds};
+}
