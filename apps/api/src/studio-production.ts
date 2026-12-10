@@ -111,8 +111,11 @@ export async function adoptProductionTasks(db:PrismaClient,raw:unknown){
  const source=await generateSuggestions(db),byId=new Map(source.suggestions.map(s=>[s.id,s]));
  if(needed.some(id=>!byId.has(id)))throw new ConflictException('建议已变化或来源暂不可用，请刷新生产计划');
  const rows=needed.map(id=>({id,snapshot:JSON.parse(JSON.stringify(byId.get(id)!)) as Prisma.InputJsonValue,state:'planned',version:1,note:''}));
- const created=await db.studioProductionTask.createMany({data:rows,skipDuplicates:true});
- return {created:created.count,existing:ids.length-created.count};
+ return db.$transaction(async tx=>{
+  const created=await tx.studioProductionTask.createManyAndReturn({data:rows,skipDuplicates:true,select:{id:true,createdAt:true}});
+  if(created.length)await tx.studioProductionTaskEvent.createMany({data:created.map(row=>({taskId:row.id,version:1,fromState:null,toState:'planned',note:'认领生产建议',createdAt:row.createdAt}))});
+  return {created:created.length,existing:ids.length-created.length};
+ });
 }
 export async function listProductionTasks(db:PrismaClient,state:unknown,page:unknown){
  if(state!==undefined&&state!==''&&!taskStates.includes(state as TaskState))throw new BadRequestException('任务状态无效');
@@ -141,6 +144,7 @@ export async function changeProductionTask(db:PrismaClient,id:string,raw:unknown
   if(!canMoveTask(row.state as TaskState,input.state))throw new BadRequestException('当前任务不支持该状态转换');
   const updated=await tx.studioProductionTask.updateMany({where:{id,version:row.version,state:row.state},data:{state:input.state,note:input.note,version:{increment:1}}});
   if(updated.count!==1)throw new ConflictException('任务已更新，请刷新');
+  await tx.studioProductionTaskEvent.create({data:{taskId:id,version:row.version+1,fromState:row.state,toState:input.state,note:input.note}});
   return {id,state:input.state,version:row.version+1};
  });
 }

@@ -33,6 +33,7 @@ const emit=defineEmits<{navigate:[tab:StudioTab];browse:[level:StudioLevel,statu
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','assistant')"><strong>AI 创作助手</strong><span>生成词卡、阅读、练习和故事策划候选</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','import')"><strong>内容导入</strong><span>JSON 故事内容包、校验与批量草稿</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','relations')"><strong>资源关联</strong><span>词条、义项、引用、来源与复现线索</span></button>
+   <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','efficiency')"><strong>生产效率</strong><span>积压、真实状态事件、审核周期与产出</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','usage')"><strong>内容利用</strong><span>学习触达、客观错误及复核建议</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','coverage')"><strong>等级覆盖</strong><span>A1–C2 内容供给、未标级资源及生产缺口</span></button>
    <button class="studio-resource quiet" :disabled="busy" @click="emit('navigate','production')"><strong>生产计划</strong><span>真实资料缺口、审核待办、复现机会与任务跟踪</span></button>

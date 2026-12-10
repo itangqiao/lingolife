@@ -12,6 +12,7 @@ import ContentStudioLifecycle from './ContentStudioLifecycle.vue';
 import ContentStudioProduction from './ContentStudioProduction.vue';
 import ContentStudioCoverage from './ContentStudioCoverage.vue';
 import ContentStudioUsage from './ContentStudioUsage.vue';
+import ContentStudioEfficiency from './ContentStudioEfficiency.vue';
 import type { UsageTarget } from './studio-usage-types';
 import type { ProductionTarget,ProductionTask } from './studio-production-types';
 import { buildProductionBrief } from './studio-production-brief';
@@ -304,6 +305,7 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  </template>
  </article>
  </div>
+ <ContentStudioEfficiency v-else-if="tab==='efficiency'" :disabled="busy||assistantBusy" @navigate="changeTab"/>
  <ContentStudioUsage v-else-if="tab==='usage'" :disabled="busy||assistantBusy" :target="usageTarget" @open="openUsageTarget" @navigate="changeTab"/>
  <ContentStudioCoverage v-else-if="tab==='coverage'" :disabled="busy||assistantBusy" :target="coverageTarget" @navigate="changeTab"/>
  <ContentStudioProduction v-else-if="tab==='production'" :disabled="busy||assistantBusy" @busy="productionBusy=$event" @open="openProductionTarget" @activate="selectProductionTask" @create="task=>{selectProductionTask(task);changeTab('assistant')}" @open-revision="openLifecycleRevision"/>
