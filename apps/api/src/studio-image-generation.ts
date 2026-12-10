@@ -27,19 +27,23 @@ export function parseImageReferences(raw:unknown):string[]{
  if(paths.length&&x.referenceConfirmed!==true)throw new BadRequestException('请确认向图片服务发送参考图');
  return paths;
 }
+export async function readStudioImage(path:string,root:string,maxBytes=4*1024*1024){
+ if(!safeIllustrationPath(path)||!await verifyStoryMediaFile(path,'image',root))throw new BadRequestException('图片不可用：'+path);
+ const file=join(root,path.slice('/media/story/'.length)),stat=await lstat(file);
+ if(!stat.size||stat.size>maxBytes)throw new BadRequestException('图片大小超限');
+ const bytes=await readFile(file);if(bytes.length>maxBytes)throw new BadRequestException('图片大小超限');
+ const ext=path.split('.').pop()!.toLowerCase();
+ const mime=ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':'';
+ if(!mime)throw new BadRequestException('仅支持 PNG、JPEG、WebP');
+ const valid=ext==='png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216:bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP';
+ if(!valid)throw new BadRequestException('图片文件头无效');
+ return {bytes,mime,ext};
+}
 async function imageForm(c:Config,prompt:string,paths:string[],root:string){
  const form=new FormData();form.set('model',c.model);form.set('prompt',prompt);form.set('n','1');form.set('size','1024x1024');
  let total=0;
  for(const path of paths){
-  if(!await verifyStoryMediaFile(path,'image',root))throw new BadRequestException('参考图不可用：'+path);
-  const file=join(root,path.slice('/media/story/'.length)),stat=await lstat(file);
-  if(stat.size>4*1024*1024||!stat.size)throw new BadRequestException('参考图单张须小于等于4 MiB');
-  const bytes=await readFile(file);total+=bytes.length;if(total>12*1024*1024||bytes.length>4*1024*1024)throw new BadRequestException('参考图大小超限');
-  const ext=path.split('.').pop()!.toLowerCase();
-  const mime=ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':'';
-  if(!mime)throw new BadRequestException('参考图仅支持 PNG、JPEG、WebP');
-  const valid=ext==='png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==='image/jpeg'?bytes[0]===255&&bytes[1]===216:bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP';
-  if(!valid)throw new BadRequestException('参考图文件头无效');
+  const {bytes,mime,ext}=await readStudioImage(path,root);total+=bytes.length;if(total>12*1024*1024)throw new BadRequestException('参考图大小超限');
   form.append('image[]',new Blob([Uint8Array.from(bytes)],{type:mime}),'reference.'+ext);
  }
  return form;

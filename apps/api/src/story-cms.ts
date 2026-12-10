@@ -1,4 +1,5 @@
 import {parseMediaMetadata,parseMediaBatch,parseMediaBackup} from './studio-media-metadata';
+import {reviewStudioImage,visionStatus} from './studio-image-vision';
 import {generateStudioImage,studioImageStatus,generatedImageMetadata} from './studio-image-generation';
 import {safeIllustrationPath} from './studio-reading-illustrations';
 import {readSeriesCanonAudit} from './studio-series-canon';
@@ -278,6 +279,8 @@ export class StoryCmsController{
   const {candidate}=this.readingInput(raw,false);
   return auditStudioReading(this.db,candidate);
  }
+ @Get('reading/image-vision/status') imageVisionStatus(){return visionStatus()}
+ @Post('reading/image-vision') async reviewReadingImage(@Body() raw:unknown){return reviewStudioImage(raw)}
  @Get('reading/image-generation/status') imageGenerationStatus(){return studioImageStatus()}
  @Post('reading/image-generation') async generateReadingImage(@Body() raw:unknown){
   const result=await generateStudioImage(raw);
