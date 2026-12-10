@@ -1606,3 +1606,16 @@ model StudioGovernanceBatch {
  createdAt DateTime @default(now())
  @@index([createdAt])
 }
+
+// One active personal reading plan; historical plans retain their frozen evidence.
+model ReadingQueuePlan {
+  id String @id
+  createdAt DateTime
+  updatedAt DateTime @updatedAt
+  activeKey String? @unique
+  revision Int @default(0)
+  snapshot Json
+  archivedAt DateTime?
+  archivedEvidence Json?
+  @@index([archivedAt, id])
+}
