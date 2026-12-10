@@ -1,8 +1,8 @@
 export type StudioLevel='A2'|'B1'|'B2';
-export type StudioTab='overview'|'search'|'banks'|'cards'|'batch'|'training'|'edit'|'preview'|'dictionary'|'quality'|'assets'|'import'|'assistant';
+export type StudioTab='overview'|'search'|'relations'|'banks'|'cards'|'batch'|'training'|'edit'|'preview'|'dictionary'|'quality'|'assets'|'import'|'assistant';
 export type ChapterStatus='all'|'published'|'draft';
 export const studioGroups=[
- {title:'总览',items:[{id:'overview',label:'工作台'},{id:'search',label:'全局搜索'}]},
+ {title:'总览',items:[{id:'overview',label:'工作台'},{id:'search',label:'全局搜索'},{id:'relations',label:'资源关联'}]},
  {title:'内容资源',items:[{id:'banks',label:'目标词库'},{id:'dictionary',label:'词汇义项'},{id:'edit',label:'阅读与故事'},{id:'training',label:'训练内容'},{id:'assets',label:'媒体素材'}]},
  {title:'生产与审核',items:[{id:'cards',label:'批量建卡'},{id:'batch',label:'批量操作'},{id:'assistant',label:'AI 创作助手'},{id:'import',label:'内容导入'},{id:'quality',label:'质量审核'}]},
 ] as const satisfies readonly {title:string;items:readonly {id:StudioTab;label:string}[]}[];

@@ -19,7 +19,7 @@ test('reject blank, oversized, loading and duplicate submissions',()=>{
  assert.equal(needsChatLeaveConfirmation(' ',false),false);
 });
 test('content navigation has stable sections and preview belongs to editor',()=>{
- assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','search','banks','dictionary','edit','training','assets','cards','batch','assistant','import','quality']);
+ assert.deepEqual(studioGroups.flatMap(g=>g.items.map(i=>i.id)),['overview','search','relations','banks','dictionary','edit','training','assets','cards','batch','assistant','import','quality']);
  assert.equal(studioSection('preview'),'edit');
  assert.equal(studioSection('quality'),'quality');
 });

@@ -17,6 +17,7 @@ import { readCurriculumAudit } from './story-quality';
 import { trainingCatalog } from './studio-training';
 import { studioSearch } from './studio-search';
 import { studioQuality } from './studio-quality';
+import { studioRelations } from './studio-relations';
 import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './studio-repair-batch';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 
@@ -59,6 +60,7 @@ export class StoryCmsController{
  @Get('batch/repair/history') batchHistory(@Query('page') page?:string){return repairBatchHistory(this.db,page)}
  @Get('quality') async quality(){return readCurriculumAudit(this.db)}
  @Get('quality/overview') async qualityOverview(){return studioQuality(this.db)}
+ @Get('relations') relations(@Query('q') q:unknown){return studioRelations(this.db,q)}
  @Get('training') training(){return trainingCatalog()}
  @Get('search') search(@Query() query:{q?:unknown;kind?:unknown}){return studioSearch(this.db,query)}
  @Get('dictionary') async dictionary(@Query() query:{q?:unknown;bankId?:unknown;status?:unknown;level?:unknown;profileLevel?:unknown;page?:unknown;lexemeKey?:unknown}){
