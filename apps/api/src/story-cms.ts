@@ -1,4 +1,5 @@
 import {parseMediaMetadata,parseMediaBatch,parseMediaBackup} from './studio-media-metadata';
+import {onceImageRequest,readImageRequest} from './studio-image-requests';
 import {reserveBudget,studioBudgetStatus} from './studio-image-budget';
 import {reviewStudioImage,visionStatus} from './studio-image-vision';
 import {generateStudioImage,studioImageStatus,generatedImageMetadata} from './studio-image-generation';
@@ -284,10 +285,14 @@ export class StoryCmsController{
  @Get('reading/image-vision/status') imageVisionStatus(){return visionStatus()}
  @Post('reading/image-vision') async reviewReadingImage(@Body() raw:unknown){return reviewStudioImage(raw,undefined,undefined,undefined,()=>reserveBudget('vision'))}
  @Get('reading/image-generation/status') imageGenerationStatus(){return studioImageStatus()}
+ @Get('reading/image-generation/requests/:id') async imageRequest(@Param('id') id:string){return readImageRequest(id)}
  @Post('reading/image-generation') async generateReadingImage(@Body() raw:unknown){
+  const input=raw as {requestId?:unknown}|null;
+  return onceImageRequest(input?.requestId,raw,async()=>{
   const result=await generateStudioImage(raw,undefined,undefined,undefined,()=>reserveBudget('image'));
   try{await this.db.studioMediaMetadata.create({data:generatedImageMetadata(raw,result)});return {...result,metadataSaved:true}}
   catch{return {...result,metadataSaved:false}}
+  });
  }
  @Post('reading/media-check') async checkReadingMedia(@Body() raw:unknown){
   let paths:string[];try{paths=parseReadingMediaCheck(raw)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'素材路径无效')}
