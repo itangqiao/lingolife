@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {computed,onMounted,onBeforeUnmount,ref} from 'vue';
 import ReadingPlanReview from './ReadingPlanReview.vue';
-import {reviewHistoryPage} from './reading-plan-review';
+import {reviewHistoryPage,type VocabularyProgress} from './reading-plan-review';
 import {decodeQueue,queueStatus,readingQueueKey,type Queue,type QueueRow,type QueueEvidence} from './reading-queue';
 const props=defineProps<{disabled:boolean}>();
 const emit=defineEmits<{open:[row:QueueRow]}>();
-type PlanView={queue:Queue;revision:number;archivedAt:string|null;evidence:QueueEvidence[];asOf:string};
+type PlanView={queue:Queue;revision:number;archivedAt:string|null;evidence:QueueEvidence[];asOf:string;vocabulary?:VocabularyProgress|null};
 type Plans={active:PlanView|null;history:PlanView[];page:number;pageSize:number;total:number};
 const data=ref<Plans|null>(null),legacy=ref<Queue|null>(null),loading=ref(false),ready=ref(false),error=ref(''),storageError=ref(''),historyOpen=ref(false);
 let disposed=false,legacyRaw:string|null=null;

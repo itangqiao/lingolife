@@ -3,6 +3,7 @@ import {computed} from 'vue';
 import {reviewReadingPlan,type ReviewInput} from './reading-plan-review';
 const props=defineProps<{input:ReviewInput}>();
 const r=computed(()=>reviewReadingPlan(props.input));
+const vocabulary=computed(()=>props.input.vocabulary);
 const percent=(n:number|null)=>n===null?'—':n+'%';
 const duration=(s:number|null)=>s===null?'—':Math.floor(s/60)+'分'+s%60+'秒';
 </script>
@@ -20,6 +21,17 @@ const duration=(s:number|null)=>s===null?'—':Math.floor(s/60)+'分'+s%60+'秒'
  <p class="sub">计划预计不同待学词形 {{r.plannedAdded}}；已确认材料对应计划新增量 {{r.recordedAdded+r.selfAdded}}。此值沿用组合生成时的边际覆盖分配，阅读实际顺序变化时仅供参考。</p>
  <p v-if="r.labLexicalSamples||r.studioLookupSamples" class="sub">专项训练查词 {{r.labLexicalSamples?r.lookupForms:'—'}} · 收藏 {{r.labLexicalSamples?r.captureForms:'—'}}（{{r.labLexicalSamples}} 项，按会话词形数求和）；正式读物查词点击 {{r.studioLookupSamples?r.studioClicks:'—'}}（{{r.studioLookupSamples}} 项）。这些是操作记录，词汇掌握变化需另行核对。</p>
  <p v-else class="sub">该计划暂无可用查词与收藏计数。</p>
+ <details class="lexical-progress"><summary>查词后的真实学习证据</summary>
+  <template v-if="vocabulary">
+   <p class="sub">已完成专项 {{vocabulary.sessions}} 篇 · 不同查词词形 {{vocabulary.total}} · 已核查 {{vocabulary.checked}} · 可关联个人词条 {{vocabulary.linked}} 个。<template v-if="vocabulary.checked<vocabulary.total"> 单次核查上限200词形。</template></p>
+   <div class="review-metrics"><div><span>查词后确认认识</span><b>{{vocabulary.promoted}}</b></div><div><span>认识后回忆成功</span><b>{{vocabulary.recalled}}</b></div><div><span>回忆后表达含词</span><b>{{vocabulary.expressed}}</b></div></div>
+   <p class="sub">仅在计划期内核验专项查词会话对应的个人词条，跨篇去重；认识确认须有速览 NEW→PASSIVE 记录，回忆为复习成功，表达为后续聊天、故事或人生场景输入含词。按严格先后顺序计数，无法据此确认阅读的独立因果效果或表达正确性。</p>
+   <p v-if="!vocabulary.items.length" class="sub">当前范围暂无符合顺序的认识确认记录。</p>
+   <p v-for="w in vocabulary.items" :key="w.id" class="sub"><RouterLink :to="{name:'words',query:{q:w.text,profile:w.id}}">{{w.text}}</RouterLink> · 已确认认识<template v-if="w.recallAt"> · 回忆成功</template><template v-if="w.outputAt"> · 表达含词</template></p>
+   <p v-if="vocabulary.promoted>vocabulary.items.length" class="sub">仅展示前20个词条，汇总计数覆盖全部已核查关联词。</p>
+  </template>
+  <p v-else class="sub">旧归档未保存此类证据，无法回填当时的学习收益。</p>
+ </details>
  <p class="sub">仅统计计划期间每份材料选中的一次完成证据，历史归档保持原快照。计时范围因来源而异，重复阅读、未完成训练及查词答题等完整投入仍可能缺失。</p>
 </div>
 </template>

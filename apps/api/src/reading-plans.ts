@@ -3,7 +3,8 @@ import {Prisma,PrismaClient,type ReadingQueuePlan} from '@prisma/client';
 import {readQueueEvidenceTx} from './reading-queue-evidence';
 import {parsePlanCreate,parsePlanChange,parsePlanReport,parseHistoryPage,matchesPlanReplay,type PlanSnapshot,type ExpectedPlan} from './reading-plan-rules';
 const activeKey='active',pageSize=10;
-type Evidence=Awaited<ReturnType<typeof readQueueEvidenceTx>>;
+type CurrentEvidence=Awaited<ReturnType<typeof readQueueEvidenceTx>>;
+type Evidence=Omit<CurrentEvidence,'vocabulary'>&{vocabulary?:CurrentEvidence['vocabulary']};
 const json=(x:unknown)=>x as Prisma.InputJsonValue;
 const snapshot=(r:ReadingQueuePlan)=>r.snapshot as unknown as PlanSnapshot;
 function parse<T>(fn:()=>T):T{try{return fn()}catch(e){throw new BadRequestException(e instanceof Error?e.message:'无效阅读计划')}}
@@ -19,7 +20,7 @@ async function evidence(tx:Prisma.TransactionClient,q:PlanSnapshot,now:Date){
  return readQueueEvidenceTx(tx,{createdAt:q.createdAt,items:q.rows.map(({kind,id})=>({kind,id}))},now);
 }
 function view(row:ReadingQueuePlan,records:Evidence){
- return {queue:snapshot(row),revision:row.revision,archivedAt:row.archivedAt?.toISOString()??null,evidence:records.items,asOf:records.asOf};
+ return {queue:snapshot(row),revision:row.revision,archivedAt:row.archivedAt?.toISOString()??null,evidence:records.items,asOf:records.asOf,vocabulary:records.vocabulary??null};
 }
 async function freeze(tx:Prisma.TransactionClient,row:ReadingQueuePlan,now:Date){
  const records=await evidence(tx,snapshot(row),now);

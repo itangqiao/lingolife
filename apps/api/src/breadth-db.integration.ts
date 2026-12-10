@@ -46,11 +46,18 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const resumed=await resumeReadingLab(db,ordinary.id);assert.equal(resumed.session.id,ordinary.id);assert.equal(resumed.grade,null);assert.deepEqual(resumed.session.passage,ordinary.passage);
  assert.equal((await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]})).items.length,0);
  await assert.rejects(()=>startReadingLab(db,randomUUID(),practice.id,'full',true),/已有开始记录/);
+ const tracked=await db.word.upsert({where:{normalized:'every'},create:{text:'every',normalized:'every',meaning:'每个'},update:{}});
  await lookupReadingLab(db,ordinary.id,'every');await lookupReadingLab(db,ordinary.id,'every');
  const ordinaryInput={readingSeconds:1,answers:practice.questions.map(q=>q.correct)};
  const normal=await finishReadingLab(db,ordinary.id,ordinaryInput);
  const recoveredResult=await resumeReadingLab(db,ordinary.id);assert.equal(recoveredResult.grade?.correct,normal.correct);assert.equal(recoveredResult.grade?.session.id,ordinary.id);
- const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]});
+ const linkedEncounter=await db.vocabularyEncounter.findUniqueOrThrow({where:{id:hash(JSON.stringify(['reading-lab',ordinary.id,tracked.id]))}});
+ const eventAt=new Date(linkedEncounter.createdAt.getTime()+1),recallAt=new Date(linkedEncounter.createdAt.getTime()+2),outputAt=new Date(linkedEncounter.createdAt.getTime()+3);
+ await db.wordBreadthDecision.create({data:{id:randomUUID(),wordId:tracked.id,action:'known',before:'NEW',after:'PASSIVE',createdAt:eventAt}});
+ await db.practiceAttempt.create({data:{id:randomUUID(),wordId:tracked.id,kind:'review',correct:true,createdAt:recallAt}});
+ await db.vocabularyEncounter.create({data:{id:randomUUID(),wordId:tracked.id,kind:'chat_used',createdAt:outputAt}});
+ const queueEvidence=await readQueueEvidence(db,{createdAt:queueCreatedAt,items:[{kind:'lab',id:practice.id}]},new Date(Math.max(Date.now(),outputAt.getTime())));
+ assert.equal(queueEvidence.vocabulary.linked,1);assert.equal(queueEvidence.vocabulary.promoted,1);assert.equal(queueEvidence.vocabulary.recalled,1);assert.equal(queueEvidence.vocabulary.expressed,1);
  assert.equal(queueEvidence.items[0]?.source,'lab');assert.equal(queueEvidence.items[0]?.correct,practice.questions.length);
  assert.equal(queueEvidence.items[0]?.tokens,ordinary.tokenCount);assert.equal(queueEvidence.items[0]?.strategy,'full');assert.equal(queueEvidence.items[0]?.lookupForms,1);assert.equal(queueEvidence.items[0]?.captureForms,0);
  const oldPlan={version:1,id:randomUUID(),createdAt:queueCreatedAt,budget:2000,minutes:null,rows:[{kind:'lab',id:practice.id,title:practice.title,level:practice.level,tokens:ordinary.tokenCount,coverage:95,added:1,selfReportedAt:null}]};
@@ -61,7 +68,7 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  const replacement={...oldPlan,id:randomUUID(),rows:[{kind:'document',id:'ci-queue-doc',title:'CI self report',level:null,tokens:100,coverage:95,added:1,selfReportedAt:null}]};
  await assert.rejects(()=>saveReadingPlan(db,{queue:replacement,legacy:false,expected:null}),/其他设备更新/);
  await saveReadingPlan(db,{queue:replacement,legacy:false,expected:{id:oldPlan.id,revision:0}});
- const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');assert.equal(history.history[0].evidence[0]?.tokens,ordinary.tokenCount);assert.equal(history.history[0].evidence[0]?.lookupForms,1);
+ const history=await readReadingPlans(db);assert.equal(history.active?.queue.id,replacement.id);assert.equal(history.history[0].queue.id,oldPlan.id);assert.equal(history.history[0].evidence[0]?.source,'lab');assert.equal(history.history[0].evidence[0]?.tokens,ordinary.tokenCount);assert.equal(history.history[0].evidence[0]?.lookupForms,1);assert.equal(history.history[0].vocabulary?.expressed,1);
  await reportReadingPlan(db,replacement.id,{revision:0,kind:'document',id:'ci-queue-doc',done:true});
  await assert.rejects(()=>archiveReadingPlan(db,replacement.id,{revision:0}),/其他设备更新/);
  await archiveReadingPlan(db,replacement.id,{revision:1});
