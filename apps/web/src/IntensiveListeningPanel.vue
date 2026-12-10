@@ -67,6 +67,8 @@ function returnCatalog(){if(!leaveAllowed())return;stopAll();lesson.value=null;r
 function back(){if(!leaveAllowed())return;stopAll();emit('back')}
 watch(audioError,value=>{if(value&&fullPlaying.value)stopAll()});
 onMounted(()=>void load());onUnmounted(()=>{epoch++;stopAll()});
+function hasUnsavedWork(){return busy.value||(!result.value&&(!!pending.value||!!input.value.trim()))}
+defineExpose({allowLeave:leaveAllowed,hasUnsavedWork});
 </script>
 <template>
 <section class="panel intensive-panel" aria-label="精听工作台">

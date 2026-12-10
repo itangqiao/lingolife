@@ -55,7 +55,8 @@ async function submit(){
  catch(err){if(e===epoch)error.value=(err instanceof Error?err.message:'保存失败')+'。可重试同一答案。'}finally{if(e===epoch)busy.value=false}
 }
 watch(()=>props.level,()=>{reset();catalog.value=null;void load()});onMounted(()=>{loadVoices();if(supportsAudio)window.speechSynthesis.addEventListener('voiceschanged',loadVoices);void load()});onUnmounted(()=>{epoch++;stop();if(supportsAudio)window.speechSynthesis.removeEventListener('voiceschanged',loadVoices)});
-defineExpose({allowLeave});
+function hasUnsavedWork(){return busy.value||!!(lesson.value&&!result.value&&(pending.value||answers.value.some(a=>a!==null)))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
 <section class="panel listening training-module">

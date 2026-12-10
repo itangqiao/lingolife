@@ -2,42 +2,48 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
 import AppSidebar from './AppSidebar.vue';
-import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, type Page } from './route-state';
+import { navigationError } from './navigation-error';
+import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, storyLocation, shouldCheckLeave, needsSharedVocabulary, type Page } from './route-state';
 import { provideVocabulary } from './vocabulary-state';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
 
 const route=useRoute(),router=useRouter();
 const view=computed(()=>pageFromName(route.name));
-const {banks,current,refresh,run}=provideVocabulary();
-const activePanel=ref<{allowLeave?:()=>boolean}|null>(null);
-const storyContext=computed(()=>readStoryContext(route.query));
+const {banks,current,refresh,run,loaded,error:sharedError,busy:sharedBusy}=provideVocabulary();
+const waitingForVocabulary=computed(()=>needsSharedVocabulary(route.name)&&!loaded.value);
+const activePanel=ref<{allowLeave?:(next:Page|'not-found')=>boolean;hasUnsavedWork?:()=>boolean}|null>(null);
+const storyContext=computed(()=>readStoryContext(route.query,route.params.destination));
 const reviewWordId=computed(()=>typeof route.query.word==='string'?route.query.word:null);
 const personalTask=computed(()=>readPracticeTask(route.query));
-const contextKey=computed(()=>routeViewKey(route.name,route.fullPath));
+const contextKey=computed(()=>routeViewKey(route.name,route.path,route.query));
 
 const removeGuard=router.beforeEach((to,from)=>{
-  if(to.path===from.path&&JSON.stringify(to.query)===JSON.stringify(from.query))return true;
-  if(from.name==='story'||from.name==='cms'||from.name==='breadth'||from.name==='words'||from.name==='chat')return activePanel.value?.allowLeave?.()??true;
+  if(shouldCheckLeave(from,to))return activePanel.value?.allowLeave?.(pageFromName(to.name))??true;
   return true;
 });
-onUnmounted(removeGuard);
-onMounted(()=>void run(refresh));
+function beforeUnload(event:BeforeUnloadEvent){
+  if(activePanel.value?.hasUnsavedWork?.()){event.preventDefault();event.returnValue=''}
+}
+function retryVocabulary(){void run(refresh)}
+onMounted(()=>{window.addEventListener('beforeunload',beforeUnload);retryVocabulary()});
+onUnmounted(()=>{removeGuard();window.removeEventListener('beforeunload',beforeUnload)});
 
-function navigate(page:Page,query:LocationQueryRaw={}){void router.push({name:page,query})}
+function navigate(page:Page,query:LocationQueryRaw={}){void router.push(page==='story'?storyLocation():{name:page,query}).catch(()=>{})}
 function openPersonalTask(task:PersonalTask){navigate('practice',practiceTaskQuery(task))}
 function openWordReview(word:string){navigate('practice',{word})}
 function managePersonalGaps(){navigate('banks',{gaps:'1'})}
-function openStory(destination:StoryDestination){navigate('story',{destination})}
+function openStory(destination:StoryDestination){void router.push(storyLocation(destination)).catch(()=>{})}
 function openStoryContext(target:{chapterId:string;level:StoryLevel;destination:'reading'|'role';senseId?:string}){
-  navigate('story',{destination:target.destination,chapter:target.chapterId,level:target.level,sense:target.senseId});
+  void router.push(storyLocation(target.destination,{chapter:target.chapterId,level:target.level,sense:target.senseId})).catch(()=>{});
 }
 const refreshSafely=()=>void run(refresh);
+function reloadPage(){window.location.reload()}
 const panelProps=computed<Record<string,unknown>>(()=>{
   const bankProps={banks:banks.value,current:current.value};
   switch(view.value){
     case 'home':case 'mission':case 'reading':case 'progress':case 'explore':return bankProps;
-    case 'words':case 'breadth':return {banks:banks.value,initialBreadth:view.value==='breadth'};
+    case 'words':case 'sprint':return {banks:banks.value};
     case 'practice':return {...bankProps,reviewWordId:reviewWordId.value,initialSenseTask:personalTask.value};
     case 'story':return {banks:banks.value,initialDestination:storyContext.value.destination,initialChapterId:storyContext.value.chapterId,initialLevel:storyContext.value.level,initialSenseId:storyContext.value.senseId};
     case 'life':return {page:'life'};
@@ -47,7 +53,8 @@ const panelProps=computed<Record<string,unknown>>(()=>{
 const panelEvents=computed<Record<string,Function>>(():Record<string,Function>=>{
   switch(view.value){
     case 'home':return {go:navigate,storyGo:openStory,personalTask:openPersonalTask,personalManage:managePersonalGaps};
-    case 'words':case 'breadth':return {refresh:refreshSafely,review:openWordReview};
+    case 'words':case 'sprint':return {refresh:refreshSafely,review:openWordReview};
+    case 'reading-lab':return {refresh:refreshSafely};
     case 'mission':return {back:()=>navigate('home'),refresh};
     case 'practice':return {refresh:refreshSafely};
     case 'reading':return {refresh};
@@ -62,10 +69,16 @@ const panelEvents=computed<Record<string,Function>>(():Record<string,Function>=>
 <template>
   <div class="shell">
     <AppSidebar :active="view" />
+    <aside v-if="navigationError" class="route-error panel" role="alert"><h2>页面加载失败</h2><p>{{navigationError}}</p><div class="row"><button type="button" @click="reloadPage">重新加载</button><button type="button" class="quiet" @click="navigationError=''">关闭提示</button></div></aside>
+    <main v-if="waitingForVocabulary" data-route-loading><section class="panel" :role="sharedError?'alert':'status'"><h2>{{sharedError?'学习数据加载失败':'正在加载学习数据…'}}</h2><p v-if="sharedError">{{sharedError}}</p><button v-if="sharedError" type="button" :disabled="sharedBusy" @click="retryVocabulary">重新读取</button></section></main>
     <RouterView v-slot="{ Component }">
       <KeepAlive include="BanksPanel">
-        <component :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
+        <component v-if="Component&&!waitingForVocabulary" :is="Component" :key="contextKey" ref="activePanel" v-bind="panelProps" v-on="panelEvents" />
       </KeepAlive>
     </RouterView>
   </div>
 </template>
+
+<style scoped>
+.route-error{position:fixed;right:16px;bottom:16px;z-index:1000;max-width:min(420px,calc(100vw - 32px));box-shadow:0 8px 36px #15223c33;overflow-wrap:anywhere}
+</style>

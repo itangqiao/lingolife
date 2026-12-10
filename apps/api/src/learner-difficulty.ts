@@ -67,9 +67,9 @@ export function learnerDifficulty(text:string,words:LearnerWord[],tokens:MorphTo
  const review=[...reviewMap.values()].sort((a,b)=>reviewOrder[a.kind]-reviewOrder[b.kind]||b.count-a.count||a.text.localeCompare(b.text)).slice(0,20);
  return {total,...counts,recordedPercent:percent(exactRecorded),recognizedPercent:percent(counts.recognized),newPercent:percent(counts.newTokens),unassessedPercent:percent(counts.unassessed),unrecordedPercent:percent(counts.unrecorded),estimatedRecordedPercent:percent(estimatedRecorded),inferredPercent:percent(counts.inferredRecognized+counts.inferredNew),conflictingPercent:percent(counts.conflicting),review,recommendations,notice:strict?'精确词形优先；推断词形须有词性兼容的个人词条。空释义、未收录词与冲突记录分开统计，均不自动判为生词。认识记录不等于已理解当前语境义项。建议阈值是产品启发式，不是实测 i+1 或 CEFR 等级。':'按个人词级记录计算精确匹配与词形推断；认识记录不等于已理解当前语境义项。'};
 }
-export async function auditLearnerDifficulty(db:PrismaClient,text:string){
- const tokens=analyzeMorphology(text),keys=morphologyKeys(tokens);
+export async function auditLearnerDifficulty(db:PrismaClient,text:string,options:DifficultyOptions={},tokens=analyzeMorphology(text)){
+ const keys=morphologyKeys(tokens);
  // Query all relevant records, not a recent 500-word sample; no model call or write.
  const words=keys.length?await db.word.findMany({where:{OR:[{lexemeKey:{in:keys}},{normalized:{in:keys}}]},select:{id:true,text:true,mastery:true,lexemeKey:true,meaning:true,part:true}}):[];
- return learnerDifficulty(text,words,tokens);
+ return learnerDifficulty(text,words,tokens,options);
 }

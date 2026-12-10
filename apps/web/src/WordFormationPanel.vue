@@ -39,11 +39,15 @@ function practiceRule(id:string){kind.value='all';selected.value=id;analysisOpen
 function next(){if(!feedback.value||busy.value)return;index.value++;reset()}
 function canLeave(){return !busy.value&&(!question.value||mode.value!=='quiz'||window.confirm('结束本轮练习？已提交的记录会保留。'))}
 function finish(){if(!canLeave())return;mode.value='study';error.value='';void refreshStats()}
-function back(){if(canLeave())emit('back')}
+const transferPanel=ref<InstanceType<typeof FormationTransferPanel>|null>(null);
+function hasUnsavedWork(){return busy.value||mode.value==='quiz'&&!!question.value||!!transferPanel.value?.hasUnsavedWork()}
+function allowLeave(){return (transferPanel.value?.allowLeave()??true)&&canLeave()}
+function back(){if(allowLeave())emit('back')}
+defineExpose({hasUnsavedWork,allowLeave});
 onMounted(()=>void load());onUnmounted(()=>active=false);
 </script>
 <template>
-<FormationTransferPanel v-if="transferOpen" @back="transferOpen=false"/>
+<FormationTransferPanel ref="transferPanel" v-if="transferOpen" @back="transferOpen=false"/>
 <FormationVocabularyPanel v-else-if="analysisOpen" @back="analysisOpen=false" @practice="practiceRule"/>
 <section v-else class="formation" aria-label="构词法专项">
  <div class="section-title"><div><h2>构词法专项</h2><p class="sub">词基、前缀、后缀与词性转换</p></div><button type="button" class="quiet" :disabled="busy" @click="back">返回词族工作台</button></div>

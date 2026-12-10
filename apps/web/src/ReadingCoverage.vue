@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue';
+import {computed,onMounted,ref} from 'vue';
 import {useWordSpeech} from './use-word-speech';
-const props=defineProps<{documentId:string}>();
+const props=defineProps<{documentId:string;autoAnalyze?:boolean}>();
 const emit=defineEmits<{refresh:[];locate:[offset:number]}>();
 type Row={token:string;count:number;context:string;offset:number;rank:number|null;lemma:string|null;known:boolean;ready:boolean;cooling:boolean;word:null|{id:string;meaning:string;part:string;phonetic:string;mastery:string;breadthState:null|{dueAt:string|null}};reference:null|{translation:string;part:string;phonetic:string;snapshotId:string}};
 type Plan={id:string;bank:{id:string;name:string};targets:string[];rows:Row[];known:number;ready:number;missingMeaning:number;baselinePercent:number;projectedPercent:number;currentPercent:number;deltaPercent:number;createdAt:string};
@@ -28,6 +28,7 @@ async function reload(reset=false){
 }
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
 function load(){void run(()=>reload(!result.value))}
+onMounted(()=>{if(props.autoAnalyze)load()});
 function save(){void run(async()=>{
  if(!result.value||!selected.value.length)return;
  const response=await request<{id:string;createdWords:number;addedLinks:number;replayed:boolean}>(endpoint(),{digest:result.value.digest,tokens:selected.value});
@@ -48,6 +49,9 @@ function decide(row:Row,action:'known'|'later'){void run(async()=>{
  delete pending.value[key];await reload();emit('refresh');notice.value=action==='known'?'已记录确认理解，覆盖率已重新计算。':'已暂缓，按万词速览复现计划处理。';
 })}
 function formatDelta(n:number){return (n>0?'+':'')+n.toFixed(1)+' 个百分点'}
+function hasUnsavedWork(){return busy.value||Object.keys(pending.value).length>0||Object.values(drafts.value).some(text=>text.trim())}
+function allowLeave(){return !busy.value&&(!hasUnsavedWork()||window.confirm('离开本次词汇雷达？尚未确认的学习操作和释义草稿需要重新检查。'))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template><section class="panel radar">
  <div class="row"><h2>阅读词汇雷达</h2><button class="quiet" :disabled="busy" @click="load">{{busy?'处理中…':result?'重新分析':'分析全文'}}</button></div>

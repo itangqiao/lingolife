@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 const props=defineProps<{bankId:string;senseId?:string}>();
 const emit=defineEmits<{saved:[];'open-change':[boolean]}>();
 type Candidate={source:'story'|'reading';sourceId:string;label:string;level:string;location:string;example:string};
@@ -9,7 +9,12 @@ const opened=ref(false),busy=ref(false),error=ref(''),notice=ref(''),queue=ref<Q
 const dirty=computed(()=>!!example.value.trim());
 function isStudioLocked(){return busy.value}
 function hasStudioDraft(){return dirty.value}
-defineExpose({isStudioLocked,hasStudioDraft});
+function allowLeave(){return !busy.value&&(!dirty.value||window.confirm('离开会放弃未保存的例句，确定离开？'))}
+function hasUnsavedWork(){return busy.value||dirty.value}
+function guardUnload(event:BeforeUnloadEvent){if(hasUnsavedWork()){event.preventDefault();event.returnValue=''}}
+onMounted(()=>window.addEventListener('beforeunload',guardUnload));
+onBeforeUnmount(()=>window.removeEventListener('beforeunload',guardUnload));
+defineExpose({allowLeave,hasUnsavedWork,isStudioLocked,hasStudioDraft});
 const picked=ref<Candidate|null>(null);
 function useCandidate(candidate:Candidate){picked.value=candidate;example.value=candidate.example}
 const chosenSource=computed(()=>picked.value&&picked.value.example===example.value.trim()?picked.value:null);

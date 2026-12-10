@@ -21,3 +21,6 @@ export function storyGroupDestinations(group:StoryNavigationGroup) {
 export function nextReadyStep(board:Dashboard|null) {
  return board?.route.steps.find(step=>step.id===board.route.next&&step.status==='ready');
 }
+
+// Session-only group navigation memory survives route-driven panel remounts.
+export const lastStoryDestinations:Partial<Record<StoryNavigationGroup['id'],StoryDestination>>={};

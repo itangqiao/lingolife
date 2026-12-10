@@ -1,3 +1,4 @@
+import {saveReadingAttempt,readingAttemptHistory} from './studio-reading-attempt';
 import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
@@ -49,6 +50,9 @@ import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-hi
 import { createHash } from 'node:crypto';
 import type { Response } from 'express';
 import { encounterId, matchVocabulary, rankVocabulary, sampleReading } from './recurrence';
+import {readVocabularyTransfer} from './vocabulary-transfer-report';
+import {readWordProfile} from './word-profile';
+import {readWordLifecycle} from './word-lifecycle';
 class BankDto { @IsString() @MaxLength(120) name!: string; }
 class WordDto { @IsString() @MaxLength(200) text!: string; @IsOptional() @IsString() @MaxLength(2000) meaning?: string; @IsOptional() @IsString() @MaxLength(100) part?: string; @IsOptional() @IsString() @MaxLength(200) phonetic?: string; @IsOptional() @IsString() @MaxLength(4000) example?: string; }
 class EditWordDto { @IsOptional() @IsString() @MaxLength(200) spelling?:string; @IsString() @MaxLength(2000) meaning!:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(200) phonetic!:string; @IsString() @MaxLength(4000) example!:string; }
@@ -77,6 +81,7 @@ class SenseArchiveDto { @IsBoolean() archived!:boolean; }
 class CurationUndoDto { @IsString() @MaxLength(64) token!:string; }
 class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsOptional() @IsString() @MaxLength(200) expectedText?:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
+class SenseCurationLookupDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({each:true}) @MaxLength(200,{each:true}) words!:string[]; }
 class SenseCurationDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>SenseCurationItemDto) items!:SenseCurationItemDto[]; }
 class BreadthFillItemDto {
  @IsString() @MaxLength(100) wordId!:string;
@@ -111,9 +116,9 @@ class KnownWordsDto { @IsString() @MaxLength(2000000) text!:string; @IsIn(['txt'
 class KnownApplyDto extends KnownWordsDto { @IsString() @MaxLength(64) id!:string; @IsBoolean() confirmed!:boolean; }
 class RadarPlanDto { @IsString() @MaxLength(64) digest!:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @IsString({each:true}) @MaxLength(200,{each:true}) tokens!:string[]; }
 class RadarMeaningDto { @IsString() @MaxLength(200) token!:string; @IsString() @MaxLength(2000) meaning!:string; }
-class ReadingLabStartDto { @IsUUID() id!:string; @IsString() @MaxLength(200) passageId!:string; @IsIn(['full','skim','scan']) strategy!:'full'|'skim'|'scan'; }
+class ReadingLabStartDto { @IsUUID() id!:string; @IsString() @MaxLength(200) passageId!:string; @IsIn(['full','skim','scan']) strategy!:'full'|'skim'|'scan'; @IsOptional() @IsBoolean() assessment?:boolean; }
 class ReadingLabLookupDto { @IsString() @MaxLength(200) token!:string; @IsBoolean() capture!:boolean; }
-class ReadingLabFinishDto { @IsInt() @Min(1) @Max(3600) readingSeconds!:number; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) answers!:number[]; }
+class ReadingLabFinishDto { @IsInt() @Min(1) @Max(3600) readingSeconds!:number; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) answers!:number[]; @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(30) @IsInt({each:true}) @Min(1,{each:true}) @Max(3600000,{each:true}) scanMillis?:number[]; }
 class ReadingDto { @IsString() @MaxLength(255) name!: string; @IsString() @MaxLength(8000000) text!: string; }
 class AttemptDto { @IsUUID() id!:string; @IsString() @MaxLength(100) wordId!:string; @IsIn(['choice','meaning','listen','mistakes','review']) kind!:string; @IsBoolean() correct!:boolean; }
 class SpatialDto { @IsInt() @Min(0) @Max(6) expected!:number; }
@@ -156,8 +161,8 @@ export class AppController {
   @Get('vocabulary/milestones') async milestones(){return readVocabularyMilestones(this.db);}
   @Post('vocabulary/known-import/preview') async knownPreview(@Body() dto:KnownWordsDto){return previewKnownWords(this.db,dto);}
   @Post('vocabulary/known-import/apply') async knownApply(@Body() dto:KnownApplyDto){return applyKnownWords(this.db,dto);}
-  @Get('vocabulary/reading/catalog') async readingCatalog(@Query('level') level='B1'){return readReadingCatalog(this.db,level);}
-  @Post('vocabulary/reading/start') async readingLabStart(@Body() dto:ReadingLabStartDto){return startReadingLab(this.db,dto.id,dto.passageId,dto.strategy);}
+  @Get('vocabulary/reading/catalog') async readingCatalog(@Query('level') level='B1',@Query('assessment') assessment='false'){return readReadingCatalog(this.db,level,assessment==='true');}
+  @Post('vocabulary/reading/start') async readingLabStart(@Body() dto:ReadingLabStartDto){return startReadingLab(this.db,dto.id,dto.passageId,dto.strategy,dto.assessment??false);}
   @Post('vocabulary/reading/:id/lookup') async readingLabLookup(@Param('id') id:string,@Body() dto:ReadingLabLookupDto){return lookupReadingLab(this.db,id,dto.token,dto.capture);}
   @Post('vocabulary/reading/:id/finish') async readingLabFinish(@Param('id') id:string,@Body() dto:ReadingLabFinishDto){return finishReadingLab(this.db,id,dto);}
   @Get('vocabulary/reading/growth') async readingLabGrowth(){return readReadingGrowth(this.db);}
@@ -166,8 +171,10 @@ export class AppController {
   @Post('reading/:id/radar') async saveRadar(@Param('id') id:string,@Body() dto:RadarPlanDto){return saveReadingRadar(this.db,id,dto);}
   @Post('reading/:id/radar/:planId/meaning') async radarMeaning(@Param('id') id:string,@Param('planId') planId:string,@Body() dto:RadarMeaningDto){return fillRadarMeaning(this.db,id,planId,dto);}
   @Get('reading/:id/coverage') async documentCoverage(@Param('id') id:string){return readDocumentCoverage(this.db,id);}
-  @Get('reading') async readingList() { return this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true},orderBy:{updatedAt:'desc'}}); }
-  @Get('reading/:id') async readingGet(@Param('id') id:string) { const document=await this.db.readingDocument.findUnique({where:{id}}); if(!document)throw new NotFoundException('阅读材料不存在'); return document; }
+  @Get('reading') async readingList() { return this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true,generation:true,seriesKey:true,chapterIndex:true,completedAt:true},orderBy:{updatedAt:'desc'}}); }
+  @Get('reading/:id/studio-attempts') async studioReadingHistory(@Param('id') id:string){return readingAttemptHistory(this.db,id)}
+  @Post('reading/:id/studio-attempts') async studioReadingAttempt(@Param('id') id:string,@Body() raw:unknown){return saveReadingAttempt(this.db,id,raw)}
+  @Get('reading/:id') async readingGet(@Param('id') id:string) { const document=await this.db.readingDocument.findUnique({where:{id},include:{studioContent:{select:{level:true,candidate:true}}}}); if(!document)throw new NotFoundException('阅读材料不存在'); return document; }
   @Post('reading') async readingCreate(@Body() dto:ReadingDto) { if(!dto.name.trim()||!dto.text.trim())throw new BadRequestException('材料名称和正文不能为空'); return this.db.readingDocument.create({data:{name:dto.name.trim(),text:dto.text.trim()}}); }
   @Post('reading/from-backup/:id') async readingFromBackup(@Param('id') id:string) {
     const existing=await this.db.readingDocument.findUnique({where:{sourceBackupId:id}});if(existing)return existing;
@@ -194,6 +201,7 @@ export class AppController {
     const recent=await this.db.vocabularyEncounter.findMany({take:12,orderBy:[{createdAt:'desc'},{id:'desc'}],include:{word:{select:{text:true}}}});
     return {targets,counts,distinctWords:records.size,recent};
   }
+  @Get('recurrence/transfer') async vocabularyTransfer(@Query('filter') filter:unknown,@Query('page') page:unknown){return readVocabularyTransfer(this.db,{filter,page});}
   @Post('recurrence/reading') async readingEncounter(@Body() dto:ReadingEncounterDto) {
     const word=await this.db.word.findUnique({where:{id:dto.wordId}});
     if(!word)throw new NotFoundException('词汇不存在');
@@ -201,12 +209,13 @@ export class AppController {
     if(dto.documentId&&!document)throw new NotFoundException('阅读材料不存在');
     const text=document?.text||sampleReading;
     if(dto.offset>=text.length||!matchVocabulary(text.slice(dto.offset,dto.offset+4000),word.text))throw new BadRequestException('当前阅读段落未匹配此词');
-    const day=new Date().toISOString().slice(0,10);
+    const now=new Date(),day=now.toISOString().slice(0,10);
+    const source=document?{readingDocumentId:document.id,readingBaselineMastery:word.mastery,readingBaselineHasMeaning:!!word.meaning.trim()}:{};
     const id=encounterId(['reading',dto.documentId||'sample',dto.offset,dto.wordId,dto.kind,day]);
     if(dto.kind==='reading_understood'){
       const lookupId=encounterId(['reading',dto.documentId||'sample',dto.offset,dto.wordId,'reading_lookup',day]);
-      await this.db.vocabularyEncounter.createMany({data:[{id:lookupId,wordId:dto.wordId,kind:'reading_lookup'},{id,wordId:dto.wordId,kind:dto.kind}],skipDuplicates:true});
-    }else await this.db.vocabularyEncounter.createMany({data:[{id,wordId:dto.wordId,kind:dto.kind}],skipDuplicates:true});
+      await this.db.vocabularyEncounter.createMany({data:[{id:lookupId,wordId:dto.wordId,kind:'reading_lookup',createdAt:now,...source},{id,wordId:dto.wordId,kind:dto.kind,createdAt:now,...source}],skipDuplicates:true});
+    }else await this.db.vocabularyEncounter.createMany({data:[{id,wordId:dto.wordId,kind:dto.kind,createdAt:now,...source}],skipDuplicates:true});
     return {ok:true};
   }
   @Get('practice') async practice() {
@@ -385,6 +394,8 @@ export class AppController {
     const sources=await this.db.vocabularyProfileSource.findMany({where:{id:{in:ids}},select:{id:true,title:true,version:true,sourceUrl:true,attribution:true}});
     return {...reference,sources};
   }
+  @Get('words/:id/lifecycle') async wordLifecycle(@Param('id') id:string){return readWordLifecycle(this.db,id);}
+  @Get('words/:id/profile') async wordProfile(@Param('id') id:string){return readWordProfile(this.db,id);}
   @Get('words/:id/senses') async wordSenses(@Param('id') id:string){
     if(!await this.db.word.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词汇不存在');
     return this.db.wordSense.findMany({where:{wordId:id},orderBy:[{createdAt:'asc'},{id:'asc'}],select:{id:true,part:true,meaning:true,example:true,archivedAt:true,mastery:true,reviewDueAt:true,reviewVersion:true}});
@@ -568,6 +579,13 @@ export class AppController {
     const dictionaryRows=await this.db.dictionaryEntryReference.findMany({where:{normalized:{in:items.map(({word})=>word.normalized)}},orderBy:[{snapshot:{importedAt:'desc'}},{snapshotId:'asc'}],distinct:['normalized'],select:{normalized:true,translation:true,snapshotId:true}});
     const dictionaryByWord=new Map(dictionaryRows.map(row=>[row.normalized,dictionaryCurationCandidates(row.translation,row.snapshotId)]));
     return {bankId:id,offset,limit,filter,total,matchedTotal,wordsWithSenses,wordsWithoutSenses:total-wordsWithSenses,activeSenses,missingSenseExamples,missing:{part:missingPart,meaning:missingMeaning,phonetic:missingPhonetic,example:missingExample},items:items.map(({word})=>({word:{id:word.id,text:word.text,part:word.part,meaning:word.meaning,phonetic:word.phonetic,example:word.example,mastery:word.mastery},existingSenses:word.personalSenses,dictionaryCandidates:dictionaryByWord.get(word.normalized)||[], ...buildCurationReferences(word.normalized,word.lexeme?.profiles||[],word.lexeme?.senses||[])}))};
+  }
+  @Post('banks/:id/sense-curation/lookup') async lookupBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationLookupDto){
+    const texts=[...new Set(dto.words.map(word=>word.trim()).filter(Boolean))];
+    if(!texts.length)throw new BadRequestException('至少提供一个词头');
+    if(!await this.db.bank.findUnique({where:{id},select:{id:true}}))throw new NotFoundException('词库不存在');
+    const members=await this.db.bankWord.findMany({where:{bankId:id,word:{text:{in:texts}}},select:{word:{select:{id:true,text:true,personalSenses:{select:{part:true,meaning:true}}}}}});
+    return {bankId:id,items:members.filter(({word})=>texts.includes(word.text)).map(({word})=>({wordId:word.id,text:word.text,existing:word.personalSenses}))};
   }
   @Post('banks/:id/sense-curation/preview') async previewBankSenseCuration(@Param('id') id:string,@Body() dto:SenseCurationDto){
     let items;try{items=normalizeCurationItems(dto.items)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'义项资料无效')}

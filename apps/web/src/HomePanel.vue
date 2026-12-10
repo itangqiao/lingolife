@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { storyLocation } from './route-state';
+import { useVocabulary } from './vocabulary-state';
 import { bankLabel, hasMeaning } from './vocabulary-tags';
 import { masteryDistribution } from './vocabulary-focus';
+import { HOME_MINUTES,nextHomeTask } from './home-learning';
+import { strategyInventory,strategyEvidence,recommendBatch,type StrategyStatus } from './breadth-strategy';
+import { BREADTH_CHECKPOINT_KEY,parseCheckpoint,restoreRows,type Checkpoint } from './breadth-checkpoint';
+import { readTiming,TIMING_PREFIX,type TimingSample } from './breadth-timing';
 import DailyRoutePanel from './DailyRoutePanel.vue';
+import ExamCoveragePanel from './ExamCoveragePanel.vue';
 import PersonalDailyPanel from './PersonalDailyPanel.vue';
 import type { PersonalTask } from './personal-daily';
 import type { StoryDestination, StoryLevel } from './story-dashboard';
@@ -11,15 +18,55 @@ import type { StoryDestination, StoryLevel } from './story-dashboard';
 type Word={id:string;text:string;meaning:string;mastery:string};
 type Bank={id:string;name:string;words:Word[]};
 const props=defineProps<{banks:Bank[];current:string|null}>();
-const emit=defineEmits<{go:[page:'banks'|'words'|'breadth'|'practice'|'reading'|'chat'|'life'|'mission'|'story'|'events'|'progress'];storyGo:[destination:StoryDestination];personalTask:[task:PersonalTask];personalManage:[]}>();
+const emit=defineEmits<{go:[page:'banks'|'words'|'sprint'|'practice'|'reading'|'chat'|'life'|'mission'|'story'|'events'|'progress'];storyGo:[destination:StoryDestination];personalTask:[task:PersonalTask];personalManage:[]}>();
 const router=useRouter();
+const {loaded:banksReady,busy:banksBusy,run:runVocabulary,refresh:refreshVocabulary}=useVocabulary();
 const words=ref<Word[]>([]),schedules=ref<{wordId:string;dueAt:string|null}[]>([]);
 const chapter=ref<number|null>(null),storyProgress=ref('—'),storyLevel=ref<StoryLevel>('A2'),storyTitle=ref(''),storySummary=ref('');
 const workspace=ref<'vocabulary'|'story'>('vocabulary');
 const busy=ref(false),storyBusy=ref(false),error=ref(''),storyError=ref('');
 const wordsReady=ref(false),practiceReady=ref(false);
-type BreadthSummary={date:string;today:{words:number;known:number;later:number;promoted:number};recommended:{budget:number;left:number};due:number};
+type BreadthSummary=StrategyStatus&{date:string;today:{words:number;known:number;later:number;promoted:number};recommended:{budget:number;left:number;handledIds:string[]};due:number};
 const breadthStatus=ref<BreadthSummary|null>(null),breadthUnavailable=ref(false);
+const homeMinutes=ref<number>(10),homeSamples=ref<TimingSample[]>([]),savedBatch=ref<Checkpoint|null>(null),storageWarning=ref(false);
+function readLocalLearning(){
+ storageWarning.value=false;
+ try{savedBatch.value=parseCheckpoint(localStorage.getItem(BREADTH_CHECKPOINT_KEY))}catch{savedBatch.value=null;storageWarning.value=true}
+ try{homeSamples.value=readTiming(localStorage)}catch{homeSamples.value=[];storageWarning.value=true}
+}
+function onLearningStorage(e:StorageEvent){if(e.key===null||e.key===BREADTH_CHECKPOINT_KEY||e.key.startsWith(TIMING_PREFIX))readLocalLearning()}
+const inventory=computed(()=>wordsReady.value&&breadthStatus.value?strategyInventory(words.value,breadthStatus.value):null);
+const homeBatch=computed(()=>inventory.value&&breadthStatus.value?recommendBatch(homeMinutes.value,breadthStatus.value.recommended.left,inventory.value,strategyEvidence(homeSamples.value,Date.parse(breadthStatus.value.asOf))):null);
+const checkpointInfo=computed(()=>{
+ const saved=savedBatch.value;
+ if(!saved)return {remaining:0,pending:0};
+ const unresolved=saved.ids.filter(id=>!Object.hasOwn(saved.decisions,id)&&!saved.skipped.includes(id));
+ // On a successful overview read, verify the same live eligibility as the existing checkpoint restore.
+ const remaining=!busy.value&&wordsReady.value&&breadthStatus.value?restoreRows(saved,words.value,new Set(breadthStatus.value.states.filter(s=>s.dueAt&&Date.parse(s.dueAt)>Date.now()).map(s=>s.wordId))).rows.map(w=>w.id):unresolved;
+ return {remaining:remaining.length,pending:remaining.filter(id=>Object.hasOwn(saved.pending,id)).length};
+});
+const homeTask=computed(()=>nextHomeTask({checkpointRemaining:checkpointInfo.value.remaining,checkpointPending:checkpointInfo.value.pending,busy:busy.value,ready:!!inventory.value,wordCount:words.value.length,batch:homeBatch.value,missing:inventory.value?.missing??0,cooling:inventory.value?.cooling??0}));
+const taskTitle=computed(()=>{switch(homeTask.value.kind){
+ case 'resume':return '继续未完成的速览批次';
+ case 'batch':return homeTask.value.due>0?'优先复现，再积累新词':'积累下一批新词';
+ case 'loading':return '正在读取学习计划';
+ case 'unavailable':return '学习计划暂不可用';
+ case 'fill':return '补充待学词汇释义';
+ case 'import':return '建立个人目标词库';
+ case 'time':return '调整本次可用时间';
+ case 'reading':return homeTask.value.reason==='budget'?'今日建议已完成 · 进入阅读':'切换到阅读训练';
+}});
+function goNext(){
+ const task=homeTask.value;
+ switch(task.kind){
+  case 'resume':void router.push({name:'sprint'});break;
+  case 'batch':void router.push({name:'sprint',query:{minutes:String(homeMinutes.value)},hash:'#breadth-time'});break;
+  case 'fill':openVocabulary({mastery:'NEW',readiness:'missing'});break;
+  case 'import':emit('go','banks');break;
+  case 'reading':emit('go','reading');break;
+  case 'unavailable':void loadOverview();break;
+ }
+}
 const goalReached=computed(()=>Math.max(0,(breadthStatus.value?.recommended.budget??0)-(breadthStatus.value?.recommended.left??0)));
 const storyVisited=ref(false);
 function selectWorkspace(value:'vocabulary'|'story'){
@@ -56,7 +103,7 @@ const tools=[
 
 async function request<T>(path:string):Promise<T>{const r=await fetch('/api'+path);if(!r.ok)throw Error('读取失败');return await r.json() as T}
 async function loadOverview(){
- const epoch=++dataEpoch;busy.value=true;error.value='';
+ const epoch=++dataEpoch;busy.value=true;error.value='';readLocalLearning();
  const [w,p,j,b]=await Promise.allSettled([
   request<Word[]>('/words'),
   request<{schedules:{wordId:string;dueAt:string|null}[]}>('/practice'),
@@ -73,6 +120,7 @@ async function loadOverview(){
  error.value=failed.length?failed.join('、')+'暂时无法读取，可重新加载。':'';
  busy.value=false;
 }
+function refreshOverview(){void loadOverview();if(!banksReady.value&&!banksBusy.value)void runVocabulary(refreshVocabulary)}
 async function loadStory(){
  const epoch=++storyEpoch,l=storyLevel.value;storyBusy.value=true;storyError.value='';storyProgress.value='—';storyTitle.value='';storySummary.value='';
  try{
@@ -87,20 +135,21 @@ function chooseLevel(l:StoryLevel){
  storyLevel.value=l;try{localStorage.setItem('lingolife-story-level',l)}catch{}void loadStory();
 }
 function openStory(destination:StoryDestination,chapterId?:string){
- void router.push({name:'story',query:{destination,level:storyLevel.value,...(chapterId?{chapter:chapterId}:{})}});
+ void router.push(storyLocation(destination,{level:storyLevel.value,chapter:chapterId})).catch(()=>{});
 }
 onMounted(()=>{
  try{const l=localStorage.getItem('lingolife-story-level');if(l==='A2'||l==='B1'||l==='B2')storyLevel.value=l}catch{}
+ window.addEventListener('storage',onLearningStorage);
  void loadOverview();
 });
-onUnmounted(()=>{dataEpoch++;storyEpoch++});
+onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',onLearningStorage)});
 </script>
 
 <template>
  <main class="home learning-home">
   <header class="home-heading">
    <div><p class="sub home-date">{{dateLabel}}</p><h1>学习首页</h1><p>从今日词汇积累开始，持续进入真实英语语境。</p></div>
-   <button type="button" class="quiet" :disabled="busy" @click="loadOverview">{{busy?'刷新中…':'刷新概览'}}</button>
+   <button type="button" class="quiet" :disabled="busy" @click="refreshOverview">{{busy?'刷新中…':'刷新概览'}}</button>
   </header>
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
   <section class="home-hero panel" aria-label="开始学习">
@@ -108,7 +157,14 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
     <p class="hero-kicker">词汇积累 · 接受性理解</p>
     <h2>向 10,000 词迈进</h2>
     <p>快速浏览高频词、释义与搭配，遇到已认识的词直接确认，逐步减少阅读中的查词次数。</p>
-    <div class="row hero-actions"><button @click="emit('go','breadth')">开始万词速览 →</button><button class="quiet" @click="emit('go','practice')">进入复习</button></div>
+    <section class="home-next" aria-label="当前推荐任务"><div class="home-next-heading"><div><span class="sub">下一步 · 个人学习计划</span><h3>{{taskTitle}}</h3></div><label v-if="homeTask.kind!=='resume'">可用时间 <select v-model.number="homeMinutes" :disabled="busy"><option v-for="m in HOME_MINUTES" :key="m" :value="m">{{m}} 分钟</option></select></label></div>
+    <template v-if="homeTask.kind==='resume'"><p>本地断点还有 {{homeTask.count}} 个待处理词条<span v-if="homeTask.pending">（{{homeTask.pending}} 个待确认提交）</span>。进入后会重新校验数据库状态。</p></template>
+    <template v-else-if="homeTask.kind==='batch'"><div class="home-next-metrics"><span><b>{{homeTask.target}}</b> 推荐词条</span><span><b>{{homeTask.due}}</b> 到期复现</span><span><b>{{homeTask.fresh}}</b> 新词候选</span></div><p>{{homeTask.estimatedMinutes===null?'样本不足，先小批试学；时长待测。':'预计有效计时 '+homeTask.estimatedMinutes+' 分钟；实际总用时可能更长。'}}</p></template>
+    <p v-else-if="homeTask.kind==='fill'">{{homeTask.count}} 个未处理生词待补释义。</p><p v-else-if="homeTask.kind==='import'">导入雅思、考研或其他目标词表后开始积累。</p><p v-else-if="homeTask.kind==='reading'">{{homeTask.reason==='budget'?'今日词条建议预算已完成，可转向阅读。':homeTask.reason==='cooling'?'部分生词处于暂缓期，先用阅读复现英语语境。':'当前暂无符合条件的可学词，可继续阅读并积累新词。'}}</p><p v-else-if="homeTask.kind==='time'">当前时间较短，请选择更长的学习时间。</p><p v-else-if="homeTask.kind==='unavailable'">刷新词汇及速览状态后重新推荐。</p>
+    <button v-if="homeTask.kind!=='loading'&&homeTask.kind!=='time'" type="button" :disabled="busy&&homeTask.kind!=='resume'" @click="goNext">{{homeTask.kind==='resume'?'恢复速览 →':homeTask.kind==='batch'?'查看推荐批次 →':homeTask.kind==='fill'?'补充释义 →':homeTask.kind==='import'?'导入词库 →':homeTask.kind==='reading'?'进入阅读 →':'重新读取'}}</button>
+    <p v-if="storageWarning" class="sub">本地学习记录部分不可读取，时间推荐可能采用试学方案。</p>
+    </section>
+    <div class="row hero-actions"><button class="quiet" @click="emit('go','sprint')">万词速览</button><button class="quiet" @click="emit('go','practice')">进入复习</button><button class="quiet" @click="router.push({name:'reading',hash:'#reading-preview'})">分析英文文章</button></div>
     <div v-if="breadthStatus" class="hero-today" aria-live="polite"><div class="hero-today-header"><strong>今日速览</strong><span class="sub">{{breadthStatus.date}} · 北京时间</span></div><div class="hero-today-metrics"><span>已处理 <b>{{breadthStatus.today.words}}</b></span><span>实际升星 <b>{{breadthStatus.today.promoted}}</b></span><span>到期复现 <b>{{breadthStatus.due}}</b></span></div><progress :value="Math.min(goalReached,breadthStatus.recommended.budget)" :max="Math.max(1,breadthStatus.recommended.budget)" aria-label="今日速览建议预算进度"></progress><p class="sub">建议预算剩余 {{breadthStatus.recommended.left}} / {{breadthStatus.recommended.budget}} 词</p></div>
     <p v-else-if="breadthUnavailable" class="sub">今日速览记录暂不可用，仍可进入万词速览。</p>
    </div>
@@ -123,7 +179,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
       <div v-else class="mastery-track empty-track" aria-hidden="true"></div>
       <div class="mastery-legend"><button v-for="segment in masterySegments" :key="segment.key" type="button" @click="openVocabulary({mastery:segment.key})" :aria-label="'查看'+segment.label+' '+masteryCounts[segment.key]+' 词'"><span class="mastery-dot" :style="{background:segment.color}"></span><span>{{segment.label}}</span><b>{{masteryCounts[segment.key].toLocaleString()}}</b></button></div>
     </div>
-    <button class="text-link" @click="openVocabulary()">查看我的词汇 →</button>
+    <div class="row"><button class="text-link" @click="openVocabulary()">查看我的词汇 →</button><RouterLink class="text-link" :to="{name:'growth',hash:'#vocabulary-ability'}">能力地图 →</RouterLink><RouterLink class="text-link" :to="{name:'growth',hash:'#learning-roadmap'}">动态学习路线 →</RouterLink><RouterLink class="text-link" :to="{name:'growth',hash:'#daily-learning-review'}">每日复盘 →</RouterLink></div>
    </div>
   </section>
   <section class="home-stats" aria-label="学习概况" :aria-busy="busy">
@@ -156,6 +212,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
     </div>
    </div>
    <div class="home-secondary">
+    <ExamCoveragePanel :banks="banks" :words="words" :ready="wordsReady&&banksReady" @open="openVocabulary" @banks="emit('go','banks')"/>
     <section class="panel home-quick">
      <h2>学习工具</h2>
      <div class="quick-grid"><button v-for="item in tools" :key="item.page" class="quick-link" @click="emit('go',item.page)"><strong>{{item.label}}</strong><span>{{item.detail}}</span><small v-if="item.page==='life'&&chapter!==null">原进度 {{chapter}} / 5</small></button></div>
@@ -174,7 +231,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++});
 
 <style scoped>
 .learning-home{align-self:flex-start;container-type:inline-size;min-width:0}.home-heading .home-date{margin:0 0 4px;font-size:12px}.home-heading>button{white-space:nowrap}
-.home-hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:22px;align-items:center;padding:20px 22px;background:#f0f2fc;border-color:#dce2f5;margin-bottom:12px}.hero-copy{min-width:0}.hero-kicker{margin:0 0 7px;font-size:12px;font-weight:600;color:#52618e}.hero-copy h2{font-size:26px;letter-spacing:-.025em;color:#27366a}.hero-copy>p:not(.hero-kicker){font-size:14px;color:#475675;line-height:1.6;margin:8px 0 14px}.hero-actions button{min-height:40px}.hero-progress{display:grid;gap:7px;min-width:0;border-left:1px solid #dce2f5;padding-left:22px}.hero-progress strong{font-size:28px;font-variant-numeric:tabular-nums;line-height:1.2;color:#27366a}.hero-progress strong small{font-size:14px;font-weight:500;color:#59677a}.hero-progress progress{width:100%;height:8px;accent-color:#5268d8}.text-link{background:transparent;padding:4px 0;color:#344dbb;font-size:13px;font-weight:600;justify-self:start;text-align:left}.text-link:hover{text-decoration:underline}
+.home-hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:22px;align-items:center;padding:20px 22px;background:#f0f2fc;border-color:#dce2f5;margin-bottom:12px}.hero-copy{min-width:0}.hero-kicker{margin:0 0 7px;font-size:12px;font-weight:600;color:#52618e}.hero-copy h2{font-size:26px;letter-spacing:-.025em;color:#27366a}.hero-copy>p:not(.hero-kicker){font-size:14px;color:#475675;line-height:1.6;margin:8px 0 14px}.home-next{display:grid;gap:8px;background:#ffffffb0;border:1px solid #dce2f5;border-radius:10px;padding:12px;margin:0 0 12px}.home-next-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.home-next-heading h3{font-size:17px;margin:3px 0 0;color:#27366a}.home-next-heading label{display:flex;gap:6px;align-items:center;font-size:12px;margin:0}.home-next p{margin:0;color:#59677a;font-size:12px;line-height:1.5}.home-next-metrics{display:flex;gap:12px;flex-wrap:wrap}.home-next-metrics span{font-size:12px;color:#59677a}.home-next-metrics b{font-size:18px;color:#27366a;font-variant-numeric:tabular-nums}.home-next>button{justify-self:start}.hero-actions button{min-height:36px}.hero-progress{display:grid;gap:7px;min-width:0;border-left:1px solid #dce2f5;padding-left:22px}.hero-progress strong{font-size:28px;font-variant-numeric:tabular-nums;line-height:1.2;color:#27366a}.hero-progress strong small{font-size:14px;font-weight:500;color:#59677a}.hero-progress progress{width:100%;height:8px;accent-color:#5268d8}.text-link{background:transparent;padding:4px 0;color:#344dbb;font-size:13px;font-weight:600;justify-self:start;text-align:left}.text-link:hover{text-decoration:underline}
 .home-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:24px}.metric-card{display:grid;align-content:start;gap:7px;min-width:0;text-align:left;background:white;color:#27344a;border:1px solid #e3e7ee;padding:13px 15px;border-radius:10px}.metric-card:hover{border-color:#8593ef}.metric-card>span,.metric-card>small{font-size:12px;color:#59677a;line-height:1.4}.metric-card strong{font-size:23px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.metric-card .metric-bank{font-size:16px;line-height:1.5}
 .home-section-heading{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:12px}.workspace-switch{display:inline-flex;gap:3px;padding:3px;border:1px solid #e3e7ee;background:#edf0f5;border-radius:9px;flex-shrink:0}.workspace-switch button{background:transparent;color:#59677a;font-size:13px;padding:7px 11px;border-radius:6px;white-space:nowrap}.workspace-switch button.selected{background:white;color:#344dbb;box-shadow:0 1px 3px #27344a18}.home-content-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(240px,1fr);gap:14px;align-items:start}.home-primary,.home-secondary{min-width:0}.home-primary :deep(.personal-daily){margin-bottom:10px;padding:16px}.home-primary :deep(.daily-task){padding:11px 0}.home-primary :deep(.daily-task button){padding:9px 12px;font-size:13px}.home-gap{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:0 4px}.home-quick,.home-recent,.story-intro{padding:15px;margin-bottom:12px}.home-quick h2{margin-bottom:10px}.quick-grid{display:grid;grid-template-columns:1fr;gap:0}.quick-link{display:grid;gap:3px;text-align:left;background:white;color:#27344a;padding:9px 6px;border-bottom:1px solid #edf0f3;border-radius:0;min-width:0}.quick-link:last-child{border:0}.quick-link:hover{background:#f4f5fc;color:#344dbb}.quick-link strong{font-size:14px}.quick-link span,.quick-link small{font-size:12px;font-weight:400;color:#59677a}.home-recent .section-title,.story-intro .section-title{margin-bottom:8px}.recent-word{padding:8px 0;border-bottom:1px solid #edf0f3;overflow-wrap:anywhere}.recent-word:last-child{border:0;padding-bottom:0}.recent-word .sub{margin-bottom:0}.story-intro .section-title{flex-wrap:wrap}.story-actions{margin-top:12px}
 @container(max-width:760px){.home-hero{grid-template-columns:1fr;gap:14px}.hero-progress{border-left:0;border-top:1px solid #dce2f5;padding:14px 0 0}.home-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.home-content-grid{grid-template-columns:1fr}.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.quick-link{border:1px solid #edf0f3;border-radius:8px;padding:10px}.quick-link:last-child{border:1px solid #edf0f3}}@container(max-width:420px){.home-hero{padding:16px}.hero-copy h2{font-size:22px}.home-section-heading{align-items:flex-start;flex-direction:column}.home-stats{gap:7px}.metric-card{padding:10px}.metric-card strong{font-size:20px}.quick-grid{grid-template-columns:1fr}.home-heading>button{margin-top:8px}}

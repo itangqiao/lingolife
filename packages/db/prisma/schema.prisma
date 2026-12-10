@@ -67,12 +67,19 @@ model LegacyBackup {
 model ReadingDocument {
   id        String   @id @default(cuid())
   sourceBackupId String? @unique
+  generation Json?
+  seriesKey String?
+  chapterIndex Int?
+  completedAt DateTime?
   name      String
   text      String
   position  Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   radarPlans ReadingRadarPlan[]
+  studioContent StudioReadingPublication?
+
+  @@unique([seriesKey, chapterIndex])
 }
 
 enum ChatProvider {
@@ -154,7 +161,11 @@ model VocabularyEncounter {
   id String @id
   wordId String
   kind String
+  readingDocumentId String?
+  readingBaselineMastery Mastery?
+  readingBaselineHasMeaning Boolean?
   createdAt DateTime @default(now())
+  @@index([readingDocumentId,createdAt])
   word Word @relation(fields: [wordId], references: [id], onDelete: Cascade)
   @@index([wordId, createdAt])
   @@index([kind])
@@ -1060,6 +1071,10 @@ model ReadingLabSession {
   passageId String
   level String
   strategy String @default("full")
+  assessment Boolean @default(false)
+  knownFormsAtStart Int?
+  headwordsAtStart Int?
+  vocabularyMethod String?
   passageDigest String
   tokenCount Int
   exactKnown Int
@@ -1067,6 +1082,7 @@ model ReadingLabSession {
   startedAt DateTime @default(now())
   finishedAt DateTime?
   readingSeconds Int?
+  scanMillis Int[] @default([])
   answers Json?
   correct Int?
   total Int?
@@ -1391,4 +1407,119 @@ model SenseCurationBatch {
   createdAt DateTime @default(now())
   @@index([bankId, createdAt, id])
   @@index([createdAt, id])
+}
+
+// Immutable, explicit CMS library backups; independent of learning records.
+model StudioLibraryRevision {
+  version Int @id
+  payload String
+  checksum String
+  createdAt DateTime @default(now())
+}
+
+model StudioReadingPublication {
+  documentId String @id
+  document ReadingDocument @relation(fields:[documentId],references:[id],onDelete:Restrict)
+  assetId String
+  digest String
+  level String
+  candidate Json
+  createdAt DateTime @default(now())
+  attempts StudioReadingAttempt[]
+  @@unique([assetId,digest])
+}
+
+ // Immutable candidate snapshots; only publishedAt may change during publication.
+model StudioExerciseRevision {
+  id String @id @default(cuid())
+  assetId String
+  version Int
+  digest String
+  title String
+  level String
+  candidate Json
+  createdAt DateTime @default(now())
+  publishedAt DateTime?
+  attempts StudioExerciseAttempt[]
+  @@unique([assetId,version])
+  @@index([publishedAt])
+}
+
+model StudioExerciseAttempt {
+  id String @id
+  revisionId String
+  revision StudioExerciseRevision @relation(fields:[revisionId],references:[id],onDelete:Restrict)
+  answers Int[]
+  correct Int
+  total Int
+  createdAt DateTime @default(now())
+  @@index([revisionId,createdAt])
+}
+
+model StudioContentReview {
+ targetKey String @id
+ version Int
+ status String
+ priority String
+ tags String[]
+ checks String[]
+ note String
+ updatedAt DateTime @updatedAt
+ events StudioContentReviewEvent[]
+}
+model StudioContentReviewEvent {
+ targetKey String
+ review StudioContentReview @relation(fields:[targetKey],references:[targetKey],onDelete:Restrict)
+ version Int
+ status String
+ priority String
+ tags String[]
+ checks String[]
+ note String
+ createdAt DateTime @default(now())
+ @@id([targetKey,version])
+}
+
+model StudioBatchPlan {
+ id String @id
+ title String
+ provider String
+ mode String
+ digest String
+ readingStrategy Json?
+ createdAt DateTime @default(now())
+ tasks StudioBatchTask[]
+ @@index([createdAt])
+}
+model StudioBatchTask {
+ id String @id @default(cuid())
+ planId String
+ plan StudioBatchPlan @relation(fields:[planId],references:[id],onDelete:Restrict)
+ ordinal Int
+ level String
+ title String
+ prompt String
+ status String @default("pending")
+ attempts Int @default(0)
+ result String?
+ error String?
+ startedAt DateTime?
+ completedAt DateTime?
+ targets Json?
+ coverage Json?
+ @@unique([planId,ordinal])
+}
+
+model StudioReadingAttempt {
+ id String @id
+ documentId String
+ publication StudioReadingPublication @relation(fields:[documentId],references:[documentId],onDelete:Restrict)
+ answers Int[]
+ correct Int
+ total Int
+ wordCount Int
+ activeSeconds Int?
+ lookupClicks Int?
+ createdAt DateTime @default(now())
+ @@index([documentId,createdAt])
 }

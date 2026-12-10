@@ -27,8 +27,9 @@ async function back(){if(busy.value)return;if((draft.value.trim()||pending.value
 function stopSpeech(){if(typeof window!=='undefined'&&'speechSynthesis' in window)window.speechSynthesis.cancel()}
 function speak(text:string){speechError.value='';if(!('speechSynthesis' in window)){speechError.value='当前浏览器不支持朗读。';return}stopSpeech();const u=new SpeechSynthesisUtterance(text);u.lang='en-NZ';u.rate=props.level==='A2'?.8:props.level==='B1'?.9:1;u.onerror=()=>{speechError.value='朗读失败，请检查浏览器英语语音设置。'};window.speechSynthesis.speak(u)}
 watch(()=>props.level,()=>{clearLocal();remember.value=false;catalog.value=null;void load()});onMounted(()=>{void load().then(async()=>{if(!props.initialChapterId)return;const scenario=catalog.value?.scenarios.find(s=>s.chapterId===props.initialChapterId);if(!scenario){error.value='该章节当前没有可用的角色支线';return;}if(!scenario.unlocked){showLocked.value=true;focusedScenarioId.value=scenario.id;await nextTick();document.getElementById('role-scenario-'+scenario.id)?.scrollIntoView({behavior:'smooth',block:'center'});error.value='请先完成对应主线章节，再进入该角色对话。';return;}start(scenario,props.initialSenseId);});});onUnmounted(()=>{epoch++;stopSpeech()});
-function allowLeave(){if(busy.value)return false;return !(!!pending.value||!!draft.value.trim()||finishing.value&&!!session.value&&session.value.status==='active')||window.confirm('离开此练习？已经保存的记录会保留，当前未提交内容将丢失。')}
-defineExpose({allowLeave});
+function allowLeave(){if(busy.value)return false;return !hasUnsavedWork()||window.confirm('离开此练习？已经保存的记录会保留，当前未提交内容将丢失。')}
+function hasUnsavedWork(){return busy.value||!!pending.value||!!draft.value.trim()||!!(session.value?.status==='active'&&(finishing.value||goals.value.length||reflection.value.trim()))}
+defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
 <section class="panel role-lab">

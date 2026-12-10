@@ -1,7 +1,8 @@
 import { test } from 'node:test';
+import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey } from '../src/route-state.ts';
+import { pagePaths, pageFromName, pageMetadata, navigationGroups, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
@@ -33,12 +34,144 @@ test('story links validate level and destination',()=>{
 test('route keys preserve bank filters and distinguish practice/story contexts',()=>{
   assert.equal(routeViewKey('banks','/wordbooks?gaps=1'),'banks');
   assert.equal(routeViewKey('banks','/wordbooks#bank-management'),'banks');
-  assert.equal(routeViewKey('story','/story?chapter=1#reader'),'/story?chapter=1');
-  assert.notEqual(routeViewKey('practice','/practice?word=a'),routeViewKey('practice','/practice?word=b'));
+  assert.equal(routeViewKey('story','/story',{chapter:'1'}),routeViewKey('story','/story',{chapter:'1'}));
+  assert.notEqual(routeViewKey('practice','/practice',{word:'a'}),routeViewKey('practice','/practice',{word:'b'}));
 });
 
-test('breadth is an independent deep link and has a distinct component lifecycle key',()=>{
- assert.equal(pagePaths.breadth,'/vocabulary/breadth');
- assert.equal(pageFromName('breadth'),'breadth');
- assert.notEqual(routeViewKey('breadth','/vocabulary/breadth'),routeViewKey('words','/vocabulary'));
+test('story children resolve and reject unknown destinations',async()=>{
+  const component={render:()=>null};
+  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,component]));
+  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+  for(const destination of ['reading','review','listening','topics','usage','role','world','missions']){
+    const location=storyLocation(destination,{level:'B2',chapter:'ch-2',sense:'s-1'});
+    await router.push(location);
+    assert.equal(router.currentRoute.value.path,'/story/'+destination);
+    assert.equal(router.currentRoute.value.name,'story');
+    const hasContext=destination==='reading'||destination==='role';
+    assert.deepEqual(readStoryContext(router.currentRoute.value.query,router.currentRoute.value.params.destination),{destination,level:'B2',chapterId:hasContext?'ch-2':null,senseId:hasContext?'s-1':null});
+  }
+  await router.push(storyLocation());
+  assert.equal(router.currentRoute.value.path,'/story');
+  assert.equal(router.resolve('/story/invalid').name,'not-found');
+  assert.equal(readStoryContext({destination:'review'}).destination,'review');
+  assert.equal(readStoryContext({destination:'review'},'reading').destination,'reading');
+  assert.equal(readStoryContext({chapter:'ch-1'}).destination,'reading');
+});
+test('bank filter query round trips and rejects malformed values',()=>{
+  const filters=readBankFilters({scope:'exam:雅思',mastery:'NEW',q:'take off',part:'v.',missing:'1',pos:'verb',quality:'meaning',page:'3'});
+  assert.deepEqual(filters,{scope:'exam:雅思',mastery:'NEW',search:'take off',part:'v.',missing:true,pos:'verb',quality:'meaning',page:3});
+  assert.deepEqual(readBankFilters(bankFilterQuery(filters)),filters);
+  assert.deepEqual(readBankFilters({scope:'unknown',mastery:['NEW'],q:['a','b'],pos:'x',quality:'x',page:'-1'}),readBankFilters({}));
+  assert.deepEqual(Object.values(bankFilterQuery(readBankFilters({}))),Array(8).fill(undefined));
+  assert.equal(readBankFilters({scope:'bank:abc',page:'2'}).scope,'bank:abc');
+  assert.equal(readBankFilters({page:'999999999999999999'}).page,1);
+});
+
+test('new vocabulary and information acquisition modules have direct links',async()=>{
+  const component={render:()=>null};
+  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,component]));
+  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+  for(const [name,path] of [['sprint','/vocabulary/sprint'],['reading-lab','/stories/lab'],['growth','/progress/growth']]){
+    await router.push(path);
+    assert.equal(router.currentRoute.value.name,name);
+    assert.equal(pageFromName(name),name);
+  }
+  assert.equal(routeViewKey('words','/vocabulary'),routeViewKey('sprint','/vocabulary/sprint'));
+  for(const name of ['words','sprint','reading-lab','story','cms','chat'])assert.equal(requiresLeaveCheck(name),true);
+  assert.equal(requiresLeaveCheck('growth'),false);
+});
+test('unrelated chapter parameters and malformed task limits are ignored',()=>{
+  assert.deepEqual(readStoryContext({chapter:'c',sense:'s'},'review'),{destination:'review',chapterId:null,senseId:null,level:null});
+  assert.equal(readPracticeTask({kind:'review',limit:'1e1'}),null);
+  assert.equal(readPracticeTask({kind:'review',limit:' 10'}),null);
+});
+
+test('shared data is required before mounting practice and vocabulary panels',()=>{
+  for(const page of ['home','practice','banks','words','sprint','reading','story','progress','mission','explore'])assert.equal(needsSharedVocabulary(page),true);
+  for(const page of ['cms','chat','not-found','reading-lab'])assert.equal(needsSharedVocabulary(page),false);
+});
+test('guard protects practice context changes without blocking local bank filters',()=>{
+  const path=(name,path,query={})=>({name,path,query});
+  assert.equal(shouldCheckLeave(path('banks','/wordbooks',{q:'x'}),path('banks','/wordbooks',{q:'y'})),false);
+  assert.equal(shouldCheckLeave(path('practice','/practice',{word:'a'}),path('practice','/practice',{word:'b'})),true);
+  assert.equal(shouldCheckLeave(path('story','/story/reading',{chapter:'a'}),path('story','/story/reading',{chapter:'a'})),false);
+  for(const name of ['practice','banks','reading','reading-lab'])assert.equal(shouldCheckLeave(path(name,'/a'),path('home','/dashboard')),true);
+});
+
+test('equivalent query URLs retain the mounted session and skip exit confirmation',async()=>{
+  const component={render:()=>null};
+  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,component]));
+  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+  const key=route=>routeViewKey(route.name,route.path,route.query);
+  const first=router.resolve('/practice?word=take+off&kind=review&limit=10');
+  const reordered=router.resolve('/practice?limit=10&kind=review&word=take%20off#answer');
+  assert.equal(key(first),key(reordered));
+  assert.equal(shouldCheckLeave(first,reordered),false);
+  const changed=router.resolve('/practice?word=take+off&kind=review&limit=20');
+  assert.notEqual(key(first),key(changed));
+  assert.equal(shouldCheckLeave(first,changed),true);
+  const chapter=router.resolve('/story/reading?chapter=a&level=B1');
+  const other=router.resolve('/story/reading?level=B1&chapter=b');
+  assert.notEqual(key(chapter),key(other));
+  assert.equal(shouldCheckLeave(chapter,other),true);
+  const absent=router.resolve('/practice?bank');
+  const empty=router.resolve('/practice?bank=');
+  assert.notEqual(key(absent),key(empty));
+  assert.equal(shouldCheckLeave(absent,empty),true);
+  const a=router.resolve('/practice?word=a&word=b');
+  const b=router.resolve('/practice?word=b&word=a');
+  assert.notEqual(key(a),key(b));
+  assert.equal(shouldCheckLeave(a,b),true);
+});
+
+
+test('legacy breadth path redirects to the canonical sprint route and preserves query and hash',async()=>{
+ const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ await router.push('/vocabulary/breadth?source=test#details');
+ assert.equal(router.currentRoute.value.name,'sprint');
+ assert.equal(router.currentRoute.value.fullPath,'/vocabulary/sprint?source=test#details');
+ assert.equal(routeViewKey('words','/vocabulary'),routeViewKey(router.currentRoute.value.name,router.currentRoute.value.path));
+});
+
+
+test('navigation metadata covers all routes and displays each visible page once',async()=>{
+ const pages=Object.keys(pagePaths);
+ assert.deepEqual(Object.keys(pageMetadata).sort(),pages.sort());
+ const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
+ assert.equal(new Set(visible).size,visible.length);
+ assert.deepEqual([...visible,'mission'].sort(),pages);
+ assert.equal(activeNavPage('mission'),'home');
+ assert.equal(activeNavPage('sprint'),'sprint');
+ assert.equal(activeNavPage('unknown'),'not-found');
+ const components=Object.fromEntries([...pages,'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ for(const page of pages){const route=router.resolve(pagePaths[page]);assert.equal(route.meta.title,pageMetadata[page].title);assert.equal(!!route.meta.guard,requiresLeaveCheck(page));assert.equal(!!route.meta.shared,needsSharedVocabulary(page));}
+ assert.equal(router.resolve('/unavailable').meta.title,'页面未找到');
+});
+
+test('document titles resolve story destinations and exclude arbitrary query text',()=>{
+ assert.equal(routeDocumentTitle('sprint',{q:'secret'}),'万词速览 · LingoLife');
+ assert.equal(routeDocumentTitle('story',{level:'B1',chapter:'chapter-1'},'reading'),'英语人生工作台 · 主线故事 · B1 · LingoLife');
+ assert.equal(routeDocumentTitle('story',{destination:'missions',level:'C2'}),'英语人生工作台 · 任务成就 · LingoLife');
+ assert.equal(routeDocumentTitle('unknown'),'页面未找到 · LingoLife');
+});
+
+
+test('breadcrumbs keep independent navigation highlights and safe parent context',async()=>{
+ const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ for(const [page,parent] of [['growth','progress'],['reading-lab','reading'],['sprint','words'],['mission','home']]){
+  const items=routeBreadcrumbs(page);
+  assert.equal(router.resolve(items[0].to).name,parent);
+  assert.equal(items.at(-1).to,undefined);
+ }
+ const chapter=routeBreadcrumbs('story',{chapter:'private-id',sense:'private-sense',level:'B1'},'reading');
+ assert.deepEqual(chapter.map(item=>item.label),['英语人生工作台','主线故事','当前章节']);
+ assert.equal(router.resolve(chapter[0].to).fullPath,'/story?level=B1');
+ assert.equal(router.resolve(chapter[1].to).fullPath,'/story/reading?level=B1');
+ assert.deepEqual(routeBreadcrumbs('home'),[]);
+ assert.deepEqual(routeBreadcrumbs('not-found'),[]);
+ assert.equal(activeNavPage('growth'),'growth');
+ assert.equal(requiresLeaveCheck('mission'),true);
 });

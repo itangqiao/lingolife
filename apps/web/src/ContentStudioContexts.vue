@@ -17,7 +17,7 @@ const child=computed(()=>queue.value||examples.value||collocations.value);
 function isStudioLocked(){return loading.value||!!child.value?.isStudioLocked()}
 function hasDraft(){return !!child.value?.hasStudioDraft()}
 function allowStudioLeave(){return !isStudioLocked()&&(!hasDraft()||window.confirm('离开将放弃当前未保存的语境草稿，继续？'))}
-defineExpose({isStudioLocked,allowStudioLeave});
+defineExpose({isStudioLocked,allowStudioLeave,hasUnsavedWork:()=>isStudioLocked()||hasDraft()});
 function beforeUnload(event:BeforeUnloadEvent){if(isStudioLocked()||hasDraft()){event.preventDefault();event.returnValue=''}}
 onMounted(()=>{window.addEventListener('beforeunload',beforeUnload);if(!loaded.value)void vocabulary.run(vocabulary.refresh)});
 onBeforeUnmount(()=>window.removeEventListener('beforeunload',beforeUnload));
