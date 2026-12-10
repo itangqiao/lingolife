@@ -37,6 +37,7 @@ import { captureReadingLookup } from './reading-auto-capture';
 import { readBreadthFill, applyBreadthFill } from './breadth-fill';
 import {readReadingCatalog,startReadingLab,resumeReadingLab,lookupReadingLab,finishReadingLab,readReadingGrowth} from './reading-lab';
 import {readReadingSenseRecognition,saveReadingSenseRecognition} from './reading-sense-recognition';
+import {personalSenseDiagnostics} from './personal-sense-diagnostics';
 import {longPassages} from './reading-lab-content';
 import {isLocationQuestion} from './reading-scan-timing';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
@@ -77,6 +78,14 @@ async function verifyReadingAssessment(db:Database,knownWordId:string){
  assert.deepEqual(await db.wordSense.findUniqueOrThrow({where:{id:learnedSense.id}}),learnedSense);
  assert.equal((await resumeReadingLab(db,ordinary.id)).grade?.correct,normal.correct);
  await assert.rejects(()=>saveReadingSenseRecognition(db,ordinary.id,{...recognitionInput,result:'reinforce'}),/已有不同自评/);
+ const recognitionReport=(await personalSenseDiagnostics(db)).readingRecognition;
+ assert.equal(recognitionReport.summary.observed,1);assert.equal(recognitionReport.summary.multiBody,0);assert.equal(recognitionReport.summary.accepted,1);
+ assert.equal(recognitionReport.items[0]?.senseId,learnedSense.id);assert.equal(recognitionReport.items[0]?.bodies,1);
+ assert.equal(recognitionReport.items[0]?.contexts[0]?.context,practice.paragraphs[0]);
+ // Current word/sense version must match the stored snapshot; preserve the old history.
+ await db.wordSense.update({where:{id:learnedSense.id},data:{fingerprint:hash('reading-sense-changed')}});
+ assert.equal((await personalSenseDiagnostics(db)).readingRecognition.summary.observed,0);
+ assert.equal(await db.readingSenseRecognition.count({where:{sessionId:ordinary.id}}),1);
  // Remove only the synthetic fixtures so existing later aggregate assertions stay unchanged.
  await db.readingSenseRecognition.deleteMany({where:{sessionId:ordinary.id}});
  await db.wordSense.delete({where:{id:learnedSense.id}});

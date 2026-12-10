@@ -24,3 +24,7 @@ export function recentStudioDrafts(chapters:readonly DraftSource[],limit=5):Stud
  return chapters.flatMap(c=>c.latest&&isActionableStudioDraft(c.latest)?[{id:c.id,level:c.level,title:c.latest.title,zh:c.latest.zh,version:c.latest.version,createdAt:c.latest.createdAt}]:[])
  .sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,Math.max(0,limit));
 }
+
+export type StudioGroupMemory=Partial<Record<(typeof studioGroups)[number]['title'],StudioTab>>;
+export function rememberStudioPage(memory:StudioGroupMemory,tab:StudioTab):StudioGroupMemory{const section=studioSection(tab);return {...memory,[studioGroupFor(section).title]:section}}
+export function studioGroupDestination(title:string,memory:StudioGroupMemory):StudioTab|undefined{const group=studioGroups.find(g=>g.title===title);if(!group)return undefined;const saved=memory[group.title];return group.items.some(i=>i.id===saved)?saved:group.items[0].id}
