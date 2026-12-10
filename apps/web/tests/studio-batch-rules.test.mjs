@@ -36,3 +36,9 @@ test('topic matching false canonicalizes to omission and true requires persisted
  assert.equal(savedTopicMatching([{targets:[{id:'a',topicHint:null}]},{targets:[]}]),false);
  assert.equal(savedTopicMatching([]),false);
 });
+
+test('continuous reading plans require one level, a premise and ordered 2–8 chapters',()=>{
+ const raw={...plan,levels:['B1'],seriesPremise:'Alex moves to a new city'};
+ const series=buildBatchPlan(raw);assert.equal(series.plan.seriesPremise,raw.seriesPremise);assert.ok(series.tasks[1].prompt.includes('上一章候选'));
+ assert.throws(()=>buildBatchPlan({...raw,levels:['A2','B1']}));assert.throws(()=>buildBatchPlan({...raw,topics:['One']}));assert.throws(()=>buildBatchPlan({...raw,seriesPremise:' '}));assert.throws(()=>buildBatchPlan({...raw,mode:'exercise'}));assert.equal(buildBatchPlan(plan).plan.seriesPremise,undefined);
+});
