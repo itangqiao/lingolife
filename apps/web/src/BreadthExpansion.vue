@@ -2,7 +2,7 @@
 import {computed,onMounted,reactive,ref} from 'vue';
 import {expansionCheckpointKey,parseExpansionCheckpoint,restoreExpansionCheckpoint} from './expansion-checkpoint';
 import {useWordSpeech} from './use-word-speech';
-import {groupSenseBatch,orderSenseBatch,type SenseContext} from './sense-batch';
+import {groupSenseBatch,orderSenseBatch,senseReadingSelection,type SenseContext} from './sense-batch';
 import {collocationReadingLocation,expansionReadingSelection,type ExpansionReadingResult} from './collocation-reading';
 type Kind='sense'|'collocation'|'phrase';
 type Item={id:string;wordId:string;headword:string;text:string;meaning:string;part:string;example:string;kind:Kind;category:string;rank:number|null;familiarRanked?:boolean;senseId?:string;senseFingerprint?:string;fingerprint?:string;version?:number;dueAt?:string|null};
@@ -22,6 +22,8 @@ const knownLabels:Record<string,string>={PASSIVE:'1 星 · 能理解',LEARNING:'
 const readingResults=ref<ExpansionReadingResult[]>([]);
 const readingTerms=computed(()=>expansionReadingSelection(readingResults.value));
 const readingLocation=computed(()=>collocationReadingLocation(readingTerms.value));
+const senseReadingTerms=computed(()=>senseReadingSelection(readingResults.value));
+const senseReadingLocation=computed(()=>senseReadingTerms.value.length?{name:'reading-lab',query:{targets:senseReadingTerms.value.join(', '),unopened:'1'}}:null);
 const {supported,play,stop,playing,spokenText}=useWordSpeech();
 const lemmas=computed(()=>props.snapshots.filter(s=>s.unit==='lemma'));
 const maxBand=computed(()=>Math.min(10,Math.max(1,Math.ceil((lemmas.value.find(s=>s.id===snapshotId.value)?._count.entries??1000)/1000))));
@@ -78,7 +80,7 @@ async function confirm(item:Item,action:'known'|'later'='known'){
    const result=await api<{decision:{before:string;after:string}}>('/words/'+encodeURIComponent(item.wordId)+'/breadth-decision',{method:'POST',body:JSON.stringify({id,action})});didPromote=result.decision.before==='NEW'&&result.decision.after==='PASSIVE';
   }else if(action==='later'){await api('/vocabulary/breadth/expansion/'+item.kind+'/'+encodeURIComponent(item.id)+'/later',{method:'POST',body:JSON.stringify({senseId:item.senseId,senseFingerprint:item.senseFingerprint,fingerprint:item.fingerprint,version:item.version,requestId:request.id})})}else{const result=await api<{promoted:boolean}>('/vocabulary/breadth/expansion/'+item.kind+'/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({senseId:item.senseId,senseFingerprint:item.senseFingerprint,fingerprint:item.fingerprint,version:item.version})});didPromote=result.promoted}
   if(didPromote)promoted.value++;
-  if(item.kind!=='sense')readingResults.value.push({kind:item.kind,text:item.text,action});
+  readingResults.value.push({kind:item.kind,text:item.kind==='sense'?item.headword:item.text,action});
   requests.delete(item.id);rows.value=rows.value.filter(x=>x.id!==item.id);if(action==='known')confirmed.value++;else deferred.value++;persist();stop();emit('refresh');
  }catch(e){error.value=e instanceof Error?e.message:'保存失败，请重试或跳过'}finally{busy.value=false}
 }
@@ -108,6 +110,7 @@ function skip(item:Item){if(busy.value||requests.has(item.id)&&!window.confirm('
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
   <p v-if="loaded&&!rows.length" class="sub">本批已结束或暂无可学内容。可切换范围；缺少个人义项或搭配时请先在目标词库建卡。</p>
   <section v-if="loaded&&!rows.length&&!busy&&!blocked&&!restoring&&!checkpointError&&readingLocation" class="reading-next"><strong>本批词块 · 新语境阅读</strong><p lang="en">{{readingTerms.join(' · ')}}</p><p class="sub">仅依据本次页面内已成功保存的确认或暂缓操作，优先选择暂缓词块。最多8项，匹配任一短语；可替代一次普通阅读，不追加学习配额。刷新后只保留原专项断点及已保存的学习状态。</p><RouterLink :to="readingLocation">寻找尚未开启的文章 →</RouterLink></section>
+  <section v-if="loaded&&!rows.length&&!busy&&!blocked&&!restoring&&!checkpointError&&senseReadingLocation" class="reading-next"><strong>本批义项 · 新语境阅读</strong><p lang="en">{{senseReadingTerms.join(' · ')}}</p><p class="sub">依据本次页面内成功保存的义项确认或暂缓记录，优先暂缓词头，最多8项，匹配任一精确词形。进入文章后核对具体含义；词头出现仅提供语境线索。可替代一次普通阅读，不追加专项配额；刷新后临时推荐集合清空。</p><RouterLink :to="senseReadingLocation">寻找尚未开启的文章 →</RouterLink></section>
   <div v-if="kind==='sense'&&rows.length" class="row sense-view">
    <label>显示方式 <select v-model="senseView" :disabled="busy||restoring"><option value="grouped">按词头集中速览</option><option value="list">全部待学义项</option></select></label><span class="sub">本批剩余 {{senseGroups.length}} 个词头 · {{rows.length}} 个义项</span>
   </div>
