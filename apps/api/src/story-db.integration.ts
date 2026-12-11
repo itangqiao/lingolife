@@ -68,8 +68,8 @@ async function verify(){
   const changed=structuredClone(bundle.chapters[0]);
   changed.title+=' (editorial update)';
   const editedBundle={format:1,seasons:[],assets:[],chapters:[changed]};
-  const preview=await importStoryBundle(db,editedBundle,false,{'a2-01':'a2-01:v1'},{preview:true});
-  assert.deepEqual(preview,[{id:'a2-01',version:2,action:'draft'}]);
+  const importPreview=await importStoryBundle(db,editedBundle,false,{'a2-01':'a2-01:v1'},{preview:true});
+  assert.deepEqual(importPreview,[{id:'a2-01',version:2,action:'draft'}]);
   assert.equal(await db.storyRevision.count(),36);
   assert.equal(await db.storyRevisionTarget.count(),364);
   await assert.rejects(()=>importStoryBundle(db,editedBundle,true,undefined,{publishSavedOnly:true}),/先导入并审核/);

@@ -76,7 +76,7 @@ Rehearse recovery into a new, empty database on the same local server. Replace t
 )
 ```
 
-Compare counts, historical revision links, reading/word records, media availability and actual reader behavior with the source before switching the local DATABASE_URL. Keep the original database and backup; switching is a separate operator decision. Never run destructive integration verification against either live database. These are documented operational procedures; the application does not expose a destructive restore endpoint.
+Compare counts, historical revision links, reading/word records, media availability and actual reader behavior with the source before switching the local DATABASE_URL. Keep the original database and backup; switching is a separate operator decision. Never run destructive integration verification against either live database. CI rehearses a full dump and restore into a separate database and compares story revision, linked completion, reading and word counts. The application does not expose a destructive restore endpoint.
 
 ## Storage
 

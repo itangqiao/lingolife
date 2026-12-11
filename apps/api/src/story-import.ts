@@ -156,7 +156,7 @@ async function main(){
  try{
   const publish=flags.includes('--publish'),preview=flags.includes('--preview');
   const results=await importStoryBundle(db,JSON.parse(readFileSync(resolve(process.env.INIT_CWD||process.cwd(),file),'utf8')),publish,undefined,{preview,publishSavedOnly:publish});
-  console.log(JSON.stringify({preview,results},null,2));
+  console.log(JSON.stringify(preview?{preview:true,results}:results,null,2));
  }
  finally{await db.$disconnect();}
 }
