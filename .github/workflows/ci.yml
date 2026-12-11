@@ -156,6 +156,8 @@ jobs:
           STUDIO_DB_VERIFY: '1'
         run: npm run studio:verify-db -w @lingolife/api
 
+      - name: Inventory graded reading content and isolated historical identities
+        run: npm run reading:audit -w @lingolife/api -- "$RUNNER_TEMP/reading-inventory.json" --check-db
       - name: Rehearse full PostgreSQL recovery in an isolated database
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}

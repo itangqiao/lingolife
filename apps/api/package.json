@@ -10,6 +10,7 @@
     "story:verify-db": "node -r ts-node/register src/story-db.integration.ts",
     "studio:verify-db": "node -r ts-node/register src/studio-db.integration.ts",
     "story:export": "node -r ts-node/register src/story-export.ts",
+    "reading:audit": "node -r ts-node/register src/reading-content-audit.ts",
     "profile:import": "node -r ts-node/register src/vocabulary-profile-import.ts",
     "exam:import": "node -r ts-node/register src/exam-wordlist-import.ts",
     "pronunciation:import": "node -r ts-node/register src/pronunciation-import.ts",
