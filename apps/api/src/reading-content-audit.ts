@@ -4,6 +4,7 @@ import {resolve} from 'node:path';
 import {config} from 'dotenv';
 import {PrismaClient} from '@prisma/client';
 import {readingPassages,type Passage} from './reading-lab-content';
+import {readReadingPassages} from './reading-lab-publications';
 import {passageDigest} from './reading-lab';
 
 type SessionIdentity={passageId:string;passageDigest:string;level:string;count:number};
@@ -43,12 +44,15 @@ export async function readSessionIdentities(db:PrismaClient):Promise<SessionIden
 async function main(){
  const [file,...flags]=process.argv.slice(2);
  if(!file||flags.some(f=>f!=='--check-db')||flags.length>1)throw Error('Usage: npm run reading:audit -- <new-file.json> [--check-db]');
- let sessions:SessionIdentity[]=[];
+ let sessions:SessionIdentity[]=[],passages:readonly Passage[]=readingPassages;
  if(flags.includes('--check-db')){
   config({path:resolve(__dirname,'../../../.env')});
-  const db=new PrismaClient();try{sessions=await readSessionIdentities(db)}finally{await db.$disconnect()}
+  const db=new PrismaClient();try{
+   const [loaded,identities]=await Promise.all([readReadingPassages(db),readSessionIdentities(db)]);
+   passages=loaded.all;sessions=identities;
+  }finally{await db.$disconnect()}
  }
- const inventory=readingContentInventory(readingPassages,sessions);
+ const inventory=readingContentInventory(passages,sessions);
  const result={...inventory,report:{...inventory.report,databaseChecked:flags.includes('--check-db')}};
  const destination=resolve(process.env.INIT_CWD||process.cwd(),file);
  writeFileSync(destination,JSON.stringify(result,null,2)+'\n',{flag:'wx',mode:0o600});
