@@ -141,7 +141,7 @@ test('navigation metadata covers all routes and displays each visible page once'
  assert.deepEqual(Object.keys(pageMetadata).sort(),pages.sort());
  const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
  assert.equal(new Set(visible).size,visible.length);
- assert.deepEqual([...visible,'mission','growth','sprint','banks','reading-lab'].sort(),pages);
+ assert.deepEqual([...visible,'mission','growth','sprint','banks','reading-lab','story','reading','chat','spatial','life','events','explore'].sort(),pages);
  assert.equal(visible.includes('growth'),false);
  assert.equal(visible.filter(page=>page==='progress').length,1);
  assert.equal(activeNavPage('mission'),'home');
