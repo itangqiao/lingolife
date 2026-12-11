@@ -281,7 +281,9 @@ try{
  assert.equal(await immersionLink.getAttribute('aria-current'),'location');
  for(const label of ['英语人生工作台','阅读中心','英语对话','情境应对','闯关挑战','灰港夜话 · 实验'])await main.getByRole('link',{name:new RegExp(label)}).waitFor();
  assert.equal(await sidebar.getByRole('link',{name:'人生事件',exact:true,includeHidden:true}).count(),0);
+ assert.equal(await sidebar.getByRole('link',{name:'情境应对',exact:true,includeHidden:true}).count(),0);
  assert.equal(await sidebar.getByRole('link',{name:'人生模拟',exact:true,includeHidden:true}).count(),0);
+ assert.equal(await sidebar.getByRole('link',{name:'经典人生模拟',exact:true,includeHidden:true}).count(),0);
  await noOverflow();await shot('17-immersion-hub-desktop');
  const legacy=main.locator('details').filter({hasText:'历史体验'});
  await legacy.locator('summary').click();
@@ -297,7 +299,7 @@ try{
  // Immersive exercises must protect local, unfinished work before route changes.
  await page.setViewportSize({width:1440,height:960});
  await page.goto(base+'/events');
- await main.getByRole('heading',{name:'人生事件',exact:true}).waitFor();
+ await main.getByRole('heading',{name:'情境应对',exact:true}).waitFor();
  await main.getByRole('button',{name:/开始事件/}).click();
  await main.getByRole('heading',{name:'测试预约变更',exact:true}).waitFor();
  await main.getByRole('button',{name:'I will contact the hotel and confirm the booking.',exact:true}).click();
