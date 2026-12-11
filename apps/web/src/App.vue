@@ -71,7 +71,7 @@ const panelEvents=computed<Record<string,Function>>(():Record<string,Function>=>
     case 'home':return {go:navigate,storyGo:openStory,personalTask:openPersonalTask,personalManage:managePersonalGaps};
     case 'words':case 'sprint':return {refresh:refreshSafely,review:openWordReview};
     case 'reading-lab':return {refresh:refreshSafely};
-    case 'mission':return {back:()=>navigate('home'),refresh};
+    case 'mission':return {back:()=>navigate('practice'),refresh};
     case 'practice':return {refresh:refreshSafely};
     case 'reading':return {refresh};
     case 'story':return {saved:refreshSafely};
