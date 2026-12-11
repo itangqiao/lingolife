@@ -11,7 +11,7 @@ import {applySeriesImageBatch,type SeriesImageBatch} from './studio-series-image
 import StudioBatchProduction from './StudioBatchProduction.vue';
 import StudioTargetPlanner from './StudioTargetPlanner.vue';
 import StudioReadingFeedback from './StudioReadingFeedback.vue';
-import {archiveBatchResult,type BatchResult} from './studio-batch-archive';
+import {archiveBatchResult,prepareHistoricalCardReview,type BatchResult} from './studio-batch-archive';
 import { shouldSendOnEnter, chatRequestId } from './chat-compose';
 import { studioLibraryKey, emptyStudioLibrary, decodeStudioLibrary, encodeStudioLibrary, upsertStudioSession, upsertStudioAsset, filterStudioLibrary, studioSessionTitle, sessionContentKey, type CreationSession, type CreationAsset, type CreationMode, type CreationLevel } from './studio-library';
 import type { ProductionBrief } from './studio-production-brief';
@@ -150,6 +150,16 @@ const hasContent=()=>!!(draft.value.trim()||turns.value.length||pending.value);
 function changed(){emit('dirty',!!pending.value||!!handoff.value||assetDirty.value||hasContent()&&!sessionSaved.value)}
 watch([sessionSaved,assetDirty,handoff,pending],changed,{flush:'post'});
 function reset(){if(locked.value||!discardCurrent())return;workspaceView.value='compose';currentSessionId.value=null;turns.value=[];draft.value='';handoff.value=null;editingAsset.value=null;assetSnapshot.value='';error.value='';copied.value='';changed()}
+function reuseHistoricalCards(task:BatchResult){
+ if(locked.value||!refreshCatalogAssets())return;
+ if(assetDirty.value){libraryError.value='请先保存或关闭当前候选编辑，再复用历史词卡。';return}
+ if(handoff.value!==null&&!window.confirm('替换正在审核的词卡候选？'))return;
+ try{
+  const prepared=prepareHistoricalCardReview(library.value,task);
+  if(prepared.library!==library.value&&!persistLibrary(prepared.library))return;
+  handoffBank.value=null;handoff.value=prepared.content;workspaceView.value='compose';libraryNotice.value=prepared.revised?'已载入保存的候选修订，请重新审核。':'已载入历史候选，请重新审核。';changed();
+ }catch(e){libraryError.value=e instanceof Error?e.message:'历史候选读取失败'}
+}
 function applyCardRepair(brief:{prompt:string;level:Level;provider:'codex'|'api'}){
  if(locked.value||!brief.prompt.trim()||brief.prompt.length>3000||structuredFormDirty.value)return;
  if(!discardCurrent())return;
@@ -189,7 +199,7 @@ async function copyCandidate(text:string){
  <div v-if="productionBrief" class="row"><button type="button" class="quiet" :disabled="locked||!!turns.length||structuredFormDirty||handoff!==null" @click="applyProductionBrief">载入当前生产任务指令</button><p class="sub">{{turns.length?'已有创作对话，请先保存或复制候选并开启新创作。':'可先检查并编辑指令，确认发送后才调用模型。'}}</p></div>
  <div class="studio-toolbar" aria-label="创作工作区"><button v-for="tab in workspaceTabs" :key="tab.id" type="button" class="quiet workspace-tab" :aria-pressed="workspaceView===tab.id" :disabled="locked" @click="workspaceView=tab.id">{{tab.label}}</button></div>
  <p v-if="libraryError" class="error" role="alert">{{libraryError}}</p><p v-if="libraryNotice" class="sub" role="status">{{libraryNotice}}</p>
- <StudioBatchProduction v-show="workspaceView==='batch'" ref="batchPanel" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :candidate-assets="library.assets" :archive="archiveGenerated" :apply-images="applySeriesImages" @busy="batchStatus" @open-asset="openCatalogAsset" @repair-cards="applyCardRepair"/>
+ <StudioBatchProduction v-show="workspaceView==='batch'" ref="batchPanel" :banks="banks" :current-bank-id="currentBankId" :disabled="disabled||busy||handoffBusy||backupBusy||targetBusy" :asset-ids="library.assets.map(a=>a.id)" :candidate-assets="library.assets" :archive="archiveGenerated" :apply-images="applySeriesImages" @busy="batchStatus" @open-asset="openCatalogAsset" @repair-cards="applyCardRepair" @reuse-cards="reuseHistoricalCards"/>
  <section v-show="workspaceView==='library'" class="creation-library" aria-label="创作资料库">
   <div class="section-title"><div><strong>创作资料库</strong><p class="sub">{{library.sessions.length}} 个会话 · {{library.assets.length}} 份候选 · {{sessionSaved?'当前创作已保存':'当前创作待保存'}}</p></div></div>
   

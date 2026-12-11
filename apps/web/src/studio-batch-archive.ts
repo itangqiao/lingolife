@@ -13,3 +13,12 @@ export function archiveBatchResult(library:StudioLibrary,task:BatchResult):Studi
  const saved=upsertStudioAsset(next,{id,sessionId,turnIndex:1,mode:task.mode,level:task.level,title:task.title,content:task.result,updatedAt:task.completedAt});
  encodeStudioLibrary(saved);return saved;
 }
+
+/** Archive once and use the saved revision, preserving the original generation session. */
+export function prepareHistoricalCardReview(library:StudioLibrary,task:BatchResult){
+ if(task.mode!=='cards'||!task.result.trim())throw Error('仅支持已生成的词卡候选');
+ const next=archiveBatchResult(library,task);
+ const asset=next.assets.find(a=>a.id===batchAssetId(task.id));
+ if(!asset||!asset.content.trim())throw Error('候选正文为空，请先编辑并保存');
+ return {library:next,content:asset.content,revised:asset.content!==task.result};
+}
