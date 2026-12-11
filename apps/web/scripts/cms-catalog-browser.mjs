@@ -246,6 +246,14 @@ try{
  await assistant.getByText('资料库已被其他页面修改或无法读取，请重新读取后再保存',{exact:true}).waitFor();
  assert.equal(await editor.getByLabel('标题',{exact:true}).inputValue(),'不应覆盖的修订');
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('lingolife:studio-library:v1')).assets.find(a=>a.id==='candidate-a').title),'词卡候选 A 修订');
+ await shot('11-continuous-candidate');
+ // Reload the saved library after the deliberate conflict so the handoff screenshot
+ // represents a clean editor state while retaining the conflict assertions above.
+ await page.reload();
+ await main.getByLabel('快速跳转管理页面').selectOption('assistant');
+ await assistant.getByRole('button',{name:'创作资料库',exact:true}).click();
+ await assistant.getByRole('button',{name:'候选资产',exact:true}).click();
+ await assistant.locator('.library-item').filter({hasText:'词卡候选 A 修订'}).getByRole('button',{name:'编辑',exact:true}).click();
  await editor.getByRole('button',{name:'匹配并加入建卡',exact:true}).click();
  const handoff=assistant.getByRole('region',{name:'AI 词卡候选交接'});
  await handoff.waitFor();
