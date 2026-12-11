@@ -57,7 +57,7 @@ const shot=async name=>{
 const noOverflow=async()=>assert(await main.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Progress content must fit its width');
 try{
  await page.goto(base+'/progress');
- await main.getByText('75%',{exact:true}).waitFor();
+ await main.locator('.progress-overview').getByText('75%',{exact:true}).waitFor();
  await main.getByRole('heading',{name:'近七天学习活动'}).waitFor();
  assert.equal(await main.locator('.progress-overview .panel').count(),2);
  assert.equal(diagnosticRequests,0,'Diagnostics must load only when opened');
