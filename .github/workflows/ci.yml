@@ -59,7 +59,48 @@ jobs:
               core.warning(`Could not verify earlier CI: ${error.message}`);
             }
 
-  build-and-test:
+  api-tests:
+    needs: check-merge
+    if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      DATABASE_URL: postgresql://lingolife:lingolife@localhost:5432/lingolife
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lingolife
+          POSTGRES_PASSWORD: lingolife
+          POSTGRES_DB: lingolife
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lingolife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - name: Run API tests (isolated shard)
+        working-directory: apps/api
+        env:
+          TS_NODE_TRANSPILE_ONLY: 'true'
+        run: node --test --test-shard=${{ matrix.shard }}/2 -r ts-node/register src/*.test.ts
+
+  database-and-api-build:
     needs: check-merge
     if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
     runs-on: ubuntu-latest
@@ -84,16 +125,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - name: Guard ordinary content against new SQL migrations
-        if: github.event_name == 'pull_request'
-        run: node scripts/check-content-migrations.mjs HEAD^1 HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npm run test
+      - run: npm run db:generate
+      - run: npm run build -w @lingolife/api
+      - name: Typecheck API and every test source once
+        working-directory: apps/api
+        run: npx --no-install tsc -p tsconfig.ci.json
+      - name: Guard ordinary content against new SQL migrations
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-content-migrations.mjs HEAD^1 HEAD
       - name: Verify database migrations on an isolated PostgreSQL instance
         run: npx prisma migrate deploy --schema packages/db/prisma/schema.prisma
 
@@ -128,13 +172,32 @@ jobs:
           test "$original" = "$restored"
           echo "Restored story revisions, linked learning history, reading and vocabulary counts match."
 
+  web-build-and-test:
+    needs: check-merge
+    if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test -w @lingolife/web
+      - run: npm run build -w @lingolife/web
       - name: Verify progress page in Chromium when its UI changes
-        if: github.event_name == 'pull_request'
         id: progress-browser
         run: |
-          if git diff --quiet HEAD^1 HEAD -- apps/web/src/ProgressPanel.vue apps/web/src/ProgressInfoHint.vue apps/web/src/PersonalSenseDiagnostics.vue apps/web/src/VocabularyTransferPanel.vue apps/web/scripts/progress-browser.mjs; then
-            echo "Progress UI unchanged; browser check skipped."
-            exit 0
+          # Only documentation-only PRs can skip the browser. Unknown or shared
+          # dependencies, workflow edits, direct pushes and manual runs validate it.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            if git diff --quiet HEAD^1 HEAD -- . ':(exclude)docs/**' ':(exclude)README.md' ':(exclude)AGENTS.md'; then
+              echo "Documentation-only change; browser check skipped."
+              exit 0
+            fi
           fi
           echo "ran=true" >> "$GITHUB_OUTPUT"
           # Ubuntu's default fonts lack CJK glyphs; inspect real Chinese typography.
@@ -153,6 +216,9 @@ jobs:
             sleep 1
           done
           node apps/web/scripts/progress-browser.mjs
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/story-import.ts apps/api/src/story-cms.ts .github/workflows/ci.yml; then
+            node apps/web/scripts/content-import-browser.mjs
+          fi
       - name: Publish progress page browser screenshots
         if: always() && steps.progress-browser.outputs.ran == 'true'
         uses: actions/upload-artifact@v4
@@ -162,6 +228,28 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  build-and-test:
+    # Preserve the original required-check name and only publish a tested tree
+    # after every mandatory lane (including all matrix children) succeeds.
+    needs: [check-merge, api-tests, database-and-api-build, web-build-and-test]
+    if: ${{ always() && !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every validation lane
+        env:
+          MERGE_CHECK: ${{ needs.check-merge.result }}
+          API_TESTS: ${{ needs.api-tests.result }}
+          DATABASE_BUILD: ${{ needs.database-and-api-build.result }}
+          WEB_BUILD: ${{ needs.web-build-and-test.result }}
+        run: |
+          case "$MERGE_CHECK" in success|skipped) ;; *) exit 1 ;; esac
+          test "$API_TESTS" = success
+          test "$DATABASE_BUILD" = success
+          test "$WEB_BUILD" = success
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Record the tree that passed full CI
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         id: tested-tree
