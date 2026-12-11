@@ -16,7 +16,11 @@ const remote={reading:Array.from({length:28},(_,i)=>({documentId:'reading-'+i,as
 let current=null,saves=0,conflict=false,batchWrites=0,batchConflict=false,batchPlan=null;const batchMeta=new Map();
 await page.route('**/api/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
- if(method==='GET'&&path==='/api/banks')return route.fulfill({json:{banks:[],currentBankId:null}});
+ if(method==='GET'&&path==='/api/banks')return route.fulfill({json:{banks:[{id:'fixture-bank',name:'测试词库'}],currentBankId:'fixture-bank'}});
+ if(method==='POST'&&path==='/api/banks/fixture-bank/sense-curation/lookup'){
+  const words=req.postDataJSON().words;
+  return route.fulfill({json:{bankId:'fixture-bank',items:words.map(text=>({wordId:text==='book'?'w-book':'w-notebook',text,existing:[]}))}});
+ }
  if(method==='GET'&&path==='/api/words')return route.fulfill({json:[]});
  if(method==='GET'&&path==='/api/cms/story')return route.fulfill({json:{seasons:seed.seasons,assets:seed.assets,chapters}});
  if(method==='GET'&&path==='/api/cms/story/content-catalog')return route.fulfill({json:remote});
@@ -206,6 +210,12 @@ try{
  await grid.getByRole('textbox',{name:'具体释义 2',exact:true}).fill('笔记本');
  await grid.getByRole('textbox',{name:'例句 2',exact:true}).fill('I carry a notebook.');
  await shot('15-card-grid-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Card grid does not cause page-level mobile overflow');
+ const mobileGrid=grid.getByRole('region',{name:'词卡表格，可横向滚动'});
+ assert.ok(await mobileGrid.evaluate(el=>el.scrollWidth>el.clientWidth),'Wide card grid scrolls within its own region');
+ await shot('16-card-grid-mobile');
+ await page.setViewportSize({width:1440,height:960});
  await editor.getByLabel('标题',{exact:true}).fill('词卡候选 A 修订');
  page.once('dialog',d=>d.dismiss());
  await editor.getByRole('button',{name:'下一份候选',exact:true}).click();
@@ -232,6 +242,20 @@ try{
  await assistant.getByText('资料库已被其他页面修改或无法读取，请重新读取后再保存',{exact:true}).waitFor();
  assert.equal(await editor.getByLabel('标题',{exact:true}).inputValue(),'不应覆盖的修订');
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('lingolife:studio-library:v1')).assets.find(a=>a.id==='candidate-a').title),'词卡候选 A 修订');
+ await editor.getByRole('button',{name:'匹配并加入建卡',exact:true}).click();
+ const handoff=assistant.getByRole('region',{name:'AI 词卡候选交接'});
+ await handoff.waitFor();
+ const handoffGrid=handoff.getByRole('region',{name:'词卡结构化录入'});
+ assert.equal(await handoffGrid.getByRole('textbox',{name:'单词 1',exact:true}).inputValue(),'book');
+ assert.equal(await handoffGrid.getByRole('textbox',{name:'单词 2',exact:true}).inputValue(),'notebook');
+ await handoff.getByRole('button',{name:'匹配词库并预览',exact:true}).click();
+ await handoff.getByText(/可用 2 条/).waitFor();
+ await shot('17-card-handoff-desktop');
+ page.once('dialog',d=>d.accept());
+ await handoff.getByRole('button',{name:'加入 2 条草稿并进入批量建卡',exact:true}).click();
+ await page.waitForFunction(()=>{const value=localStorage.getItem('lingolife:curation-drafts:v1');return !!value&&JSON.parse(value).length===2});
+ const staged=await page.evaluate(()=>JSON.parse(localStorage.getItem('lingolife:curation-drafts:v1')));
+ assert.deepEqual(staged.map(entry=>[entry.bankId,entry.wordId,entry.drafts.length,entry.drafts[0].selected]),[['fixture-bank','w-book',1,true],['fixture-bank','w-notebook',1,true]]);
  await shot('11-continuous-candidate');
  const reading={format:1,mode:'reading',level:'B1',title:'A morning at the library',paragraphs:['Every morning, I walk to the library with a notebook. The quiet room helps me focus on my English lessons.','After reading a short story, I write down several useful words and practice them with a friend. We meet again on Friday.'],vocabulary:[{text:'library',meaning:'图书馆'}],mainIdea:'Daily practice helps learning.',questions:[{prompt:'Where does the writer go?',options:['The library','The market'],answer:0,explanation:'The first paragraph names the library.'},{prompt:'When do they meet again?',options:['Friday','Monday'],answer:0,explanation:'The second paragraph names Friday.'}]};
  await page.evaluate(({reading,date})=>localStorage.setItem('lingolife:studio-library:v1',JSON.stringify({version:1,sessions:[],assets:[{id:'reading-canvas-fixture',sessionId:'reading-session',turnIndex:1,mode:'reading',level:'B1',title:reading.title,content:JSON.stringify(reading),updatedAt:date}]})),{reading,date});
