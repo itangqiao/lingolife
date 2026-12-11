@@ -3,19 +3,20 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 import type { PersonalDaily, PersonalTask, DailyTask } from './personal-daily';
 const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
-const emit=defineEmits<{practice:[task:PersonalTask];manage:[]}>();
+const emit=defineEmits<{practice:[task:PersonalTask];manage:[];planState:[state:{plan:PersonalDaily|null;pending:boolean}]}>();
 const plan=ref<PersonalDaily|null>(null),busy=ref(false),error=ref('');
 const bank=computed(()=>props.banks.find(b=>b.id===props.current));
 const modeLabels={meaning:'同词多义辨析',blank:'语境原形填空',mixed:'混合训练'};
 let epoch=0;
 async function refresh(){
- const request=++epoch;busy.value=true;error.value='';plan.value=null;
+ const request=++epoch;busy.value=true;error.value='';plan.value=null;emit('planState',{plan:null,pending:true});
  const query=new URLSearchParams({timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'});
  if(props.current)query.set('bankId',props.current);
  try{const r=await fetch('/api/practice/personal-sense-daily?'+query);const b=await r.json();if(!r.ok)throw Error(Array.isArray(b.message)?b.message.join('；'):b.message||'读取失败');if(request===epoch)plan.value=b}
  catch(e){if(request===epoch)error.value=e instanceof Error?e.message:'读取失败'}
- finally{if(request===epoch)busy.value=false}
+ finally{if(request===epoch){busy.value=false;emit('planState',{plan:plan.value,pending:false})}}
 }
+defineExpose({refresh});
 function status(task:DailyTask){return task.done>=task.goal?'今日建议量已达成':task.remaining?'建议再完成 '+task.remaining+' 项':'当前暂无符合条件的任务'}
 watch(()=>props.current,()=>void refresh());
 onMounted(()=>void refresh());onUnmounted(()=>{epoch++});
