@@ -141,7 +141,7 @@ test('navigation metadata covers all routes and displays each visible page once'
  assert.deepEqual(Object.keys(pageMetadata).sort(),pages.sort());
  const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
  assert.equal(new Set(visible).size,visible.length);
- assert.deepEqual([...visible,'mission','growth','sprint','banks','reading-lab'].sort(),pages);
+ assert.deepEqual([...visible,'mission','growth','sprint','banks','reading-lab','story','reading','chat','spatial','life','events','explore'].sort(),pages);
  assert.equal(visible.includes('growth'),false);
  assert.equal(visible.filter(page=>page==='progress').length,1);
  assert.equal(activeNavPage('mission'),'home');
@@ -166,18 +166,27 @@ test('document titles resolve story destinations and exclude arbitrary query tex
 test('breadcrumbs keep independent navigation highlights and safe parent context',async()=>{
  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
- for(const [page,parent] of [['growth','progress'],['reading-lab','reading'],['sprint','words'],['mission','home']]){
+ for(const [page,parent] of [['growth','progress'],['reading-lab','immersion'],['sprint','words'],['mission','home']]){
   const items=routeBreadcrumbs(page);
   assert.equal(router.resolve(items[0].to).name,parent);
   assert.equal(items.at(-1).to,undefined);
  }
  const chapter=routeBreadcrumbs('story',{chapter:'private-id',sense:'private-sense',level:'B1'},'reading');
- assert.deepEqual(chapter.map(item=>item.label),['英语人生工作台','主线故事','当前章节']);
- assert.equal(router.resolve(chapter[0].to).fullPath,'/story?level=B1');
- assert.equal(router.resolve(chapter[1].to).fullPath,'/story/reading?level=B1');
+ assert.deepEqual(chapter.map(item=>item.label),['沉浸学习','英语人生工作台','主线故事','当前章节']);
+ assert.equal(router.resolve(chapter[0].to).fullPath,'/immersion');
+ assert.equal(router.resolve(chapter[1].to).fullPath,'/story?level=B1');
+ assert.equal(router.resolve(chapter[2].to).fullPath,'/story/reading?level=B1');
  assert.deepEqual(routeBreadcrumbs('home'),[]);
  assert.deepEqual(routeBreadcrumbs('not-found'),[]);
  assert.equal(activeNavPage('growth'),'progress');
+ assert.equal(activeNavPage('story'),'immersion');
+ assert.equal(activeNavPage('reading'),'immersion');
+ assert.equal(activeNavPage('reading-lab'),'immersion');
+ assert.equal(activeNavPage('chat'),'immersion');
+ assert.equal(activeNavPage('life'),'immersion');
+ assert.equal(activeNavPage('events'),'immersion');
+ assert.equal(activeNavPage('spatial'),'immersion');
+ assert.equal(activeNavPage('explore'),'immersion');
  assert.equal(requiresLeaveCheck('mission'),true);
  assert.equal(requiresLeaveCheck('events'),true);
  assert.equal(requiresLeaveCheck('spatial'),true);
@@ -206,14 +215,27 @@ test('vocabulary tabs share a navigation parent while keeping direct routes and 
  assert.equal(shouldCheckLeave({name:'sprint',path:'/vocabulary/sprint',query:{}},{name:'banks',path:'/wordbooks',query:{}}),true);
 });
 
+test('immersive learning consolidates navigation while preserving direct routes and breadcrumbs',async()=>{
+ const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ assert.deepEqual(navigationGroups.find(group=>group.title==='沉浸学习').items.map(item=>item.page),['immersion']);
+ assert.deepEqual(routeBreadcrumbs('events').map(item=>item.label),['沉浸学习','情境应对']);
+ assert.deepEqual(routeBreadcrumbs('reading-lab').map(item=>item.label),['沉浸学习','阅读中心','信息获取训练']);
+ assert.deepEqual(routeBreadcrumbs('story',{},'world').map(item=>item.label),['沉浸学习','英语人生工作台','开放世界']);
+ for(const [path,name] of [['/immersion','immersion'],['/simulation','life'],['/events','events'],['/directions','spatial'],['/explore','explore'],['/conversation','chat'],['/stories','reading'],['/story/world','story']]){
+  await router.push(path);assert.equal(router.currentRoute.value.name,name,path);
+  assert.equal(activeNavPage(router.currentRoute.value.name),'immersion',path);
+ }
+});
 test('reading center shares one sidebar entry and preserves canonical training links',async()=>{
  const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
  router.beforeEach(to=>legacyReadingTrainingLocation(to)??undefined);
- assert.equal(activeNavPage('reading-lab'),'reading');
+ assert.equal(activeNavPage('reading-lab'),'immersion');
  assert.deepEqual(readingTabs.map(item=>item.page),['reading','reading-lab']);
  const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
- assert.equal(visible.filter(page=>page==='reading').length,1);
+ assert.deepEqual(navigationGroups.find(group=>group.title==='沉浸学习').items.map(item=>item.page),['immersion']);
+ assert.equal(visible.includes('reading'),false);
  assert.equal(visible.includes('reading-lab'),false);
  await router.push('/stories?targets=alpha&level=A2&unopened=1#reading-lab');
  assert.equal(router.currentRoute.value.fullPath,'/stories/lab?targets=alpha&level=A2&unopened=1#reading-lab');

@@ -5,6 +5,7 @@ import { storyDestinations, type StoryDestination, type StoryLevel } from './sto
 
 export const pagePaths = {
   home: '/dashboard',
+  immersion: '/immersion',
   words: '/vocabulary',
   sprint: '/vocabulary/sprint',
   banks: '/wordbooks',
@@ -29,20 +30,21 @@ type NavIcon='home'|'chart'|'words'|'bank'|'practice'|'book'|'chat'|'compass'|'l
 type PageMetadata={title:string;group?:NavGroup;icon?:NavIcon;navParent?:Page;breadcrumbParent?:Page;guard?:boolean;shared?:boolean};
 export const pageMetadata:Record<Page,PageMetadata>={
   home:{title:'学习首页',group:'学习概览',icon:'home',shared:true},
-  story:{title:'英语人生工作台',group:'学习概览',icon:'book',guard:true,shared:true},
+  immersion:{title:'沉浸学习',group:'沉浸学习',icon:'book'},
+  story:{title:'英语人生工作台',navParent:'immersion',breadcrumbParent:'immersion',guard:true,shared:true},
   progress:{title:'学习进度',group:'学习概览',icon:'chart',shared:true},
   growth:{title:'词汇成长',navParent:'progress',breadcrumbParent:'progress'},
   words:{title:'词汇中心',group:'词汇与训练',icon:'words',guard:true,shared:true},
   sprint:{title:'万词速览',navParent:'words',breadcrumbParent:'words',guard:true,shared:true},
   banks:{title:'目标词库',navParent:'words',breadcrumbParent:'words',guard:true,shared:true},
   practice:{title:'练习中心',group:'词汇与训练',icon:'practice',guard:true,shared:true},
-  reading:{title:'阅读中心',group:'沉浸学习',icon:'book',guard:true,shared:true},
+  reading:{title:'阅读中心',navParent:'immersion',breadcrumbParent:'immersion',guard:true,shared:true},
   'reading-lab':{title:'信息获取训练',navParent:'reading',breadcrumbParent:'reading',guard:true},
-  chat:{title:'英语对话',group:'沉浸学习',icon:'chat',guard:true},
-  spatial:{title:'闯关挑战',group:'沉浸学习',icon:'compass',guard:true},
-  life:{title:'人生模拟',group:'沉浸学习',icon:'life'},
-  events:{title:'人生事件',group:'沉浸学习',icon:'compass',guard:true},
-  explore:{title:'灰港夜话 · 实验',group:'沉浸学习',icon:'compass',shared:true},
+  chat:{title:'英语对话',navParent:'immersion',breadcrumbParent:'immersion',guard:true},
+  spatial:{title:'闯关挑战',navParent:'immersion',breadcrumbParent:'immersion',guard:true},
+  life:{title:'经典人生模拟',navParent:'immersion',breadcrumbParent:'immersion'},
+  events:{title:'情境应对',navParent:'immersion',breadcrumbParent:'immersion',guard:true},
+  explore:{title:'灰港夜话 · 实验',navParent:'immersion',breadcrumbParent:'immersion',shared:true},
   cms:{title:'内容工作台',group:'内容管理',icon:'practice',guard:true},
   mission:{title:'学习任务',navParent:'home',guard:true,shared:true},
 };
@@ -69,8 +71,13 @@ export function getPageMetadata(name:unknown):PageMetadata{
   return page==='not-found'?notFoundMetadata:pageMetadata[page];
 }
 export function activeNavPage(name:unknown):Page|'not-found'{
-  const page=pageFromName(name);
-  return getPageMetadata(page).navParent??page;
+  let page=pageFromName(name);
+  while(page!=='not-found'){
+    const parent=getPageMetadata(page).navParent;
+    if(!parent)break;
+    page=parent;
+  }
+  return page;
 }
 export const navigationGroups=navGroupTitles.map(title=>({
   title,
@@ -101,19 +108,26 @@ type Breadcrumb={label:string;to?:RouteLocationRaw};
 export function routeBreadcrumbs(name:unknown,query:Query={},destination?:unknown):Breadcrumb[]{
   const page=pageFromName(name);
   const meta=getPageMetadata(page);
-  const parent=meta.breadcrumbParent??meta.navParent;
+  const ancestors:Page[]=[];
+  let parent=meta.breadcrumbParent??meta.navParent;
+  while(parent){
+    ancestors.unshift(parent);
+    const parentMeta=getPageMetadata(parent);
+    parent=parentMeta.breadcrumbParent??parentMeta.navParent;
+  }
+  const prefix=ancestors.map(ancestor=>({label:getPageMetadata(ancestor).title,to:{name:ancestor} as RouteLocationRaw}));
   if(page==='story'){
     const context=readStoryContext(query,destination);
     if(context.destination!=='overview'){
       const section=storyDestinations.find(item=>item.id===context.destination)!.title;
       const overview=storyLocation('overview',{level:context.level});
       if(context.destination==='reading'&&context.chapterId){
-        return [{label:meta.title,to:overview},{label:section,to:storyLocation('reading',{level:context.level})},{label:'当前章节'}];
+        return [...prefix,{label:meta.title,to:overview},{label:section,to:storyLocation('reading',{level:context.level})},{label:'当前章节'}];
       }
-      return [{label:meta.title,to:overview},{label:section}];
+      return [...prefix,{label:meta.title,to:overview},{label:section}];
     }
   }
-  return parent?[{label:getPageMetadata(parent).title,to:{name:parent}},{label:meta.title}]:[];
+  return ancestors.length?[...prefix,{label:meta.title}]:[];
 }
 export function routeDocumentTitle(name:unknown,query:Query={},destination?:unknown){
   const meta=getPageMetadata(name);
