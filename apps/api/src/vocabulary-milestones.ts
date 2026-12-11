@@ -7,6 +7,8 @@ import { planBreadth } from './breadth-plan';
 import { frequencyMap } from './frequency-map';
 import {countKnownVocabulary,vocabularySnapshotMethod} from './assessment-growth';
 import {vocabularyStockTrend} from './vocabulary-stock-trend';
+import {vocabularyStageGoals,vocabularyStageResult} from './vocabulary-stage-history';
+import {readingHistoryLimit,summarizeReadingSenseHistory} from './reading-sense-history';
 export const singleWord=(text:string)=>/^[a-z]+(?:[-'][a-z]+)*$/.test(text);
 export const tokenize=(text:string)=>(text.match(/[A-Za-z]+(?:['’\-][A-Za-z]+)*/g)||[]).map(normalizeStoryTerm);
 type WordEvidence={normalized:string;mastery:string;meaning:string};
@@ -108,10 +110,11 @@ const snapshotMethod=vocabularySnapshotMethod;
 export async function captureVocabularySnapshot(db:PrismaClient,now=new Date()){
  const data=await db.$transaction(async tx=>{
   const {words,evidence,aliases}=await loadLexicalEvidence(tx);
-  return {date:dayWindow(now).date,capturedAt:now,method:snapshotMethod,recorded:words.length,...countKnownVocabulary(evidence,aliases),knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length};
+  const senses=await tx.wordSense.findMany({where:{archivedAt:null},select:{wordId:true,mastery:true}});
+  return {date:dayWindow(now).date,capturedAt:now,method:snapshotMethod,recorded:words.length,...countKnownVocabulary(evidence,aliases),knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length,senseTotal:senses.length,senseKnown:senses.filter(s=>['PASSIVE','LEARNING','ACTIVE'].includes(s.mastery)).length,wordsWithSenses:new Set(senses.map(s=>s.wordId)).size};
  },{isolationLevel:'RepeatableRead',timeout:30000});
  // Keep the most recent successful observation on each UTC+8 day, including decreases.
- await db.$executeRaw`INSERT INTO "VocabularyDailySnapshot" ("date","capturedAt","method","recorded","knownForms","headwordEstimate","knownPhrases") VALUES (${data.date},${data.capturedAt},${data.method},${data.recorded},${data.knownForms},${data.headwordEstimate},${data.knownPhrases}) ON CONFLICT ("date") DO UPDATE SET "capturedAt"=EXCLUDED."capturedAt","method"=EXCLUDED."method","recorded"=EXCLUDED."recorded","knownForms"=EXCLUDED."knownForms","headwordEstimate"=EXCLUDED."headwordEstimate","knownPhrases"=EXCLUDED."knownPhrases" WHERE "VocabularyDailySnapshot"."capturedAt" < EXCLUDED."capturedAt"`;
+ await db.$executeRaw`INSERT INTO "VocabularyDailySnapshot" ("date","capturedAt","method","recorded","knownForms","headwordEstimate","knownPhrases","senseTotal","senseKnown","wordsWithSenses") VALUES (${data.date},${data.capturedAt},${data.method},${data.recorded},${data.knownForms},${data.headwordEstimate},${data.knownPhrases},${data.senseTotal},${data.senseKnown},${data.wordsWithSenses}) ON CONFLICT ("date") DO UPDATE SET "capturedAt"=EXCLUDED."capturedAt","method"=EXCLUDED."method","recorded"=EXCLUDED."recorded","knownForms"=EXCLUDED."knownForms","headwordEstimate"=EXCLUDED."headwordEstimate","knownPhrases"=EXCLUDED."knownPhrases","senseTotal"=EXCLUDED."senseTotal","senseKnown"=EXCLUDED."senseKnown","wordsWithSenses"=EXCLUDED."wordsWithSenses" WHERE "VocabularyDailySnapshot"."capturedAt" < EXCLUDED."capturedAt"`;
  return {ok:true};
 }
 export async function readVocabularyMilestones(db:PrismaClient,now=new Date()){
@@ -128,6 +131,12 @@ export async function readVocabularyMilestones(db:PrismaClient,now=new Date()){
    tx.wordBreadthState.findMany({where:{word:{mastery:'NEW'}},select:{wordId:true,dueAt:true}}),
    tx.vocabularyDailySnapshot.findMany({where:{date:{lte:dayWindow(now).date},capturedAt:{lte:now},method:snapshotMethod},orderBy:{date:'desc'},take:90})
   ]);
+  const readingRows=await tx.readingSenseRecognition.findMany({where:{createdAt:{gte:new Date(dayWindow(now).start.getTime()-89*86400000),lte:now}},orderBy:[{createdAt:'desc'},{id:'desc'}],take:readingHistoryLimit+1,select:{id:true,senseId:true,senseFingerprint:true,bodyHash:true,result:true,createdAt:true}});
+  const readingSenseHistory=summarizeReadingSenseHistory(readingRows,now);
+  const milestones=await Promise.all(vocabularyStageGoals.map(async goal=>{
+   const first=await tx.vocabularyDailySnapshot.findFirst({where:{method:snapshotMethod,date:{lte:dayWindow(now).date},capturedAt:{lte:now},headwordEstimate:{gte:goal}},orderBy:{date:'asc'},select:{date:true,capturedAt:true,headwordEstimate:true,recorded:true,senseTotal:true,senseKnown:true,wordsWithSenses:true}});
+   return vocabularyStageResult(goal,headwords.size,first);
+  }));
   const active=new Map(senses.map(s=>[s.id,s.fingerprint])),valid=collocations.filter(c=>active.get(c.senseId)===c.senseFingerprint);
   const latest=new Map<string,typeof snapshots[number]>();
   for(const s of snapshots)if(!latest.has(s.sourceKey))latest.set(s.sourceKey,s);
@@ -139,6 +148,6 @@ export async function readVocabularyMilestones(db:PrismaClient,now=new Date()){
   const dueByWord=new Map(states.map(s=>[s.wordId,s.dueAt]));
   const maps=[...latest.values()].filter(s=>s.unit==='lemma').map(s=>({snapshotId:s.id,sourceKey:s.sourceKey,...frequencyMap(s.entries,words.map(w=>({normalized:w.normalized,mastery:w.mastery,meaning:w.meaning,dueAt:dueByWord.get(w.id)??null})),now)}));
   const plan=planBreadth(decisions,words.map(w=>{const key=normalizeStoryTerm(w.normalized);return {id:w.id,mastery:w.mastery,meaning:w.meaning,root:singleWord(key)?aliases.get(key)??key:null,dueAt:dueByWord.get(w.id)??null}}),headwords,now);
-  return {maps,plan,stockTrend:vocabularyStockTrend(history,dayWindow(now).date,headwords.size,plan.availableRoots,imports.map(i=>i.createdAt),now),history:history.reverse(),recorded:words.length,knownForms:known.size,knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length,headwordEstimate:headwords.size,ambiguousForms:ambiguous.size,families:countFamilies(known),themes:themeCoverage(evidence),senses:{total:senses.length,known:senses.filter(s=>s.mastery!=='NEW').length},collocations:{total:valid.length,known:valid.filter(s=>s.mastery!=='NEW').length},milestones:[2000,3000,5000,8000,10000].map(goal=>({goal,known:Math.min(goal,headwords.size)})),bands,days,pace:[7,30].map(n=>paceSummary(decisions,now,n)),imports,notice:'归并词头是有来源的近似口径：仅使用共享词形与 ECDICT 明确屈折关系；歧义/链式映射保持分开。词族覆盖使用现有编辑词族的固定成员快照，逐词确认，不代表所有英语词族。熟词由用户自评，具体义项、搭配和文章理解独立统计。'};
+  return {maps,plan,readingSenseHistory,stockTrend:vocabularyStockTrend(history,dayWindow(now).date,headwords.size,plan.availableRoots,imports.map(i=>i.createdAt),now),history:history.reverse(),recorded:words.length,knownForms:known.size,knownPhrases:[...evidence].filter(([k,v])=>v.known&&k.includes(' ')).length,headwordEstimate:headwords.size,ambiguousForms:ambiguous.size,families:countFamilies(known),themes:themeCoverage(evidence),senses:{total:senses.length,known:senses.filter(s=>s.mastery!=='NEW').length},collocations:{total:valid.length,known:valid.filter(s=>s.mastery!=='NEW').length},milestones,bands,days,pace:[7,30].map(n=>paceSummary(decisions,now,n)),imports,notice:'归并词头是有来源的近似口径：仅使用共享词形与 ECDICT 明确屈折关系；歧义/链式映射保持分开。词族覆盖使用现有编辑词族的固定成员快照，逐词确认，不代表所有英语词族。熟词由用户自评，具体义项、搭配和文章理解独立统计。'};
  },{isolationLevel:'RepeatableRead',timeout:30000});
 }
