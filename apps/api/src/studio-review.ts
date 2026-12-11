@@ -1,7 +1,8 @@
 import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
-import {Prisma} from '@prisma/client';
+import {Prisma,type PrismaClient} from '@prisma/client';
+import {createHash} from 'node:crypto';
 import type {Database} from './routes';
-import {initialReview,parseReview,reviewKey,reviewUpdate,sameReview,type Review} from './studio-review-rules';
+import {initialReview,parseReview,reviewKey,reviewUpdate,sameReview,priorities,type Priority,type Review} from './studio-review-rules';
 function validate<T>(fn:()=>T):T{try{return fn()}catch(e){throw new BadRequestException(e instanceof Error?e.message:'审核参数无效')}}
 async function assertTarget(tx:Prisma.TransactionClient,key:string){
  const i=key.indexOf(':'),kind=key.slice(0,i),id=key.slice(i+1);
@@ -35,4 +36,53 @@ export async function saveReview(db:Database,raw:unknown){
   return saved;
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}
  catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('审核记录已更新，请重新读取');throw e}
+}
+
+type BatchTarget={key:string;expectedVersion:number};
+function parsePriorityBatch(raw:unknown){
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('批量参数无效');
+ const x=raw as {targets?:unknown;priority?:unknown;token?:unknown;confirmed?:unknown};
+ if(!Array.isArray(x.targets)||x.targets.length<1||x.targets.length>25)throw Error('请选择 1–25 条审核记录');
+ if(!priorities.includes(x.priority as Priority))throw Error('优先级无效');
+ const targets:BatchTarget[]=x.targets.map(t=>{const v=reviewUpdate(t);return {key:v.key,expectedVersion:v.expectedVersion}});
+ if(new Set(targets.map(t=>t.key)).size!==targets.length)throw Error('审核对象重复');
+ targets.sort((a,b)=>a.key.localeCompare(b.key));
+ return {targets,priority:x.priority as Priority,token:x.token,confirmed:x.confirmed};
+}
+async function preparePriorityBatch(tx:Prisma.TransactionClient,input:ReturnType<typeof parsePriorityBatch>){
+ const items=[];
+ for(const target of input.targets){
+  await assertTarget(tx,target.key);
+  const prior=await tx.studioContentReview.findUnique({where:{targetKey:target.key}});
+  if((prior?.version??0)!==target.expectedVersion)throw new ConflictException('批量审核版本已变化，请刷新后重新选择');
+  const base:Review=prior?{status:prior.status as Review['status'],priority:prior.priority as Review['priority'],tags:prior.tags,checks:prior.checks as Review['checks'],note:prior.note}:initialReview();
+  const next=validate(()=>parseReview({...base,priority:input.priority},base));
+  items.push({...target,base,next,changed:!sameReview(base,next)});
+ }
+ const token=createHash('sha256').update(JSON.stringify(items)).digest('hex');
+ return {items,token};
+}
+export async function previewPriorityBatch(db:PrismaClient,raw:unknown){
+ const input=validate(()=>parsePriorityBatch(raw));
+ return db.$transaction(async tx=>{
+  const plan=await preparePriorityBatch(tx,input);
+  return {token:plan.token,items:plan.items.map(x=>({key:x.key,expectedVersion:x.expectedVersion,from:x.base.priority,to:x.next.priority,changed:x.changed})),changed:plan.items.filter(x=>x.changed).length};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000});
+}
+export async function executePriorityBatch(db:PrismaClient,raw:unknown){
+ const input=validate(()=>parsePriorityBatch(raw));
+ if(input.confirmed!==true||typeof input.token!=='string'||!/^[a-f0-9]{64}$/.test(input.token))throw new BadRequestException('请先预览并确认批量修改');
+ try{return await db.$transaction(async tx=>{
+  const plan=await preparePriorityBatch(tx,input);
+  if(plan.token!==input.token)throw new ConflictException('批量预览已变化，请重新预览');
+  const saved=[];
+  for(const x of plan.items){
+   if(!x.changed)continue;
+   const version=x.expectedVersion+1;
+   saved.push(await tx.studioContentReview.upsert({where:{targetKey:x.key},create:{targetKey:x.key,version,...x.next},update:{version,...x.next}}));
+   await tx.studioContentReviewEvent.create({data:{targetKey:x.key,version,...x.next}});
+  }
+  return {changed:saved.length,items:saved};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:20000})}
+ catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('批量审核版本已变化，请刷新后重新选择');throw e}
 }

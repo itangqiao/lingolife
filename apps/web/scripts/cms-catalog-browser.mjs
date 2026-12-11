@@ -13,7 +13,7 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const date='2026-12-09T00:00:00Z';
 const chapters=seed.chapters.slice(0,1).map(c=>({id:c.id,level:c.level,index:c.index,volume:c.volume,latest:{id:'story-v2',version:2,title:'故事草稿',zh:c.zh,words:300,createdAt:date,publishedAt:null},published:{id:'story-v1',version:1,title:'故事旧版',zh:c.zh,words:300,createdAt:date,publishedAt:date},revisionCount:2}));
 const remote={reading:Array.from({length:28},(_,i)=>({documentId:'reading-'+i,assetId:'asset-'+i,level:'B1',createdAt:date,document:{name:'阅读材料 '+String(i).padStart(2,'0')}})),exercises:[],publishedExercises:[],batches:[],limited:false,limit:100};
-let current=null,saves=0,conflict=false;
+let current=null,saves=0,conflict=false,batchWrites=0,batchConflict=false,batchPlan=null;const batchMeta=new Map();
 await page.route('**/api/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
  if(method==='GET'&&path==='/api/banks')return route.fulfill({json:{banks:[],currentBankId:null}});
@@ -26,8 +26,19 @@ await page.route('**/api/**',async route=>{
   return route.fulfill({json:{items:matches.slice((n-1)*25,n*25),total:matches.length,page:n,pages}});
  }
  if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{asOf:date,database:[{id:'readingDocuments',label:'阅读文档',total:350},{id:'studioReadings',label:'CMS 发布阅读（文档子集）',total:280}],fixedTraining:[{id:'grammar',label:'语法知识树',total:120}]}});
- if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:current&&req.postDataJSON().keys.includes(current.targetKey)?[current]:[]});
+ if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:[...(current?[current]:[]),...batchMeta.values()].filter(x=>req.postDataJSON().keys.includes(x.targetKey))});
  if(method==='GET'&&path==='/api/cms/story/content-review/history')return route.fulfill({json:{items:[],nextBefore:null}});
+ if(method==='POST'&&path==='/api/cms/story/content-review/batch/preview'){
+  const body=req.postDataJSON();assert.equal(body.targets.length,2);
+  const items=body.targets.map(x=>({...x,from:batchMeta.get(x.key)?.priority??'normal',to:body.priority,changed:(batchMeta.get(x.key)?.priority??'normal')!==body.priority}));
+  batchPlan={token:'fixture-preview',items,changed:items.filter(x=>x.changed).length};return route.fulfill({json:batchPlan});
+ }
+ if(method==='POST'&&path==='/api/cms/story/content-review/batch/execute'){
+  const body=req.postDataJSON();assert.equal(body.confirmed,true);assert.equal(body.token,batchPlan.token);
+  if(batchConflict){batchConflict=false;return route.fulfill({status:409,json:{message:'批量审核版本已变化，请刷新后重新选择'}})}
+  const items=batchPlan.items.filter(x=>x.changed).map(x=>({targetKey:x.key,version:x.expectedVersion+1,status:'pending',priority:x.to,tags:[],checks:[],note:'',updatedAt:date}));
+  for(const x of items)batchMeta.set(x.targetKey,x);batchWrites++;return route.fulfill({json:{changed:items.length,items}});
+ }
  if(method==='POST'&&path==='/api/cms/story/content-review/save'){
   const body=req.postDataJSON();assert.equal(body.key,'story:story-v2');assert.equal(body.expectedVersion,current?.version??0);
   if(conflict){conflict=false;current={...current,version:current.version+1,note:'其他会话已编辑'};return route.fulfill({status:409,json:{message:'审核记录已更新，请重新读取'}})}
@@ -119,6 +130,33 @@ try{
  await catalog.getByText('数据库匹配 1 项 · 本页 1 项',{exact:true}).waitFor();
  await catalog.getByRole('row',{name:/全库阅读 125/}).waitFor();
  await shot('08-database-search');
+ await catalog.getByLabel('搜索资产').fill('全库阅读 12');
+ await catalog.getByRole('button',{name:'搜索数据库',exact:true}).click();
+ await catalog.getByText('数据库匹配 6 项 · 本页 6 项',{exact:true}).waitFor();
+ await catalog.getByRole('checkbox',{name:'选择本页全部审核对象'}).check();
+ await catalog.getByText('已选 6 项',{exact:true}).waitFor();
+ await catalog.getByRole('button',{name:'取消选择',exact:true}).click();
+ await catalog.getByRole('checkbox',{name:'选择：全库阅读 120',exact:true}).check();
+ await catalog.getByRole('checkbox',{name:'选择：全库阅读 121',exact:true}).check();
+ await catalog.getByRole('button',{name:'预览修改',exact:true}).click();
+ await catalog.getByText('2 项将修改 · 0 项保持原样',{exact:true}).waitFor();
+ assert.equal(batchWrites,0);
+ await shot('09-batch-preview');
+ await catalog.getByRole('button',{name:'确认批量修改',exact:true}).click();
+ await catalog.getByText('已批量修改 2 项优先级',{exact:true}).waitFor();
+ assert.equal(batchWrites,1);
+ await catalog.getByRole('checkbox',{name:'选择：全库阅读 120',exact:true}).check();
+ await catalog.getByRole('checkbox',{name:'选择：全库阅读 121',exact:true}).check();
+ await catalog.getByRole('combobox',{name:'批量优先级',exact:true}).selectOption('low');
+ await catalog.getByRole('button',{name:'预览修改',exact:true}).click();
+ await catalog.getByText('2 项将修改 · 0 项保持原样',{exact:true}).waitFor();
+ batchConflict=true;
+ await catalog.getByRole('button',{name:'确认批量修改',exact:true}).click();
+ await catalog.getByText('批量审核版本已变化，请刷新后重新选择',{exact:true}).waitFor();
+ assert.equal(batchWrites,1);
+ assert.equal(batchMeta.get('reading:db-120').priority,'high');
+ await catalog.getByRole('button',{name:'刷新资产',exact:true}).click();
+ await catalog.getByRole('checkbox',{name:'选择：全库阅读 120',exact:true}).waitFor();
  await catalog.getByRole('button',{name:/全部资产/}).click();
  await catalog.getByText('已加载 30 项 · 匹配 30 项',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);

@@ -17,7 +17,7 @@ import {auditStudioReading} from './studio-reading-quality';
 import {scanReadingDiscovery} from './studio-reading-discovery';
 import {readStudioTargetPool} from './studio-target-pool';
 import {listBatchPlans,getBatchPlan,createBatchPlan,runBatchTask,recoverBatchTask} from './studio-batch';
-import {lookupReviews,reviewHistory,saveReview} from './studio-review';
+import {lookupReviews,reviewHistory,saveReview,previewPriorityBatch,executePriorityBatch} from './studio-review';
 import { BadRequestException, Body, CanActivate, ConflictException, Controller, ExecutionContext, ForbiddenException, Get, Injectable, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { reviewStudioCandidate, readingCandidateIssues } from './studio-reading-candidate';
@@ -108,6 +108,8 @@ export class StoryCmsController{
  }
  @Post('content-review/lookup') async lookupReview(@Body() raw:unknown){return lookupReviews(this.db,raw)}
  @Get('content-review/history') async readReviewHistory(@Query('key') key?:string,@Query('before') before?:string){return reviewHistory(this.db,key,before)}
+ @Post('content-review/batch/preview') previewReviewBatch(@Body() raw:unknown){return previewPriorityBatch(this.db,raw)}
+ @Post('content-review/batch/execute') executeReviewBatch(@Body() raw:unknown){return executePriorityBatch(this.db,raw)}
  @Post('content-review/save') async writeReview(@Body() raw:unknown){return saveReview(this.db,raw)}
  @Get('quality/senses') async qualitySenses(){return this.db.$transaction(tx=>reviewQueue(tx),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000})}
  @Post('quality/repair') async qualityRepair(@Body() raw:unknown){return repairReviewLabels(this.db,raw)}
