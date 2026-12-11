@@ -192,7 +192,14 @@ try{
  const readingTab=name=>readingNav.getByRole('link',{name,exact:true});
  const readingActive=async name=>readingTab(name).and(page.locator('[aria-current="page"]')).waitFor();
  await readingActive('分级阅读');
- await main.getByRole('heading',{name:'我的书架',exact:true}).waitFor();
+ await main.getByRole('heading',{name:/^我的书架/}).waitFor();
+ const readingControls=main.getByRole('navigation',{name:'读物视图'});
+ assert.equal(await readingControls.getByRole('button').count(),5);
+ assert.equal(await main.getByRole('group',{name:'书架视图'}).count(),0);
+ await readingControls.getByRole('button',{name:'词汇分析',exact:true}).click();
+ assert.equal(await readingControls.getByRole('button',{name:'词汇分析',exact:true}).getAttribute('aria-pressed'),'true');
+ await readingControls.getByRole('button',{name:'我的书架',exact:true}).click();
+ await main.getByRole('heading',{name:/^我的书架/}).waitFor();
  assert.equal(await page.locator('#reading-lab').count(),0,'No hidden duplicate training instance on the bookshelf');
  assert.equal(await sidebar.getByRole('link',{name:'阅读中心',exact:true,includeHidden:true}).getAttribute('aria-current'),'location');
  assert.equal(await sidebar.getByRole('link',{name:'信息获取训练',exact:true,includeHidden:true}).count(),0);
@@ -200,12 +207,17 @@ try{
  await readingTab('信息获取训练').click();await readingActive('信息获取训练');
  await page.locator('#reading-lab').waitFor();
  await page.getByText('测试阅读目录',{exact:true}).waitFor();
+ const targetDetails=page.locator('details.target-reading');
+ assert.equal(await targetDetails.getAttribute('open'),null);
+ await targetDetails.locator('summary').click();
+ assert(await targetDetails.locator('input').first().isVisible());
+ await targetDetails.locator('summary').click();
  assert.equal(new URL(page.url()).pathname,'/stories/lab');
  assert.equal(await page.locator('#reading-lab').count(),1);
  await noOverflow();await shot('12-reading-center-training-desktop');
  await page.setViewportSize({width:390,height:844});await noOverflow();await shot('13-reading-center-training-mobile');
  await readingTab('分级阅读').click();await readingActive('分级阅读');
- await main.getByRole('heading',{name:'我的书架',exact:true}).waitFor();
+ await main.getByRole('heading',{name:/^我的书架/}).waitFor();
  assert.equal(await page.locator('#reading-lab').count(),0);
  await page.goto(base+'/stories?targets=alpha&level=A2&unopened=1#reading-lab');
  await readingActive('信息获取训练');
@@ -214,6 +226,8 @@ try{
  assert.equal(new URL(page.url()).searchParams.get('level'),'A2');
  assert.equal(new URL(page.url()).hash,'#reading-lab');
  await page.getByText('测试阅读目录',{exact:true}).waitFor();
+ assert.notEqual(await targetDetails.getAttribute('open'),null,'Targeted legacy link expands its filter');
+ assert.equal(await targetDetails.locator('input').first().inputValue(),'alpha');
  assert.deepEqual(errors,[],'No uncaught browser errors or unexpected requests');
  console.log('Vocabulary center Chromium acceptance passed (built app, isolated API fixtures, synthetic data only).');
 }catch(error){await shot('failure').catch(()=>{});throw error}
