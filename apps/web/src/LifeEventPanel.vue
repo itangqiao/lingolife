@@ -16,13 +16,16 @@ function stop(){speechToken++;playing.value=false;if('speechSynthesis' in window
 function speak(){if(!event.value)return;stop();audioError.value='';if(!('speechSynthesis' in window)){audioError.value='当前浏览器不支持语音朗读，请查看原文。';return}const token=speechToken;const u=new SpeechSynthesisUtterance(event.value.message);u.lang='en-US';u.rate=level.value==='A2'?.82:level.value==='B1'?.9:1;u.onstart=()=>{if(token===speechToken)playing.value=true};u.onend=()=>{if(token===speechToken){playing.value=false;played.value=true}};u.onerror=()=>{if(token===speechToken){playing.value=false;audioError.value='朗读未完成，请重试或查看原文。'}};window.speechSynthesis.speak(u)}
 async function run(action:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await action()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
 async function loadBoard(){board.value=await api<Board>('?level='+level.value)}
-function switchLevel(l:Level){if(busy.value||l===level.value)return;stop();event.value=null;board.value=null;level.value=l;historyId.value='';void run(loadBoard)}
+function hasUnsavedWork(){return busy.value||!!(event.value&&!saved.value&&(choice.value!==null||!!answer.value.trim()))}
+function allowLeave(){if(busy.value)return false;return !hasUnsavedWork()||window.confirm('离开当前事件？已保存的事件历史会保留；当前未提交选择或英文回应将丢失。')}
+defineExpose({allowLeave,hasUnsavedWork});
+function switchLevel(l:Level):boolean{if(busy.value||l===level.value||!allowLeave())return false;stop();event.value=null;board.value=null;level.value=l;historyId.value='';void run(loadBoard);return true}
 function start(id:string){void run(async()=>{stop();event.value=await api<Event>('/'+encodeURIComponent(id));attemptId.value=crypto.randomUUID();choice.value=null;outcome.value=null;answer.value='';saved.value=false;audioError.value='';played.value=false;transcript.value=mode.value==='reading'})}
 function decide(i:number){if(!event.value||choice.value!==null||(!transcript.value&&!played.value))return;const id=event.value.id;void run(async()=>{outcome.value=await api<Outcome>('/'+encodeURIComponent(id)+'/choice',{choice:i});choice.value=i;stop()})}
 function complete(){if(!event.value||choice.value===null||saved.value||!answer.value.trim())return;const id=event.value.id;void run(async()=>{outcome.value=await api<Outcome>('/'+encodeURIComponent(id)+'/complete',{id:attemptId.value,choice:choice.value,answer:answer.value,mode:mode.value,transcriptShown:transcript.value});saved.value=true;try{await loadBoard()}catch{error.value='本轮已保存；列表暂时无法刷新。'}})}
-function back(){if(busy.value)return;if(event.value&&!saved.value&&(choice.value!==null||answer.value.trim())&&!window.confirm('离开此事件？未提交的表达将丢失。'))return;stop();event.value=null;historyId.value='';void run(loadBoard)}
+function back(){if(!allowLeave())return;stop();event.value=null;historyId.value='';void run(loadBoard)}
 onMounted(()=>{try{const stored=localStorage.getItem('lingolife-life-event-level');if(levels.includes(stored as Level))level.value=stored as Level}catch{}void run(loadBoard)});
-function selectLevel(l:Level){switchLevel(l);try{localStorage.setItem('lingolife-life-event-level',l)}catch{}}
+function selectLevel(l:Level){if(!switchLevel(l))return;try{localStorage.setItem('lingolife-life-event-level',l)}catch{}}
 onUnmounted(stop);
 </script>
 <template>

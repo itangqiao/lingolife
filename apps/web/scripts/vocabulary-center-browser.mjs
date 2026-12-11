@@ -32,6 +32,9 @@ await page.route('**/api/**',async route=>{
    '/api/practice':{schedules:[],mistakes:[],completed:0,correct:0},
    '/api/practice/personal-senses':{due:0,newCount:0,upcoming:0,missingExample:0,nextDueAt:null,items:[]},
    '/api/practice/phonetics/stats':[],
+   '/api/journey':{spatialIndex:0,sceneIndex:0,alex:45,mia:30,choices:0},
+   '/api/life-events':{events:[{id:'event-a',title:'测试预约变更',category:'daily',person:'Mia',attempts:0}],recommendedId:'event-a',completed:0,correct:0,recent:[]},
+   '/api/life-events/event-a':{id:'event-a',level:'A2',title:'测试预约变更',category:'daily',person:'Mia',message:'The hotel changed my booking. Can you help me?',question:'What should you do first?',options:['I will contact the hotel and confirm the booking.','I will ignore the message.'],targets:[]},
    '/api/vocabulary/reading/catalog':{items:[],notice:'测试阅读目录',targets:[]},
   };
   if(Object.hasOwn(data,path))return json(data[path]);
@@ -52,6 +55,7 @@ await page.route('**/api/**',async route=>{
   writes.push({method,path});members.b=members.b.filter(id=>id!=='a1');
   return json({ok:true});
  }
+ if(method==='POST'&&path==='/api/life-events/event-a/choice')return json({correct:true,correctChoice:0,outcome:'The hotel can confirm the original booking.',prompt:'Write a polite reply.',reference:'I will contact the hotel and confirm the booking.'});
  if(method==='POST'&&path==='/api/words/a1/breadth-decision'){
   const payload=req.postDataJSON();writes.push({method,path,payload});
   assert.equal(payload.action,'known');assert.match(payload.id,/^[0-9a-f-]{36}$/i);
@@ -269,6 +273,42 @@ try{
  await main.getByRole('heading',{name:'词卡复习',exact:true}).waitFor();
  await main.getByRole('heading',{name:'alpha',exact:true}).waitFor();
  assert.equal(await practiceNav.count(),0);
+ // Immersive exercises must protect local, unfinished work before route changes.
+ await page.goto(base+'/events');
+ await main.getByRole('heading',{name:'人生事件',exact:true}).waitFor();
+ await main.getByRole('button',{name:/开始事件/}).click();
+ await main.getByRole('heading',{name:'测试预约变更',exact:true}).waitFor();
+ await main.getByRole('button',{name:'I will contact the hotel and confirm the booking.',exact:true}).click();
+ page.once('dialog',dialog=>dialog.dismiss());
+ await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
+ assert.equal(new URL(page.url()).pathname,'/events','Dismissing the leave prompt must retain the active event');
+ await main.getByRole('heading',{name:'测试预约变更',exact:true}).waitFor();
+ page.once('dialog',dialog=>dialog.accept());
+ await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
+ await page.waitForURL(url=>url.pathname==='/practice');
+ await page.goto(base+'/directions');
+ await main.getByRole('heading',{name:'闯关挑战',exact:true}).waitFor();
+ await main.getByRole('button',{name:/方位闯关/}).click();
+ await main.getByRole('heading',{name:'方位描述闯关',exact:true}).waitFor();
+ await main.getByRole('button',{name:'桌子下面',exact:true}).click();
+ page.once('dialog',dialog=>dialog.dismiss());
+ await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
+ assert.equal(new URL(page.url()).pathname,'/directions','Dismissing the spatial leave prompt must retain the active challenge');
+ await main.getByRole('heading',{name:'方位描述闯关',exact:true}).waitFor();
+ page.once('dialog',dialog=>dialog.accept());
+ await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
+ await page.waitForURL(url=>url.pathname==='/practice');
+ await page.goto(base+'/directions');
+ await main.getByRole('heading',{name:'闯关挑战',exact:true}).waitFor();
+ await main.getByRole('button',{name:/英语调查局/}).click();
+ await main.getByRole('heading',{name:'英语调查局',exact:true}).waitFor();
+ await main.getByRole('button',{name:/Mia’s message/}).click();
+ page.once('dialog',dialog=>dialog.dismiss());
+ await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
+ assert.equal(new URL(page.url()).pathname,'/directions','Case evidence progress must be protected');
+ page.once('dialog',dialog=>dialog.accept());
+ await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
+ await page.waitForURL(url=>url.pathname==='/practice');
  assert.deepEqual(errors,[],'No uncaught browser errors or unexpected requests');
  console.log('Vocabulary center Chromium acceptance passed (built app, isolated API fixtures, synthetic data only).');
 }catch(error){await shot('failure').catch(()=>{});throw error}
