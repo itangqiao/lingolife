@@ -142,7 +142,7 @@ try{
  assert.equal(await row('a3').count(),0);assert.equal(await row('b1').count(),0);
  await page.goBack();await active('目标词库');
  await tab('万词速览').click();await active('万词速览');
- const recommendation=batch.getByRole('button',{name:/开始推荐的 .* 词批次/});await recommendation.waitFor();
+ const recommendation=batch.getByRole('button',{name:/开始推荐的 .* 词批次/});await recommendation.and(page.locator('button:enabled')).waitFor();
  assert(await recommendation.isEnabled(),'Time-based recommendation is actionable');
  const dailyDetails=batch.locator('.breadth-daily-detail');
  assert.equal(await dailyDetails.getAttribute('open'),null);
@@ -156,8 +156,10 @@ try{
  await page.setViewportSize({width:1440,height:960});
  await tab('目标词库').click();await active('目标词库');
  await page.locator('.bank-row').filter({hasText:'雅思测试词库'}).getByRole('link',{name:'速览',exact:true}).click();
- await batch.getByRole('button',{name:'开始学习',exact:true}).waitFor();
  await active('万词速览');
+ // The route opens manual settings immediately; refresh and applyFrequencyTarget
+ // finish before the batch action becomes enabled.
+ await batch.getByRole('button',{name:'开始学习',exact:true}).and(page.locator('button:enabled')).waitFor();
  assert.equal(await batch.getByLabel('范围',{exact:true}).inputValue(),'bank:a');
  await batch.getByRole('button',{name:'开始学习',exact:true}).click();
  await batch.locator('.breadth-text').filter({hasText:'alpha'}).waitFor();
