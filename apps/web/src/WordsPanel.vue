@@ -41,11 +41,12 @@ const posFilter=ref<PosFacet|'all'>('all');
 const qualityFilter=ref<QualityFilter>('all'), rawPartFilter=ref(''), missingPart=ref(false);
 const qualityLabels:Record<QualityFilter,string>={all:'全部资料',complete:'四项齐全',incomplete:'任一资料待补',part:'待补词性',meaning:'待补释义',phonetic:'待补音标',example:'待补例句'};
 const route=useRoute();
+const reportSearch=computed(()=>route.query.reportSearch==='1');
 const alphabetic=ref(false),detailId=ref<string|null>(null),selection=ref<string[]>([]),bulkNotice=ref('');
 type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';type Word={id:string;text:string;meaning:string;part:string;phonetic:string;example:string;mastery:Mastery};
 const emit=defineEmits<{review:[id:string];refresh:[]}>();
 const words=ref<Word[]>([]),query=ref(''),filter=ref('all'),editing=ref<Word|null>(null),adding=ref(false),busy=ref(false),error=ref('');const form=ref({text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW' as Mastery});
-const matching=computed(()=>words.value.filter(w=>(tagFilter.value==='all'||(tagFilter.value==='exam:both'?['exam:雅思','exam:考研'].every(key=>tagIndex.value.get(w.id)?.some(t=>t.key===key)):tagIndex.value.get(w.id)?.some(t=>t.key===tagFilter.value)))&&(filter.value==='all'||w.mastery===filter.value)&&(posFilter.value==='all'||classifyPart(w.part).includes(posFilter.value))&&`${w.text} ${w.meaning} ${w.part} ${w.phonetic}`.toLowerCase().includes(query.value.trim().toLowerCase())));
+const matching=computed(()=>words.value.filter(w=>(tagFilter.value==='all'||(tagFilter.value==='exam:both'?['exam:雅思','exam:考研'].every(key=>tagIndex.value.get(w.id)?.some(t=>t.key===key)):tagIndex.value.get(w.id)?.some(t=>t.key===tagFilter.value)))&&(filter.value==='all'||w.mastery===filter.value)&&(posFilter.value==='all'||classifyPart(w.part).includes(posFilter.value))&&(reportSearch.value?`${w.text} ${w.meaning}`:`${w.text} ${w.meaning} ${w.part} ${w.phonetic}`).toLowerCase().includes(query.value.trim().toLowerCase())));
 const readyCount=computed(()=>matching.value.filter(hasMeaning).length);
 const visible=computed(()=>{
  const rows=filterQuality(matching.value.filter(w=>(readiness.value==='all'||(readiness.value==='ready'?hasMeaning(w):!hasMeaning(w)))&&(!missingPart.value||!w.part.trim())&&w.part.toLowerCase().includes(rawPartFilter.value.trim().toLowerCase())),qualityFilter.value);
@@ -173,12 +174,12 @@ const customBanks=computed(()=>props.banks.filter(bank=>!snapshotBank(bank)));
 const editingBanks=computed(()=>props.banks.filter(bank=>editing.value&&bank.words.some(word=>word.id===editing.value?.id)));
 function openEditor(word?:Word){
  if(busy.value)return;
- if((editing.value||adding.value)&&!window.confirm('放弃当前未保存的词汇表单？'))return;
+ if((editing.value||adding.value)&&(!allowEditorLeave()||!window.confirm('放弃当前未保存的词汇表单？')))return;
  editing.value=word?{...word}:null;adding.value=!word;memberBankId.value='';
  addBankId.value=customBanks.value.find(bank=>'bank:'+bank.id===tagFilter.value)?.id??'';
  void nextTick(()=>{editorPanel.value?.scrollIntoView({block:'nearest'});editorPanel.value?.querySelector('input')?.focus({preventScroll:true})});
 }
-function closeEditor(){if(busy.value)return;if((editing.value||adding.value)&&!window.confirm('关闭当前词汇表单？未保存的修改将丢失。'))return;editing.value=null;adding.value=false;}
+function closeEditor(){if(busy.value||!allowEditorLeave())return;if((editing.value||adding.value)&&!window.confirm('关闭当前词汇表单？未保存的修改将丢失。'))return;editing.value=null;adding.value=false;}
 async function refreshEditorMembership(action:()=>Promise<unknown>){
  if(busy.value)return;busy.value=true;error.value='';
  try{await action();await refresh();graphRevision.value++;emit('refresh')}catch(e){error.value=e instanceof Error?e.message:'词汇操作失败'}finally{busy.value=false}
@@ -192,7 +193,7 @@ function removeMembership(bank:VocabularyBank,word:Word){
  void refreshEditorMembership(()=>api('/banks/'+encodeURIComponent(bank.id)+'/members/'+encodeURIComponent(word.id),{method:'DELETE'}));
 }
 function deletePersonalWord(word:Word){
- if(editingBanks.value.length||word.mastery!=='NEW'||!window.confirm('永久删除个人词条 '+word.text+'？仅允许没有词库关联和学习记录的生词。'))return;
+ if(editingBanks.value.length||word.mastery!=='NEW'||!allowEditorLeave()||!window.confirm('永久删除个人词条 '+word.text+'？仅允许没有词库关联和学习记录的生词。'))return;
  void refreshEditorMembership(async()=>{await api('/words/'+encodeURIComponent(word.id),{method:'DELETE'});editing.value=null;detailId.value=null;});
 }
 async function loadWords(){wordsLoading.value=true;error.value='';try{await refresh()}catch(e){error.value=e instanceof Error?e.message:'无法读取词汇，请检查本地服务。'}finally{wordsLoading.value=false}}
@@ -204,7 +205,7 @@ const graphRevision=ref(0);
 function applyWordMastery(id:string,mastery:Mastery){wordsRequest++;graphRevision.value++;const activeWord=words.value.find(w=>w.id===id);if(activeWord)activeWord.mastery=mastery}
 function familySaved(){emit('refresh');void refresh().catch(e=>error.value=e.message)}
 async function change(w:Word,mastery:Mastery){if(busy.value)return false;busy.value=true;error.value='';try{await api('/words/'+encodeURIComponent(w.id)+'/mastery',{method:'PATCH',body:JSON.stringify({mastery})});applyWordMastery(w.id,mastery);emit('refresh');return true}catch(e){error.value=e instanceof Error?e.message:'掌握度保存失败';return false}finally{busy.value=false}}
-async function save(){busy.value=true;error.value='';try{if(editing.value){const {id,text,meaning,part,phonetic,example}=editing.value;await api('/words/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({...(editingBanks.value.some(snapshotBank)?{}:{spelling:text}),meaning,part,phonetic,example})});editing.value=null}else{if(addBankId.value){if(!customBanks.value.some(bank=>bank.id===addBankId.value))throw Error('所选词库不可编辑');const {text,meaning,part,phonetic,example}=form.value;await api('/banks/'+encodeURIComponent(addBankId.value)+'/words',{method:'POST',body:JSON.stringify({words:[{text,meaning,part,phonetic,example}]})})}else await api('/words',{method:'POST',body:JSON.stringify(form.value)});form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};adding.value=false}await refresh();graphRevision.value++;emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
+async function save(){if(busy.value||!allowEditorLeave())return;busy.value=true;error.value='';try{if(editing.value){const {id,text,meaning,part,phonetic,example}=editing.value;await api('/words/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({...(!editingBanks.value.some(snapshotBank)&&text!==words.value.find(word=>word.id===id)?.text?{spelling:text}:{}),meaning,part,phonetic,example})});editing.value=null}else{if(addBankId.value){if(!customBanks.value.some(bank=>bank.id===addBankId.value))throw Error('所选词库不可编辑');const {text,meaning,part,phonetic,example}=form.value;await api('/banks/'+encodeURIComponent(addBankId.value)+'/words',{method:'POST',body:JSON.stringify({words:[{text,meaning,part,phonetic,example}]})})}else await api('/words',{method:'POST',body:JSON.stringify(form.value)});form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};adding.value=false}await refresh();graphRevision.value++;emit('refresh')}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
 const breadth=computed(()=>route.name==='sprint'), size=ref(50), scope=ref('all'), mode=ref('continuous');
 const initializingBreadth=ref(false),crossBand=ref(false),initFailed=ref(false),checkpointError=ref(''),resumed=ref(false),skipped=ref<string[]>([]),batchIds=ref<string[]>([]);
 const revealMode=ref<'visible'|'recall'>('visible'), revealed=ref<Record<string,boolean>>({}), expanded=ref<Record<string,boolean>>({});
@@ -378,9 +379,13 @@ async function initializeBreadth(){
  if(!initFailed.value&&!remaining.value.length&&route.hash==='#breadth-time'){await nextTick();document.getElementById('breadth-time')?.scrollIntoView({block:'start'})}
 }
 const familyPanel=ref<InstanceType<typeof WordFamilyPanel>|null>(null);
+const sensesPanel=ref<InstanceType<typeof WordSensesPanel>|null>(null);
+function allowEditorLeave(){
+ return (familyPanel.value?.allowLeave()??true)&&(sensesPanel.value?.allowLeave()??true);
+}
 function allowLeave(next:Page|'not-found'){
  if(batchBusy.value||busy.value||initializingBreadth.value)return false;
- if(next!=='words'&&familyPanel.value&&!familyPanel.value.allowLeave())return false;
+ if(next!=='words'&&!allowEditorLeave())return false;
  const withinVocabulary=next==='words'||next==='sprint';
  if(next==='sprint'&&(editing.value||adding.value)&&!window.confirm('切换到万词速览？未保存的词汇表单将暂时隐藏。'))return false;
  if(!withinVocabulary&&(editing.value||adding.value)&&!window.confirm('离开词汇模块？尚未保存的词汇表单将丢失。'))return false;
@@ -396,7 +401,7 @@ function allowLeave(next:Page|'not-found'){
  return true;
 }
 function hasUnsavedWork(){
- return !!familyPanel.value?.hasUnsavedWork()||busy.value||batchBusy.value||initializingBreadth.value||!!editing.value||adding.value||
+ return !!familyPanel.value?.hasUnsavedWork()||!!sensesPanel.value?.hasUnsavedWork()||busy.value||batchBusy.value||initializingBreadth.value||!!editing.value||adding.value||
   !!expansionRef.value?.hasUnsavedWork()||!!gapsRef.value?.hasUnsavedWork()||!!fillRef.value?.hasUnsavedWork()||((remaining.value.length>0||hasPending.value)&&!!checkpointError.value);
 }
 defineExpose({allowLeave,hasUnsavedWork});
@@ -510,7 +515,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
   </section>
   <section class="panel vocabulary-tools" aria-label="词汇筛选">
     <div class="vocabulary-search-row">
-      <input ref="focusSearchInput" v-model="query" type="search" aria-label="搜索词汇" placeholder="搜索单词、释义、词性、音标…" :disabled="busy">
+      <input ref="focusSearchInput" v-model="query" type="search" aria-label="搜索词汇"  :placeholder="reportSearch?'搜索单词、释义':'搜索单词、释义、词性、音标…'" :disabled="busy">
       <select v-model="tagFilter" aria-label="筛选词库来源" :disabled="busy"><option value="all">全部来源</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option value="exam:both">雅思 + 考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select>
       <button type="button" class="quiet filter-toggle" :aria-expanded="moreFilters" @click="moreFilters=!moreFilters">筛选与显示<span v-if="extraFilterLabels.length">（{{extraFilterLabels.length}}）</span> {{moreFilters?'⌃':'⌄'}}</button>
       <button v-if="hasFilters" type="button" class="quiet" :disabled="busy" @click="resetFilters">重置筛选</button>
@@ -528,11 +533,11 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
     <div class="section-title"><h2>{{editing?'编辑 '+editing.text:'添加词汇'}}</h2><button type="button" class="quiet" :disabled="busy" @click="closeEditor">关闭</button></div>
     <form @submit.prevent="save">
       <div class="vocabulary-editor-grid"><label>单词或短语 <input v-model="(editing||form).text" maxlength="200" required :disabled="busy" :readonly="editingBanks.some(snapshotBank)"></label><label>释义 <input v-model="(editing||form).meaning" maxlength="2000" :disabled="busy"></label><label>词性 <input v-model="(editing||form).part" maxlength="100" placeholder="n.、v. 等" :disabled="busy"></label><label>音标 <input v-model="(editing||form).phonetic" maxlength="200" :disabled="busy"></label></div>
-      <PronunciationReference v-if="editing" :key="editing.id+'-pronunciation'" :word-id="editing.id" :word-text="editing.text" @fill="value=>{if(editing)editing.phonetic=value}"/><label>例句 <textarea v-model="(editing||form).example" maxlength="4000" rows="3" :disabled="busy"></textarea></label><label v-if="adding">加入词库 <select v-model="addBankId" :disabled="busy"><option value="">个人词汇（暂不加入词库）</option><option v-for="bank in customBanks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+      <PronunciationReference v-if="editing" :key="editing.id+'-pronunciation'" :word-id="editing.id" :word-text="editing.text" :current-value="editing.phonetic" @fill="value=>{if(editing)editing.phonetic=value}"/><label>例句 <textarea v-model="(editing||form).example" maxlength="4000" rows="3" :disabled="busy"></textarea></label><label v-if="adding">加入词库 <select v-model="addBankId" :disabled="busy"><option value="">个人词汇（暂不加入词库）</option><option v-for="bank in customBanks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
       <div class="row"><button :disabled="busy">{{busy?'保存中…':'保存'}}</button><button type="button" class="quiet" :disabled="busy" @click="closeEditor">取消</button></div>
     </form>
     <template v-if="editing&&editing.id">
-      <WordSensesPanel :key="editing.id+'-senses'" :word-id="editing.id" :word-text="editing.text"/>
+      <WordSensesPanel ref="sensesPanel" :key="editing.id+'-senses'" :word-id="editing.id" :word-text="editing.text"/>
       <section class="panel"><h3>词库关联</h3><p v-if="!editingBanks.length" class="sub">尚未加入词库</p>
         <div v-for="bank in editingBanks" :key="bank.id" class="row"><span>{{bankLabel(bank.name)}}</span><button v-if="!snapshotBank(bank)" type="button" class="quiet" :disabled="busy" @click="removeMembership(bank,editing)">移出</button><span v-else class="sub">来源快照</span></div>
         <div class="row"><select v-model="memberBankId" aria-label="选择自定义词库" :disabled="busy"><option value="">选择自定义词库</option><option v-for="bank in customBanks.filter(b=>!editingBanks.some(e=>e.id===b.id))" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select><button type="button" :disabled="busy||!memberBankId" @click="addMembership">加入词库</button></div>
