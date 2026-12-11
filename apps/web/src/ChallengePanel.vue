@@ -5,6 +5,15 @@ import JourneyPanel from './JourneyPanel.vue';
 import CasePanel from './CasePanel.vue';
 import { challenges, type Challenge } from './challenge-data';
 const active=ref<Challenge|null>(null),spatial=ref(false),investigation=ref(false),index=ref(0),selected=ref<number|null>(null),score=ref(0),finished=ref(false),filter=ref('全部'),best=ref<Record<string,number>>({}),speechError=ref('');
+type LeavePanel={allowLeave:()=>boolean;hasUnsavedWork:()=>boolean};
+const casePanel=ref<LeavePanel|null>(null),spatialPanel=ref<LeavePanel|null>(null);
+function hasUnsavedWork(){return !!(active.value&&!finished.value)||!!casePanel.value?.hasUnsavedWork()||!!spatialPanel.value?.hasUnsavedWork()}
+function allowLeave(){
+ if(active.value&&!finished.value&&!window.confirm('离开未完成的闯关？本轮进度不会记录。'))return false;
+ if(!(casePanel.value?.allowLeave()??true))return false;
+ return spatialPanel.value?.allowLeave()??true;
+}
+defineExpose({allowLeave,hasUnsavedWork});
 const categories=['全部',...new Set(challenges.map(c=>c.category))];
 const visible=computed(()=>challenges.filter(c=>filter.value==='全部'||filter.value===c.category));
 const question=computed(()=>active.value?.questions[index.value]);
@@ -13,14 +22,14 @@ onMounted(()=>{try{const raw=JSON.parse(localStorage.getItem('lingolife-challeng
 function stop(){if('speechSynthesis' in window)window.speechSynthesis.cancel()}
 onUnmounted(stop);
 function play(c:Challenge){stop();active.value=c;index.value=0;selected.value=null;score.value=0;finished.value=false;speechError.value=''}
-function back(){stop();active.value=null;spatial.value=false;investigation.value=false;finished.value=false}
+function back(){if(!allowLeave())return;stop();active.value=null;spatial.value=false;investigation.value=false;finished.value=false}
 function choose(i:number){if(selected.value!==null||!question.value)return;selected.value=i;if(i===question.value.answer)score.value++}
 function next(){if(selected.value===null||!active.value)return;stop();if(index.value+1===active.value.questions.length){finished.value=true;best.value={...best.value,[active.value.id]:Math.max(score.value,best.value[active.value.id]??0)};try{localStorage.setItem('lingolife-challenge-best-v1',JSON.stringify(best.value))}catch{}return}index.value++;selected.value=null;speechError.value=''}
 function speak(){if(!question.value?.audio)return;if(!('speechSynthesis' in window)){speechError.value='此浏览器暂不支持语音播放';return}stop();const utterance=new SpeechSynthesisUtterance(question.value.audio);utterance.lang='en-US';utterance.rate=.85;utterance.onerror=()=>{speechError.value='音频播放失败，请重试'};speechSynthesis.speak(utterance)}
 </script>
 <template>
-<CasePanel v-if="investigation" @back="back"/>
-<JourneyPanel v-else-if="spatial" page="spatial" @back="back"/>
+<CasePanel v-if="investigation" ref="casePanel" @back="back"/>
+<JourneyPanel v-else-if="spatial" ref="spatialPanel" page="spatial" @back="back"/>
 <main v-else class="challenge-page">
 <header><div><p class="eyebrow">CHALLENGE LAB</p><h1>闯关挑战</h1><p>在具体场景与抽象概念中训练英语思维。</p></div><button v-if="active" class="quiet" @click="back">返回挑战中心</button></header>
 <template v-if="!active">
