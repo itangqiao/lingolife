@@ -29,6 +29,9 @@ await page.route('**/api/**',async route=>{
    '/api/vocabulary/breadth/status':status,'/api/vocabulary/frequency/snapshots':[],
    '/api/word-families':[],
    '/api/reading':[],'/api/recurrence':{targets:[]},
+   '/api/practice':{schedules:[],mistakes:[],completed:0,correct:0},
+   '/api/practice/personal-senses':{due:0,newCount:0,upcoming:0,missingExample:0,nextDueAt:null,items:[]},
+   '/api/practice/phonetics/stats':[],
    '/api/vocabulary/reading/catalog':{items:[],notice:'测试阅读目录',targets:[]},
   };
   if(Object.hasOwn(data,path))return json(data[path]);
@@ -228,6 +231,33 @@ try{
  await page.getByText('测试阅读目录',{exact:true}).waitFor();
  assert.notEqual(await targetDetails.getAttribute('open'),null,'Targeted legacy link expands its filter');
  assert.equal(await targetDetails.locator('input').first().inputValue(),'alpha');
+ // Verify skill categories, visible child panels and legacy targeted review.
+ await page.setViewportSize({width:1440,height:960});
+ await page.goto(base+'/practice');
+ const practiceNav=page.getByRole('navigation',{name:'练习分类'});
+ const practiceTab=name=>practiceNav.getByRole('button',{name,exact:true});
+ const practiceReview=page.getByRole('region',{name:'个人义项复习'});
+ const quizHeading=main.getByRole('heading',{name:'义项实战',exact:true});
+ const phonetics=main.getByRole('region',{name:'基础语音训练'});
+ await practiceReview.waitFor();
+ assert.equal(await practiceTab('复习').getAttribute('aria-pressed'),'true');
+ assert.equal(await quizHeading.count(),0);assert.equal(await phonetics.count(),0);
+ await main.getByRole('button',{name:/到期词卡复习/}).waitFor();
+ await noOverflow();await shot('14-practice-review-desktop');
+ await practiceTab('词汇与表达').click();await quizHeading.waitFor();
+ assert.equal(await practiceReview.count(),0);
+ assert.equal(await main.getByRole('button',{name:/词义选择/}).count(),1);
+ assert.equal(await main.getByRole('button',{name:/到期词卡复习/}).count(),0);
+ await practiceTab('听力与口语').click();await phonetics.waitFor();
+ assert.equal(await quizHeading.count(),0);assert.equal(await practiceReview.count(),0);
+ await noOverflow();await shot('15-practice-listening-desktop');
+ await page.setViewportSize({width:390,height:844});await noOverflow();await shot('16-practice-listening-mobile');
+ await practiceTab('专项训练').click();await main.getByRole('button',{name:/语法知识树/}).waitFor();
+ assert.equal(await phonetics.count(),0);
+ await page.goto(base+'/practice?reviewWords=a1');
+ await main.getByRole('heading',{name:'词卡复习',exact:true}).waitFor();
+ await main.getByRole('heading',{name:'alpha',exact:true}).waitFor();
+ assert.equal(await practiceNav.count(),0);
  assert.deepEqual(errors,[],'No uncaught browser errors or unexpected requests');
  console.log('Vocabulary center Chromium acceptance passed (built app, isolated API fixtures, synthetic data only).');
 }catch(error){await shot('failure').catch(()=>{});throw error}
