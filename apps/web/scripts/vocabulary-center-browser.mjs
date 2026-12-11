@@ -28,6 +28,8 @@ await page.route('**/api/**',async route=>{
    '/api/legacy/backups':[],'/api/legacy/history':{history:null},
    '/api/vocabulary/breadth/status':status,'/api/vocabulary/frequency/snapshots':[],
    '/api/word-families':[],
+   '/api/reading':[],'/api/recurrence':{targets:[]},
+   '/api/vocabulary/reading/catalog':{items:[],notice:'测试阅读目录',targets:[]},
   };
   if(Object.hasOwn(data,path))return json(data[path]);
   if(/^\/api\/words\/[^/]+\/senses$/.test(path)||/^\/api\/practice\/media-vocabulary\/words\/[^/]+$/.test(path))return json([]);
@@ -183,6 +185,35 @@ try{
  const mobileDrawer=await editor.boundingBox();assert(mobileDrawer&&mobileDrawer.width<=390&&mobileDrawer.height<=844,'Mobile drawer fits viewport');
  await shot('08-editor-mobile');accept();await editor.getByRole('button',{name:'关闭',exact:true}).click();await editor.waitFor({state:'detached'});
  await tab('目标词库').click();await page.locator('.bank-row').first().waitFor();await noOverflow();await shot('07-target-banks-mobile');
+ // Reading center P0 uses the same real browser and strict isolated fixtures.
+ await page.setViewportSize({width:1440,height:960});
+ await page.goto(base+'/stories');
+ const readingNav=page.getByRole('navigation',{name:'阅读中心视图'});
+ const readingTab=name=>readingNav.getByRole('link',{name,exact:true});
+ const readingActive=async name=>readingTab(name).and(page.locator('[aria-current="page"]')).waitFor();
+ await readingActive('分级阅读');
+ await main.getByRole('heading',{name:'我的书架',exact:true}).waitFor();
+ assert.equal(await page.locator('#reading-lab').count(),0,'No hidden duplicate training instance on the bookshelf');
+ assert.equal(await sidebar.getByRole('link',{name:'阅读中心',exact:true,includeHidden:true}).getAttribute('aria-current'),'location');
+ assert.equal(await sidebar.getByRole('link',{name:'信息获取训练',exact:true,includeHidden:true}).count(),0);
+ await noOverflow();await shot('11-reading-center-books-desktop');
+ await readingTab('信息获取训练').click();await readingActive('信息获取训练');
+ await page.locator('#reading-lab').waitFor();
+ await page.getByText('测试阅读目录',{exact:true}).waitFor();
+ assert.equal(new URL(page.url()).pathname,'/stories/lab');
+ assert.equal(await page.locator('#reading-lab').count(),1);
+ await noOverflow();await shot('12-reading-center-training-desktop');
+ await page.setViewportSize({width:390,height:844});await noOverflow();await shot('13-reading-center-training-mobile');
+ await readingTab('分级阅读').click();await readingActive('分级阅读');
+ await main.getByRole('heading',{name:'我的书架',exact:true}).waitFor();
+ assert.equal(await page.locator('#reading-lab').count(),0);
+ await page.goto(base+'/stories?targets=alpha&level=A2&unopened=1#reading-lab');
+ await readingActive('信息获取训练');
+ assert.equal(new URL(page.url()).pathname,'/stories/lab');
+ assert.equal(new URL(page.url()).searchParams.get('targets'),'alpha');
+ assert.equal(new URL(page.url()).searchParams.get('level'),'A2');
+ assert.equal(new URL(page.url()).hash,'#reading-lab');
+ await page.getByText('测试阅读目录',{exact:true}).waitFor();
  assert.deepEqual(errors,[],'No uncaught browser errors or unexpected requests');
  console.log('Vocabulary center Chromium acceptance passed (built app, isolated API fixtures, synthetic data only).');
 }catch(error){await shot('failure').catch(()=>{});throw error}
