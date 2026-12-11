@@ -133,7 +133,7 @@ export function buildRouteRecords<T>(components:Record<Page|'not-found',T>){
   return [
     {path:'/',redirect:(to:{query:LocationQuery;hash:string})=>({name:'home',query:to.query,hash:to.hash})},
     ...Object.entries(pagePaths).filter(([name])=>name!=='story'&&name!=='growth').map(([name,path])=>({name,path,component:components[name as Page],meta:pageMetadata[name as Page]})),
-    {name:'growth',path:pagePaths.growth,redirect:(to:{query:LocationQuery;hash:string})=>({name:'progress',query:{...to.query,...legacyGrowthLocation(to.query,to.hash)},hash:to.hash})},
+    {name:'growth',path:pagePaths.growth,meta:pageMetadata.growth,redirect:(to:{query:LocationQuery;hash:string})=>({name:'progress',query:{...to.query,...legacyGrowthLocation(to.query,to.hash)},hash:to.hash})},
     {path:pagePaths.story,children:[
       {path:':destination('+storyRouteDestinations.join('|')+')?',name:'story',component:components.story,meta:pageMetadata.story},
     ]},

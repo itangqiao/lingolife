@@ -86,9 +86,18 @@ try{
  await popup.waitFor({state:'hidden'});
  await select('学习复盘');
  await main.getByRole('heading',{name:'累计学习记录'}).waitFor();
+ await main.getByRole('heading',{name:'每日学习复盘'}).waitFor();
  assert.equal(await main.getByRole('heading',{name:'词汇跨场景复现',exact:true}).first().isVisible(),false);
  assert.equal(await main.getByRole('heading',{name:'词汇掌握情况'}).isVisible(),false);
- await shot('03-activity-desktop');
+ await noOverflow();await shot('03-review-desktop');
+ await select('词汇成长');
+ await main.locator('#growth-overview').waitFor();
+ await noOverflow();await shot('03a-growth-desktop');
+ await select('阅读能力');
+ await main.getByRole('heading',{name:'阅读信息获取能力'}).waitFor();
+ await noOverflow();await shot('03c-reading-desktop');
+ assert.equal(growthRequests,1,'Growth, reading and review must reuse the report');
+ assert.equal(snapshotRequests,1,'Switching primary views must not rewrite snapshots');
  await select('词汇成长');
  await main.getByRole('navigation',{name:'词汇成长分类'}).getByRole('button',{name:'词汇复现'}).click();
  await main.getByRole('heading',{name:'词汇跨场景复现',exact:true}).waitFor();
@@ -133,6 +142,9 @@ try{
  await select('词汇成长');
  await main.getByRole('navigation',{name:'词汇成长分类'}).getByRole('button',{name:'词汇复现'}).click();
  await noOverflow();await shot('08-recurrence-mobile');
+ await main.getByRole('navigation',{name:'词汇成长分类'}).getByRole('button',{name:'万词目标'}).click();
+ await main.locator('#growth-overview').waitFor();
+ await noOverflow();await shot('08b-growth-mobile');
  await page.goto(base+'/progress/growth#growth-map');
  await page.waitForURL(url=>url.pathname==='/progress'&&url.searchParams.get('tab')==='growth');
  await main.locator('#growth-map').waitFor();
@@ -144,7 +156,7 @@ try{
  await main.getByRole('heading',{name:'每日学习复盘'}).waitFor();
  await noOverflow();await shot('11-review-mobile');
  assert.deepEqual(errors,[],'No browser errors or unexpected API calls');
- console.log('Progress Chromium acceptance: passed (production bundle with isolated synthetic read-only API fixtures).');
+ console.log('Progress Chromium acceptance: passed (production bundle with isolated synthetic API fixtures, including snapshot POST).');
 }catch(error){
  await shot('failure').catch(()=>{});
  throw error;
