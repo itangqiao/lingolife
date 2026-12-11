@@ -31,9 +31,9 @@ export const pageMetadata:Record<Page,PageMetadata>={
   story:{title:'英语人生工作台',group:'学习概览',icon:'book',guard:true,shared:true},
   progress:{title:'学习进度',group:'学习概览',icon:'chart',shared:true},
   growth:{title:'万词成长',group:'学习概览',icon:'chart',breadcrumbParent:'progress'},
-  words:{title:'我的词汇',group:'词汇与训练',icon:'words',guard:true,shared:true},
-  sprint:{title:'万词速览',group:'词汇与训练',icon:'words',breadcrumbParent:'words',guard:true,shared:true},
-  banks:{title:'目标词库',group:'词汇与训练',icon:'bank',guard:true,shared:true},
+  words:{title:'词汇中心',group:'词汇与训练',icon:'words',guard:true,shared:true},
+  sprint:{title:'万词速览',navParent:'words',breadcrumbParent:'words',guard:true,shared:true},
+  banks:{title:'目标词库',navParent:'words',breadcrumbParent:'words',guard:true,shared:true},
   practice:{title:'练习中心',group:'词汇与训练',icon:'practice',guard:true,shared:true},
   reading:{title:'故事阅读',group:'沉浸学习',icon:'book',guard:true,shared:true},
   'reading-lab':{title:'信息获取训练',group:'沉浸学习',icon:'practice',breadcrumbParent:'reading',guard:true},
@@ -45,6 +45,14 @@ export const pageMetadata:Record<Page,PageMetadata>={
   cms:{title:'内容工作台',group:'内容管理',icon:'practice',guard:true},
   mission:{title:'学习任务',navParent:'home',guard:true,shared:true},
 };
+export const vocabularyTabs = [
+  {page:'words',label:'词汇总表'},
+  {page:'sprint',label:'万词速览'},
+  {page:'banks',label:'目标词库'},
+] as const;
+export function readVocabularyBankSource(source:unknown,banks:readonly {id:string}[]){
+  return typeof source==='string'&&banks.some(bank=>'bank:'+bank.id===source)?source:null;
+}
 const notFoundMetadata:PageMetadata={title:'页面未找到'};
 export function getPageMetadata(name:unknown):PageMetadata{
   const page=pageFromName(name);

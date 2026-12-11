@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, pageMetadata, navigationGroups, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
+import { pagePaths, pageFromName, pageMetadata, navigationGroups, vocabularyTabs, readVocabularyBankSource, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
@@ -140,9 +140,11 @@ test('navigation metadata covers all routes and displays each visible page once'
  assert.deepEqual(Object.keys(pageMetadata).sort(),pages.sort());
  const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
  assert.equal(new Set(visible).size,visible.length);
- assert.deepEqual([...visible,'mission'].sort(),pages);
+ assert.deepEqual([...visible,'mission','sprint','banks'].sort(),pages);
  assert.equal(activeNavPage('mission'),'home');
- assert.equal(activeNavPage('sprint'),'sprint');
+ assert.equal(activeNavPage('sprint'),'words');
+ assert.equal(activeNavPage('banks'),'words');
+ assert.deepEqual(vocabularyTabs.map(item=>item.page),['words','sprint','banks']);
  assert.equal(activeNavPage('unknown'),'not-found');
  const components=Object.fromEntries([...pages,'not-found'].map(name=>[name,{render:()=>null}]));
  const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
@@ -174,4 +176,14 @@ test('breadcrumbs keep independent navigation highlights and safe parent context
  assert.deepEqual(routeBreadcrumbs('not-found'),[]);
  assert.equal(activeNavPage('growth'),'growth');
  assert.equal(requiresLeaveCheck('mission'),true);
+});
+
+
+test('vocabulary tabs share a navigation parent while keeping direct routes and live batch identity',()=>{
+ assert.equal(navigationGroups.find(g=>g.title==='词汇与训练').items.find(i=>i.page==='words').label,'词汇中心');
+ assert.equal(routeViewKey('words','/vocabulary'),routeViewKey('sprint','/vocabulary/sprint'));
+ assert.equal(readVocabularyBankSource('bank:a',[{id:'a'}]),'bank:a');
+ assert.equal(readVocabularyBankSource('bank:missing',[{id:'a'}]),null);
+ assert.equal(readVocabularyBankSource(['bank:a'],[{id:'a'}]),null);
+ assert.equal(shouldCheckLeave({name:'sprint',path:'/vocabulary/sprint',query:{}},{name:'banks',path:'/wordbooks',query:{}}),true);
 });
