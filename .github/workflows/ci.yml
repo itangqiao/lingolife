@@ -59,7 +59,48 @@ jobs:
               core.warning(`Could not verify earlier CI: ${error.message}`);
             }
 
-  build-and-test:
+  api-tests:
+    needs: check-merge
+    if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      DATABASE_URL: postgresql://lingolife:lingolife@localhost:5432/lingolife
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lingolife
+          POSTGRES_PASSWORD: lingolife
+          POSTGRES_DB: lingolife
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lingolife"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - name: Run API tests (isolated shard)
+        working-directory: apps/api
+        env:
+          TS_NODE_TRANSPILE_ONLY: 'true'
+        run: node --test --test-shard=${{ matrix.shard }}/2 -r ts-node/register src/*.test.ts
+
+  database-and-api-build:
     needs: check-merge
     if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
     runs-on: ubuntu-latest
@@ -89,8 +130,14 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run build
-      - run: npm run test
+      - run: npm run db:generate
+      - run: npm run build -w @lingolife/api
+      - name: Typecheck API and every test source once
+        working-directory: apps/api
+        run: npx --no-install tsc -p tsconfig.ci.json
+      - name: Guard ordinary content against new SQL migrations
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-content-migrations.mjs HEAD^1 HEAD
       - name: Verify database migrations on an isolated PostgreSQL instance
         run: npx prisma migrate deploy --schema packages/db/prisma/schema.prisma
 
@@ -109,13 +156,48 @@ jobs:
           STUDIO_DB_VERIFY: '1'
         run: npm run studio:verify-db -w @lingolife/api
 
+      - name: Rehearse full PostgreSQL recovery in an isolated database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          dump=$(mktemp)
+          trap 'rm -f "$dump"' EXIT
+          docker exec "$PG_CONTAINER" pg_dump -U lingolife -d lingolife -Fc > "$dump"
+          docker exec "$PG_CONTAINER" createdb -U lingolife lingolife_restore_verify
+          docker exec -i "$PG_CONTAINER" pg_restore -U lingolife -d lingolife_restore_verify --single-transaction --exit-on-error < "$dump"
+          query='SELECT count(*) FROM "StoryRevision"; SELECT count(*) FROM "StoryChapterCompletion"; SELECT count(*) FROM "StoryChapterCompletion" c JOIN "StoryRevision" r ON c."revisionId"=r.id; SELECT count(*) FROM "ReadingDocument"; SELECT count(*) FROM "Word";'
+          original=$(docker exec "$PG_CONTAINER" psql -U lingolife -d lingolife -At -v ON_ERROR_STOP=1 -c "$query")
+          restored=$(docker exec "$PG_CONTAINER" psql -U lingolife -d lingolife_restore_verify -At -v ON_ERROR_STOP=1 -c "$query")
+          test "$original" = "$restored"
+          echo "Restored story revisions, linked learning history, reading and vocabulary counts match."
+
+  web-build-and-test:
+    needs: check-merge
+    if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test -w @lingolife/web
+      - run: npm run build -w @lingolife/web
       - name: Verify progress page in Chromium when its UI changes
-        if: github.event_name == 'pull_request'
         id: progress-browser
         run: |
-          if git diff --quiet HEAD^1 HEAD -- apps/web/src/ProgressPanel.vue apps/web/src/ProgressInfoHint.vue apps/web/src/PersonalSenseDiagnostics.vue apps/web/src/VocabularyTransferPanel.vue apps/web/scripts/progress-browser.mjs; then
-            echo "Progress UI unchanged; browser check skipped."
-            exit 0
+          # Only documentation-only PRs can skip the browser. Unknown or shared
+          # dependencies, workflow edits, direct pushes and manual runs validate it.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            if git diff --quiet HEAD^1 HEAD -- . ':(exclude)docs/**' ':(exclude)README.md' ':(exclude)AGENTS.md'; then
+              echo "Documentation-only change; browser check skipped."
+              exit 0
+            fi
           fi
           echo "ran=true" >> "$GITHUB_OUTPUT"
           # Ubuntu's default fonts lack CJK glyphs; inspect real Chinese typography.
@@ -134,6 +216,14 @@ jobs:
             sleep 1
           done
           node apps/web/scripts/progress-browser.mjs
+          # Share Chromium, CJK fonts and preview with the vocabulary acceptance.
+          export VOCABULARY_PLAYWRIGHT_MODULE="$PROGRESS_PLAYWRIGHT_MODULE"
+          export VOCABULARY_CHROME_PATH="$PROGRESS_CHROME_PATH"
+          export VOCABULARY_SCREENSHOT_DIR="$RUNNER_TEMP/vocabulary-browser-artifacts"
+          node apps/web/scripts/vocabulary-center-browser.mjs
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/story-import.ts apps/api/src/story-cms.ts .github/workflows/ci.yml; then
+            node apps/web/scripts/content-import-browser.mjs
+          fi
       - name: Publish progress page browser screenshots
         if: always() && steps.progress-browser.outputs.ran == 'true'
         uses: actions/upload-artifact@v4
@@ -143,35 +233,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Verify vocabulary center in Chromium when its UI changes
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        id: vocabulary-browser
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- apps/web/src/VocabularyTabs.vue apps/web/src/WordsPanel.vue apps/web/src/BanksPanel.vue apps/web/src/WordSensesPanel.vue apps/web/src/route-state.ts apps/web/scripts/vocabulary-center-browser.mjs; then
-            echo "Vocabulary center unchanged; browser check skipped."
-            exit 0
-          fi
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF_NAME" != refactor/vocabulary-center-p0 ]; then
-            echo "Manual vocabulary acceptance is scoped to the P0 branch."
-            exit 0
-          fi
-          echo "ran=true" >> "$GITHUB_OUTPUT"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-          npm install --prefix "$RUNNER_TEMP/vocabulary-browser" --no-save --package-lock=false playwright@1.57.0
-          export VOCABULARY_PLAYWRIGHT_MODULE="$RUNNER_TEMP/vocabulary-browser/node_modules/playwright"
-          export VOCABULARY_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
-          export VOCABULARY_SCREENSHOT_DIR="$RUNNER_TEMP/vocabulary-browser-artifacts"
-          npm run preview -w @lingolife/web -- --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/vocabulary-preview.log" 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:4173/vocabulary > /dev/null; then break; fi
-            sleep 1
-          done
-          node apps/web/scripts/vocabulary-center-browser.mjs
       - name: Publish vocabulary center browser screenshots
-        if: always() && steps.vocabulary-browser.outputs.ran == 'true'
+        if: always() && steps.progress-browser.outputs.ran == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: vocabulary-center-browser-screenshots
@@ -179,6 +242,28 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  build-and-test:
+    # Preserve the original required-check name and only publish a tested tree
+    # after every mandatory lane (including all matrix children) succeeds.
+    needs: [check-merge, api-tests, database-and-api-build, web-build-and-test]
+    if: ${{ always() && !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every validation lane
+        env:
+          MERGE_CHECK: ${{ needs.check-merge.result }}
+          API_TESTS: ${{ needs.api-tests.result }}
+          DATABASE_BUILD: ${{ needs.database-and-api-build.result }}
+          WEB_BUILD: ${{ needs.web-build-and-test.result }}
+        run: |
+          case "$MERGE_CHECK" in success|skipped) ;; *) exit 1 ;; esac
+          test "$API_TESTS" = success
+          test "$DATABASE_BUILD" = success
+          test "$WEB_BUILD" = success
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Record the tree that passed full CI
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         id: tested-tree

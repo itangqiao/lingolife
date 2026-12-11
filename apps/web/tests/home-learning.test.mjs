@@ -25,3 +25,19 @@ test('only exact supported URL time choices are accepted',()=>{
  assert.equal(parseHomeMinutes('5'),5);assert.equal(parseHomeMinutes('30'),30);
  for(const v of ['05','15','10x',10,['10'],null,undefined])assert.equal(parseHomeMinutes(v),null);
 });
+
+const personalPlan={bankId:'bank-a',review:{due:8,remaining:3}};
+test('actual due personal senses precede sprint within the daily recommendation and preserve bank scope',()=>{
+ assert.deepEqual(nextHomeTask({...base,personalPlan,currentBankId:'bank-a'}),{kind:'personal-review',count:3,bankId:'bank-a'});
+ assert.deepEqual(nextHomeTask({...base,personalPlan:{bankId:null,review:{due:2,remaining:7}},currentBankId:null}),{kind:'personal-review',count:2,bankId:null});
+ assert.equal(nextHomeTask({...base,ready:false,batch:null,personalPlan,currentBankId:'bank-a'}).kind,'personal-review');
+});
+test('resume and loading take precedence; stale, failed, exhausted and fresh-only review plans fall back',()=>{
+ const input={...base,personalPlan,currentBankId:'bank-a'};
+ assert.equal(nextHomeTask({...input,checkpointRemaining:2,personalPending:true}).kind,'resume');
+ assert.equal(nextHomeTask({...input,personalPending:true}).kind,'loading');
+ assert.equal(nextHomeTask({...input,currentBankId:'bank-b'}).kind,'batch');
+ assert.equal(nextHomeTask({...input,personalPlan:null}).kind,'batch');
+ assert.equal(nextHomeTask({...input,personalPlan:{bankId:'bank-a',review:{due:8,remaining:0}}}).kind,'batch');
+ assert.equal(nextHomeTask({...input,personalPlan:{bankId:'bank-a',review:{due:0,remaining:3}}}).kind,'batch');
+});

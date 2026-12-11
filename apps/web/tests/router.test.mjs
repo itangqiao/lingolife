@@ -73,7 +73,8 @@ test('new vocabulary and information acquisition modules have direct links',asyn
   const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
   for(const [name,path] of [['sprint','/vocabulary/sprint'],['reading-lab','/stories/lab'],['growth','/progress/growth']]){
     await router.push(path);
-    assert.equal(router.currentRoute.value.name,name);
+    assert.equal(router.currentRoute.value.name,name==='growth'?'progress':name);
+    if(name==='growth')assert.equal(router.currentRoute.value.query.tab,'growth');
     assert.equal(pageFromName(name),name);
   }
   assert.equal(routeViewKey('words','/vocabulary'),routeViewKey('sprint','/vocabulary/sprint'));
@@ -140,7 +141,9 @@ test('navigation metadata covers all routes and displays each visible page once'
  assert.deepEqual(Object.keys(pageMetadata).sort(),pages.sort());
  const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
  assert.equal(new Set(visible).size,visible.length);
- assert.deepEqual([...visible,'mission','sprint','banks'].sort(),pages);
+ assert.deepEqual([...visible,'mission','growth','sprint','banks'].sort(),pages);
+ assert.equal(visible.includes('growth'),false);
+ assert.equal(visible.filter(page=>page==='progress').length,1);
  assert.equal(activeNavPage('mission'),'home');
  assert.equal(activeNavPage('sprint'),'words');
  assert.equal(activeNavPage('banks'),'words');
@@ -174,10 +177,21 @@ test('breadcrumbs keep independent navigation highlights and safe parent context
  assert.equal(router.resolve(chapter[1].to).fullPath,'/story/reading?level=B1');
  assert.deepEqual(routeBreadcrumbs('home'),[]);
  assert.deepEqual(routeBreadcrumbs('not-found'),[]);
- assert.equal(activeNavPage('growth'),'growth');
+ assert.equal(activeNavPage('growth'),'progress');
  assert.equal(requiresLeaveCheck('mission'),true);
 });
 
+test('legacy growth URLs and named links retain query, anchor and canonical progress context',async()=>{
+ const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ for(const [hash,tab,section] of [['#growth-overview','growth',undefined],['#growth-map','growth','map'],['#vocabulary-ability','growth','map'],['#growth-trend','growth','trend'],['#learning-roadmap','growth',undefined],['#growth-reading','reading',undefined],['#daily-learning-review','review',undefined],['#weekly-learning-review','review',undefined],['#growth-review','review',undefined]]){
+  await router.push({name:'growth',query:{source:'legacy'},hash});
+  const route=router.currentRoute.value;
+  assert.equal(route.path,'/progress');assert.equal(route.name,'progress');assert.equal(route.hash,hash);
+  assert.equal(route.query.tab,tab);assert.equal(route.query.section,section);assert.equal(route.query.source,'legacy');
+  assert.equal(activeNavPage(route.name),'progress');assert.equal(routeViewKey(route.name,route.path,route.query),'progress');
+ }
+});
 
 test('vocabulary tabs share a navigation parent while keeping direct routes and live batch identity',()=>{
  assert.equal(navigationGroups.find(g=>g.title==='词汇与训练').items.find(i=>i.page==='words').label,'词汇中心');

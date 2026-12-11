@@ -4,7 +4,7 @@ import ProgressInfoHint from './ProgressInfoHint.vue';
 import { computed, onMounted, ref } from 'vue';
 import { bankLabel } from './vocabulary-tags';
 import {senseReinforcementReading} from './sense-reinforcement-reading';
-const props=defineProps<{banks:{id:string;name:string}[];current:string|null}>();
+const props=defineProps<{banks:{id:string;name:string}[];current:string|null;view?:'diagnostics'|'memory'}>();
 import type { PersonalTask } from './personal-daily';
 import type { StoryLevel } from './story-dashboard';
 const emit=defineEmits<{go:[page:'banks'|'practice'];task:[task:PersonalTask];story:[target:{chapterId:string;level:StoryLevel;destination:'reading'|'role';senseId?:string}]}>();
@@ -31,14 +31,15 @@ onMounted(()=>void refresh());
 </script>
 <template>
 <section class="panel sense-diagnostics" aria-label="个人义项学习诊断">
- <div class="section-title"><h2>义项学习诊断</h2><button class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
- <label class="scope">统计范围 <select v-model="scope" :disabled="busy" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+ <div class="section-title"><h2>{{view==='memory'?'记忆与复习':'义项学习诊断'}}</h2><button class="quiet" :disabled="busy" @click="refresh">刷新</button></div>
+ <label class="scope diagnostic-scope">词库 <select v-model="scope" :disabled="busy" @change="refresh"><option value="">全部词库及个人词汇</option><option v-for="bank in banks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
  <LoadingSkeleton v-if="busy&&!report" layout="dashboard" label="正在读取数据库记录" /><p v-if="error" role="alert">{{error}}</p>
  <template v-if="report">
+  <div v-show="view!=='memory'" class="diagnostic-group">
   <div class="diagnostic-heading"><h3>资料覆盖</h3><ProgressInfoHint label="统计说明" :text="'至少有一个有效个人义项的词条比例（'+(report.words-report.wordsWithoutSenses)+' / '+report.words+'）。与实际掌握程度分开。'" /></div>
-  <div class="sense-grid"><div><strong>{{report.senses}}</strong><span>有效义项</span></div><div><strong>{{coverage===null?'—':coverage+'%'}}</strong><span>词条义项覆盖率</span></div><div><strong>{{report.wordsWithoutSenses}}</strong><span>词条待建义项</span></div><div><strong>{{report.review.missingExample}}</strong><span>义项待补例句</span></div></div>
+  <div class="sense-grid"><div><strong>{{report.senses}}</strong><span>有效义项</span></div><div><strong>{{coverage===null?'—':coverage+'%'}}</strong><span>义项覆盖率</span></div><div><strong>{{report.wordsWithoutSenses}}</strong><span>待建义项</span></div><div><strong>{{report.review.missingExample}}</strong><span>待补例句</span></div></div>
   
-  <h3>个人义项星级（自评）</h3>
+  <h3>义项星级 <ProgressInfoHint label="星级说明" text="个人义项星级为学习者自评，与客观题正确率独立。" /></h3>
   <div class="sense-grid"><div v-for="level in levels" :key="level.key"><strong>{{report.mastery[level.key]??0}}</strong><span>{{level.label}}</span></div></div>
   <div class="diagnostic-heading"><h3>客观题表现</h3><ProgressInfoHint label="统计说明" :text="'正确率依据当前有效义项全部已答题目；近期错误按最近 '+report.recentLimit+' 条记录中各义项、题型最后一次结果统计。未作答不计入。'" /></div>
   <div v-for="skill in report.skills" :key="skill.kind" class="skill">
@@ -47,11 +48,13 @@ onMounted(()=>void refresh());
    
   </div>
   
+  </div>
+  <div v-show="view!=='diagnostics'" class="diagnostic-group">
   <div class="diagnostic-heading"><h3>FSRS 回忆与日程</h3><ProgressInfoHint label="统计说明" :text="'累计 '+report.review.events+' 次真实回忆自评，涉及 '+report.review.reviewed+' 个有效义项。与客观正确率独立；无记录时不估算能力。'" /></div>
   <div class="sense-grid"><div><strong>{{report.review.due}}</strong><span>已到期</span></div><div><strong>{{report.review.fresh}}</strong><span>待学习</span></div><div><strong>{{report.review.upcoming}}</strong><span>未来复习</span></div><div><strong>{{report.review.forgotten}}</strong><span>上次自评忘记</span></div></div>
   
-  <div class="diagnostic-heading"><h3>记忆稳定性与遗忘风险</h3><ProgressInfoHint label="统计说明" text="预计回忆率由 FSRS 算法、卡片稳定性和上次真实复习时间计算，属于模型估计。新卡没有复习历史，单列为未评估。" /></div>
-  <div class="sense-grid"><div><strong>{{report.memory.meanRetrievability===null?'—':Math.round(report.memory.meanRetrievability*100)+'%'}}</strong><span>平均预计回忆率</span></div><div><strong>{{report.memory.belowTarget}}</strong><span>低于 90% 目标</span></div><div><strong>{{report.memory.critical}}</strong><span>低于 70% · 高风险</span></div><div><strong>{{report.memory.new}}</strong><span>新卡 · 未评估</span></div></div>
+  <div class="diagnostic-heading"><h3>遗忘风险</h3><ProgressInfoHint label="统计说明" text="预计回忆率由 FSRS 算法、卡片稳定性和上次真实复习时间计算，属于模型估计。新卡没有复习历史，单列为未评估。" /></div>
+  <div class="sense-grid"><div><strong>{{report.memory.meanRetrievability===null?'—':Math.round(report.memory.meanRetrievability*100)+'%'}}</strong><span>平均预计回忆率</span></div><div><strong>{{report.memory.belowTarget}}</strong><span>低于 90% 目标</span></div><div><strong>{{report.memory.critical}}</strong><span>高风险（低于70%）</span></div><div><strong>{{report.memory.new}}</strong><span>新卡 · 未评估</span></div></div>
   <div class="diagnostic-row-info"><span>当前已逾期 {{report.memory.overdue}} 张</span><ProgressInfoHint label="记忆模型详情" :text="'目标保持率 '+Math.round(report.memory.targetRetention*100)+'% · 已学习 '+report.memory.reviewed+' 张 · 中位稳定性 '+(report.memory.medianStabilityDays===null?'—':report.memory.medianStabilityDays.toFixed(1)+' 天')+' · 平均难度 '+(report.memory.meanDifficulty===null?'—':report.memory.meanDifficulty.toFixed(1)+' / 10')+' · 累计遗忘 '+report.memory.totalLapses+' 次'" /></div>
   
   <details class="diagnostic-queue"><summary>遗忘风险队列 · {{report.memory.riskItems.length}} 项</summary>
@@ -62,6 +65,8 @@ onMounted(()=>void refresh());
    <p v-if="item.overdueDays" class="risk-watch">{{item.overdueDays<1?'已逾期不足 1 天':'已逾期 '+item.overdueDays.toFixed(1)+' 天'}}</p><div class="row"><button v-if="new Date(item.dueAt).getTime()<=Date.now()" class="quiet" @click="emit('task',{kind:'review',limit:1,senseId:item.id,bankId:scope||null})">复习此义项</button><button v-else class="quiet" @click="emit('task',{kind:'quiz',limit:1,mode:'mixed',senseId:item.id,bankId:scope||null})">语境实战</button></div>
   </article></details>
 
+  </div>
+  <div v-show="view!=='memory'" class="diagnostic-group">
   <details class="recognition-report">
    <summary>阅读义项识别 · {{report.readingRecognition.summary.observed}} 个有自评记录</summary>
    <div class="sense-grid">
@@ -70,12 +75,11 @@ onMounted(()=>void refresh());
     <div><strong>{{report.readingRecognition.summary.multiFirstRecognized}}</strong><span>至少两篇首次样本能辨认</span></div>
     <div><strong>{{report.readingRecognition.summary.needsReinforcement}}</strong><span>存在最近自评待巩固的正文</span></div>
    </div>
-   <p class="sub">仅统计当前范围内一星及以上义项、匹配当前词形和义项版本的记录。同一正文的多次阅读或多段自评按一个义项—正文组合去重，保留采样内首次和最近自评。扫描 {{report.readingRecognition.summary.scanned}} 条，匹配 {{report.readingRecognition.summary.accepted}} 条；共 {{report.readingRecognition.summary.senseBodyPairs}} 个义项—正文组合。{{report.readingRecognition.summary.limited?'历史超过1000条，本报告仅覆盖最近1000条，首次样本可能晚于实际首次记录。':''}}</p>
-   <p class="sub">自评能辨认仅表示学习者选择含义后的识别反馈；首次样本也可能来自重读文章。缺少样本的义项保持未评估。</p>
+   <ProgressInfoHint label="阅读识别统计说明" :text="'仅统计当前范围一星及以上、匹配当前词形及义项版本的记录。按义项—正文组合去重，保留采样内首次与最近自评。扫描 '+report.readingRecognition.summary.scanned+' 条，匹配 '+report.readingRecognition.summary.accepted+' 条，共 '+report.readingRecognition.summary.senseBodyPairs+' 个组合。'+(report.readingRecognition.summary.limited?'仅覆盖最近1000条，首次样本可能晚于实际首次记录。':'')+'自评仅代表识别反馈，首次样本可能来自重读；缺少样本保持未评估。'" />
    <div v-if="reinforcementReading.location" class="reinforcement-reading">
     <strong>待巩固义项 · 新语境阅读</strong>
     <p lang="en">{{reinforcementReading.terms.join(' · ')}}</p>
-    <p class="sub">从当前报告展示的义项按待巩固优先级选取最多8个有效单词词形，寻找尚未开启的文章。正文命中后请重新核对具体含义；可替代一次普通阅读，不增加学习配额。</p>
+    <ProgressInfoHint label="定向阅读说明" text="从待巩固义项选取最多8个有效词形，寻找尚未开启的文章。请重新核对具体词义；可替代一次普通阅读，不增加学习配额。" />
     <RouterLink :to="reinforcementReading.location">寻找新语境 →</RouterLink>
    </div>
    <p v-else-if="report.readingRecognition.summary.needsReinforcement" class="sub">当前展示的待巩固义项暂无符合定向阅读规则的单词词形。</p>
@@ -88,6 +92,7 @@ onMounted(()=>void refresh());
    </article>
    <p v-if="report.readingRecognition.summary.observed>report.readingRecognition.items.length" class="sub">显示前15个有记录的义项，优先呈现待巩固项。</p>
   </details>
+  <details class="diagnostic-queue"><summary>跨场景义项复现</summary>
   <div class="diagnostic-heading"><h3>跨场景词汇复现</h3><ProgressInfoHint label="统计说明" text="故事机会来自已发布章节，触达来自查词、理解、回忆与练习。阅读来自主动收藏原文，对话统计学习者消息精确词形命中。词形命中不证明具体词义正确，多词性同释义暂不自动关联。" /></div>
   <div class="sense-grid">
    <div><strong>{{report.recurrence.summary.multiChannel}}</strong><span>已跨多个场景</span></div>
@@ -113,11 +118,13 @@ onMounted(()=>void refresh());
    </details>
   </article>
   <div class="diagnostic-row-info"><ProgressInfoHint label="复现统计说明" :text="report.recurrence.notice" /><span v-if="report.recurrence.summary.roleHistoryLimited">对话统计已达到最近 500 个会话的扫描上限。</span></div></details>
+  </details>
   <details class="diagnostic-queue"><summary>优先处理 · {{report.priorityCount}} 个义项</summary>
   <p v-if="!report.priorities.length" class="sub">当前没有到期、近期错题、忘记或缺例句的义项。新卡仍可在练习中心学习。</p>
   <article v-for="item in report.priorities" :key="item.id" class="priority"><strong>{{item.text}} · {{item.part}} {{item.meaning}}</strong><p class="sub">{{item.reasons.map(reason=>reasons[reason]||reason).join(' · ')}}</p><div class="row"><button v-if="item.reasons.includes('due')" class="quiet" @click="emit('task',{kind:'review',limit:1,senseId:item.id,bankId:scope||null})">复习此义项</button><button v-if="item.reasons.includes('meaning-wrong')" class="quiet" @click="emit('task',{kind:'quiz',mode:'meaning',limit:1,senseId:item.id,bankId:scope||null})">辨析回练</button><button v-if="item.reasons.includes('blank-wrong')" class="quiet" @click="emit('task',{kind:'quiz',mode:'blank',limit:1,senseId:item.id,bankId:scope||null})">填空回练</button></div></article>
   <p v-if="report.priorityCount>report.priorities.length" class="sub">显示前 {{report.priorities.length}} 个高优先级义项，练习中心可继续分轮训练。</p>
-  </details><div class="row"><button type="button" @click="emit('go','practice')">进入练习中心</button><button type="button" class="quiet" @click="emit('go','banks')">管理词汇资料</button></div>
+  </details>
+  </div><div class="row"><button type="button" @click="emit('go','practice')">进入练习中心</button><button v-if="view!=='memory'" type="button" class="quiet" @click="emit('go','banks')">管理词汇资料</button></div>
   
  </template>
 </section>

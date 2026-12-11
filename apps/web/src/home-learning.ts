@@ -1,10 +1,15 @@
+import type { PersonalDaily } from './personal-daily';
 export const HOME_MINUTES=[5,10,20,30] as const;
 export function parseHomeMinutes(value:unknown){return HOME_MINUTES.find(n=>String(n)===value)??null}
 export type HomeBatch={target:number;due:number;fresh:number;estimatedMinutes:number|null;reason:string};
-export type HomeTaskInput={checkpointRemaining:number;checkpointPending:number;busy:boolean;ready:boolean;wordCount:number;batch:HomeBatch|null;missing:number;cooling:number};
+export type HomeTaskInput={checkpointRemaining:number;checkpointPending:number;busy:boolean;ready:boolean;wordCount:number;batch:HomeBatch|null;missing:number;cooling:number;personalPending?:boolean;personalPlan?:PersonalDaily|null;currentBankId?:string|null};
 export function nextHomeTask(input:HomeTaskInput){
  if(input.checkpointRemaining>0)return {kind:'resume' as const,count:input.checkpointRemaining,pending:input.checkpointPending};
- if(input.busy)return {kind:'loading' as const};
+ if(input.busy||input.personalPending)return {kind:'loading' as const};
+ const plan=input.personalPlan;
+ if(plan&&plan.bankId===input.currentBankId&&plan.review.due>0&&plan.review.remaining>0){
+  return {kind:'personal-review' as const,count:Math.min(plan.review.due,plan.review.remaining),bankId:plan.bankId};
+ }
  if(!input.ready||!input.batch)return {kind:'unavailable' as const};
  if(input.batch.target>0)return {kind:'batch' as const,...input.batch};
  if(input.wordCount===0)return {kind:'import' as const};

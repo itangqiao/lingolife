@@ -56,13 +56,19 @@ export function validateBundle(raw:unknown):Bundle{
  return b;
 }
 
-export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=false,expectedLatest?:Record<string,string|null>){
+type ImportResult={id:string;version:number;action:string};
+type ImportOptions={preview?:boolean;publishSavedOnly?:boolean};
+class PreviewRollback extends Error{
+ constructor(readonly results:ImportResult[]){super('Story import preview rollback')}
+}
+export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=false,expectedLatest?:Record<string,string|null>,options:ImportOptions={}):Promise<ImportResult[]>{
+ requireValue(!options.publishSavedOnly||publish,'仅发布已保存版本需要发布模式');
  const bundle=validateBundle(raw);
  for(const chapter of bundle.chapters)for(const scene of chapter.scenes)if(scene.media){
   const paths=[scene.media.src,...(scene.media.poster?[scene.media.poster]:[])];
   for(const path of paths)requireValue(existsSync(resolve(__dirname,'../../web/public',path.slice(1))),chapter.id+' 媒体文件不存在：'+path);
  }
- return db.$transaction(async tx=>{
+ try{return await db.$transaction(async tx=>{
   for(const a of bundle.assets){
    const prior=await tx.storyAsset.findUnique({where:{key:a.key}});
    // Existing SVG components are a known registry; arbitrary new keys would display incorrect art.
@@ -73,7 +79,7 @@ export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=fals
    await tx.storySeason.upsert({where:{level:s.level},create:{level:s.level,title:s.title,summary:s.summary,coverAssetKey:s.art},update:{}});
    for(const v of s.volumes)await tx.storyVolume.upsert({where:{level_number:{level:s.level,number:v.id}},create:{level:s.level,number:v.id,title:v.title},update:{}});
   }
-  const results:{id:string;version:number;action:string}[]=[];
+  const results:ImportResult[]=[];
   for(const c of [...bundle.chapters].sort((a,b)=>a.level.localeCompare(b.level)||a.index-b.index)){
    requireValue(await tx.storyVolume.findUnique({where:{level_number:{level:c.level,number:c.volume}}}),c.id+' 所属卷不存在');
    for(const scene of c.scenes)requireValue(await tx.storyAsset.findUnique({where:{key:scene.art}}),c.id+' 素材不存在：'+scene.art);
@@ -97,6 +103,13 @@ export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=fals
    for(const [position,t] of next.targets.entries()){
     const key=normalizeStoryTerm(t.text),existing=await tx.lexeme.findUnique({where:{normalized:key}});
     if(existing&&c.targets[position].forms===undefined)t.forms=[...new Set([key,...existing.forms])];
+   }
+   if(options.publishSavedOnly){
+    requireValue(previous&&stable(decodeRevision(previous))===stable(next),c.id+' 请先导入并审核完全一致的草稿');
+    if(!previous.publishedAt){
+     const review=await tx.studioStoryReview.findUnique({where:{revisionId:previous.id},select:{state:true}});
+     requireValue(review?.state==='approved',c.id+' 最新草稿尚未审核批准');
+    }
    }
    // Already published identical legacy content can be reimported unchanged.
    // Newly published revisions must reference the exact prior sense ID, not just spelling.
@@ -131,15 +144,20 @@ export async function importStoryBundle(db:PrismaClient,raw:unknown,publish=fals
    }
    results.push({id:c.id,version,action:publish?'published':'draft'});
   }
+  if(options.preview)throw new PreviewRollback(results);
   return results;
- },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:60000});
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:60000});}catch(e){if(options.preview&&e instanceof PreviewRollback)return e.results;throw e}
 }
 async function main(){
  config({path:resolve(__dirname,'../../../.env')});
  const [file,...flags]=process.argv.slice(2);
- requireValue(file&&flags.every(f=>f==='--publish'),'用法：npm run story:import -- <JSON文件> [--publish]');
+ requireValue(file&&flags.every(f=>f==='--publish'||f==='--preview')&&new Set(flags).size===flags.length,'用法：npm run story:import -- <JSON文件> [--preview] [--publish]');
  const db=new PrismaClient();
- try{const results=await importStoryBundle(db,JSON.parse(readFileSync(resolve(process.env.INIT_CWD||process.cwd(),file),'utf8')),flags.includes('--publish'));console.log(JSON.stringify(results,null,2));}
+ try{
+  const publish=flags.includes('--publish'),preview=flags.includes('--preview');
+  const results=await importStoryBundle(db,JSON.parse(readFileSync(resolve(process.env.INIT_CWD||process.cwd(),file),'utf8')),publish,undefined,{preview,publishSavedOnly:publish});
+  console.log(JSON.stringify(preview?{preview:true,results}:results,null,2));
+ }
  finally{await db.$disconnect();}
 }
 if(require.main===module)void main().catch(e=>{console.error(e instanceof Error?e.message:e);process.exitCode=1});

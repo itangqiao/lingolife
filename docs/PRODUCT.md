@@ -76,4 +76,4 @@ AI 批量生产：创作助手新增数据库分级计划，按 CEFR × 独立�
 
 验收要求：真实 Chromium 检查三个 Tab、深链接/前进后退、筛选交接、编辑与成员操作、速览活跃批次恢复及所有既有学习保护；完整构建与 CI 通过后再合并。当前提交为待验收实现，尚无运行或浏览器通过证据。
 
-P0 验收入口：现有 LingoLife checks 工作流手动选择 `refactor/vocabulary-center-p0` 分支；构建、单测、隔离 PostgreSQL 验证和真实 Chromium 验收共用一次运行。浏览器脚本使用真实生产构建与隔离的合成 API 数据，截图归档为 `vocabulary-center-browser-screenshots`。原有自动触发范围保持不变。未实际运行前不得标记通过。
+P0 验收入口：现有 LingoLife checks 工作流在非纯文档变更的 PR、直接推送和手动运行中验证词汇中心；构建、单测、隔离 PostgreSQL 验证和真实 Chromium 验收共用一次运行，浏览器验收复用已有 Chromium、字体、Playwright 和预览服务。浏览器脚本使用真实生产构建与隔离的合成 API 数据，截图归档为 `vocabulary-center-browser-screenshots`。原有自动触发范围保持不变。未实际运行前不得标记通过。
