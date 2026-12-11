@@ -17,6 +17,10 @@ let current=null,saves=0,conflict=false,batchWrites=0,batchConflict=false,batchP
 await page.route('**/api/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
  if(method==='GET'&&path==='/api/banks')return route.fulfill({json:{banks:[{id:'fixture-bank',name:'测试词库'}],currentBankId:'fixture-bank'}});
+ if(method==='GET'&&path==='/api/banks/fixture-bank/sense-curation'){
+  const params=new URL(req.url()).searchParams;
+  return route.fulfill({json:{bankId:'fixture-bank',offset:Number(params.get('offset')||0),limit:50,filter:params.get('filter')||'unbuilt',total:2,matchedTotal:2,wordsWithSenses:0,wordsWithoutSenses:2,activeSenses:0,missingSenseExamples:0,missing:{part:0,meaning:0,phonetic:0,example:0},items:[]}});
+ }
  if(method==='POST'&&path==='/api/banks/fixture-bank/sense-curation/lookup'){
   const words=req.postDataJSON().words;
   return route.fulfill({json:{bankId:'fixture-bank',items:words.map(text=>({wordId:text==='book'?'w-book':'w-notebook',text,existing:[]}))}});
