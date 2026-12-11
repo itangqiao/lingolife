@@ -1,0 +1,104 @@
+import { strict as assert } from 'node:assert';
+import { createRequire } from 'node:module';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.PROGRESS_PLAYWRIGHT_MODULE);
+const output=resolve(process.env.PROGRESS_SCREENSHOT_DIR||'progress-browser-artifacts');
+await mkdir(output,{recursive:true});
+const browser=await chromium.launch({executablePath:process.env.PROGRESS_CHROME_PATH,headless:true,args:['--no-sandbox']});
+const page=await browser.newPage({viewport:{width:1440,height:960}});
+const errors=[];
+page.on('pageerror',error=>errors.push(error.message));
+const words=Array.from({length:40},(_,i)=>({id:String(i),text:'test-'+i,meaning:'测试',part:'n.',example:'',phonetic:'',mastery:['NEW','PASSIVE','LEARNING','ACTIVE'][i%4]}));
+const date='2026-12-11T08:00:00.000Z';
+const report={
+ words:40,wordsWithoutSenses:8,senses:44,mastery:{NEW:12,PASSIVE:16,LEARNING:10,ACTIVE:6},
+ skills:[{kind:'meaning',attempts:10,correct:8,accuracy:.8,recentAssessed:5,recentWrong:2},{kind:'blank',attempts:10,correct:7,accuracy:.7,recentAssessed:5,recentWrong:3}],
+ recentLimit:100,review:{due:4,fresh:12,upcoming:10,missingExample:2,reviewed:32,forgotten:3,events:60},
+ memory:{reviewed:32,new:12,targetRetention:.9,belowTarget:5,critical:2,atTarget:27,meanRetrievability:.92,medianStabilityDays:7,meanDifficulty:4,totalLapses:3,overdue:4,riskItems:[]},
+ readingRecognition:{summary:{eligible:32,observed:8,multiBody:2,multiFirstRecognized:2,needsReinforcement:0,senseBodyPairs:10,accepted:10,scanned:10,limited:false},items:[]},
+ recurrence:{summary:{senses:44,mappedToStory:12,unmapped:32,ambiguous:0,multiChannel:6,singleChannel:7,noEvidence:31,storyOpportunities:12,storyTouched:8,readingCaptures:9,dialogueTurns:4,quizAttempts:20,roleSessionsScanned:2,roleHistoryLimited:false},items:[],notice:'测试统计口径'},
+ priorityCount:1,priorities:[{id:'sense-1',wordId:'1',text:'example',part:'n.',meaning:'例子',reasons:['due'],lastRating:1,reviewDueAt:date}],
+};
+const fixture={
+ '/api/banks':{banks:[],currentBankId:null},'/api/words':words,
+ '/api/practice':{completed:20,correct:15,schedules:[{reviews:12}]},
+ '/api/activity':{days:Array.from({length:7},(_,i)=>({date:'2026-12-'+String(5+i).padStart(2,'0'),practice:i+1,review:7-i})),chats:4,legacyChats:0,historyRestored:false},
+ '/api/journey':{choices:3},'/api/life-events/stats':{completed:2,correct:2},
+ '/api/recurrence':{targets:[],counts:{reading_lookup:10,chat_used:4},distinctWords:8,recent:[]},
+ '/api/practice/personal-sense-diagnostics':report,
+ '/api/recurrence/transfer':{asOf:date,from:'2026-09-12T08:00:00Z',total:0,items:[],summary:{observed:0,promoted:0,needsContext:0,needsOutput:0,ordered:0,noPromotion:0,multiScene:0,recallRisk:0}}
+};
+let diagnosticRequests=0;
+await page.route('**/api/**',async route=>{
+ const path=new URL(route.request().url()).pathname;
+ if(path==='/api/practice/personal-sense-diagnostics')diagnosticRequests++;
+ if(route.request().method()!=='GET'||!Object.hasOwn(fixture,path)){
+  errors.push('Unexpected request: '+route.request().method()+' '+path);
+  return route.fulfill({status:404,json:{message:'Unexpected fixture request'}});
+ }
+ return route.fulfill({json:fixture[path]});
+});
+const base=process.env.PROGRESS_WEB_URL||'http://127.0.0.1:4173';
+const main=page.locator('main.progress-page');
+const tabs=main.locator('.progress-tabs');
+const select=async name=>tabs.getByRole('button',{name,exact:true}).click();
+const shot=async name=>page.screenshot({path:resolve(output,name+'.png'),fullPage:true});
+const noOverflow=async()=>assert(await main.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Progress content must fit its width');
+try{
+ await page.goto(base+'/progress');
+ await main.getByText('75%',{exact:true}).waitFor();
+ await main.getByRole('heading',{name:'近七天学习活动'}).waitFor();
+ assert.equal(await main.locator('.progress-overview .panel').count(),2);
+ assert.equal(diagnosticRequests,0,'Diagnostics must load only when opened');
+ assert.equal(await main.getByRole('heading',{name:'累计学习记录'}).isVisible(),false);
+ assert.equal(await main.getByText('按浏览器本地日期统计实际提交记录',{exact:false}).isVisible(),false);
+ await noOverflow();await shot('01-overview-desktop');
+ const hint=main.getByRole('button',{name:'各阶段掌握比例'});
+ await hint.click();
+ const popup=page.getByRole('dialog',{name:'各阶段掌握比例'});
+ await popup.waitFor();
+ assert.match(await popup.innerText(),/25%/);
+ await shot('02-info-popover');
+ await page.keyboard.press('Escape');
+ await popup.waitFor({state:'hidden'});
+ await select('学习记录');
+ await main.getByRole('heading',{name:'累计学习记录'}).waitFor();
+ await main.getByRole('heading',{name:'词汇跨场景复现'}).waitFor();
+ assert.equal(await main.getByRole('heading',{name:'词汇掌握情况'}).isVisible(),false);
+ await shot('03-activity-desktop');
+ await select('学习诊断');
+ await main.getByRole('heading',{name:'资料覆盖'}).waitFor();
+ assert.equal(diagnosticRequests,1);
+ assert.equal(await main.locator('.diagnostic-queue[open]').count(),0);
+ const priority=main.locator('details.diagnostic-queue').filter({hasText:'优先处理'});
+ await priority.locator('summary').click();
+ await priority.getByRole('button',{name:'复习此义项'}).waitFor();
+ await priority.locator('summary').click();
+ assert.equal(await priority.getByRole('button',{name:'复习此义项'}).isVisible(),false);
+ await shot('04-diagnostics-desktop');
+ await select('数据备份');
+ await main.getByRole('link',{name:'导出数据库 JSON'}).waitFor();
+ assert.equal(await main.getByRole('link',{name:'导出数据库 JSON'}).getAttribute('href'),'/api/backup/export');
+ await select('学习诊断');
+ await main.getByRole('heading',{name:'资料覆盖'}).waitFor();
+ assert.equal(diagnosticRequests,1,'Switching tabs should preserve diagnostics');
+ await page.goto(base+'/progress#vocabulary-transfer');
+ await main.getByRole('heading',{name:'逐词跨场景迁移证据'}).waitFor();
+ await main.getByRole('button',{name:'收起',exact:true}).waitFor();
+ assert.equal(await tabs.getByRole('button',{name:'学习记录',exact:true}).getAttribute('aria-pressed'),'true');
+ await page.setViewportSize({width:390,height:844});
+ await select('概览');
+ await main.getByRole('heading',{name:'词汇掌握情况'}).waitFor();
+ await noOverflow();await shot('05-overview-mobile');
+ await select('学习诊断');
+ await main.getByRole('heading',{name:'资料覆盖'}).waitFor();
+ await noOverflow();await shot('06-diagnostics-mobile');
+ assert.deepEqual(errors,[],'No browser errors or unexpected API calls');
+ console.log('Progress Chromium acceptance: passed (production bundle with isolated synthetic read-only API fixtures).');
+}catch(error){
+ await shot('failure').catch(()=>{});
+ throw error;
+}finally{await browser.close()}
