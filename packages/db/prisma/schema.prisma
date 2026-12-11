@@ -1153,6 +1153,9 @@ model VocabularyDailySnapshot {
   knownForms Int
   headwordEstimate Int
   knownPhrases Int
+  senseTotal Int?
+  senseKnown Int?
+  wordsWithSenses Int?
 }
 
 model WordFamily {

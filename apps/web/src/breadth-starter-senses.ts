@@ -111,7 +111,7 @@ export function starterSuggestions(word:string,part:string):StarterSense[]{
 type StarterPhrase=StarterSense&{phrase:string;phraseMeaning:string};
 const corpusPosByPart:Readonly<Record<string,string>>={'n.':'NOUN','v.':'VERB','adj.':'ADJ','adv.':'ADV'};
 const reviewKey=(s:string)=>s.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ');
-const phraseTokens=(s:string)=>s.toLowerCase().match(/[a-z]+(?:['’-][a-z]+)*/g)??[];
+const phraseTokens=(s:string):string[]=>s.toLowerCase().match(/[a-z]+(?:['’-][a-z]+)*/g)??[];
 // Only recommend a draft for the selected, exact starter sense and a compatible
 // corpus headword/POS/partner. Co-occurrence does not verify the phrase syntax.
 export function starterPhraseSuggestions(word:string,sense:{part:string;meaning:string},association:{headword:string;pos:string;partner:string}):StarterPhrase[]{

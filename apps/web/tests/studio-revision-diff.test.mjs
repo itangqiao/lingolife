@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {revisionDiff} from '../src/studio-revision-diff.ts';
+const field=(field,before,after)=>({field,before:JSON.stringify(before),after:JSON.stringify(after)});
+test('scene changes are expanded to changed leaves only',()=>{const result=revisionDiff([field('scenes',[{art:'home',paragraphs:['One','Two'],media:{src:'/old.png'}}],[{art:'home',paragraphs:['One','Three'],media:{src:'/new.png'}}])]);assert.equal(result[0].category,'正文与媒体');assert.deepEqual(result[0].entries.map(e=>e.path),['场景 1 / 段落 2','场景 1 / 媒体 / 文件路径']);assert.equal(result[0].entries[0].before,'Two')});
+test('added removed and scalar changes retain values',()=>{const r=revisionDiff([field('targets',[],[{text:'new'}]),field('options',['a','b'],['a']),field('correct',0,1)]);assert.equal(r[0].entries[0].kind,'added');assert.equal(r[1].entries[0].kind,'removed');assert.equal(r[2].entries[0].after,'1')});
+test('invalid JSON falls back to literal text',()=>{assert.equal(revisionDiff([{field:'title',before:'old',after:'new'}])[0].entries[0].after,'new')});

@@ -1,0 +1,3 @@
+import type {MediaRow} from './studio-media-types.ts';
+export function sceneImagePath(path:string){return path.startsWith('/media/story/')&&!/[\u0000-\u001f\u007f?#%\\]/u.test(path)&&!path.includes('..')&&!path.includes('//')&&!path.split('/').includes('.')&&/\.(png|jpe?g|webp|avif)$/i.test(path)}
+export function sceneImageRows(rows:readonly MediaRow[],query:string){const q=query.trim().toLowerCase();return rows.filter(row=>row.kind==='image'&&row.status==='present'&&sceneImagePath(row.locator)&&[row.locator,...(row.metadata?.tags??[]),row.metadata?.note,...row.references.map(r=>r.title)].join(' ').toLowerCase().includes(q))}
