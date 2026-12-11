@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
 type Level = 'A2' | 'B1' | 'B2' | 'C1';
 type Case = { title:string; briefing:string; evidence:{title:string;text:string}[]; question:string; options:string[]; answer:number; explanation:string; hint:string; prompt:string; model:string };
 const cases:Record<Level,Case> = {
@@ -42,7 +43,7 @@ watch(draft,(value)=>{if(value=== (history.value[level.value]?.draft||''))return
 </script>
 <template>
 <main class="case-page">
-<header><div><p class="eyebrow">ENGLISH CASE FILES</p><h1>英语调查局</h1><p>阅读证据、发现矛盾、用英语说明你的判断。</p></div><button class="quiet" @click="emit('back')">返回挑战中心</button></header>
+<header><div><p class="eyebrow">ENGLISH CASE FILES</p><h1>英语调查局</h1><p>阅读证据、发现矛盾、用英语说明你的判断。</p><RouteBreadcrumbs include-current/></div><button class="quiet" @click="emit('back')">返回挑战中心</button></header>
 <section class="panel case-overview"><div><h2>选择调查难度</h2><p class="sub">四个独立案件 · 本机已正确解决 {{solvedCount}} / 4</p></div><div class="row" role="group" aria-label="调查难度"><button v-for="l in levels" :key="l" class="quiet level" :class="{chosen:level===l}" :aria-pressed="level===l" @click="reset(l)">{{l}}{{history[l]?.solved?' ✓':''}}</button></div></section>
 <p v-if="storageError" class="notice error" role="alert">{{storageError}}</p>
 <section class="panel case-brief"><p class="eyebrow">CASE / {{level}}</p><h2>{{current.title}}</h2><p lang="en">{{current.briefing}}</p><p class="sub">查看全部三份证据后，提交你的判断。可以随时查看词汇提示。</p></section>

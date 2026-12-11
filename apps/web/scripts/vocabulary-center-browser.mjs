@@ -324,6 +324,10 @@ try{
  await main.getByRole('heading',{name:'闯关挑战',exact:true}).waitFor();
  await main.getByRole('button',{name:/方位闯关/}).click();
  await main.getByRole('heading',{name:'方位描述闯关',exact:true}).waitFor();
+ const spatialCrumbs=main.getByRole('navigation',{name:'当前位置'});
+ assert.equal(await spatialCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
+ assert.equal(await spatialCrumbs.getByText('闯关挑战',{exact:true}).count(),1);
+ await noOverflow();await shot('19-spatial-challenge-breadcrumbs-desktop');
  await main.getByRole('button',{name:'桌子下面',exact:true}).click();
  const spatialDialog=page.waitForEvent('dialog').then(async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.dismiss()});
  await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
@@ -339,6 +343,10 @@ try{
  await main.getByRole('heading',{name:'闯关挑战',exact:true}).waitFor();
  await main.getByRole('button',{name:/英语调查局/}).click();
  await main.getByRole('heading',{name:'英语调查局',exact:true}).waitFor();
+ const caseCrumbs=main.getByRole('navigation',{name:'当前位置'});
+ assert.equal(await caseCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
+ assert.equal(await caseCrumbs.getByText('闯关挑战',{exact:true}).count(),1);
+ await noOverflow();await shot('20-case-investigation-breadcrumbs-desktop');
  await main.getByRole('button',{name:/Mia’s message/}).click();
  const caseDialog=page.waitForEvent('dialog').then(async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.dismiss()});
  await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
