@@ -135,6 +135,9 @@ jobs:
       - name: Typecheck API and every test source once
         working-directory: apps/api
         run: npx --no-install tsc -p tsconfig.ci.json
+      - name: Guard ordinary content against new SQL migrations
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-content-migrations.mjs HEAD^1 HEAD
       - name: Verify database migrations on an isolated PostgreSQL instance
         run: npx prisma migrate deploy --schema packages/db/prisma/schema.prisma
 
@@ -152,6 +155,22 @@ jobs:
         env:
           STUDIO_DB_VERIFY: '1'
         run: npm run studio:verify-db -w @lingolife/api
+
+      - name: Rehearse full PostgreSQL recovery in an isolated database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          dump=$(mktemp)
+          trap 'rm -f "$dump"' EXIT
+          docker exec "$PG_CONTAINER" pg_dump -U lingolife -d lingolife -Fc > "$dump"
+          docker exec "$PG_CONTAINER" createdb -U lingolife lingolife_restore_verify
+          docker exec -i "$PG_CONTAINER" pg_restore -U lingolife -d lingolife_restore_verify --single-transaction --exit-on-error < "$dump"
+          query='SELECT count(*) FROM "StoryRevision"; SELECT count(*) FROM "StoryChapterCompletion"; SELECT count(*) FROM "StoryChapterCompletion" c JOIN "StoryRevision" r ON c."revisionId"=r.id; SELECT count(*) FROM "ReadingDocument"; SELECT count(*) FROM "Word";'
+          original=$(docker exec "$PG_CONTAINER" psql -U lingolife -d lingolife -At -v ON_ERROR_STOP=1 -c "$query")
+          restored=$(docker exec "$PG_CONTAINER" psql -U lingolife -d lingolife_restore_verify -At -v ON_ERROR_STOP=1 -c "$query")
+          test "$original" = "$restored"
+          echo "Restored story revisions, linked learning history, reading and vocabulary counts match."
 
   web-build-and-test:
     needs: check-merge
@@ -197,6 +216,9 @@ jobs:
             sleep 1
           done
           node apps/web/scripts/progress-browser.mjs
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/story-import.ts apps/api/src/story-cms.ts .github/workflows/ci.yml; then
+            node apps/web/scripts/content-import-browser.mjs
+          fi
       - name: Publish progress page browser screenshots
         if: always() && steps.progress-browser.outputs.ran == 'true'
         uses: actions/upload-artifact@v4

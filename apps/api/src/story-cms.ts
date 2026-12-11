@@ -351,7 +351,9 @@ export class StoryCmsController{
  @Post('validate') async validate(@Body() raw:unknown){
   try{const b=validateBundle(raw);return {valid:true,chapters:b.chapters.length,targets:b.chapters.reduce((n,c)=>n+c.targets.length,0),profile:b.chapters.length===1?await auditVocabularyProfile(this.db,storyText(b.chapters[0]),b.chapters[0].level):null,learner:b.chapters.length===1?await auditLearnerDifficulty(this.db,storyText(b.chapters[0])):null,notice:'结构与目标词检查通过；保存及发布时还会检查数据库关联、并发与前章依赖。'};}catch(e){return bundleError(e)}
  }
- @Post('save') async save(@Body() raw:unknown){
+ @Post('save') async save(@Body() raw:unknown){return this.importDraft(raw,false)}
+ @Post('import/preview') async previewImport(@Body() raw:unknown){return this.importDraft(raw,true)}
+ private async importDraft(raw:unknown,preview:boolean){
   // Reject malformed input before reading it. Every edited chapter must carry an expected latest ID.
   try{
    if(!raw||typeof raw!=='object')throw Error('请求格式错误');
@@ -360,7 +362,7 @@ export class StoryCmsController{
    if(!input.expectedLatest||typeof input.expectedLatest!=='object'||Array.isArray(input.expectedLatest))throw Error('需要原版本标识');
    const expected=input.expectedLatest as Record<string,unknown>;
    for(const c of bundle.chapters)if(!Object.prototype.hasOwnProperty.call(expected,c.id)||(expected[c.id]!==null&&typeof expected[c.id]!=='string'))throw Error(c.id+' 缺少有效原版本标识');
-   return {results:await importStoryBundle(this.db,bundle,false,expected as Record<string,string|null>)};
+   return {results:await importStoryBundle(this.db,bundle,false,expected as Record<string,string|null>,{preview})};
   }catch(e){return bundleError(e)}
  }
  @Post('chapter/:id/publish') async publish(@Param('id') id:string,@Body() raw:unknown){
