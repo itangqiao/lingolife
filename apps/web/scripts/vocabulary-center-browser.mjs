@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdir} from 'node:fs/promises';
+import {resolve} from 'node:path';
+
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.VOCABULARY_PLAYWRIGHT_MODULE);
+const output=resolve(process.env.VOCABULARY_SCREENSHOT_DIR||'vocabulary-browser-artifacts');
+await mkdir(output,{recursive:true});
+const browser=await chromium.launch({executablePath:process.env.VOCABULARY_CHROME_PATH,headless:true,args:['--no-sandbox']});
+const page=await browser.newPage({viewport:{width:1440,height:960}});
+const base=process.env.VOCABULARY_WEB_URL||'http://127.0.0.1:4173';
+const key='lingolife.breadth.checkpoint.v1';
+const errors=[],writes=[];
+page.on('pageerror',e=>errors.push(e.message));
+const word=(id,text,meaning,extra={})=>({id,text,meaning,part:'n.',phonetic:'',example:'',mastery:'NEW',...extra});
+const words=[word('a1','alpha','甲'),word('a2','beta','乙'),word('a3','delta','丁',{mastery:'ACTIVE',phonetic:'/delta/',example:'A delta.'}),word('b1','gamma','丙')];
+const members={a:['a1','a2','a3'],b:['b1','a3']};
+const date=new Date().toISOString();
+const status={date:'2026-12-12',asOf:date,today:{actions:0,words:0,known:0,later:0,promoted:0},recommended:{budget:50,left:50,handledIds:[]},deferred:0,due:0,states:[]};
+const banks=()=>Object.entries(members).map(([id,ids])=>({id,name:id==='a'?'雅思测试词库':'自定义测试词库',words:words.filter(w=>ids.includes(w.id))}));
+await page.route('**/api/**',async route=>{
+ const req=route.request(),method=req.method(),path=new URL(req.url()).pathname;
+ const json=value=>route.fulfill({json:value});
+ if(method==='GET'){
+  const data={
+   '/api/banks':{banks:banks(),currentBankId:'a'},'/api/words':words,
+   '/api/legacy/backups':[],'/api/legacy/history':{history:null},
+   '/api/vocabulary/breadth/status':status,'/api/vocabulary/frequency/snapshots':[],
+   '/api/word-families':[],
+  };
+  if(Object.hasOwn(data,path))return json(data[path]);
+  if(/^\/api\/words\/[^/]+\/senses$/.test(path)||/^\/api\/practice\/media-vocabulary\/words\/[^/]+$/.test(path))return json([]);
+ }
+ if(method==='PATCH'&&path==='/api/words/a1'){
+  const payload=req.postDataJSON();writes.push({method,path,payload});
+  const row=words.find(w=>w.id==='a1');
+  for(const field of ['meaning','part','phonetic','example'])if(typeof payload[field]==='string')row[field]=payload[field];
+  return json(row);
+ }
+ if(method==='POST'&&path==='/api/banks/b/members'){
+  const payload=req.postDataJSON();writes.push({method,path,payload});
+  assert.equal(payload.wordId,'a1');if(!members.b.includes('a1'))members.b.push('a1');
+  return json({ok:true});
+ }
+ if(method==='DELETE'&&path==='/api/banks/b/members/a1'){
+  writes.push({method,path});members.b=members.b.filter(id=>id!=='a1');
+  return json({ok:true});
+ }
+ if(method==='POST'&&path==='/api/words/a1/breadth-decision'){
+  const payload=req.postDataJSON();writes.push({method,path,payload});
+  assert.equal(payload.action,'known');assert.match(payload.id,/^[0-9a-f-]{36}$/i);
+  const row=words.find(w=>w.id==='a1');row.mastery='PASSIVE';
+  status.today={actions:1,words:1,known:1,later:0,promoted:1};status.recommended.left=49;status.recommended.handledIds=['a1'];
+  return json({mastery:'PASSIVE',replayed:false,decision:{id:payload.id,wordId:'a1',createdAt:date,before:'NEW',after:'PASSIVE',dueAt:null}});
+ }
+ errors.push('Unexpected API: '+method+' '+path);
+ return route.fulfill({status:404,json:{message:'Unexpected fixture request'}});
+});
+const tabs=page.getByRole('navigation',{name:'词汇中心视图'});
+const sidebar=page.locator('#app-navigation');
+const list=page.getByRole('region',{name:'词汇列表'});
+const main=page.locator('.shell main');
+const editor=page.locator('.vocabulary-editor');
+const batch=page.getByRole('region',{name:'万词速览'});
+const tab=name=>tabs.getByRole('link',{name,exact:true});
+const shot=async name=>{
+ await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo({top:0,behavior:'instant'})});
+ await page.screenshot({path:resolve(output,name+'.png'),fullPage:true,animations:'disabled'});
+};
+const active=async name=>{
+ await tab(name).waitFor();
+ assert.equal(await tab(name).getAttribute('aria-current'),'page');
+ assert.equal(await sidebar.getByRole('link',{name:'词汇中心',exact:true,includeHidden:true}).getAttribute('aria-current'),'location');
+ assert.equal(await sidebar.getByRole('link',{name:'万词速览',exact:true,includeHidden:true}).count(),0);
+ assert.equal(await sidebar.getByRole('link',{name:'目标词库',exact:true,includeHidden:true}).count(),0);
+};
+const row=id=>list.locator('.vocabulary-word').filter({has:page.locator('#word-detail-button-'+id)});
+const noOverflow=async()=>assert(await main.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Main content must fit viewport');
+const checkpoint=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+const waitCheckpoint=async()=>page.waitForFunction(key=>!!localStorage.getItem(key),key);
+const accept=()=>page.once('dialog',dialog=>dialog.accept());
+try{
+ await page.goto(base+'/wordbooks');
+ await page.locator('.bank-row').first().waitFor();
+ await active('目标词库');
+ assert.equal(await page.locator('.bank-table').count(),0,'No duplicate word table');
+ await noOverflow();await shot('01-target-banks-desktop');
+ const a=page.locator('.bank-row').filter({hasText:'雅思测试词库'});
+ await a.getByRole('link',{name:'查看词表'}).click();
+ await row('a1').waitFor();await active('词汇总表');
+ assert.equal(await list.locator('.vocabulary-word').count(),3);
+ assert.equal(await row('b1').count(),0);
+ assert.equal(await page.getByLabel('筛选词库来源').inputValue(),'bank:a');
+ await noOverflow();await shot('02-filtered-word-list');
+ await row('a1').getByRole('button',{name:'编辑',exact:true}).click();
+ await editor.getByRole('heading',{name:'新增义项'}).waitFor();
+ await editor.getByLabel('具体释义').fill('尚未保存的义项');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await tab('目标词库').click();
+ assert.equal(new URL(page.url()).pathname,'/vocabulary','Draft cancellation must retain route');
+ assert.equal(await editor.getByLabel('具体释义').inputValue(),'尚未保存的义项');
+ await editor.getByLabel('具体释义').fill('');
+ await editor.getByLabel('选择自定义词库').selectOption('b');
+ await editor.getByRole('button',{name:'加入词库',exact:true}).click();
+ // Playwright has locators are relative to the candidate section, not the editor root.
+ const membership=editor.locator('section.panel').filter({has:page.getByRole('heading',{name:'词库关联',exact:true})});
+ const b=membership.locator('.row').filter({hasText:'自定义测试词库'}).filter({has:page.getByRole('button',{name:'移出',exact:true})});
+ await b.waitFor();assert(members.b.includes('a1'),'Member was actually added');
+ accept();await b.getByRole('button',{name:'移出',exact:true}).click();await b.waitFor({state:'detached'});
+ assert(!members.b.includes('a1'),'Member was actually removed');
+ assert.equal(writes.filter(w=>w.method==='POST'&&w.path==='/api/banks/b/members').length,1);
+ assert.equal(writes.filter(w=>w.method==='DELETE'&&w.path==='/api/banks/b/members/a1').length,1);
+ await editor.locator('form').first().getByLabel('释义',{exact:true}).fill('甲（已编辑）');
+ await shot('03-unified-editor');
+ await editor.locator('form').first().getByRole('button',{name:'保存',exact:true}).click();
+ await editor.waitFor({state:'detached'});
+ await row('a1').getByText('甲（已编辑）',{exact:true}).waitFor();
+ assert.equal(words.find(w=>w.id==='a1').mastery,'NEW');
+ assert(!Object.hasOwn(writes.find(w=>w.method==='PATCH').payload,'mastery'));
+ assert(!Object.hasOwn(writes.find(w=>w.method==='PATCH').payload,'spelling'),'Unchanged spelling must not be rewritten');
+ await main.getByRole('button',{name:'＋ 添加词汇',exact:true}).click();
+ await editor.getByLabel('单词或短语').fill('discard-me');accept();
+ await editor.getByRole('button',{name:'取消',exact:true}).click();
+ await editor.waitFor({state:'detached'});
+ await main.getByRole('button',{name:'＋ 添加词汇',exact:true}).click();
+ assert.equal(await editor.getByLabel('单词或短语').inputValue(),'');
+ accept();await editor.getByRole('button',{name:'取消',exact:true}).click();
+ await editor.waitFor({state:'detached'});
+ await page.goto(base+'/wordbooks?scope=bank:a&mastery=NEW&quality=phonetic');
+ await page.getByRole('link',{name:'在词汇总表查看和编辑 →'}).click();
+ await row('a1').waitFor();assert.equal(await list.locator('.vocabulary-word').count(),2);
+ assert.equal(await row('a3').count(),0);assert.equal(await row('b1').count(),0);
+ await page.goBack();await active('目标词库');
+ await page.locator('.bank-row').filter({hasText:'雅思测试词库'}).getByRole('link',{name:'速览',exact:true}).click();
+ await batch.getByRole('button',{name:'开始学习',exact:true}).waitFor();
+ await active('万词速览');
+ assert.equal(await batch.getByLabel('范围',{exact:true}).inputValue(),'bank:a');
+ await batch.getByRole('button',{name:'开始学习',exact:true}).click();
+ await batch.locator('.breadth-text').filter({hasText:'alpha'}).waitFor();
+ await waitCheckpoint();
+ const before=await checkpoint();assert.deepEqual(before.ids,['a1','a2']);assert.equal(before.scope,'bank:a');
+ await shot('04-sprint-before-decision');
+ await batch.getByRole('button',{name:'确认理解 · 1 星',exact:true}).click();
+ await batch.locator('.breadth-text').filter({hasText:'beta'}).waitFor();
+ await batch.getByRole('button',{name:'确认理解 · 1 星',exact:true}).waitFor();
+ await tab('目标词库').click();await active('目标词库');
+ await page.locator('.bank-row').filter({hasText:'自定义测试词库'}).getByRole('link',{name:'速览',exact:true}).click();
+ await batch.locator('.breadth-text').filter({hasText:'beta'}).waitFor();
+ await page.reload();await batch.locator('.breadth-text').filter({hasText:'beta'}).waitFor();
+ const after=await checkpoint();assert.deepEqual(after.ids,before.ids);assert.equal(after.scope,'bank:a');
+ assert.deepEqual(after.decisions,{a1:'known'});assert.equal(words.find(w=>w.id==='a3').mastery,'ACTIVE');
+ assert.equal(writes.filter(w=>w.path.endsWith('/breadth-decision')).length,1,'No duplicate decision during restoration');
+ await shot('05-sprint-restored');
+ await page.setViewportSize({width:390,height:844});
+ await tab('词汇总表').click();await row('a1').waitFor();await noOverflow();await shot('06-word-list-mobile');
+ await tab('目标词库').click();await page.locator('.bank-row').first().waitFor();await noOverflow();await shot('07-target-banks-mobile');
+ assert.deepEqual(errors,[],'No uncaught browser errors or unexpected requests');
+ console.log('Vocabulary center Chromium acceptance passed (built app, isolated API fixtures, synthetic data only).');
+}catch(error){await shot('failure').catch(()=>{});throw error}
+finally{await browser.close()}

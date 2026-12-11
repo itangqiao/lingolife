@@ -87,6 +87,14 @@ function archive(s:Sense){void run(async()=>{
   await request('/'+encodeURIComponent(s.id)+'/archive',{method:'PATCH',body:JSON.stringify({archived:!s.archivedAt})});
   if(editing.value===s.id)reset();await load();
 })}
+const exampleLibraries=ref<InstanceType<typeof SenseExampleLibrary>[]>([]);
+const collocationLibraries=ref<InstanceType<typeof SenseCollocationLibrary>[]>([]);
+const libraries=()=>[...exampleLibraries.value,...collocationLibraries.value];
+function isLocked(){return busy.value||!!pending.value||libraries().some(child=>child.isStudioLocked())}
+function hasDraft(){return !!review.value||!!editing.value||Object.values(draft.value).some(value=>value.trim())||libraries().some(child=>child.hasStudioDraft())}
+function hasUnsavedWork(){return isLocked()||hasDraft()}
+function allowLeave(){return !isLocked()&&(!hasDraft()||window.confirm('离开义项编辑？尚未提交的义项、例句、搭配和回忆内容将丢失。'))}
+defineExpose({hasUnsavedWork,allowLeave});
 onMounted(()=>void run(load));
 </script>
 
@@ -102,8 +110,8 @@ onMounted(()=>void run(load));
       <article v-for="s in visible" :key="s.id" class="sense-entry">
         <div><strong>{{s.part}}</strong> {{s.meaning}} <span v-if="s.archivedAt" class="sub">（已归档）</span></div>
         <p v-if="s.example" class="sub">{{s.example}}</p>
-        <SenseExampleLibrary :key="s.id+':'+s.reviewVersion" :word-id="wordId" :word-text="wordText" :sense-id="s.id" :version="s.reviewVersion" :primary="s.example" :archived="!!s.archivedAt" @primary-changed="run(load)" />
-        <SenseCollocationLibrary :key="s.id+':'+s.reviewVersion" :word-id="wordId" :sense-id="s.id" :word-text="wordText" :archived="!!s.archivedAt" />
+        <SenseExampleLibrary ref="exampleLibraries" :key="s.id+':'+s.reviewVersion" :word-id="wordId" :word-text="wordText" :sense-id="s.id" :version="s.reviewVersion" :primary="s.example" :archived="!!s.archivedAt" @primary-changed="run(load)" />
+        <SenseCollocationLibrary ref="collocationLibraries" :key="s.id+':'+s.reviewVersion" :word-id="wordId" :sense-id="s.id" :word-text="wordText" :archived="!!s.archivedAt" />
         <template v-if="!s.archivedAt">
           <div class="row"><label>义项掌握度 <select :value="s.mastery" :disabled="busy" @change="setMastery(s,$event)"><option v-for="level in levels" :key="level.value" :value="level.value">{{level.label}}</option></select></label><span class="sub">{{scheduleLabel(s)}}</span><button v-if="due(s)" type="button" :disabled="busy" @click="startReview(s)">回忆复习</button></div>
         </template>
