@@ -8,7 +8,7 @@ const allItems=computed(()=>routeBreadcrumbs(route.name,route.query,route.params
 const items=computed(()=>props.includeCurrent?allItems.value:allItems.value.slice(0,-1));
 </script>
 <template>
-  <nav v-if="items.length>1" class="route-breadcrumbs" aria-label="当前位置">
+  <nav v-if="items.length>0" class="route-breadcrumbs" aria-label="当前位置">
     <ol><li v-for="(item,i) in items" :key="i"><span v-if="i" class="separator" aria-hidden="true">/</span><RouterLink v-if="item.to" :to="item.to">{{item.label}}</RouterLink><span v-else aria-current="page">{{item.label}}</span></li></ol>
   </nav>
 </template>
