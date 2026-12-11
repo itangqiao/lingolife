@@ -13,7 +13,7 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const date='2026-12-09T00:00:00Z';
 const chapters=seed.chapters.slice(0,1).map(c=>({id:c.id,level:c.level,index:c.index,volume:c.volume,latest:{id:'story-v2',version:2,title:'故事草稿',zh:c.zh,words:300,createdAt:date,publishedAt:null},published:{id:'story-v1',version:1,title:'故事旧版',zh:c.zh,words:300,createdAt:date,publishedAt:date},revisionCount:2}));
 const remote={reading:Array.from({length:28},(_,i)=>({documentId:'reading-'+i,assetId:'asset-'+i,level:'B1',createdAt:date,document:{name:'阅读材料 '+String(i).padStart(2,'0')}})),exercises:[],publishedExercises:[],batches:[],limited:false,limit:100};
-let current=null,saves=0;
+let current=null,saves=0,conflict=false;
 await page.route('**/api/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
  if(method==='GET'&&path==='/api/banks')return route.fulfill({json:{banks:[],currentBankId:null}});
@@ -23,8 +23,10 @@ await page.route('**/api/**',async route=>{
  if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:current&&req.postDataJSON().keys.includes(current.targetKey)?[current]:[]});
  if(method==='GET'&&path==='/api/cms/story/content-review/history')return route.fulfill({json:{items:[],nextBefore:null}});
  if(method==='POST'&&path==='/api/cms/story/content-review/save'){
-  const body=req.postDataJSON();assert.equal(body.key,'story:story-v2');assert.equal(body.expectedVersion,0);assert.equal(body.review.priority,'high');
-  saves++;current={...body.review,targetKey:body.key,version:1,updatedAt:date};return route.fulfill({json:current});
+  const body=req.postDataJSON();assert.equal(body.key,'story:story-v2');assert.equal(body.expectedVersion,current?.version??0);
+  if(conflict){conflict=false;current={...current,version:current.version+1,note:'其他会话已编辑'};return route.fulfill({status:409,json:{message:'审核记录已更新，请重新读取'}})}
+  assert.equal(body.review.note,current?.note??'');assert.deepEqual(body.review.tags,current?.tags??[]);assert.deepEqual(body.review.checks,current?.checks??[]);assert.equal(body.review.status,current?.status??'pending');
+  saves++;current={...body.review,targetKey:body.key,version:body.expectedVersion+1,updatedAt:date};return route.fulfill({json:current});
  }
  errors.push('Unexpected '+method+' '+path);return route.fulfill({status:404,json:{message:'Unexpected fixture request'}});
 });
@@ -67,6 +69,32 @@ try{
  assert.equal(await mobilePriority.inputValue(),'high','Saved priority remains after reopening');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Mobile review does not overflow the viewport');
  await shot('04-review-mobile');
+ await drawer.getByRole('button',{name:'关闭审核记录'}).click();
+ await drawer.waitFor({state:'hidden'});
+ await page.setViewportSize({width:1440,height:960});
+ const inline=catalog.getByRole('combobox',{name:'优先级：故事草稿',exact:true});
+ await inline.selectOption('low');
+ await catalog.getByText('已保存优先级：故事草稿',{exact:true}).waitFor();
+ assert.equal(await inline.inputValue(),'low');assert.equal(saves,2);
+ conflict=true;
+ await inline.selectOption('normal');
+ await catalog.getByText('审核记录已更新，请重新读取',{exact:true}).waitFor();
+ assert.equal(await inline.count(),0,'Stale version cannot be edited again');
+ await catalog.getByRole('button',{name:'刷新资产',exact:true}).click();
+ await inline.waitFor();assert.equal(await inline.inputValue(),'low');
+ await inline.selectOption('high');
+ await catalog.getByText('已保存优先级：故事草稿',{exact:true}).waitFor();
+ assert.equal(saves,3);assert.equal(current.note,'其他会话已编辑');
+ await shot('05-inline-priority-desktop');
+ await page.setViewportSize({width:390,height:844});
+ const scroll=catalog.getByRole('region',{name:'资产表格，可横向滚动'});
+ const action=catalog.getByRole('columnheader',{name:'操作',exact:true});
+ await scroll.evaluate(el=>{el.scrollLeft=0});
+ const left=await action.boundingBox();
+ await scroll.evaluate(el=>{el.scrollLeft=el.scrollWidth});
+ const right=await action.boundingBox();
+ assert.ok(left&&right&&Math.abs(left.x-right.x)<2,'Action column stays reachable during horizontal scroll');
+ await shot('06-fixed-action-mobile');
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}

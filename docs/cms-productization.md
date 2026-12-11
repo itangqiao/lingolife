@@ -51,3 +51,29 @@ P0：全类型及实例覆盖审计；服务端分页与总数、版本感知编
 
 - 4e88dc2 完整集成 CI 通过（tested tree ac0a5f1），人工复核同一 run 的 4 张 Chromium PNG；桌面表格、审核详情及移动端保存状态通过第一阶段验收。重复刷新入口、可见列与移动横向滚动距离留下一阶段。
 - main 在验收期间合并 #175 至 d22e866，差异仅首页两组件和 progress-browser.mjs 新增首页回归。保留其全量测试与 CMS 独立脚本，再次验证最新集成树。建议 #176、#171 与本 PR 采用串行合并窗口，避免反复主线变更导致验收树失效；不修改其他分支。
+
+## 第二阶段：源码覆盖清点与行内编辑（基线 826ccb2，主线 CI #1014 通过）
+
+以下为源码级资产清单（资产族与子类，尚未运行用户真实数据库实例盘点）。依据实际 Prisma model、CMS route 和消费模块；覆盖状态以检索、创建、编辑、审核、发布、历史各项证据为准。单纯可读目录、生产候选或个人学习历史不能计作完整内容生命周期。
+
+| 资产子类 | 当前持久化/源 | CMS 入口与缺口 |
+|---|---|---|
+| 词库、成员、个人词头 | Bank、BankWord、Word | banks/现有词库工具；#177 管学习端入口，核对管理端与移除安全 |
+| 共享词典与义项 | Lexeme、LexemeSense、DictionaryEntryReference | dictionary/sense；只读参考导入与审核分离 |
+| 个人义项、例句、搭配 | WordSense、WordSenseExample、WordSenseCollocation、WordSenseCollocationRevision | cards、contexts；归档、已有学习快照与历史不可覆盖 |
+| 词族及派生、音标、词频、等级、语料参考 | WordFamily/Member、LexemePronunciation、LexemeFrequency、LexemeProfile、LexemeCorpusCollocation | dictionary、coverage；核对独立导入/编辑与来源，参考快照保持只读 |
+| 故事季、卷、章节、修订、目标词 | StorySeason/Volume/Chapter/Revision/RevisionTarget | edit、lifecycle、chapter/publish；核对所有版本与下架行为 |
+| 角色、对话情景、世界事件、地点与活动 | StoryRoleScenario、StoryWorldCharacter/Event、StoryLifePlace/Activity/Action | 核对故事编辑、角色与人生模拟消费者；运行时 WorldState/Decision/Session 属学习历史 |
+| 听力课程 | StoryListeningLesson | 核对故事听力消费及独立管理链路 |
+| 自制阅读 | ReadingDocument、StudioReadingPublication | reading/publish；目录只返回发布摘要，核对旧版与非 Studio 文档、正文修订/下架 |
+| 固定分级阅读与主题阅读 | reading-lab-content、topic-vocabulary-content、graded-reading-questions | #171 原始快照迁移；保留 ID、答案历史 |
+| 自制练习 | StudioExerciseRevision | exercise/revisions、publish；版本目录最多 100，需分页 |
+| 固定语音、语流、跟读、语法、阅读题 | phonetics-content、connected-speech-content、shadowing-content、grammar-path、graded-reading-questions | trainingCatalog 五类真实消费者题目，当前只读与结构检查 |
+| 其他固定训练内容 | core-consensus/theme/reading/transfer-content、adaptive-reading-content、spiral-cafe-content、wider-level-content、collocation-error-transfer/exam-composition-content | 未纳入上述五类目录的源码需逐项追踪消费者、稳定 ID 和可编辑发布方式 |
+| 媒体文件、引用及元数据 | StoryAsset、StudioMediaMetadata、StudioMediaOperation | media/metadata、relations；扫描边界、引用完整性、文件历史 |
+| AI 候选、资料库、批次 | localStorage、StudioLibraryRevision、SenseCurationBatch、StudioBatchPlan/Task | assistant、import、cards、batch；区分生产记录和已发布资产 |
+| 审核元数据 | StudioContentReview/Event、StudioStoryReview/Event、StudioVisualReview | 仅绑定真实版本或批次，审核不改变发布；全量审计需区分不同治理对象 |
+
+当前目录读取 reading/exercises/publishedExercises/batches 各至多 100，故事使用章节最新与发布版本；不能将这些记录相加作为全库总数。真实实例分母待通过受保护、只读的数据库计数及固定源码清单建立（用户库尚不可访问）；不报告覆盖百分比，不复制或迁移学习数据。
+
+本轮仅对已支持通用审核的四类数据库对象开放优先级行内编辑：复用 parseReview、content-review/save、expectedVersion 和服务端历史事务，保存其他字段原值，详情编辑期间禁止行内保存；失败使审核缓存失效并要求刷新，避免旧版本覆盖。操作列固定在横向滚动容器右侧，保留语义表格与键盘可达。新增浏览器场景：成功写入、409 冲突、刷新后保存并保留并行修改、移动固定操作列。后续真实 CI 和截图验收；普通内容变更、数据库迁移和共享 CI 文件均不在本轮范围。
