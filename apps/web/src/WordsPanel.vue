@@ -176,10 +176,11 @@ function openEditor(word?:Word){
  if(busy.value)return;
  if((editing.value||adding.value)&&(!allowEditorLeave()||!window.confirm('放弃当前未保存的词汇表单？')))return;
  editing.value=word?{...word}:null;adding.value=!word;memberBankId.value='';
+ if(!word)form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};
  addBankId.value=customBanks.value.find(bank=>'bank:'+bank.id===tagFilter.value)?.id??'';
  void nextTick(()=>{editorPanel.value?.scrollIntoView({block:'nearest'});editorPanel.value?.querySelector('input')?.focus({preventScroll:true})});
 }
-function closeEditor(){if(busy.value||!allowEditorLeave())return;if((editing.value||adding.value)&&!window.confirm('关闭当前词汇表单？未保存的修改将丢失。'))return;editing.value=null;adding.value=false;}
+function closeEditor(){if(busy.value||!allowEditorLeave())return;if((editing.value||adding.value)&&!window.confirm('关闭当前词汇表单？未保存的修改将丢失。'))return;editing.value=null;adding.value=false;form.value={text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW'};}
 async function refreshEditorMembership(action:()=>Promise<unknown>){
  if(busy.value)return;busy.value=true;error.value='';
  try{await action();await refresh();graphRevision.value++;emit('refresh')}catch(e){error.value=e instanceof Error?e.message:'词汇操作失败'}finally{busy.value=false}

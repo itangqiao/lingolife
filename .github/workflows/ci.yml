@@ -143,6 +143,42 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Verify vocabulary center in Chromium when its UI changes
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        id: vocabulary-browser
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- apps/web/src/VocabularyTabs.vue apps/web/src/WordsPanel.vue apps/web/src/BanksPanel.vue apps/web/src/WordSensesPanel.vue apps/web/src/route-state.ts apps/web/scripts/vocabulary-center-browser.mjs; then
+            echo "Vocabulary center unchanged; browser check skipped."
+            exit 0
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF_NAME" != refactor/vocabulary-center-p0 ]; then
+            echo "Manual vocabulary acceptance is scoped to the P0 branch."
+            exit 0
+          fi
+          echo "ran=true" >> "$GITHUB_OUTPUT"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          npm install --prefix "$RUNNER_TEMP/vocabulary-browser" --no-save --package-lock=false playwright@1.57.0
+          export VOCABULARY_PLAYWRIGHT_MODULE="$RUNNER_TEMP/vocabulary-browser/node_modules/playwright"
+          export VOCABULARY_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          export VOCABULARY_SCREENSHOT_DIR="$RUNNER_TEMP/vocabulary-browser-artifacts"
+          npm run preview -w @lingolife/web -- --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/vocabulary-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4173/vocabulary > /dev/null; then break; fi
+            sleep 1
+          done
+          node apps/web/scripts/vocabulary-center-browser.mjs
+      - name: Publish vocabulary center browser screenshots
+        if: always() && steps.vocabulary-browser.outputs.ran == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vocabulary-center-browser-screenshots
+          path: ${{ runner.temp }}/vocabulary-browser-artifacts
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Record the tree that passed full CI
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         id: tested-tree
