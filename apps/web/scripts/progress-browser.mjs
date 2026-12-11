@@ -156,6 +156,31 @@ try{
  await main.getByRole('heading',{name:'每日学习复盘'}).waitFor();
  await noOverflow();await shot('11-review-mobile');
  assert.deepEqual(errors,[],'No browser errors or unexpected API calls');
+ // Reuse the production-bundle Chromium harness and isolated API fixtures for home dispatch.
+ fixture['/api/banks']={banks:[{id:'bank-a',name:'测试词库',words}],currentBankId:'bank-a'};
+ fixture['/api/journey']={sceneIndex:0};
+ fixture['/api/vocabulary/breadth/status']={date:'2026-12-11',asOf:date,today:{words:0,known:0,later:0,promoted:0},recommended:{budget:50,left:50,handledIds:[]},due:0,states:[]};
+ const dailyPlan={date:'2026-12-11',timeZone:'UTC',bankId:'bank-a',review:{done:0,available:8,goal:10,remaining:3,due:3,fresh:5},quiz:{done:0,available:0,goal:10,remaining:0,mode:'mixed',meaningWrong:0,blankWrong:0},gaps:{wordsWithoutSenses:0,missingExample:0}};
+ fixture['/api/practice/personal-sense-daily']=dailyPlan;
+ fixture['/api/practice/personal-senses']={due:3,newCount:5,upcoming:0,missingExample:0,nextDueAt:null,items:[]};
+ await page.setViewportSize({width:1440,height:960});
+ await page.goto(base+'/dashboard');
+ const next=page.getByRole('region',{name:'当前推荐任务'});
+ await next.getByRole('heading',{name:'优先复习到期义项'}).waitFor();
+ assert.match(await next.innerText(),/3 个到期义项/);
+ await shot('12-home-review-desktop');
+ await page.setViewportSize({width:390,height:844});
+ await shot('13-home-review-mobile');
+ fixture['/api/practice/personal-sense-daily']={...dailyPlan,review:{...dailyPlan.review,due:0}};
+ await page.getByRole('button',{name:'刷新概览',exact:true}).click();
+ await next.getByRole('heading',{name:'积累下一批新词'}).waitFor();
+ fixture['/api/practice/personal-sense-daily']=dailyPlan;
+ await page.getByRole('button',{name:'刷新概览',exact:true}).click();
+ await next.getByRole('heading',{name:'优先复习到期义项'}).waitFor();
+ await next.getByRole('button',{name:'开始义项复习 →'}).click();
+ await page.waitForURL(url=>url.pathname==='/practice'&&url.searchParams.get('kind')==='review'&&url.searchParams.get('limit')==='3'&&url.searchParams.get('bank')==='bank-a');
+ await page.getByRole('heading',{name:'练习中心',exact:true}).waitFor();
+ assert.deepEqual(errors,[],'No browser errors or unexpected API calls during home dispatch');
  console.log('Progress Chromium acceptance: passed (production bundle with isolated synthetic API fixtures, including snapshot POST).');
 }catch(error){
  await shot('failure').catch(()=>{});
