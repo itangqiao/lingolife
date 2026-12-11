@@ -46,6 +46,21 @@ const visible=computed(()=>{if(databaseView.value)return rows.value;const list=f
 const pageSize=25,pages=computed(()=>databaseView.value?(databaseResult.value?.pages??1):Math.max(1,Math.ceil(visible.value.length/pageSize)));
 const paged=computed(()=>databaseView.value?visible.value:visible.value.slice((page.value-1)*pageSize,page.value*pageSize));
 const databasePending=computed(()=>databaseView.value&&(databaseStale.value||databaseParams()!==appliedQuery.value));
+const selectedKeys=ref<string[]>([]),batchPriority=ref<Priority>('high');
+type BatchPreview={token:string;changed:number;items:{key:string;expectedVersion:number;from:Priority;to:Priority;changed:boolean}[]};
+const batchPreview=ref<BatchPreview|null>(null);
+const selectable=computed(()=>paged.value.flatMap(row=>row.reviewKey?[row.reviewKey]:[]));
+const batchEnabled=computed(()=>completeReviews.value&&!locked.value&&!databasePending.value&&!selectedReview.value&&!detail.value);
+const selectedRows=computed(()=>paged.value.filter(row=>row.reviewKey&&selectedKeys.value.includes(row.reviewKey)));
+function clearSelection(){selectedKeys.value=[];batchPreview.value=null}
+function toggleSelection(key:string){if(!batchEnabled.value||!selectable.value.includes(key))return;batchPreview.value=null;selectedKeys.value=selectedKeys.value.includes(key)?selectedKeys.value.filter(k=>k!==key):[...selectedKeys.value,key]}
+function togglePage(){if(!batchEnabled.value)return;batchPreview.value=null;selectedKeys.value=selectedKeys.value.length===selectable.value.length?[]:[...selectable.value]}
+function batchInput(){return {priority:batchPriority.value,targets:selectedKeys.value.map(key=>({key,expectedVersion:summaries.value[key]?.version??0}))}}
+function previewBatch(){if(!batchEnabled.value||!selectedKeys.value.length)return;const input=batchInput();void run(async()=>{batchPreview.value=await request<BatchPreview>('/content-review/batch/preview',input)})}
+function applyBatch(){const plan=batchPreview.value;if(!batchEnabled.value||!plan?.changed)return;const input=batchInput();void run(async()=>{try{const result=await request<{changed:number;items:Summary[]}>('/content-review/batch/execute',{...input,token:plan.token,confirmed:true});summaries.value={...summaries.value,...Object.fromEntries(result.items.map(x=>[x.targetKey,x]))};clearSelection();notice.value='已批量修改 '+result.changed+' 项优先级';if(databaseView.value){try{await loadDatabase(page.value,appliedQuery.value)}catch{databaseStale.value=true;reviewError.value='批量已保存，目录刷新失败。'}}}catch(e){clearSelection();reviewReady.value=false;reviewError.value='批量修改未确认，请刷新资产后重试。';throw e}})}
+watch([query,kind,state,level,queue,reviewStatus,priority,tag,page,databaseView],clearSelection);
+watch(()=>selectable.value.join('\u001f'),clearSelection);
+watch(batchPriority,()=>{batchPreview.value=null});
 const queueCount=computed(()=>rows.value.filter(r=>r.state==='draft'||r.state==='candidate').length);
 const reviewFilterCount=computed(()=>Number(reviewStatus.value!=='all')+Number(priority.value!=='all')+Number(!!tag.value.trim()));
 function resetFilters(){query.value='';kind.value='all';state.value='all';level.value='';reviewStatus.value='all';priority.value='all';tag.value=''}
@@ -57,7 +72,7 @@ const locked=computed(()=>props.disabled||busy.value||reviewBusy.value);
 function childBusy(value:boolean){reviewBusy.value=value;emit('busy',value)}
 function childDirty(value:boolean){reviewDirty.value=value;emit('dirty',value)}
 function summary(row:CatalogRow){return row.reviewKey?summaries.value[row.reviewKey]:undefined}
-function canEditPriority(row:CatalogRow){return !!row.reviewKey&&completeReviews.value&&!locked.value&&!selectedReview.value&&!detail.value&&!databasePending.value}
+function canEditPriority(row:CatalogRow){return !!row.reviewKey&&completeReviews.value&&!locked.value&&!selectedReview.value&&!detail.value&&!databasePending.value&&!selectedKeys.value.length}
 function editPriority(row:CatalogRow,event:Event){
  const input=event.target as HTMLSelectElement,key=row.reviewKey,prior=summary(row),value=input.value as Priority;
  input.value=prior?.priority??'normal';
@@ -74,7 +89,7 @@ function editPriority(row:CatalogRow,event:Event){
  });
 }
 function closeReview(){if(locked.value||reviewDirty.value&&!window.confirm('放弃尚未保存的审核修改？'))return false;selectedReview.value=null;childDirty(false);return true}
-function showReview(row:CatalogRow){if(!row.reviewKey||locked.value||selectedReview.value?.key===row.reviewKey||!closeReview())return;closeDetail();selectedReview.value={key:row.reviewKey,title:row.title}}
+function showReview(row:CatalogRow){if(!row.reviewKey||locked.value||selectedReview.value?.key===row.reviewKey||!closeReview())return;closeDetail();clearSelection();selectedReview.value={key:row.reviewKey,title:row.title}}
 function receiveReview(value:Summary|null){const key=selectedReview.value?.key;if(!key)return;const next={...summaries.value};if(value)next[key]=value;else delete next[key];summaries.value=next}
 const review=computed(()=>detail.value?reviewStudioCandidate(JSON.stringify(detail.value.candidate),'exercise',detail.value.level):null);
 watch([query,kind,state,level,queue,reviewStatus,priority,tag],()=>{if(!databaseView.value)page.value=1});
@@ -90,7 +105,7 @@ async function request<T>(path:string,body?:unknown):Promise<T>{
  return data as T;
 }
 async function run(fn:()=>Promise<void>){if(locked.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false;emit('busy',false)}}
-async function loadReviews(){reviewReady.value=false;reviewError.value='';try{const keys=[...new Set(rows.value.flatMap(row=>row.reviewKey?[row.reviewKey]:[]))],all:Summary[]=[];for(let i=0;i<keys.length;i+=500)all.push(...await request<Summary[]>('/content-review/lookup',{keys:keys.slice(i,i+500)}));summaries.value=Object.fromEntries(all.map(r=>[r.targetKey,r]));loadedReviewKeys.value=keys;reviewReady.value=true}catch(e){reviewError.value=e instanceof Error?e.message:'审核记录读取失败'}}
+async function loadReviews(){clearSelection();reviewReady.value=false;reviewError.value='';try{const keys=[...new Set(rows.value.flatMap(row=>row.reviewKey?[row.reviewKey]:[]))],all:Summary[]=[];for(let i=0;i<keys.length;i+=500)all.push(...await request<Summary[]>('/content-review/lookup',{keys:keys.slice(i,i+500)}));summaries.value=Object.fromEntries(all.map(r=>[r.targetKey,r]));loadedReviewKeys.value=keys;reviewReady.value=true}catch(e){reviewError.value=e instanceof Error?e.message:'审核记录读取失败'}}
 async function load(){if(databaseView.value){await loadDatabase(page.value,appliedQuery.value||databaseParams());return}remote.value=await request<CatalogRemote>('/content-catalog');await loadReviews()}
 async function refresh(){if(locked.value||!closeReview())return;closeDetail();readDrafts();await run(load);emit('refresh')}
 function open(row:CatalogRow){
@@ -134,18 +149,20 @@ function publish(){
  <p v-if="reviewError" class="error" role="alert">审核元数据：{{reviewError}}</p><p v-else-if="reviewReady&&!completeReviews" class="catalog-warning">资产版本已变化，请刷新资产以重新读取审核状态。</p>
  <div class="catalog-workspace" :class="{'with-detail':selectedReview||detail}">
   <div class="catalog-data">
+   <div v-if="selectedKeys.length" class="catalog-bulk" aria-label="批量操作"><strong>已选 {{selectedKeys.length}} 项</strong><select v-model="batchPriority" aria-label="批量优先级" :disabled="!batchEnabled"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select><button type="button" :disabled="!batchEnabled" @click="previewBatch">预览修改</button><button type="button" class="quiet" :disabled="locked" @click="clearSelection">取消选择</button></div>
+   <section v-if="batchPreview" class="catalog-batch-preview" aria-label="批量修改预览"><strong>{{batchPreview.changed}} 项将修改 · {{batchPreview.items.length-batchPreview.changed}} 项保持原样</strong><ul><li v-for="item in batchPreview.items" :key="item.key">{{selectedRows.find(row=>row.reviewKey===item.key)?.title||item.key}} · {{priorityLabels[item.from]}} → {{priorityLabels[item.to]}}</li></ul><button type="button" :disabled="!batchEnabled||!batchPreview.changed" @click="applyBatch">确认批量修改</button><button type="button" class="quiet" :disabled="locked" @click="batchPreview=null">取消预览</button></section>
    <LoadingSkeleton v-if="busy&&!remote&&!paged.length" layout="list" label="正在读取资产" />
    <div v-else class="catalog-scroll" tabindex="0" role="region" aria-label="资产表格，可横向滚动">
     <table class="catalog-table">
-     <thead><tr><th scope="col">名称</th><th scope="col">类型</th><th scope="col">状态</th><th scope="col">等级</th><th scope="col">审核</th><th scope="col">优先级</th><th scope="col">来源</th><th scope="col">日期</th><th scope="col">操作</th></tr></thead>
+     <thead><tr><th scope="col" class="catalog-select"><input type="checkbox" aria-label="选择本页全部审核对象" :disabled="!batchEnabled||!selectable.length" :checked="selectable.length>0&&selectedKeys.length===selectable.length" :indeterminate="selectedKeys.length>0&&selectedKeys.length<selectable.length" @change="togglePage"></th><th scope="col">名称</th><th scope="col">类型</th><th scope="col">状态</th><th scope="col">等级</th><th scope="col">审核</th><th scope="col">优先级</th><th scope="col">来源</th><th scope="col">日期</th><th scope="col">操作</th></tr></thead>
      <tbody><tr v-for="row in paged" :key="row.key" :class="{'selected':selectedReview?.key===row.reviewKey&&!!row.reviewKey}" >
-      <td><span class="catalog-name" :title="row.title+' · '+row.detail">{{row.title}}</span></td>
+      <td class="catalog-select"><input v-if="row.reviewKey" type="checkbox" :aria-label="'选择：'+row.title" :disabled="!batchEnabled" :checked="selectedKeys.includes(row.reviewKey)" @change="toggleSelection(row.reviewKey)"></td><td><span class="catalog-name" :title="row.title+' · '+row.detail">{{row.title}}</span></td>
       <td>{{kindLabels[row.kind]}}</td><td>{{stateLabels[row.state]}}</td><td>{{row.level||'—'}}</td>
       <td><button v-if="row.reviewKey" type="button" class="quiet catalog-cell-action" :aria-label="'审核记录：'+row.title" :disabled="locked" @click="showReview(row)">{{reviewReady&&loadedReviewKeys.includes(row.reviewKey)?statusLabels[summary(row)?.status??'pending']:'查看'}}</button><span v-else>—</span></td>
       <td><select v-if="row.reviewKey&&reviewReady&&loadedReviewKeys.includes(row.reviewKey)" class="catalog-priority" :aria-label="'优先级：'+row.title" :value="summary(row)?.priority??'normal'" :disabled="!canEditPriority(row)" @change="editPriority(row,$event)"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select><span v-else>—</span></td>
       <td>{{row.source==='local'?'本机':'数据库'}}</td><td :title="row.updatedAt||''">{{formatDate(row.updatedAt)}}</td>
       <td><RouterLink v-if="row.action==='reading'&&!locked" :to="{name:'reading',query:{document:row.id}}">打开阅读</RouterLink><button v-else type="button" class="quiet catalog-cell-action" :disabled="locked||row.action==='reading'||row.action==='bank'&&!banks.some(b=>b.id===row.id)" @click="open(row)">{{actionLabel(row)}}</button></td>
-     </tr><tr v-if="!paged.length"><td colspan="9" class="catalog-empty">{{busy?'正在读取资产…':'当前范围没有匹配记录。'}}</td></tr></tbody>
+     </tr><tr v-if="!paged.length"><td colspan="10" class="catalog-empty">{{busy?'正在读取资产…':'当前范围没有匹配记录。'}}</td></tr></tbody>
     </table>
    </div>
    <div class="catalog-footer"><span v-if="databaseView">数据库匹配 {{databaseResult?.total??'—'}} 项 · 本页 {{paged.length}} 项</span><span v-else>已加载 {{rows.length}} 项 · 匹配 {{visible.length}} 项</span><StudioPagination :page="page" :pages="pages" :total="databaseView?(databaseResult?.total??0):visible.length" :disabled="locked||databasePending" @change="changePage"/></div>
@@ -192,7 +209,8 @@ function publish(){
 .catalog-table{border-collapse:separate;border-spacing:0;width:100%;min-width:900px;table-layout:fixed;text-align:left;font-size:13px}
 .catalog-table th,.catalog-table td{height:36px;box-sizing:border-box;border-bottom:1px solid var(--catalog-border);padding:0 8px;white-space:nowrap;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .catalog-table th{height:32px;background:#f7f8fa;color:var(--catalog-muted);font-weight:500}
-.catalog-table th:nth-child(1){width:26%}.catalog-table th:nth-child(2){width:7%}.catalog-table th:nth-child(3){width:13%}.catalog-table th:nth-child(4){width:6%}.catalog-table th:nth-child(5){width:10%}.catalog-table th:nth-child(6){width:10%}.catalog-table th:nth-child(7){width:8%}.catalog-table th:nth-child(8){width:10%}.catalog-table th:nth-child(9){width:96px}
+.catalog-table th:nth-child(1){width:36px}.catalog-table th:nth-child(2){width:23%}.catalog-table th:nth-child(3){width:7%}.catalog-table th:nth-child(4){width:13%}.catalog-table th:nth-child(5){width:6%}.catalog-table th:nth-child(6){width:10%}.catalog-table th:nth-child(7){width:10%}.catalog-table th:nth-child(8){width:8%}.catalog-table th:nth-child(9){width:10%}.catalog-table th:nth-child(10){width:96px}
+.catalog-select input{width:15px!important;height:15px;margin:0;vertical-align:middle;accent-color:#5369d9}.catalog-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0}.catalog-bulk select{width:auto;min-width:76px}.catalog-batch-preview{border:1px solid var(--catalog-border);padding:12px;margin-bottom:8px;border-radius:5px}.catalog-batch-preview ul{max-height:180px;overflow:auto;margin:8px 0;padding-left:20px}.catalog-batch-preview button{margin-right:8px}
 .catalog-table th:last-child,.catalog-table td:last-child:not([colspan]){position:sticky;right:0;z-index:1;box-shadow:-1px 0 var(--catalog-border);background:#fff}
 .catalog-table th:last-child{background:#f7f8fa;z-index:2}.catalog-table tbody tr:hover td:last-child:not([colspan]),.catalog-table tbody tr.selected td:last-child:not([colspan]){background:#f5f6fc}
 .catalog-priority{width:100%;font-size:13px;min-height:28px;border:1px solid transparent;border-radius:4px;padding:2px 3px;background:transparent;cursor:pointer}
