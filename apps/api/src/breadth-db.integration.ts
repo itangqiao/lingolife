@@ -283,8 +283,10 @@ async function verify(){
   assert.equal(await db.knownVocabularyImport.count(),0,'Breadth verification requires a fresh import history');
   // The production parser accepts a reduced explicit limit for fixture tests.
   const writtenCsv=['lemma,pos,count,per_million,genres_present,n_magazine,n_academic,n_travel,n_government,n_fiction,n_letters',
-    [alpha,'NOUN',20,5,1,20,0,0,0,0,0].join(','),
-    [alpha,'VERB',10,2.5,1,10,0,0,0,0,0].join(','),
+    // Real-source aggregate reproduced with synthetic words: JS sums to 22216.850000000002.
+    [alpha,'NOUN',17,1.29,1,17,0,0,0,0,0].join(','),
+    [alpha,'PREP',10,22214.79,1,10,0,0,0,0,0].join(','),
+    [alpha,'VERB',3,0.77,1,3,0,0,0,0,0].join(','),
     [beta,'NOUN',25,6.25,1,25,0,0,0,0,0].join(','),
     [gamma,'NOUN',10,2.5,1,10,0,0,0,0,0].join(',')
   ].join('\n');
@@ -293,6 +295,13 @@ async function verify(){
   const first=await importOancBanks(db,written),second=await importOancBanks(db,written);
   assert.equal(first.createdWords,3);assert.equal(second.createdWords,0);assert.equal(second.addedLinks,0);
   assert.equal(await db.lexemeFrequency.count({where:{snapshotId:first.snapshotId}}),3);
+  const writtenKey={snapshotId_lexemeKey:{snapshotId:first.snapshotId,lexemeKey:alpha}};
+  const persisted=await db.lexemeFrequency.findUniqueOrThrow({where:writtenKey});
+  assert.equal(parsed.ranked[0].perMillion,22216.850000000002);
+  assert.ok(Math.abs(persisted.perMillion-22216.85)<1e-8);
+  await db.lexemeFrequency.update({where:writtenKey,data:{perMillion:22216.86}});
+  await assert.rejects(()=>importOancBanks(db,written),/Frequency snapshot mismatch/);
+  await db.lexemeFrequency.update({where:writtenKey,data:{perMillion:persisted.perMillion}});
   const spoken=planSpoken(Buffer.from('word,count,per_million\n'+beta+',20,5\n'+alpha+',10,2.5\n'+delta+',5,1.25\n'));
   const spokenResult=await importOancBanks(db,spoken);
   assert.equal(spokenResult.createdWords,1);
