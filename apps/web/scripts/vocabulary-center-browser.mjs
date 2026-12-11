@@ -103,9 +103,14 @@ try{
  await editor.getByLabel('具体释义').fill('');
  await editor.getByLabel('选择自定义词库').selectOption('b');
  await editor.getByRole('button',{name:'加入词库',exact:true}).click();
- const membership=editor.locator('section.panel').filter({has:editor.getByRole('heading',{name:'词库关联'})});
+ // Playwright has locators are relative to the candidate section, not the editor root.
+ const membership=editor.locator('section.panel').filter({has:page.getByRole('heading',{name:'词库关联',exact:true})});
  const b=membership.locator('.row').filter({hasText:'自定义测试词库'}).filter({has:page.getByRole('button',{name:'移出',exact:true})});
- await b.waitFor();accept();await b.getByRole('button',{name:'移出',exact:true}).click();await b.waitFor({state:'detached'});
+ await b.waitFor();assert(members.b.includes('a1'),'Member was actually added');
+ accept();await b.getByRole('button',{name:'移出',exact:true}).click();await b.waitFor({state:'detached'});
+ assert(!members.b.includes('a1'),'Member was actually removed');
+ assert.equal(writes.filter(w=>w.method==='POST'&&w.path==='/api/banks/b/members').length,1);
+ assert.equal(writes.filter(w=>w.method==='DELETE'&&w.path==='/api/banks/b/members/a1').length,1);
  await editor.locator('form').first().getByLabel('释义',{exact:true}).fill('甲（已编辑）');
  await shot('03-unified-editor');
  await editor.locator('form').first().getByRole('button',{name:'保存',exact:true}).click();
