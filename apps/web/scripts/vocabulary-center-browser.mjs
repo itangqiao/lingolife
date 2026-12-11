@@ -94,13 +94,19 @@ try{
  assert.equal(await page.getByLabel('筛选词库来源').inputValue(),'bank:a');
  await noOverflow();await shot('02-filtered-word-list');
  await row('a1').getByRole('button',{name:'编辑',exact:true}).click();
+ await editor.getByRole('button',{name:'个人义项',exact:true}).click();
  await editor.getByRole('heading',{name:'新增义项'}).waitFor();
  await editor.getByLabel('具体释义').fill('尚未保存的义项');
+ await editor.getByRole('button',{name:'基础资料',exact:true}).click();
+ assert.equal(await editor.getByLabel('具体释义').isVisible(),false);
+ await editor.getByRole('button',{name:'个人义项',exact:true}).click();
+ assert.equal(await editor.getByLabel('具体释义').inputValue(),'尚未保存的义项');
  page.once('dialog',dialog=>dialog.dismiss());
  await tab('目标词库').click();
  assert.equal(new URL(page.url()).pathname,'/vocabulary','Draft cancellation must retain route');
  assert.equal(await editor.getByLabel('具体释义').inputValue(),'尚未保存的义项');
  await editor.getByLabel('具体释义').fill('');
+ await editor.getByRole('button',{name:'词库关联',exact:true}).click();
  await editor.getByLabel('选择自定义词库').selectOption('b');
  await editor.getByRole('button',{name:'加入词库',exact:true}).click();
  // Playwright has locators are relative to the candidate section, not the editor root.
@@ -111,7 +117,9 @@ try{
  assert(!members.b.includes('a1'),'Member was actually removed');
  assert.equal(writes.filter(w=>w.method==='POST'&&w.path==='/api/banks/b/members').length,1);
  assert.equal(writes.filter(w=>w.method==='DELETE'&&w.path==='/api/banks/b/members/a1').length,1);
+ await editor.getByRole('button',{name:'基础资料',exact:true}).click();
  await editor.locator('form').first().getByLabel('释义',{exact:true}).fill('甲（已编辑）');
+ const drawerBounds=await editor.boundingBox();assert(drawerBounds&&drawerBounds.width<=620&&drawerBounds.height<=960&&Math.abs(drawerBounds.x+drawerBounds.width-1440)<2,'Desktop editor stays in the right drawer');
  await shot('03-unified-editor');
  await editor.locator('form').first().getByRole('button',{name:'保存',exact:true}).click();
  await editor.waitFor({state:'detached'});
@@ -154,6 +162,9 @@ try{
  await shot('05-sprint-restored');
  await page.setViewportSize({width:390,height:844});
  await tab('词汇总表').click();await row('a1').waitFor();await noOverflow();await shot('06-word-list-mobile');
+ await row('a1').getByRole('button',{name:'编辑',exact:true}).click();
+ const mobileDrawer=await editor.boundingBox();assert(mobileDrawer&&mobileDrawer.width<=390&&mobileDrawer.height<=844,'Mobile drawer fits viewport');
+ await shot('08-editor-mobile');accept();await editor.getByRole('button',{name:'关闭',exact:true}).click();await editor.waitFor({state:'detached'});
  await tab('目标词库').click();await page.locator('.bank-row').first().waitFor();await noOverflow();await shot('07-target-banks-mobile');
  assert.deepEqual(errors,[],'No uncaught browser errors or unexpected requests');
  console.log('Vocabulary center Chromium acceptance passed (built app, isolated API fixtures, synthetic data only).');
