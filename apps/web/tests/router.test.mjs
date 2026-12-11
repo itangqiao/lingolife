@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, pageMetadata, navigationGroups, vocabularyTabs, readVocabularyBankSource, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
+import { pagePaths, pageFromName, pageMetadata, navigationGroups, vocabularyTabs, readingTabs, legacyReadingTrainingLocation, readVocabularyBankSource, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};
@@ -141,7 +141,7 @@ test('navigation metadata covers all routes and displays each visible page once'
  assert.deepEqual(Object.keys(pageMetadata).sort(),pages.sort());
  const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
  assert.equal(new Set(visible).size,visible.length);
- assert.deepEqual([...visible,'mission','growth','sprint','banks'].sort(),pages);
+ assert.deepEqual([...visible,'mission','growth','sprint','banks','reading-lab'].sort(),pages);
  assert.equal(visible.includes('growth'),false);
  assert.equal(visible.filter(page=>page==='progress').length,1);
  assert.equal(activeNavPage('mission'),'home');
@@ -200,4 +200,22 @@ test('vocabulary tabs share a navigation parent while keeping direct routes and 
  assert.equal(readVocabularyBankSource('bank:missing',[{id:'a'}]),null);
  assert.equal(readVocabularyBankSource(['bank:a'],[{id:'a'}]),null);
  assert.equal(shouldCheckLeave({name:'sprint',path:'/vocabulary/sprint',query:{}},{name:'banks',path:'/wordbooks',query:{}}),true);
+});
+
+test('reading center shares one sidebar entry and preserves canonical training links',async()=>{
+ const components=Object.fromEntries([...Object.keys(pagePaths),'not-found'].map(name=>[name,{render:()=>null}]));
+ const router=createRouter({history:createMemoryHistory(),routes:buildRouteRecords(components)});
+ router.beforeEach(to=>legacyReadingTrainingLocation(to)??undefined);
+ assert.equal(activeNavPage('reading-lab'),'reading');
+ assert.deepEqual(readingTabs.map(item=>item.page),['reading','reading-lab']);
+ const visible=navigationGroups.flatMap(group=>group.items.map(item=>item.page));
+ assert.equal(visible.filter(page=>page==='reading').length,1);
+ assert.equal(visible.includes('reading-lab'),false);
+ await router.push('/stories?targets=alpha&level=A2&unopened=1#reading-lab');
+ assert.equal(router.currentRoute.value.fullPath,'/stories/lab?targets=alpha&level=A2&unopened=1#reading-lab');
+ await router.push('/stories?document=doc-a#reading-preview');
+ assert.equal(router.currentRoute.value.fullPath,'/stories?document=doc-a#reading-preview');
+ await router.push('/stories/lab?targets=beta');
+ assert.equal(router.currentRoute.value.fullPath,'/stories/lab?targets=beta');
+ assert.equal(shouldCheckLeave({name:'reading',path:'/stories',query:{}},{name:'reading-lab',path:'/stories/lab',query:{}}),true);
 });

@@ -10,7 +10,8 @@ import type {CreationLevel} from './studio-library';
 import ReadingSentenceCapture from './ReadingSentenceCapture.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue';
 import VocabularyTags from './VocabularyTags.vue';
-import ReadingLab from './ReadingLab.vue';
+import LearningCenterTabs from './LearningCenterTabs.vue';
+import {readingTabs} from './route-state';
 import GradedReaderGenerator from './GradedReaderGenerator.vue';
 import ReaderLoadReport from './ReaderLoadReport.vue';
 import { buildReadingShelves } from './reading-shelves';
@@ -48,7 +49,7 @@ function guardUnload(e:BeforeUnloadEvent){if(practice.value?.hasUnsaved()||timer
 let timerInterval:ReturnType<typeof setInterval>|undefined;
 onMounted(()=>{timerInterval=setInterval(()=>{if(!running.value)return;timerNow.value=performance.now();if(elapsed.value>=maxReadingSeconds)pauseTimer()},500);document.addEventListener('visibilitychange',pauseHidden);window.addEventListener('beforeunload',guardUnload)});
 onUnmounted(()=>{if(timerInterval)clearInterval(timerInterval);document.removeEventListener('visibilitychange',pauseHidden);window.removeEventListener('beforeunload',guardUnload)});
-const tab=ref<'library'|'reader'|'training'>(route.hash==='#reading-lab'?'training':'library'),levelFilter=ref('all'),query=ref('');
+const tab=ref<'library'|'reader'>('library'),levelFilter=ref('all'),query=ref('');
 const libraryView=ref<'books'|'generate'|'analysis'|'import'>(route.hash==='#reading-preview'?'analysis':'books');
 const generatorStatus=ref<{busy:boolean;error:string}>({busy:false,error:''});
 function returnToBooks(){libraryView.value='books';switchTab('library')}
@@ -75,13 +76,12 @@ async function nextChapter(){
  finally{continuing.value=false}
 }
 function switchTab(value:typeof tab.value){if(tab.value==='reader'&&value!=='reader'&&running.value)pauseTimer();closeCard();tab.value=value}
-watch(()=>route.hash,hash=>{if(hash==='#reading-lab')switchTab('training');else if(hash==='#reading-preview'){libraryView.value='analysis';switchTab('library')}});
+watch(()=>route.hash,hash=>{if(hash==='#reading-preview'){libraryView.value='analysis';switchTab('library')}});
 async function generated(id:string){await open(id);await reload().catch(e=>error.value=(e as Error).message)}
 
 const radar=ref<InstanceType<typeof ReadingCoverage>|null>(null);
 const sentenceCapture=ref<InstanceType<typeof ReadingSentenceCapture>|null>(null);
 const previewPanel=ref<InstanceType<typeof ReadingPreview>|null>(null);
-const training=ref<InstanceType<typeof ReadingLab>|null>(null);
 const previewReady=ref(false),previewSaving=ref(false),previewVersion=ref(0),autoRadarId=ref(''),previewError=ref('');
 async function reloadPreviewWords(){previewReady.value=false;previewError.value='';try{allWords.value=await request<Word[]>('/words');previewReady.value=true}catch(e){previewError.value=e instanceof Error?e.message:'个人词库读取失败'}}
 async function savePreview(title:string,text:string){
@@ -168,13 +168,13 @@ async function importFile(event:Event){const input=event.target as HTMLInputElem
 onMounted(()=>{void loadTargets();window.addEventListener('keydown',onKey);window.addEventListener('resize',reposition);window.addEventListener('scroll',reposition,true);return Promise.all([reload(),request<{id:string;importedAt:string}[]>('/legacy/backups').then(items=>backups.value=items),reloadPreviewWords()]).then(()=>{if(typeof route.query.document==='string')return open(route.query.document)}).catch(e=>error.value='无法读取材料：'+e.message)});
 function openLinkedDocument(id:string){if(!id)return;if(doc.value?.id===id){switchTab('reader');return}void open(id)}
 watch(()=>route.query.document,(id,previous)=>{if(route.name==='reading'&&typeof id==='string'&&id!==previous)openLinkedDocument(id)});
-function hasUnsavedWork(){return materialLocked.value||savingEncounter.value||capturing.value||!!practice.value?.hasUnsaved()||timer.value.used&&!practice.value?.hasResult()||!!radar.value?.hasUnsavedWork()||!!sentenceCapture.value?.hasUnsavedWork()||!!previewPanel.value?.hasUnsavedWork()||!!training.value?.hasUnsavedWork()}
-function allowLeave(){return allowMaterialChange()&&!savingEncounter.value&&!capturing.value&&(radar.value?.allowLeave()??true)&&(sentenceCapture.value?.allowLeave()??true)&&(previewPanel.value?.allowLeave()??true)&&(training.value?.allowLeave()??true)}
+function hasUnsavedWork(){return generatorStatus.value.busy||materialLocked.value||savingEncounter.value||capturing.value||!!practice.value?.hasUnsaved()||timer.value.used&&!practice.value?.hasResult()||!!radar.value?.hasUnsavedWork()||!!sentenceCapture.value?.hasUnsavedWork()||!!previewPanel.value?.hasUnsavedWork()}
+function allowLeave(){return !generatorStatus.value.busy&&allowMaterialChange()&&!savingEncounter.value&&!capturing.value&&(radar.value?.allowLeave()??true)&&(sentenceCapture.value?.allowLeave()??true)&&(previewPanel.value?.allowLeave()??true)}
 defineExpose({allowLeave,hasUnsavedWork});
 </script>
-<template><main class="reading-page"><header><div><h1>故事阅读</h1><p>从目标词库生成完整分级故事，在阅读中积累词汇。</p></div></header>
-<nav class="reading-tabs" aria-label="阅读中心"><button class="quiet" :class="{active:tab==='library'}" @click="switchTab('library')">我的书架</button><button class="quiet" :class="{active:tab==='reader'}" @click="switchTab('reader')">阅读器</button><button class="quiet" :class="{active:tab==='training'}" @click="switchTab('training')">信息获取训练</button></nav>
-<div v-show="tab==='training'"><ReadingLab ref="training" :active="tab==='training'" @refresh="refreshRadarWords" @reopen-document="openLinkedDocument"/></div>
+<template><main class="reading-page"><header><h1>阅读中心</h1></header>
+<LearningCenterTabs :items="readingTabs" aria-label="阅读中心视图"/>
+<nav class="reading-tabs" aria-label="读物视图"><button class="quiet" :class="{active:tab==='library'}" :aria-pressed="tab==='library'" @click="switchTab('library')">我的书架</button><button class="quiet" :class="{active:tab==='reader'}" :aria-pressed="tab==='reader'" @click="switchTab('reader')">阅读器</button></nav>
 <section v-show="tab==='library'" class="library-area">
  <div class="library-switch" role="group" aria-label="书架视图"><button v-for="item in ([{id:'books',label:'我的读物'},{id:'generate',label:'生成故事'},{id:'analysis',label:'词汇分析'},{id:'import',label:'导入材料'}] as const)" :key="item.id" type="button" :aria-pressed="libraryView===item.id" @click="libraryView=item.id">{{item.label}}</button></div>
  <div v-show="libraryView==='generate'"><GradedReaderGenerator :banks="banks" :current="current" @created="generated" @status="generatorStatus=$event"/></div>

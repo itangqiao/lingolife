@@ -36,8 +36,8 @@ export const pageMetadata:Record<Page,PageMetadata>={
   sprint:{title:'万词速览',navParent:'words',breadcrumbParent:'words',guard:true,shared:true},
   banks:{title:'目标词库',navParent:'words',breadcrumbParent:'words',guard:true,shared:true},
   practice:{title:'练习中心',group:'词汇与训练',icon:'practice',guard:true,shared:true},
-  reading:{title:'故事阅读',group:'沉浸学习',icon:'book',guard:true,shared:true},
-  'reading-lab':{title:'信息获取训练',group:'沉浸学习',icon:'practice',breadcrumbParent:'reading',guard:true},
+  reading:{title:'阅读中心',group:'沉浸学习',icon:'book',guard:true,shared:true},
+  'reading-lab':{title:'信息获取训练',navParent:'reading',breadcrumbParent:'reading',guard:true},
   chat:{title:'英语对话',group:'沉浸学习',icon:'chat',guard:true},
   spatial:{title:'闯关挑战',group:'沉浸学习',icon:'compass'},
   life:{title:'人生模拟',group:'沉浸学习',icon:'life'},
@@ -51,6 +51,15 @@ export const vocabularyTabs = [
   {page:'sprint',label:'万词速览'},
   {page:'banks',label:'目标词库'},
 ] as const;
+export const readingTabs = [
+  {page:'reading',label:'分级阅读'},
+  {page:'reading-lab',label:'信息获取训练'},
+] as const;
+// Old in-page training links converge on the standalone training route.
+// Keep query (including assessment/target filters) and anchor intact.
+export function legacyReadingTrainingLocation(to:{name?:unknown;query:LocationQuery;hash:string}):RouteLocationRaw|null{
+  return to.name==='reading'&&to.hash==='#reading-lab'?{name:'reading-lab',query:to.query,hash:to.hash}:null;
+}
 export function readVocabularyBankSource(source:unknown,banks:readonly {id:string}[]){
   return typeof source==='string'&&banks.some(bank=>'bank:'+bank.id===source)?source:null;
 }

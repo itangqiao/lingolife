@@ -1,7 +1,7 @@
 import { shallowRef } from 'vue';
 import { createRouter, createWebHistory, isNavigationFailure, NavigationFailureType, type RouteLocationNormalized, type RouteRecordRaw, type Router } from 'vue-router';
 import { createDelayedPending } from './route-loading';
-import { buildRouteRecords, routeViewKey, routeDocumentTitle, type Page } from './route-state';
+import { buildRouteRecords, routeViewKey, routeDocumentTitle, legacyReadingTrainingLocation, type Page } from './route-state';
 import { navigationError, reportNavigationError } from './navigation-error';
 import { resolveScroll, scrollIntent, setExplicitScroll, navigationScrollRequest } from './router-scroll';
 
@@ -73,6 +73,8 @@ export const router:Router=createRouter({
 
 router.beforeEach((to,from)=>{
   cancelPendingScroll?.();
+  const legacyTraining=legacyReadingTrainingLocation(to);
+  if(legacyTraining)return legacyTraining;
   if(to.name!==from.name||!from.matched.length)routeLoading.start(to);
   else routeLoading.clear();
 });
