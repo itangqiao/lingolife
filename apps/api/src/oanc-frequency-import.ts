@@ -64,7 +64,15 @@ export async function importOancBanks(db:PrismaClient,plan:FrequencyPlan){
   if(source.sourceSha256!==plan.snapshot.sourceSha256||source.methodVersion!==plan.snapshot.methodVersion||source.sourceRows!==plan.snapshot.sourceRows)throw Error('Snapshot metadata conflict');
   for(let i=0;i<plan.ranked.length;i+=500)await tx.lexemeFrequency.createMany({data:plan.ranked.slice(i,i+500).map(r=>({...r,snapshotId:source.id})),skipDuplicates:true});
   const saved=await tx.lexemeFrequency.findMany({where:{snapshotId:source.id},orderBy:{rank:'asc'}});
-  if(saved.length!==plan.ranked.length||saved.some((r,i)=>r.lexemeKey!==plan.ranked[i].lexemeKey||r.rank!==plan.ranked[i].rank||r.count!==plan.ranked[i].count||r.perMillion!==plan.ranked[i].perMillion))throw Error('Frequency snapshot mismatch');
+  // Decimal values summed in JavaScript can round by a few IEEE-754 bits
+  // when Prisma/PostgreSQL serializes them. Do not relax identity, rank or count.
+  if(saved.length!==plan.ranked.length||saved.some((r,i)=>{
+   const expected=plan.ranked[i];
+   const tolerance=4*Number.EPSILON*Math.max(Math.abs(r.perMillion),Math.abs(expected.perMillion));
+   return r.lexemeKey!==expected.lexemeKey||r.rank!==expected.rank||r.count!==expected.count
+    ||!Number.isFinite(r.perMillion)||!Number.isFinite(expected.perMillion)
+    ||Math.abs(r.perMillion-expected.perMillion)>tolerance;
+  }))throw Error('Frequency snapshot mismatch');
   return {...bankResult,snapshotId:source.id,ranked:saved.length};
  },{timeout:120000,isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
 }
