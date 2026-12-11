@@ -26,3 +26,12 @@ test('growth and reading retries are independently guarded in the dashboard',()=
  assert.match(source,/if\(busy\.value\|\|disposed\)return/);
  assert.match(source,/if\(readingBusy\.value\|\|disposed\)return/);
 });
+
+import {progressTabs,progressTabFor,growthSectionFor,embeddedGrowthView,legacyGrowthLocation} from '../src/progress-view.ts';
+test('unified primary navigation and old growth anchors preserve destination',()=>{
+ assert.equal(progressTabs.length,6);
+ for(const v of growthViews){const query=legacyGrowthLocation({},v.hash);assert.equal(embeddedGrowthView(progressTabFor(query,v.hash),growthSectionFor(query,v.hash)),v.id)}
+ assert.equal(progressTabFor({},'#vocabulary-transfer'),'growth');assert.equal(growthSectionFor({},'#vocabulary-transfer'),'recurrence');
+ assert.equal(progressTabFor({tab:'activity'},''),'review');assert.equal(growthSectionFor({tab:'recurrence'},''),'recurrence');assert.equal(progressTabFor({tab:'backup'},''),'backup');
+ assert.equal(embeddedGrowthView('overview','overview'),null);assert.equal(embeddedGrowthView('growth','recurrence'),null);
+});

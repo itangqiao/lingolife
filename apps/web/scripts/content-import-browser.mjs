@@ -55,7 +55,8 @@ try{
  conflict=false;
  page.once('dialog',async dialog=>{assert.match(dialog.message(),/确认导入为草稿/);await dialog.dismiss()});
  await main.getByRole('button',{name:'保存为草稿'}).click();
- await page.waitForFunction(()=>!document.querySelector('main.cms button:disabled'));
+ // Only the import action must become enabled after cancellation; hidden panels may retain disabled controls.
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('main.cms button')).some(b=>b.textContent?.trim()==='保存为草稿'&&!b.disabled));
  assert.equal(saves,0);
  page.once('dialog',async dialog=>{assert.match(dialog.message(),/确认导入为草稿/);await dialog.accept()});
  await main.getByRole('button',{name:'保存为草稿'}).click();

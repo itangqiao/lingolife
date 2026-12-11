@@ -42,19 +42,19 @@ onMounted(locate);watch(()=>route.hash,locate);onBeforeUnmount(()=>{epoch++});
   <template v-if="report">
    <div class="transfer-metrics"><button type="button" class="quiet" @click="choose('all')">已观测 <b>{{report.summary.observed}}</b></button><button type="button" class="quiet" @click="choose('multiScene')">多场景互动 <b>{{report.summary.multiScene}}</b></button><button type="button" class="quiet" @click="choose('needsContext')">待补理解/回忆 <b>{{report.summary.needsContext}}</b></button><button type="button" class="quiet" @click="choose('needsOutput')">待补后续表达 <b>{{report.summary.needsOutput}}</b></button><button type="button" class="quiet" @click="choose('ordered')">有顺序线索 <b>{{report.summary.ordered}}</b></button><button type="button" class="quiet" @click="choose('recallRisk')">回忆失败线索 <b>{{report.summary.recallRisk}}</b></button></div>
    <div class="transfer-heading"><span>观测范围</span><ProgressInfoHint label="观测范围" :text="'升星记录 '+report.summary.promoted+' 词；其他来源 '+report.summary.noPromotion+' 词。观测区间 '+new Date(report.from).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})+' 至 '+new Date(report.asOf).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})+'（滚动90×24小时）。'" /></div>
-   <p v-if="!report.total" class="sub">此筛选暂无符合条件的词条。可在万词速览、阅读、故事、对话及复习中自然积累记录。</p>
+   <p v-if="!report.total" class="sub">暂无符合条件的词条</p>
    <article v-for="row in report.items" :key="row.id" class="transfer-row">
     <div class="transfer-heading"><div><strong lang="en">{{row.text}}</strong><span class="sub"> · {{masteryLabels[row.mastery]||row.mastery}}</span></div><span class="sub">{{stageLabels[row.stage]}}<template v-if="row.recallRisk"> · 近期回忆失败线索</template></span></div>
     <p>{{row.meaning||'待补释义'}}</p>
     <div class="transfer-scenes"><span v-for="s in row.scenes" :key="s">{{sceneLabels[s]||s}}</span><span v-if="!row.scenes.length" class="sub">暂无用户场景互动记录</span></div>
-    <div class="transfer-grid">
+    <details class="transfer-counts"><summary>场景统计</summary><div class="transfer-grid">
      <div><span>速览升星</span><b>{{row.counts.promotion}}</b></div>
      <div><span>阅读 / 故事自评理解</span><b>{{row.counts.reading_understood}} / {{row.counts.story_understood}}</b></div>
      <div><span>阅读 / 故事查词</span><b>{{row.counts.reading_lookup}} / {{row.counts.story_lookup}}</b></div>
      <div><span>单词复习成功 / 失败</span><b>{{row.counts.recall_success}} / {{row.counts.recall_miss}}</b></div>
      <div><span>故事回忆成功 / 遗漏</span><b>{{row.counts.story_recall_known}} / {{row.counts.story_recall_missed}}</b></div>
      <div><span>对话 / 故事 / 人生表达含词</span><b>{{row.counts.chat_used}} / {{row.counts.story_used}} / {{row.counts.life_used}}</b></div>
-    </div>
+    </div></details>
     
     <details><summary>证据时间顺序（北京时间）</summary><p>最近升星 {{format(row.promotionAt)}} · 最近理解或回忆成功 {{format(row.understoodAt)}} · 最近用户表达含词 {{format(row.outputAt)}}。</p><p>模型回复含词 {{row.counts.chat_seen}} 次 · 最近记录 {{format(row.lastAt)}}</p></details>
     <div class="transfer-actions"><RouterLink :to="{name:'words',query:{q:row.text,profile:row.id}}">查看知识档案 →</RouterLink><RouterLink v-if="row.meaning.trim()" :to="{name:'practice',query:{word:row.id}}">定向回忆 →</RouterLink><RouterLink v-if="row.stage==='needsContext'" :to="{name:'reading'}">阅读训练 →</RouterLink><RouterLink v-if="row.stage==='needsOutput'" :to="{name:'chat'}">对话表达 →</RouterLink></div>
@@ -67,4 +67,4 @@ onMounted(locate);watch(()=>route.hash,locate);onBeforeUnmount(()=>{epoch++});
 </template>
 <style scoped>
 .transfer-evidence{display:grid;gap:10px;margin:14px 0;scroll-margin:16px;padding:12px;border:1px solid #8884;border-radius:8px;min-width:0}.transfer-heading,.transfer-controls,.transfer-scenes,.transfer-actions{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}.transfer-evidence h3,.transfer-evidence p{margin:0}.transfer-metrics,.transfer-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.transfer-metrics button{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:12px;text-align:left}.transfer-row{display:grid;gap:7px;padding:10px 0;border-top:1px solid #8884;overflow-wrap:anywhere}.transfer-grid>div{display:grid;gap:3px;background:#8881;border-radius:5px;padding:6px;min-width:0;font-size:12px}.transfer-grid b{font-variant-numeric:tabular-nums}.transfer-scenes,.transfer-actions{justify-content:flex-start;font-size:12px}.transfer-scenes span{padding:3px 6px;border:1px solid #8884;border-radius:4px}.transfer-evidence details{font-size:12px}.transfer-actions a{color:inherit}@media(max-width:560px){.transfer-metrics,.transfer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>
+.transfer-counts summary{cursor:pointer;font-weight:600;font-size:14px}.transfer-counts .transfer-grid{margin-top:8px}</style>
