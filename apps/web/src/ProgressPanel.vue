@@ -6,16 +6,16 @@ import { useRoute, useRouter } from 'vue-router';
 import PersonalSenseDiagnostics from './PersonalSenseDiagnostics.vue';
 import VocabularyTransferPanel from './VocabularyTransferPanel.vue';
 import { getRecurrence, encounterLabels, type RecurrenceSummary } from './recurrence';
-const tabs=[{id:'overview',label:'概览'},{id:'activity',label:'学习记录'},{id:'diagnostics',label:'学习诊断'},{id:'backup',label:'数据备份'}] as const;
+const tabs=[{id:'overview',label:'概览'},{id:'activity',label:'学习记录'},{id:'recurrence',label:'词汇复现'},{id:'diagnostics',label:'学习诊断'},{id:'memory',label:'记忆复习'},{id:'backup',label:'数据备份'}] as const;
 type ProgressTab=typeof tabs[number]['id'];
 const route=useRoute(),router=useRouter();
 const activeTab=computed<ProgressTab>(()=>{
- if(route.hash==='#vocabulary-transfer')return 'activity';
+ if(route.hash==='#vocabulary-transfer')return 'recurrence';
  const requested=route.query.tab;
  return tabs.find(tab=>tab.id===requested)?.id??'overview';
 });
 const diagnosticsVisited=ref(false);
-watch(activeTab,tab=>{if(tab==='diagnostics')diagnosticsVisited.value=true},{immediate:true});
+watch(activeTab,tab=>{if(tab==='diagnostics'||tab==='memory')diagnosticsVisited.value=true},{immediate:true});
 function selectTab(tab:ProgressTab){
  if(tab===activeTab.value)return;
  void router.replace({name:'progress',query:{...route.query,tab:tab==='overview'?undefined:tab},hash:''}).catch(()=>{});
@@ -59,7 +59,7 @@ onMounted(refresh);
 </script>
 <template>
 <main class="progress-page">
-<header><div><h1>学习进度</h1></div><div class="progress-actions"><RouterLink :to="{name:'growth'}">万词成长 →</RouterLink><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></div></header>
+<header><div><h1>学习进度</h1></div><div class="progress-actions"><RouterLink :to="{name:'growth'}">万词成长 →</RouterLink><button class="quiet" :disabled="busy" @click="refresh">刷新</button></div></header>
 <nav class="progress-tabs" aria-label="学习进度分类">
  <button v-for="tab in tabs" :key="tab.id" type="button" :class="{selected:activeTab===tab.id}" :aria-pressed="activeTab===tab.id" @click="selectTab(tab.id)">{{tab.label}}</button>
 </nav>
@@ -72,7 +72,7 @@ onMounted(refresh);
 <template v-else-if="words.length"><div class="mastery-summary"><strong>{{knownPercent}}<small>%</small></strong><span>已认识<br><b>{{known}} / {{words.length}} 词</b></span></div>
 <div class="mastery-track" role="img" :aria-label="groups.map(g=>g.label+' '+g.count+' 词').join('，')"><div v-for="g in groups.filter(g=>g.count>0)" :key="g.key" :style="{flex:g.count,background:g.color}" :title="g.label+' · '+g.count+' 词'"></div></div>
 <div class="mastery-grid"><div v-for="g in groups" :key="g.key" class="mastery-stat"><div class="mastery-label"><i :style="{background:g.color}"></i>{{g.label}}</div><strong>{{g.count}}<small> 词</small></strong></div></div></template>
-<div v-else class="mastery-empty"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11c-5-4-10-5-15-3v22c5-2 10-1 15 3 5-4 10-5 15-3V8c-5-2-10-1-15 3ZM20 11v22M10 15l5 2M10 21l5 2M25 17l5-2M25 23l5-2"/></svg></div><div><strong>从第一个单词开始</strong><p class="sub">导入词库，开始记录你的掌握进度。</p></div><button class="quiet" @click="emit('go','banks')">导入词汇</button></div>
+<div v-else class="mastery-empty"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11c-5-4-10-5-15-3v22c5-2 10-1 15 3 5-4 10-5 15-3V8c-5-2-10-1-15 3ZM20 11v22M10 15l5 2M10 21l5 2M25 17l5-2M25 23l5-2"/></svg></div><div><strong>从第一个单词开始</strong></div><button class="quiet" @click="emit('go','banks')">导入词汇</button></div>
 </section>
 <section class="panel"><div class="section-title"><div class="progress-title-hint"><h2>近七天学习活动</h2><ProgressInfoHint label="统计说明" :text="'按浏览器本地日期统计实际提交记录；每道题只计一次。'+(activity?.historyRestored?'已包含原型备份的历史每日汇总（沿用原记录日期）。':'')" /></div><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
 <LoadingSkeleton v-if="busy&&!activity" layout="chart" label="正在读取学习记录" />
@@ -88,15 +88,17 @@ onMounted(refresh);
 </section>
 </div>
 <div v-show="activeTab==='activity'" class="progress-content" aria-label="学习记录">
-<section class="panel"><h2>累计学习记录</h2><LoadingSkeleton v-if="busy&&!activity" layout="dashboard" label="正在读取学习记录" /><p v-else-if="!activity" class="sub">学习记录暂不可用，请刷新重试。</p><template v-else><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></template></section>
-<section class="panel"><div class="section-title"><div class="progress-title-hint"><h2>词汇跨场景复现</h2><ProgressInfoHint label="统计说明" text="阅读、故事理解及合书回忆为自评。回忆按章节、词条、日期保留最后一次结果。模型回复含词仅表示文本出现；学习者表达含词表示尝试使用。记录不改变星级及复习计划。" /></div><span v-if="recurrence" class="sub">{{recurrence.distinctWords}} 个词</span></div><p v-if="recurrenceError" class="notice error" role="alert">{{recurrenceError}}</p><template v-if="recurrence"><div class="recurrence-metrics"><div v-for="kind in (['reading_lookup','reading_understood','chat_seen','chat_used','life_used','story_used','story_lookup','story_understood','story_recall_known','story_recall_missed'] as const)" :key="kind"><span class="sub">{{encounterLabels[kind]}}</span><strong>{{recurrence.counts[kind]||0}}</strong></div></div><details class="progress-details"><summary>最近的复现记录（{{recurrence.recent.length}}）</summary><p v-if="!recurrence.recent.length" class="sub">点击阅读中的词卡，或使用对话目标词后开始积累。</p><div v-for="event in recurrence.recent" :key="event.id" class="recurrence-event"><strong>{{event.word.text}}</strong><span>{{encounterLabels[event.kind]}}</span><time class="sub">{{new Date(event.createdAt).toLocaleString('zh-CN')}}</time></div></details></template></section>
+<section class="panel"><h2>累计学习记录</h2><LoadingSkeleton v-if="busy&&!activity" layout="dashboard" label="正在读取学习记录" /><p v-else-if="!activity" class="sub">学习记录暂不可用，请刷新重试。</p><template v-else><div class="activity-grid"><div><span>词汇</span><strong>{{wordsReady?words.length:'—'}}</strong></div><div><span>练习</span><strong>{{stats.completed}}</strong></div><div><span>正确率 <ProgressInfoHint label="作答详情" :text="'答对 '+stats.correct+' / '+stats.completed+' 次'" /></span><strong>{{stats.completed?Math.round(stats.correct/stats.completed*100)+'%':'—'}}</strong></div><div><span>复习</span><strong>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</strong></div><div><span>真实对话</span><strong>{{activity.chats}}</strong></div><div><span>剧情选择</span><strong>{{choices}}</strong></div><div v-if="lifeStats"><span>人生事件</span><strong>{{lifeStats.completed}}</strong></div><div v-if="activity.legacyChats"><span>旧版模拟对话</span><strong>{{activity.legacyChats}}</strong></div></div></template></section>
+</div>
+<div v-show="activeTab==='recurrence'" class="progress-content" aria-label="词汇复现">
+<section class="panel"><div class="section-title"><div class="progress-title-hint"><h2>词汇跨场景复现</h2><ProgressInfoHint label="统计说明" text="阅读、故事理解及合书回忆为自评。回忆按章节、词条、日期保留最后一次结果。模型回复含词仅表示文本出现；学习者表达含词表示尝试使用。记录不改变星级及复习计划。" /></div><span v-if="recurrence" class="sub">{{recurrence.distinctWords}} 个词</span></div><p v-if="recurrenceError" class="notice error" role="alert">{{recurrenceError}}</p><template v-if="recurrence"><div class="recurrence-metrics"><div v-for="kind in (['reading_lookup','reading_understood','chat_seen','chat_used','life_used','story_used','story_lookup','story_understood','story_recall_known','story_recall_missed'] as const)" :key="kind"><span class="sub">{{encounterLabels[kind]}}</span><strong>{{recurrence.counts[kind]||0}}</strong></div></div><details class="progress-details"><summary>最近的复现记录（{{recurrence.recent.length}}）</summary><p v-if="!recurrence.recent.length" class="sub">暂无记录</p><div v-for="event in recurrence.recent" :key="event.id" class="recurrence-event"><strong>{{event.word.text}}</strong><span>{{encounterLabels[event.kind]}}</span><time class="sub">{{new Date(event.createdAt).toLocaleString('zh-CN')}}</time></div></details></template></section>
 <VocabularyTransferPanel/>
 </div>
-<div v-if="diagnosticsVisited" v-show="activeTab==='diagnostics'" class="progress-content progress-diagnostics" aria-label="学习诊断">
-<PersonalSenseDiagnostics :banks="props.banks" :current="props.current" @go="emit('go',$event)" @task="emit('task',$event)" @story="emit('story',$event)"/>
+<div v-if="diagnosticsVisited" v-show="activeTab==='diagnostics'||activeTab==='memory'" class="progress-content progress-diagnostics" :aria-label="activeTab==='memory'?'记忆复习':'学习诊断'">
+<PersonalSenseDiagnostics :view="activeTab==='memory'?'memory':'diagnostics'" :banks="props.banks" :current="props.current" @go="emit('go',$event)" @task="emit('task',$event)" @story="emit('story',$event)"/>
 </div>
 <div v-show="activeTab==='backup'" class="progress-content" aria-label="数据备份">
-<section class="panel"><div class="section-title"><h2>数据备份</h2><a class="prototype-link" href="/api/backup/export" download>导出数据库 JSON</a></div><p>文件包含个人学习内容，请妥善保管。恢复功能尚未实现，请同时保留 PostgreSQL 备份。<ProgressInfoHint label="备份范围" text="JSON 完整快照包括词库、阅读材料、练习记录、复习计划、剧情、个人造句、对话历史、词汇复现、章节存档、人生事件记录和原始备份。" /></p><a class="sub" href="/prototype/lingolife_demo.html">查看旧版原型 ↗</a></section>
+<section class="panel"><div class="section-title"><h2>数据备份</h2><a class="prototype-link" href="/api/backup/export" download>导出数据库 JSON</a></div><p>含个人学习数据，请妥善保管。<ProgressInfoHint label="备份范围与恢复说明" text="JSON 完整快照包括词库、阅读材料、练习记录、复习计划、剧情、个人造句、对话历史、词汇复现、章节存档、人生事件记录和原始备份。恢复功能尚未实现，请同时保留 PostgreSQL 备份。" /></p><p>恢复尚未开放，请保留 PostgreSQL 备份。</p><a class="sub" href="/prototype/lingolife_demo.html">查看旧版原型 ↗</a></section>
 </div>
 </main>
 </template>
@@ -154,4 +156,16 @@ onMounted(refresh);
 @media(max-width:460px){.progress-tabs{gap:2px}.progress-tabs button{font-size:14px;padding:8px 10px}.progress-page :deep(.panel),.progress-page :deep(.transfer-evidence){padding:16px}.progress-page :deep(.sense-grid),.recurrence-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.progress-actions{gap:10px}.mastery-summary>strong{font-size:38px}}
 
 .progress-title-hint{display:flex;align-items:center;gap:4px}.mastery-label{font-size:15px}.progress-overview .mastery-grid{row-gap:12px}.progress-page :deep(.diagnostic-heading){display:flex;align-items:center;gap:4px;flex-wrap:wrap}.progress-page :deep(.diagnostic-heading h3){margin:0}.progress-page :deep(.diagnostic-heading){margin:24px 0 12px}.progress-page :deep(.diagnostic-row-info){display:flex;align-items:center;gap:8px;flex-wrap:wrap}.progress-page :deep(.diagnostic-queue){margin-top:20px;border-top:1px solid #e3e7ee;padding-top:16px}.progress-page :deep(.diagnostic-queue>summary){cursor:pointer;font-size:16px;font-weight:600}
+/* Keep all primary views on the same navigation row and show numeric records directly. */
+.progress-tabs{width:100%;box-sizing:border-box;gap:4px;overflow-x:auto;scrollbar-width:thin}
+.progress-tabs button{flex:0 0 auto}
+.activity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:24px 20px;margin-top:22px}
+.activity-grid>div{display:grid;gap:6px;padding-bottom:12px;border-bottom:1px solid var(--progress-line);min-width:0}
+.activity-grid>div>span{font-size:15px;color:var(--progress-muted);display:flex;align-items:center;gap:4px}
+.activity-grid strong{font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums}
+.progress-page :deep(.diagnostic-scope){display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.progress-page :deep(.diagnostic-scope select){width:auto;max-width:100%;min-width:0}
+.progress-page :deep(.diagnostic-group){margin-top:22px}
+.progress-page :deep(.diagnostic-group:first-child){margin-top:0}
+@media(max-width:550px){.activity-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.progress-tabs button{padding:8px 12px}}
 </style>
