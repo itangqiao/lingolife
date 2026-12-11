@@ -3,8 +3,8 @@ import {computed,onMounted,ref,watch} from 'vue';
 import {initialReview,allowedStatuses,parseReview,sameReview,checks,checkLabels,statusLabels,priorityLabels,priorities,type Review} from './studio-review-rules';
 type Current=Review&{targetKey:string;version:number;updatedAt:string};
 type Event=Review&{version:number;createdAt:string};
-const props=defineProps<{targetKey:string;title:string;disabled:boolean}>();
-const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];saved:[value:Current|null]}>();
+const props=defineProps<{targetKey:string;title:string;disabled:boolean;canAdvance?:boolean}>();
+const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];saved:[value:Current|null];advance:[]}>();
 const current=ref<Current|null>(null),form=ref<Review>(initialReview()),tagText=ref(''),events=ref<Event[]>([]),before=ref<number|null>(null),ready=ref(false),busy=ref(false),error=ref(''),notice=ref('');
 const base=computed(()=>current.value||initialReview());
 const draft=computed(()=>({...form.value,tags:tagText.value.split(/[,，、]/u).map(t=>t.trim()).filter(Boolean)}));
@@ -23,9 +23,9 @@ async function history(more=false){
 }
 async function run(fn:()=>Promise<void>){if(locked.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'审核操作失败'}finally{busy.value=false;emit('busy',false)}}
 function reload(){if(dirty.value&&!window.confirm('放弃未保存的审核修改并重新读取？'))return;void run(async()=>{const rows=await request<Current[]>('lookup',{keys:[props.targetKey]});current.value=rows[0]??null;reset();ready.value=true;emit('saved',current.value);await history()})}
-function save(){if(!ready.value||!dirty.value||!validation.value.value)return;const review=validation.value.value;void run(async()=>{
- current.value=await request<Current|null>('save',{key:props.targetKey,expectedVersion:current.value?.version??0,review});reset();emit('saved',current.value);notice.value='审核记录已保存，发布状态保持原样。';try{await history()}catch{error.value='记录已保存，历史刷新失败'}
-})}
+async function save(advance=false){if(locked.value||!ready.value||!dirty.value||!validation.value.value)return;const review=validation.value.value;let success=false;await run(async()=>{
+ current.value=await request<Current|null>('save',{key:props.targetKey,expectedVersion:current.value?.version??0,review});reset();emit('saved',current.value);notice.value='审核记录已保存，发布状态保持原样。';success=true;try{await history()}catch{error.value='记录已保存，历史刷新失败'}
+});if(success&&advance&&props.canAdvance)emit('advance')}
 onMounted(reload);
 </script>
 <template>
@@ -38,7 +38,7 @@ onMounted(reload);
 <label>分类标签（逗号分隔）<input v-model="tagText" maxlength="200" :disabled="locked" placeholder="职场，雅思，重点搭配"></label>
 <fieldset :disabled="locked"><legend>人工质量检查</legend><label v-for="c in checks" :key="c" class="review-check"><input v-model="form.checks" type="checkbox" :value="c">{{checkLabels[c]}}</label></fieldset>
 <label>审核意见<textarea v-model="form.note" maxlength="2000" rows="4" :disabled="locked"></textarea></label>
-<p v-if="validation.error" class="sub">{{validation.error}}</p><div class="row"><button type="button" :disabled="locked||!dirty||!validation.value" @click="save">保存审核记录</button><button v-if="dirty" type="button" class="quiet" :disabled="locked" @click="reset">放弃修改</button></div>
+<p v-if="validation.error" class="sub">{{validation.error}}</p><div class="row"><button type="button" :disabled="locked||!dirty||!validation.value" @click="save()">保存审核记录</button><button v-if="canAdvance" type="button" class="quiet" :disabled="locked||!dirty||!validation.value" @click="save(true)">保存并审核下一条</button><button v-if="dirty" type="button" class="quiet" :disabled="locked" @click="reset">放弃修改</button></div>
 <details><summary>审核历史 · 已加载 {{events.length}} 条</summary><p v-if="!events.length" class="sub">尚无审核变更。</p><article v-for="e in events" :key="e.version" class="event"><strong>V{{e.version}} · {{statusLabels[e.status]}} · {{priorityLabels[e.priority]}}优先级</strong><p class="sub">{{new Date(e.createdAt).toLocaleString('zh-CN')}} · {{e.checks.length}} / {{checks.length}} 项检查</p><p v-if="e.tags.length" class="sub">{{e.tags.join(' · ')}}</p><p v-if="e.note">{{e.note}}</p></article><button v-if="before" type="button" class="quiet" :disabled="locked" @click="run(()=>history(true))">加载更早记录</button></details>
 </template><p v-if="busy" role="status" class="sub">正在处理审核记录…</p>
 </section>
