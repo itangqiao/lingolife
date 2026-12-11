@@ -64,6 +64,15 @@ try{
  const popup=page.getByRole('dialog',{name:'各阶段掌握比例'});
  await popup.waitFor();
  assert.match(await popup.innerText(),/25%/);
+ const surface=popup.locator('.progress-hint-content');
+ const surfaceStyle=await surface.evaluate(el=>{
+  const s=getComputedStyle(el),r=el.getBoundingClientRect();
+  return {background:s.backgroundColor,padding:s.paddingTop,shadow:s.boxShadow,width:r.width,left:r.left,right:r.right,viewport:window.innerWidth};
+ });
+ assert.equal(surfaceStyle.background,'rgb(255, 255, 255)','Teleported hint must have an opaque surface');
+ assert.equal(surfaceStyle.padding,'14px','Teleported hint must retain padding');
+ assert.notEqual(surfaceStyle.shadow,'none');
+ assert(surfaceStyle.width<=361&&surfaceStyle.left>=0&&surfaceStyle.right<=surfaceStyle.viewport,'Hint must wrap and stay inside viewport');
  await shot('02-info-popover');
  await page.keyboard.press('Escape');
  await popup.waitFor({state:'hidden'});
