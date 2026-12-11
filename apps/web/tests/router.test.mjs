@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import { readBankFilters, bankFilterQuery } from '../src/bank-filter-route.ts';
+import { homeQuickLinks } from '../src/home-quick-links.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { pagePaths, pageFromName, pageMetadata, navigationGroups, vocabularyTabs, readingTabs, legacyReadingTrainingLocation, readVocabularyBankSource, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/route-state.ts';
@@ -246,4 +247,16 @@ test('reading center shares one sidebar entry and preserves canonical training l
  await router.push('/stories/lab?targets=beta');
  assert.equal(router.currentRoute.value.fullPath,'/stories/lab?targets=beta');
  assert.equal(shouldCheckLeave({name:'reading',path:'/stories',query:{}},{name:'reading-lab',path:'/stories/lab',query:{}}),true);
+});
+
+test('home shortcuts point to primary learning modules and keep legacy simulation out of the main path',()=>{
+ const byLabel=new Map(homeQuickLinks.map(item=>[item.label,item]));
+ assert.equal(byLabel.get('英语人生')?.page,'story');
+ assert.equal(byLabel.get('情境应对')?.page,'events');
+ assert.equal(byLabel.get('阅读中心')?.page,'reading');
+ assert.equal(byLabel.get('英语对话')?.page,'chat');
+ assert.equal(byLabel.get('自由造句')?.page,'mission');
+ assert.equal(byLabel.has('人生模拟'),false);
+ assert.equal(byLabel.has('人生事件'),false);
+ assert.deepEqual(homeQuickLinks.map(item=>item.page),['reading','chat','mission','story','events','progress']);
 });
