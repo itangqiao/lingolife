@@ -34,7 +34,7 @@ onMounted(reload);
 <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="sub" role="status">{{notice}}</p>
 <div class="row"><button type="button" class="quiet" :disabled="locked" @click="reload">重新读取</button><span v-if="ready" class="sub">审核记录 V{{current?.version??0}}</span></div>
 <template v-if="ready">
-<div class="fields"><label>审核状态<select v-model="form.status" :disabled="locked" @change="base.status==='approved'&&form.status==='in_review'&&(form.checks=[])"><option v-for="s in allowedStatuses(base.status)" :key="s" :value="s">{{statusLabels[s]}}</option></select></label><label>优先级<select v-model="form.priority" :disabled="locked"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select></label></div>
+<div class="fields"><label>审核状态<select v-model="form.status" aria-label="审核状态" :disabled="locked" @change="base.status==='approved'&&form.status==='in_review'&&(form.checks=[])"><option v-for="s in allowedStatuses(base.status)" :key="s" :value="s">{{statusLabels[s]}}</option></select></label><label>优先级<select v-model="form.priority" aria-label="优先级" :disabled="locked"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select></label></div>
 <label>分类标签（逗号分隔）<input v-model="tagText" maxlength="200" :disabled="locked" placeholder="职场，雅思，重点搭配"></label>
 <fieldset :disabled="locked"><legend>人工质量检查</legend><label v-for="c in checks" :key="c" class="review-check"><input v-model="form.checks" type="checkbox" :value="c">{{checkLabels[c]}}</label></fieldset>
 <label>审核意见<textarea v-model="form.note" maxlength="2000" rows="4" :disabled="locked"></textarea></label>

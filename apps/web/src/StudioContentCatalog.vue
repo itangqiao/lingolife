@@ -109,7 +109,7 @@ function publish(){
    </div>
    <div class="catalog-footer"><span>已加载 {{rows.length}} 项 · 匹配 {{visible.length}} 项</span><StudioPagination :page="page" :pages="pages" :total="visible.length" :disabled="locked" @change="page=$event"/></div>
   </div>
-  <aside v-if="selectedReview||detail" class="catalog-drawer" aria-label="资产详情">
+  <div v-if="selectedReview||detail" class="catalog-drawer" role="complementary" aria-label="资产详情">
    <section v-if="selectedReview"><button type="button" class="quiet" :disabled="locked" @click="closeReview">关闭审核记录</button><StudioReviewEditor :key="selectedReview.key" :target-key="selectedReview.key" :title="selectedReview.title" :disabled="disabled||busy" @busy="childBusy" @dirty="childDirty" @saved="receiveReview"/></section>
  <section v-if="detail" class="catalog-review"><div class="section-title"><h3>训练版本 V{{detail.version}} · {{detail.publishedAt?'已发布':'草稿'}}</h3><button type="button" class="quiet" :disabled="locked" @click="closeDetail">关闭</button></div>
   <template v-if="review?.candidate"><strong>{{review.candidate.title}} · {{detail.level}}</strong><article v-for="(q,i) in review.candidate.questions" :key="i"><p>{{i+1}}. {{q.prompt}}</p><p v-for="(option,j) in q.options" :key="j" :class="{correct:j===q.answer}">{{j+1}}. {{option}}{{j===q.answer?' · 正确答案':''}}</p><p class="sub">{{q.explanation}}</p></article>
@@ -117,7 +117,7 @@ function publish(){
   <button v-if="assets.some(a=>a.id===detail?.assetId)" type="button" class="quiet" :disabled="locked" @click="emit('candidate',detail.assetId)">编辑关联本机候选</button>
  </section>
 
-  </aside>
+  </div>
  </div>
  <details class="catalog-scope"><summary>数据范围与版本说明</summary><p>数据库每类最多加载 {{remote?.limit??100}} 条。审核记录绑定具体数据库版本或批次，审核与发布独立；本机候选与已发布版本分别展示。媒体和固定训练内容仍在各自模块管理。</p></details>
 </section>
@@ -135,7 +135,7 @@ function publish(){
 .catalog-extra,.catalog-scope{font-size:13px;color:var(--catalog-muted);margin:6px 0}.catalog-extra summary,.catalog-scope summary{cursor:pointer;width:fit-content}.catalog-scope p{margin:6px 0;line-height:1.5}
 .catalog-warning{padding:7px 9px;border-left:2px solid #b98532;background:#b985320d;margin:6px 0;font-size:13px}
 .catalog-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
-.catalog-workspace.with-detail{grid-template-columns:minmax(0,1fr) minmax(280px,440px)}
+.catalog-workspace.with-detail{grid-template-columns:minmax(0,1fr) minmax(360px,480px)}
 .catalog-data,.catalog-drawer{min-width:0}.catalog-scroll{overflow-x:auto;max-width:100%;border:1px solid var(--catalog-border);border-radius:5px}
 .catalog-table{border-collapse:collapse;width:100%;min-width:900px;table-layout:fixed;text-align:left;font-size:13px}
 .catalog-table th,.catalog-table td{height:36px;box-sizing:border-box;border-bottom:1px solid var(--catalog-border);padding:0 8px;white-space:nowrap;text-align:left;overflow:hidden;text-overflow:ellipsis}
@@ -146,7 +146,7 @@ function publish(){
 .catalog-table .catalog-cell-action{background:transparent;border:0;color:var(--catalog-accent);padding:4px 0;font-size:13px;min-height:26px;text-align:left}.catalog-table a{color:var(--catalog-accent)}
 .catalog-table .catalog-empty{text-align:center;height:80px;color:var(--catalog-muted)}
 .catalog-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--catalog-muted);margin-top:8px}
-.catalog-drawer{border-left:1px solid var(--catalog-border);padding-left:12px;overflow-wrap:anywhere}.catalog-drawer :deep(.review-editor){border:0;padding:0;margin:10px 0}.catalog-drawer :deep(h3){font-size:16px}
+.catalog-drawer{width:100%;max-width:100%;border-left:1px solid var(--catalog-border);padding:0 0 0 12px;overflow-wrap:anywhere;align-self:start}.catalog-drawer :deep(.review-editor){border:0;padding:0;margin:10px 0}.catalog-drawer :deep(h3){font-size:16px}
 .catalog-review article{border-top:1px solid var(--catalog-border);padding:8px 0}.catalog-review .correct{font-weight:600}.catalog-confirm{display:flex!important;gap:8px;align-items:center}.catalog-confirm input{width:auto!important}
 @media(max-width:1050px){.catalog-workspace.with-detail{grid-template-columns:minmax(0,1fr)}.catalog-drawer{border-left:0;border-top:1px solid var(--catalog-border);padding:12px 0 0}}
 @media(max-width:620px){.content-catalog{padding:8px}.catalog-toolbar input{max-width:none}.catalog-table th,.catalog-table td{height:36px}}

@@ -41,7 +41,9 @@ try{
  assert.equal(await catalog.getByRole('row').count(),2);
  await catalog.getByRole('button',{name:/审核记录：故事草稿/}).click();
  const drawer=catalog.getByRole('complementary',{name:'资产详情'});
- await drawer.getByLabel('优先级',{exact:true}).selectOption('high');
+ await drawer.getByRole('combobox',{name:'优先级',exact:true}).selectOption('high');
+ const drawerBox=await drawer.boundingBox();
+ assert.ok(drawerBox&&drawerBox.width>=360,'Desktop detail uses its allocated grid column');
  await shot('02-review-desktop');
  page.once('dialog',d=>d.dismiss());
  await drawer.getByRole('button',{name:'关闭审核记录'}).click();
@@ -58,6 +60,13 @@ try{
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'No global horizontal overflow; table scrolls internally');
  await shot('03-assets-mobile');
+ await catalog.getByRole('button',{name:/审核队列/}).click();
+ await catalog.getByRole('button',{name:/审核记录：故事草稿/}).click();
+ const mobilePriority=drawer.getByRole('combobox',{name:'优先级',exact:true});
+ await mobilePriority.waitFor();
+ assert.equal(await mobilePriority.inputValue(),'high','Saved priority remains after reopening');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Mobile review does not overflow the viewport');
+ await shot('04-review-mobile');
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}
