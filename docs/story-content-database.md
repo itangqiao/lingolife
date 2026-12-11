@@ -23,9 +23,12 @@ The migration creates eight curriculum/dictionary tables and inserts all initial
 npm run story:export -- ./curriculum.json
 # Or export the latest drafts and published versions.
 npm run story:export -- ./curriculum-drafts.json --drafts
-# Edit a copy of the exported JSON. Import without changing visible chapters.
+# Edit a copy of the exported JSON and preview the transaction without writes retained.
+npm run story:import -- ./curriculum-edit.json --preview
+# Save drafts without changing visible chapters.
 npm run story:import -- ./curriculum-edit.json
-# Review the JSON, then publish the same package.
+# Review the saved drafts in Content Studio and mark them approved.
+npm run story:import -- ./curriculum-edit.json --preview --publish
 npm run story:import -- ./curriculum-edit.json --publish
 ```
 
@@ -34,6 +37,46 @@ A package contains `format: 1`, `seasons`, `assets` and `chapters`. It may conta
 Identical imports are idempotent against the latest revision. Changed content creates a new revision. Published revision payloads and their linked senses are immutable through the import workflow. Publishing a draft changes only its published timestamp. A completed chapter continues to read its historical revision, and the next chapter's opening comes from the previous completed revision. A learner who opened an older published version can finish that version.
 
 The importer uses a serializable transaction. The administrative CLI is retained alongside the protected visual CMS described below. Existing season/volume metadata is currently preserved by upsert; editing existing labels remains follow-up work.
+
+## Content production and recovery
+
+Routine story content changes use Content Studio or the JSON importer, outside Git/PR/build/schema migration. Store portable content packages outside the source tree, and keep pre-existing migration files and seeded fixtures immutable. New schema changes may use migrations; ordinary story publication may not. The CI migration check is a targeted guard against direct INSERT/COPY into curriculum/content tables in newly added migration files, not a complete SQL security parser.
+
+The browser's import preview runs the same serializable transaction as draft import, rolling it back before returning prospective revisions. Saving reruns all checks with expected latest revision IDs; conflicts require refreshing and previewing again. CLI preview is also rollback-only. CLI publication requires the exact existing latest content and an approved workflow for unpublished drafts; browser single-chapter publication retains its existing explicit manual confirmation. Drafts can be imported in batches and published sequentially with existing dependency checks. AI output remains a candidate until explicitly saved.
+
+A story export contains only one revision per chapter (latest published, or latest overall with --drafts). It is a portable editorial package, not a full historical backup. Reimport as drafts and review before publication; existing learning records and revision identities are preserved, and imported content does not restore historical revision IDs, learning history, or media bytes.
+
+For full disaster recovery of the default local Compose installation, use PostgreSQL native backups. Keep backups outside the repository, restrict access (they include private learning history), and separately back up external/generated media files and local configuration securely. From the repository root, with the database container running:
+
+```sh
+(
+  set -eu
+  umask 077
+  dir="$HOME/lingolife-backups"
+  mkdir -p "$dir"
+  file="$dir/lingolife-$(date +%Y%m%d-%H%M%S).dump"
+  set -C
+  docker compose exec -T db pg_dump -U lingo -d lingolife -Fc > "$file"
+  docker compose exec -T db pg_restore --list < "$file" > /dev/null
+  printf '%s\n' "$file"
+)
+```
+
+Rehearse recovery into a new, empty database on the same local server. Replace the example dump path with the actual verified backup path. A database name collision stops the procedure; never use --clean against the learning database.
+
+```sh
+(
+  set -eu
+  file="$HOME/lingolife-backups/REPLACE_WITH_ACTUAL_FILE.dump"
+  name="lingolife_restore_$(date +%Y%m%d_%H%M%S)"
+  docker compose exec -T db createdb -U lingo "$name"
+  docker compose exec -T db pg_restore -U lingo -d "$name" --single-transaction --exit-on-error < "$file"
+  docker compose exec -T db psql -U lingo -d "$name" -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM "StoryRevision"; SELECT count(*) FROM "StoryChapterCompletion";'
+  printf 'Restored isolated database: %s\n' "$name"
+)
+```
+
+Compare counts, historical revision links, reading/word records, media availability and actual reader behavior with the source before switching the local DATABASE_URL. Keep the original database and backup; switching is a separate operator decision. Never run destructive integration verification against either live database. These are documented operational procedures; the application does not expose a destructive restore endpoint.
 
 ## Storage
 

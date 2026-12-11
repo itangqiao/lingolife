@@ -84,6 +84,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+      - name: Guard ordinary content against new SQL migrations
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-content-migrations.mjs HEAD^1 HEAD
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
