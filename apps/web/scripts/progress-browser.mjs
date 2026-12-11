@@ -161,3 +161,6 @@ try{
  await shot('failure').catch(()=>{});
  throw error;
 }finally{await browser.close()}
+
+// Reuse the same production preview server and browser installation for CMS.
+await import('./cms-catalog-browser.mjs');
