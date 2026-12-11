@@ -1,8 +1,11 @@
 import {parseReadingIllustrations,type ReadingIllustration} from './studio-reading-illustrations';
 import {libraryLevels,type CreationLevel} from './studio-library-snapshot';
 export type CandidateMode='reading'|'exercise';
-export type CandidateQuestion={prompt:string;options:string[];answer:number;explanation:string};
-export type Candidate={format:1;mode:CandidateMode;level:CreationLevel;title:string;questions:CandidateQuestion[];paragraphs?:string[];vocabulary?:{text:string;meaning:string}[];mainIdea?:string;illustrations?:ReadingIllustration[]};
+export const readingQuestionFocuses=['detail','sequence','purpose','main-idea','cause','thesis','evidence','concession','counterargument','inference','implication'] as const;
+export type ReadingQuestionFocus=typeof readingQuestionFocuses[number];
+export type ReadingLabMetadata={zh:string;theme:string;source:string};
+export type CandidateQuestion={prompt:string;options:string[];answer:number;explanation:string;focus?:ReadingQuestionFocus;quote?:string};
+export type Candidate={format:1;mode:CandidateMode;level:CreationLevel;title:string;questions:CandidateQuestion[];paragraphs?:string[];vocabulary?:{text:string;meaning:string}[];mainIdea?:string;illustrations?:ReadingIllustration[];lab?:ReadingLabMetadata};
 export type CandidateReport={candidate:Candidate|null;issues:string[]};
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,max:number):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=max;
@@ -14,6 +17,12 @@ export function reviewStudioCandidate(raw:string,mode:CandidateMode,level:Creati
  let value:unknown;try{value=JSON.parse(clean)}catch{return fail(['需要完整 JSON；旧版纯文本候选可手动转换，原文保留'])}
  if(!record(value))return fail(['候选必须是 JSON 对象']);
  const issues:string[]=[];
+ const labEnabled=mode==='reading'&&value.lab!==undefined;
+ let lab:ReadingLabMetadata|undefined;
+ if(value.lab!==undefined){
+  if(mode!=='reading'||!record(value.lab)||!text(value.lab.zh,200)||!text(value.lab.theme,100)||!text(value.lab.source,200))issues.push('分级阅读训练信息需要有效的中文标题、主题和来源');
+  else lab={zh:value.lab.zh.trim(),theme:value.lab.theme.trim(),source:value.lab.source.trim()};
+ }
  if(value.format!==1)issues.push('格式版本必须为 1');
  if(value.mode!==mode)issues.push('候选类型与创作类型不一致');
  if(value.level!==level||!libraryLevels.includes(value.level as CreationLevel))issues.push('候选等级与创作等级不一致');
@@ -26,9 +35,13 @@ export function reviewStudioCandidate(raw:string,mode:CandidateMode,level:Creati
   if(!record(q)||!text(q.prompt,1000)||!text(q.explanation,2000)){issues.push(label+'题干或解析为空、格式错误或过长');return}
   if(!Array.isArray(q.options)||q.options.length<2||q.options.length>5||!q.options.every(o=>text(o,500))){issues.push(label+'需要 2–5 个有效选项');return}
   const options=(q.options as string[]).map(o=>o.trim());
+  if(labEnabled&&options.length!==3)issues.push(label+'分级阅读训练需要恰好 3 个选项');
+  const focusOk=readingQuestionFocuses.includes(q.focus as ReadingQuestionFocus);
+  if(labEnabled&&!focusOk)issues.push(label+'需要有效的阅读题型');
+  if(labEnabled&&(!text(q.quote,500)||q.quote.trim().length<8))issues.push(label+'需要至少 8 个字符的原文证据句');
   if(new Set(options.map(normalized)).size!==options.length)issues.push(label+'存在重复选项');
   if(typeof q.answer!=='number'||!Number.isInteger(q.answer)||q.answer<0||q.answer>=options.length){issues.push(label+'答案索引无效');return}
-  questions.push({prompt:q.prompt.trim(),options,answer:q.answer,explanation:q.explanation.trim()});
+  questions.push({prompt:q.prompt.trim(),options,answer:q.answer,explanation:q.explanation.trim(),...(labEnabled&&focusOk?{focus:q.focus as ReadingQuestionFocus}:{}),...(labEnabled&&text(q.quote,500)?{quote:q.quote.trim()}:{})});
  });
  if(new Set(questions.map(q=>normalized(q.prompt))).size!==questions.length)issues.push('存在重复题干');
  let paragraphs:string[]|undefined,vocabulary:{text:string;meaning:string}[]|undefined,mainIdea:string|undefined;
@@ -43,7 +56,7 @@ export function reviewStudioCandidate(raw:string,mode:CandidateMode,level:Creati
  if(mode==='reading'){try{illustrations=parseReadingIllustrations(value.illustrations,paragraphs?.length??0)}catch(e){issues.push(e instanceof Error?e.message:'配图无效')}}
  else if(value.illustrations!==undefined)issues.push('配图仅支持阅读候选');
  if(issues.length)return fail(issues);
- return {issues:[],candidate:{format:1,mode,level,title:(value.title as string).trim(),questions,...(mode==='reading'?{paragraphs,vocabulary,mainIdea,...(illustrations.length?{illustrations}:{})}:{})}};
+ return {issues:[],candidate:{format:1,mode,level,title:(value.title as string).trim(),questions,...(mode==='reading'?{paragraphs,vocabulary,mainIdea,...(illustrations.length?{illustrations}:{}),...(lab?{lab}:{})}:{})}};
 }
 
 export function readingCandidateIssues(candidate:Candidate):string[]{
@@ -61,6 +74,15 @@ export function readingCandidateIssues(candidate:Candidate):string[]{
   if(!pattern||!paragraphs.some(p=>pattern.test(p)))issues.push('目标词未在正文精确出现：'+v.text);
   if(seen.has(key))issues.push('重复目标词：'+v.text);
   seen.add(key);
+ }
+ if(candidate.lab){
+  const body=paragraphs.join(' ');
+  if(!candidate.lab.zh.trim()||!candidate.lab.theme.trim()||!candidate.lab.source.trim())issues.push('分级阅读训练缺少中文标题、主题或来源');
+  for(const [i,q] of candidate.questions.entries()){
+   if(!q.focus||!readingQuestionFocuses.includes(q.focus))issues.push('第 '+(i+1)+' 题缺少有效的阅读题型');
+   if(q.options.length!==3)issues.push('第 '+(i+1)+' 题必须配置 3 个选项');
+   if(!q.quote||q.quote.trim().length<8||!body.includes(normalize(q.quote)))issues.push('第 '+(i+1)+' 题的原文证据句未在正文中精确出现');
+  }
  }
  return issues;
 }
