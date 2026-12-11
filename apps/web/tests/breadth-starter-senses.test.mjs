@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {starterSenses,starterSuggestions} from '../src/breadth-starter-senses.ts';
+import {starterSenses,starterSuggestions,starterPhraseSuggestions} from '../src/breadth-starter-senses.ts';
 test('starter collection contains 100 distinct, usable original drafts for 49 words',()=>{
  assert.equal(starterSenses.length,100);
  assert.equal(new Set(starterSenses.map(s=>s.word)).size,49);
@@ -24,4 +24,22 @@ test('70 new sense drafts include paired phrase references',()=>{
  for(const s of phrases)assert.match(s.phrase,new RegExp('\\b'+s.word+'\\b','i'));
  assert.equal(starterSuggestions('current','adj.').length,1);
  assert.equal(starterSuggestions('current','n.').length,1);
+});
+
+test('phrase suggestions require exact headword, current sense, corpus POS and whole partner token',()=>{
+ const sense={part:'n.',meaning:'影响；效果'};
+ const association={headword:'effect',pos:'NOUN',partner:'have'};
+ assert.deepEqual(starterPhraseSuggestions(' EFFECT ',sense,association).map(s=>[s.phrase,s.phraseMeaning]),[['have an effect on','对……产生影响']]);
+ assert.deepEqual(starterPhraseSuggestions('effect',{...sense,meaning:'生效；实施'},association),[]);
+ assert.deepEqual(starterPhraseSuggestions('effect',sense,{...association,headword:'impact'}),[]);
+ assert.deepEqual(starterPhraseSuggestions('effect',sense,{...association,pos:'VERB'}),[]);
+ assert.deepEqual(starterPhraseSuggestions('effect',sense,{...association,partner:'hav'}),[]);
+ assert.deepEqual(starterPhraseSuggestions('effect',sense,{...association,partner:'effect'}),[]);
+ assert.deepEqual(starterPhraseSuggestions('effects',sense,association),[]);
+ assert.deepEqual(starterPhraseSuggestions('effect',sense,{...association,partner:''}),[]);
+});
+test('separate meanings of same POS yield different phrases with matching evidence',()=>{
+ assert.deepEqual(starterPhraseSuggestions('interest',{part:'n.',meaning:'利息'},{headword:'interest',pos:'NOUN',partner:'pay'}).map(s=>s.phrase),['pay interest']);
+ assert.deepEqual(starterPhraseSuggestions('interest',{part:'n.',meaning:'兴趣'},{headword:'interest',pos:'NOUN',partner:'pay'}),[]);
+ assert.deepEqual(starterPhraseSuggestions('interest',{part:'n.',meaning:'兴趣'},{headword:'interest',pos:'NOUN',partner:'develop'}).map(s=>s.phrase),['develop an interest in']);
 });
