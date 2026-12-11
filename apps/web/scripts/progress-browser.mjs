@@ -45,7 +45,10 @@ const base=process.env.PROGRESS_WEB_URL||'http://127.0.0.1:4173';
 const main=page.locator('main.progress-page');
 const tabs=main.locator('.progress-tabs');
 const select=async name=>tabs.getByRole('button',{name,exact:true}).click();
-const shot=async name=>page.screenshot({path:resolve(output,name+'.png'),fullPage:true});
+const shot=async name=>{
+ await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo({top:0,behavior:'instant'})});
+ await page.screenshot({path:resolve(output,name+'.png'),fullPage:true,animations:'disabled'});
+};
 const noOverflow=async()=>assert(await main.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Progress content must fit its width');
 try{
  await page.goto(base+'/progress');
