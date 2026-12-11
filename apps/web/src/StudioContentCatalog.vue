@@ -3,6 +3,7 @@ import StudioPagination from './StudioPagination.vue';
 import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import StudioReviewEditor from './StudioReviewEditor.vue';
+import StudioDialog from './StudioDialog.vue';
 import {statusLabels,priorityLabels,statuses,priorities,initialReview,parseReview,type Status,type Priority,type Review} from './studio-review-rules';
 import {catalogRows,filterCatalog,filterReviews,kindLabels,stateLabels,type CatalogRow,type CatalogKind,type CatalogState,type CatalogRemote} from './studio-catalog';
 import {decodeDraftCache,draftCacheKey,type DraftEntry} from './curation-drafts';
@@ -88,8 +89,13 @@ function editPriority(row:CatalogRow,event:Event){
   }catch(e){reviewReady.value=false;reviewError.value='行内编辑未确认，请刷新资产后重试。';throw e}
  });
 }
-function closeReview(){if(locked.value||reviewDirty.value&&!window.confirm('放弃尚未保存的审核修改？'))return false;selectedReview.value=null;childDirty(false);return true}
-function showReview(row:CatalogRow){if(!row.reviewKey||locked.value||selectedReview.value?.key===row.reviewKey||!closeReview())return;closeDetail();clearSelection();selectedReview.value={key:row.reviewKey,title:row.title}}
+const reviewSequence=ref<{key:string;title:string}[]>([]);
+const reviewIndex=computed(()=>reviewSequence.value.findIndex(x=>x.key===selectedReview.value?.key));
+const canReviewPrev=computed(()=>reviewIndex.value>0);
+const canReviewNext=computed(()=>reviewIndex.value>=0&&reviewIndex.value+1<reviewSequence.value.length);
+function closeReview(){if(locked.value||reviewDirty.value&&!window.confirm('放弃尚未保存的审核修改？'))return false;selectedReview.value=null;reviewSequence.value=[];childDirty(false);return true}
+function showReview(row:CatalogRow){if(!row.reviewKey||locked.value||selectedReview.value?.key===row.reviewKey||!closeReview())return;closeDetail();clearSelection();reviewSequence.value=paged.value.flatMap(r=>r.reviewKey?[{key:r.reviewKey,title:r.title}]:[]);selectedReview.value={key:row.reviewKey,title:row.title}}
+function moveReview(step:number){if(locked.value||databasePending.value||!selectedReview.value)return;const next=reviewSequence.value[reviewIndex.value+step];if(!next||reviewDirty.value&&!window.confirm('放弃尚未保存的审核修改？'))return;childDirty(false);selectedReview.value=next}
 function receiveReview(value:Summary|null){const key=selectedReview.value?.key;if(!key)return;const next={...summaries.value};if(value)next[key]=value;else delete next[key];summaries.value=next}
 const review=computed(()=>detail.value?reviewStudioCandidate(JSON.stringify(detail.value.candidate),'exercise',detail.value.level):null);
 watch([query,kind,state,level,queue,reviewStatus,priority,tag],()=>{if(!databaseView.value)page.value=1});
@@ -150,7 +156,7 @@ function publish(){
  <div class="catalog-workspace" :class="{'with-detail':selectedReview||detail}">
   <div class="catalog-data">
    <div v-if="selectedKeys.length" class="catalog-bulk" aria-label="批量操作"><strong>已选 {{selectedKeys.length}} 项</strong><select v-model="batchPriority" aria-label="批量优先级" :disabled="!batchEnabled"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select><button type="button" :disabled="!batchEnabled" @click="previewBatch">预览修改</button><button type="button" class="quiet" :disabled="locked" @click="clearSelection">取消选择</button></div>
-   <section v-if="batchPreview" class="catalog-batch-preview" aria-label="批量修改预览"><strong>{{batchPreview.changed}} 项将修改 · {{batchPreview.items.length-batchPreview.changed}} 项保持原样</strong><ul><li v-for="item in batchPreview.items" :key="item.key">{{selectedRows.find(row=>row.reviewKey===item.key)?.title||item.key}} · {{priorityLabels[item.from]}} → {{priorityLabels[item.to]}}</li></ul><button type="button" :disabled="!batchEnabled||!batchPreview.changed" @click="applyBatch">确认批量修改</button><button type="button" class="quiet" :disabled="locked" @click="batchPreview=null">取消预览</button></section>
+   <StudioDialog v-if="batchPreview" title="批量修改预览" title-id="catalog-batch-title" :busy="locked" @dismiss="batchPreview=null"><strong>{{batchPreview.changed}} 项将修改 · {{batchPreview.items.length-batchPreview.changed}} 项保持原样</strong><ul class="catalog-batch-list"><li v-for="item in batchPreview.items" :key="item.key">{{selectedRows.find(row=>row.reviewKey===item.key)?.title||item.key}} · {{priorityLabels[item.from]}} → {{priorityLabels[item.to]}}</li></ul><template #actions><button type="button" class="quiet" :disabled="locked" @click="batchPreview=null">取消预览</button><button type="button" :disabled="!batchEnabled||!batchPreview.changed" @click="applyBatch">确认批量修改</button></template></StudioDialog>
    <LoadingSkeleton v-if="busy&&!remote&&!paged.length" layout="list" label="正在读取资产" />
    <div v-else class="catalog-scroll" tabindex="0" role="region" aria-label="资产表格，可横向滚动">
     <table class="catalog-table">
@@ -168,7 +174,7 @@ function publish(){
    <div class="catalog-footer"><span v-if="databaseView">数据库匹配 {{databaseResult?.total??'—'}} 项 · 本页 {{paged.length}} 项</span><span v-else>已加载 {{rows.length}} 项 · 匹配 {{visible.length}} 项</span><StudioPagination :page="page" :pages="pages" :total="databaseView?(databaseResult?.total??0):visible.length" :disabled="locked||databasePending" @change="changePage"/></div>
   </div>
   <div v-if="selectedReview||detail" class="catalog-drawer" role="complementary" aria-label="资产详情">
-   <section v-if="selectedReview"><button type="button" class="quiet" :disabled="locked" @click="closeReview">关闭审核记录</button><StudioReviewEditor :key="selectedReview.key" :target-key="selectedReview.key" :title="selectedReview.title" :disabled="disabled||busy" @busy="childBusy" @dirty="childDirty" @saved="receiveReview"/></section>
+   <section v-if="selectedReview"><div class="catalog-review-nav"><span v-if="reviewIndex>=0" class="catalog-review-position">{{reviewIndex+1}} / {{reviewSequence.length}}</span><button type="button" class="quiet" :disabled="locked||databasePending||!canReviewPrev" @click="moveReview(-1)">上一条审核</button><button type="button" class="quiet" :disabled="locked||databasePending||!canReviewNext" @click="moveReview(1)">下一条审核</button><button type="button" class="quiet" :disabled="locked" @click="closeReview">关闭审核记录</button></div><StudioReviewEditor :key="selectedReview.key" :target-key="selectedReview.key" :title="selectedReview.title" :disabled="disabled||busy" :can-advance="canReviewNext&&!databasePending" @busy="childBusy" @dirty="childDirty" @saved="receiveReview" @advance="moveReview(1)"/></section>
  <section v-if="detail" class="catalog-review"><div class="section-title"><h3>训练版本 V{{detail.version}} · {{detail.publishedAt?'已发布':'草稿'}}</h3><button type="button" class="quiet" :disabled="locked" @click="closeDetail">关闭</button></div>
   <template v-if="review?.candidate"><strong>{{review.candidate.title}} · {{detail.level}}</strong><article v-for="(q,i) in review.candidate.questions" :key="i"><p>{{i+1}}. {{q.prompt}}</p><p v-for="(option,j) in q.options" :key="j" :class="{correct:j===q.answer}">{{j+1}}. {{option}}{{j===q.answer?' · 正确答案':''}}</p><p class="sub">{{q.explanation}}</p></article>
   <template v-if="detail.isLatest&&!detail.publishedAt"><label class="catalog-confirm"><input type="checkbox" v-model="confirmed" :disabled="locked"> 已逐题核对题干、选项、答案及目标等级</label><button type="button" :disabled="locked||!confirmed" @click="publish">发布当前数据库草稿</button></template><p v-else-if="!detail.publishedAt" class="sub">已有更新版本，请刷新目录后审核最新草稿。</p></template><p v-else class="error">版本结构校验失败，请返回原创作资料修订。</p>
@@ -210,7 +216,7 @@ function publish(){
 .catalog-table th,.catalog-table td{height:36px;box-sizing:border-box;border-bottom:1px solid var(--catalog-border);padding:0 8px;white-space:nowrap;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .catalog-table th{height:32px;background:#f7f8fa;color:var(--catalog-muted);font-weight:500}
 .catalog-table th:nth-child(1){width:36px}.catalog-table th:nth-child(2){width:23%}.catalog-table th:nth-child(3){width:7%}.catalog-table th:nth-child(4){width:13%}.catalog-table th:nth-child(5){width:6%}.catalog-table th:nth-child(6){width:10%}.catalog-table th:nth-child(7){width:10%}.catalog-table th:nth-child(8){width:8%}.catalog-table th:nth-child(9){width:10%}.catalog-table th:nth-child(10){width:96px}
-.catalog-select input{width:15px!important;height:15px;margin:0;vertical-align:middle;accent-color:#5369d9}.catalog-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0}.catalog-bulk select{width:auto;min-width:76px}.catalog-batch-preview{border:1px solid var(--catalog-border);padding:12px;margin-bottom:8px;border-radius:5px}.catalog-batch-preview ul{max-height:180px;overflow:auto;margin:8px 0;padding-left:20px}.catalog-batch-preview button{margin-right:8px}
+.catalog-select input{width:15px!important;height:15px;margin:0;vertical-align:middle;accent-color:#5369d9}.catalog-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0}.catalog-bulk select{width:auto;min-width:76px}.catalog-batch-list{max-height:240px;overflow:auto;margin:10px 0 0;padding-left:18px;font-size:13px;line-height:1.8}.catalog-review-nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.catalog-review-nav button{font-size:12px;min-height:30px;padding:4px 7px}.catalog-review-position{color:var(--catalog-muted);font-size:12px;font-variant-numeric:tabular-nums;margin-right:auto}
 .catalog-table th:last-child,.catalog-table td:last-child:not([colspan]){position:sticky;right:0;z-index:1;box-shadow:-1px 0 var(--catalog-border);background:#fff}
 .catalog-table th:last-child{background:#f7f8fa;z-index:2}.catalog-table tbody tr:hover td:last-child:not([colspan]),.catalog-table tbody tr.selected td:last-child:not([colspan]){background:#f5f6fc}
 .catalog-priority{width:100%;font-size:13px;min-height:28px;border:1px solid transparent;border-radius:4px;padding:2px 3px;background:transparent;cursor:pointer}
