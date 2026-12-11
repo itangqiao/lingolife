@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {starterSenses,starterSuggestions,starterPhraseSuggestions} from '../src/breadth-starter-senses.ts';
-test('starter collection contains 302 distinct, usable original drafts for 150 words',()=>{
- assert.equal(starterSenses.length,302);
- assert.equal(new Set(starterSenses.map(s=>s.word)).size,150);
- assert.equal(new Set(starterSenses.map(s=>JSON.stringify([s.word,s.part,s.meaning]))).size,302);
+test('starter collection contains 440 distinct, usable original drafts for 212 words',()=>{
+ assert.equal(starterSenses.length,440);
+ assert.equal(new Set(starterSenses.map(s=>s.word)).size,212);
+ assert.equal(new Set(starterSenses.map(s=>JSON.stringify([s.word,s.part,s.meaning]))).size,440);
  for(const s of starterSenses){
   assert.ok(s.meaning.trim()&&s.example.trim()&&s.translation.trim());
   assert.equal(s.example.toLowerCase().match(new RegExp('\\b'+s.word+'\\b','g'))?.length,1,s.example);
@@ -17,9 +17,9 @@ test('suggestions require exact word and POS and retain multiple meanings for re
  assert.deepEqual(starterSuggestions('run','adj.'),[]);
 });
 
-test('272 sense drafts include paired phrase references',()=>{
+test('410 sense drafts include paired phrase references',()=>{
  const phrases=starterSenses.filter(s=>s.phrase&&s.phraseMeaning);
- assert.equal(phrases.length,272);
+ assert.equal(phrases.length,410);
  assert.equal(starterSenses.filter(s=>Boolean(s.phrase)!==Boolean(s.phraseMeaning)).length,0);
  for(const s of phrases)assert.match(s.phrase,new RegExp('\\b'+s.word+'\\b','i'));
  assert.equal(starterSuggestions('current','adj.').length,1);
