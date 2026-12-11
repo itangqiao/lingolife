@@ -39,6 +39,7 @@ import { storyText } from './story-content';
 import { readCurriculumAudit } from './story-quality';
 import { buildMediaCatalog, scanStoryMedia, verifyStoryMediaFile, safeMediaPath, mediaKind, parseReadingMediaCheck, checkReadingMediaFiles } from './studio-media';
 import { trainingCatalog } from './studio-training';
+import { studioInventory } from './studio-inventory';
 import { studioSearch } from './studio-search';
 import { studioQuality } from './studio-quality';
 import { studioRelations } from './studio-relations';
@@ -96,6 +97,7 @@ export class StoryCmsController{
   ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
   return {reading:reading.slice(0,limit),exercises:exercises.slice(0,limit),publishedExercises:publishedExercises.slice(0,limit),batches:batches.slice(0,limit),limited:[reading,exercises,publishedExercises,batches].some(rows=>rows.length>limit),limit};
  }
+ @Get('content-inventory') inventory(){return studioInventory(this.db)}
  @Get('content-catalog/exercise/:id') async catalogExercise(@Param('id') id:string){
   const row=await this.db.studioExerciseRevision.findUnique({where:{id}});
   if(!row)throw new NotFoundException('练习版本不存在');
