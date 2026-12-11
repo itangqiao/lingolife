@@ -328,6 +328,9 @@ try{
  assert.equal(await spatialCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  assert.equal(await spatialCrumbs.getByText('闯关挑战',{exact:true}).count(),1);
  await noOverflow();await shot('19-spatial-challenge-breadcrumbs-desktop');
+ await page.setViewportSize({width:390,height:844});await noOverflow();await shot('21-spatial-challenge-breadcrumbs-mobile');
+ assert.equal(await spatialCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
+ await page.setViewportSize({width:1440,height:960});
  await main.getByRole('button',{name:'桌子下面',exact:true}).click();
  const spatialDialog=page.waitForEvent('dialog').then(async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.dismiss()});
  await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
@@ -347,6 +350,9 @@ try{
  assert.equal(await caseCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  assert.equal(await caseCrumbs.getByText('闯关挑战',{exact:true}).count(),1);
  await noOverflow();await shot('20-case-investigation-breadcrumbs-desktop');
+ await page.setViewportSize({width:390,height:844});await noOverflow();await shot('22-case-investigation-breadcrumbs-mobile');
+ assert.equal(await caseCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
+ await page.setViewportSize({width:1440,height:960});
  await main.getByRole('button',{name:/Mia’s message/}).click();
  const caseDialog=page.waitForEvent('dialog').then(async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.dismiss()});
  await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
