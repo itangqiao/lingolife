@@ -7,6 +7,7 @@ import {PrismaClient,Prisma} from '@prisma/client';
 import {studioHealth,healthDetail,healthRules} from './studio-health';
 import {studioCoverage} from './studio-coverage';
 import {studioInventory} from './studio-inventory';
+import {catalogPage} from './studio-catalog-page';
 import {trainingCatalog} from './studio-training';
 import {studioUsage} from './studio-usage';
 import {studioQuality} from './studio-quality';
@@ -61,6 +62,26 @@ async function verify(){
   assert.ok(totals.readingDocuments>=totals.studioReadings);
   assert.deepEqual(inventory.fixedTraining,trainingCatalog().modules.map(m=>({id:m.id,label:m.label,total:m.total})));
   console.log('Studio inventory snapshot counts and fixed training totals passed');
+  const catalogPrefix=prefix+'-catalog';
+  const catalogFixtures=Array.from({length:126},(_,i)=>({id:catalogPrefix+'-'+i,assetId:catalogPrefix+'-'+i,version:1,digest:'fixture',title:catalogPrefix+' '+i,level:'B1',candidate:{},createdAt:new Date('2020-01-01T00:00:00Z')}));
+  await db.studioExerciseRevision.createMany({data:catalogFixtures});
+  const second={...catalogFixtures[0],id:catalogPrefix+'-v2',version:2};
+  await db.studioExerciseRevision.create({data:second});
+  try{
+   const first=await catalogPage(db,{q:catalogPrefix,kind:'exercise'});
+   assert.equal(first.total,127);assert.equal(first.items.length,25);assert.equal(first.pages,6);
+   const last=await catalogPage(db,{q:catalogPrefix,kind:'exercise',page:'6'});
+   assert.equal(last.items.length,2);assert.ok(last.items.every(x=>!first.items.some(y=>y.key===x.key)));
+   const history=await catalogPage(db,{q:catalogPrefix,state:'history'});
+   assert.equal(history.total,1);assert.equal(history.items[0].id,catalogFixtures[0].id);
+   const draft=await catalogPage(db,{q:catalogPrefix,queue:'1',level:'B1'});
+   assert.equal(draft.total,126);
+   assert.equal((await catalogPage(db,{q:catalogPrefix,priority:'high'})).total,0);
+   assert.equal((await catalogPage(db,{q:catalogPrefix,priority:'normal',status:'pending'})).total,127);
+   assert.equal((await catalogPage(db,{q:catalogPrefix+'%'})).total,0,'literal substring, not SQL wildcard');
+   await assert.rejects(()=>catalogPage(db,{page:'-1'}),/页码无效/);
+  }finally{await db.studioExerciseRevision.deleteMany({where:{id:{in:[...catalogFixtures.map(x=>x.id),second.id]}}})}
+  console.log('Studio catalog pagination beyond 100, exact count and history filters passed');
   const coverage=await studioCoverage(db);
   assert.deepEqual(coverage.rows.filter(r=>r.status!=='ok').map(r=>r.id),[],'coverage SQL failures');
   const stories=coverage.rows.find(r=>r.id==='stories')?.counts;

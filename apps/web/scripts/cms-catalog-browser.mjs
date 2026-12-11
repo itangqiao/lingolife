@@ -20,6 +20,11 @@ await page.route('**/api/**',async route=>{
  if(method==='GET'&&path==='/api/words')return route.fulfill({json:[]});
  if(method==='GET'&&path==='/api/cms/story')return route.fulfill({json:{seasons:seed.seasons,assets:seed.assets,chapters}});
  if(method==='GET'&&path==='/api/cms/story/content-catalog')return route.fulfill({json:remote});
+ if(method==='GET'&&path==='/api/cms/story/content-catalog/page'){
+  const p=new URL(req.url()).searchParams,all=Array.from({length:126},(_,i)=>({key:'reading:db-'+i,kind:'reading',state:'published',title:'全库阅读 '+String(i).padStart(3,'0'),level:'B1',updatedAt:date,source:'database',action:'reading',id:'db-'+i,detail:'已发布阅读文档',reviewKey:'reading:db-'+i}));
+  const matches=all.filter(x=>x.title.includes(p.get('q')||'')&&(!p.get('kind')||p.get('kind')==='all'||p.get('kind')===x.kind)),pages=Math.max(1,Math.ceil(matches.length/25)),n=Math.min(Number(p.get('page')||1),pages);
+  return route.fulfill({json:{items:matches.slice((n-1)*25,n*25),total:matches.length,page:n,pages}});
+ }
  if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{asOf:date,database:[{id:'readingDocuments',label:'阅读文档',total:350},{id:'studioReadings',label:'CMS 发布阅读（文档子集）',total:280}],fixedTraining:[{id:'grammar',label:'语法知识树',total:120}]}});
  if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:current&&req.postDataJSON().keys.includes(current.targetKey)?[current]:[]});
  if(method==='GET'&&path==='/api/cms/story/content-review/history')return route.fulfill({json:{items:[],nextBefore:null}});
@@ -104,6 +109,18 @@ try{
  assert.equal(await inventory.getByRole('row',{name:'CMS 发布阅读（文档子集） 280',exact:true}).count(),1);
  await catalog.getByRole('table',{name:'固定训练数量'}).getByRole('row',{name:'语法知识树 120',exact:true}).waitFor();
  await shot('07-inventory-desktop');
+ await catalog.getByText('全库资产数量',{exact:true}).click();
+ await catalog.getByRole('button',{name:'数据库全量',exact:true}).click();
+ await catalog.getByText('数据库匹配 126 项 · 本页 25 项',{exact:true}).waitFor();
+ await catalog.getByRole('button',{name:'下一页',exact:true}).click();
+ await catalog.getByRole('row',{name:/全库阅读 025/}).waitFor();
+ await catalog.getByLabel('搜索资产').fill('全库阅读 125');
+ await catalog.getByRole('button',{name:'搜索数据库',exact:true}).click();
+ await catalog.getByText('数据库匹配 1 项 · 本页 1 项',{exact:true}).waitFor();
+ await catalog.getByRole('row',{name:/全库阅读 125/}).waitFor();
+ await shot('08-database-search');
+ await catalog.getByRole('button',{name:/全部资产/}).click();
+ await catalog.getByText('已加载 30 项 · 匹配 30 项',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}
