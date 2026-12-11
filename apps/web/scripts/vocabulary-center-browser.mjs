@@ -69,7 +69,8 @@ const shot=async name=>{
  await page.screenshot({path:resolve(output,name+'.png'),fullPage:true,animations:'disabled'});
 };
 const active=async name=>{
- await tab(name).waitFor();
+ // Navigation guards and route updates can complete after the click returns.
+ await tab(name).and(page.locator('[aria-current="page"]')).waitFor();
  assert.equal(await tab(name).getAttribute('aria-current'),'page');
  assert.equal(await sidebar.getByRole('link',{name:'词汇中心',exact:true,includeHidden:true}).getAttribute('aria-current'),'location');
  assert.equal(await sidebar.getByRole('link',{name:'万词速览',exact:true,includeHidden:true}).count(),0);
@@ -140,9 +141,25 @@ try{
  await row('a1').waitFor();assert.equal(await list.locator('.vocabulary-word').count(),2);
  assert.equal(await row('a3').count(),0);assert.equal(await row('b1').count(),0);
  await page.goBack();await active('目标词库');
+ await tab('万词速览').click();await active('万词速览');
+ const recommendation=batch.getByRole('button',{name:/开始推荐的 .* 词批次/});await recommendation.and(page.locator('button:enabled')).waitFor();
+ assert(await recommendation.isEnabled(),'Time-based recommendation is actionable');
+ const dailyDetails=batch.locator('.breadth-daily-detail');
+ assert.equal(await dailyDetails.getAttribute('open'),null);
+ assert.equal(await batch.getByRole('button',{name:'按今日预算组批（最多 100）'}).isVisible(),false);
+ await dailyDetails.locator('summary').click();
+ assert(await batch.getByRole('button',{name:'按今日预算组批（最多 100）'}).isVisible());
+ await dailyDetails.locator('summary').click();
+ assert.equal(await batch.locator('.breadth-manual').getAttribute('open'),null);
+ await noOverflow();await shot('09-sprint-recommendation-desktop');
+ await page.setViewportSize({width:390,height:844});await noOverflow();await shot('10-sprint-recommendation-mobile');
+ await page.setViewportSize({width:1440,height:960});
+ await tab('目标词库').click();await active('目标词库');
  await page.locator('.bank-row').filter({hasText:'雅思测试词库'}).getByRole('link',{name:'速览',exact:true}).click();
- await batch.getByRole('button',{name:'开始学习',exact:true}).waitFor();
  await active('万词速览');
+ // The route opens manual settings immediately; refresh and applyFrequencyTarget
+ // finish before the batch action becomes enabled.
+ await batch.getByRole('button',{name:'开始学习',exact:true}).and(page.locator('button:enabled')).waitFor();
  assert.equal(await batch.getByLabel('范围',{exact:true}).inputValue(),'bank:a');
  await batch.getByRole('button',{name:'开始学习',exact:true}).click();
  await batch.locator('.breadth-text').filter({hasText:'alpha'}).waitFor();
