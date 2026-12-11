@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { ProgressIndicator, ProgressRoot } from 'reka-ui';
 import JourneyPanel from './JourneyPanel.vue';
 import CasePanel from './CasePanel.vue';
+import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
 import { challenges, type Challenge } from './challenge-data';
 const active=ref<Challenge|null>(null),spatial=ref(false),investigation=ref(false),index=ref(0),selected=ref<number|null>(null),score=ref(0),finished=ref(false),filter=ref('全部'),best=ref<Record<string,number>>({}),speechError=ref('');
 type LeavePanel={allowLeave:()=>boolean;hasUnsavedWork:()=>boolean};
@@ -31,7 +32,7 @@ function speak(){if(!question.value?.audio)return;if(!('speechSynthesis' in wind
 <CasePanel v-if="investigation" ref="casePanel" @back="back"/>
 <JourneyPanel v-else-if="spatial" ref="spatialPanel" page="spatial" @back="back"/>
 <main v-else class="challenge-page">
-<header><div><p class="eyebrow">CHALLENGE LAB</p><h1>闯关挑战</h1><p>在具体场景与抽象概念中训练英语思维。</p></div><button v-if="active" class="quiet" @click="back">返回挑战中心</button></header>
+<header><div><p class="eyebrow">CHALLENGE LAB</p><h1>闯关挑战</h1><p>在具体场景与抽象概念中训练英语思维。</p><RouteBreadcrumbs/></div><button v-if="active" class="quiet" @click="back">返回挑战中心</button></header>
 <template v-if="!active">
 <section class="challenge-intro panel"><div><h2>选择你的下一项挑战</h2><p class="sub">11 个常规挑战 + 2 个专项体验 · 从词汇、语法到理解与表达</p></div><div class="challenge-total"><strong>{{completed}} / {{challenges.length}}</strong><span class="sub">常规挑战已尝试</span></div></section>
 <div class="row challenge-filters" role="group" aria-label="挑战分类"><button v-for="c in categories" :key="c" :class="{chosen:filter===c}" class="quiet" :aria-pressed="filter===c" @click="filter=c">{{c}}</button></div>

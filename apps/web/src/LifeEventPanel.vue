@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LoadingSkeleton from './LoadingSkeleton.vue';
+import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 type Level='A2'|'B1'|'B2'|'C1';
 type Item={id:string;title:string;category:string;person:string;attempts:number};
@@ -29,7 +30,7 @@ function selectLevel(l:Level){if(!switchLevel(l))return;try{localStorage.setItem
 onUnmounted(stop);
 </script>
 <template>
-<main class="event-page"><header><div><p class="eyebrow">SITUATION PRACTICE</p><h1>情境应对</h1><p>在日常、旅行、社交与职场场景中读取信息、判断回应并用英语表达。</p></div><button v-if="event" class="quiet" :disabled="busy" @click="back">返回事件中心</button></header>
+<main class="event-page"><header><div><p class="eyebrow">SITUATION PRACTICE</p><h1>情境应对</h1><p>在日常、旅行、社交与职场场景中读取信息、判断回应并用英语表达。</p><RouteBreadcrumbs/></div><button v-if="event" class="quiet" :disabled="busy" @click="back">返回事件中心</button></header>
 <p v-if="error" role="alert" class="notice error">{{error}}</p>
 <template v-if="!event"><section class="panel level-panel"><div><h2>你的生活世界</h2><p class="sub">各等级独立安排事件与历史记录。</p></div><div class="row" role="group" aria-label="英语难度"><button v-for="l in levels" :key="l" :disabled="busy" class="quiet" :class="{active:level===l}" :aria-pressed="level===l" @click="selectLevel(l)">{{l}}</button></div></section>
 <section class="panel"><h2>选择本轮输入方式</h2><div class="row" role="group" aria-label="输入模式"><button class="quiet" :class="{active:mode==='reading'}" :disabled="busy" @click="mode='reading'">阅读模式</button><button class="quiet" :class="{active:mode==='listening'}" :disabled="busy" @click="mode='listening'">听力模式</button></div><p class="sub">听力模式默认隐藏消息原文，必要时可以主动查看。</p></section><section v-if="recommended" class="event-hero"><p class="eyebrow">NEXT EVENT · {{level}} · {{recommended.category}}</p><h2>{{recommended.title}}</h2><p>来自 {{recommended.person}} 的新情境 · 优先安排未体验或最久未复练的事件</p><button :disabled="busy" @click="start(recommended.id)">开始事件 →</button></section>

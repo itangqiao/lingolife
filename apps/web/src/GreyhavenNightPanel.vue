@@ -6,6 +6,7 @@ import {scenes,cast,restoreNight,encodeNight,chooseNight,relationship,ending,nig
 const props=defineProps<{banks:{id:string;words:{id:string;text:string;meaning:string}[]}[];current:string|null}>();
 const emit=defineEmits<{review:[id:string]}>();
 import {greyhavenArt} from './greyhaven-art';
+import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
 const key='lingolife:greyhaven-night:v2',legacyKey='lingolife:greyhaven-night:v1';
 const chapterRef=ref<HTMLElement|null>(null),portraitRef=ref<SVGGElement|null>(null);
 let motionContext:gsap.Context|undefined,motionTimeline:gsap.core.Timeline|undefined,reactionTween:gsap.core.Tween|undefined;
@@ -55,7 +56,7 @@ const expressions={guarded:'警觉 · 克制',soft:'放松 · 微笑',angry:'恼
 </script>
 <template>
 <main class="night">
- <header class="hero"><div><p class="kicker">GREYHAVEN / NIGHT CHRONICLES</p><h1>灰港 · 夜话</h1><p>一夜之间，交易、背叛和私人关系迫使你作出选择。</p></div><div class="view-controls"><label><input type="checkbox" v-model="motionEnabled"> 电影式过场</label><button class="ghost" @click="reset">重新体验</button></div></header>
+ <header class="hero"><div><p class="kicker">GREYHAVEN / NIGHT CHRONICLES</p><h1>灰港 · 夜话</h1><p>一夜之间，交易、背叛和私人关系迫使你作出选择。</p><RouteBreadcrumbs/></div><div class="view-controls"><label><input type="checkbox" v-model="motionEnabled"> 电影式过场</label><button class="ghost" @click="reset">重新体验</button></div></header>
  <DialogRoot v-model:open="notice">
   <DialogPortal><DialogOverlay class="night-overlay"/><DialogContent class="night-dialog">
    <DialogTitle>成人向剧情提示</DialogTitle><DialogDescription>本章面向成年玩家，包含酒馆、粗俗语言、威胁、背叛、浪漫张力和人际边界。角色均为成年人。可随时退出。</DialogDescription>

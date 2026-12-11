@@ -215,6 +215,10 @@ try{
  await readingTab('信息获取训练').click();await readingActive('信息获取训练');
  await page.locator('#reading-lab').waitFor();
  await page.getByText('测试阅读目录',{exact:true}).waitFor();
+ const readingCrumbs=main.getByRole('navigation',{name:'当前位置'});
+ assert.equal(await readingCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
+ assert.equal(await readingCrumbs.getByRole('link',{name:'阅读中心'}).getAttribute('href'),'/stories');
+ assert.equal(await readingCrumbs.getByRole('link',{name:'信息获取训练'}).count(),0);
  const targetDetails=page.locator('details.target-reading');
  assert.equal(await targetDetails.getAttribute('open'),null);
  await targetDetails.locator('summary').click();
@@ -294,8 +298,10 @@ try{
  await page.goto(base+'/events');
  await main.getByRole('heading',{name:'情境应对',exact:true}).waitFor();
  assert.equal(await immersionLink.getAttribute('aria-current'),'location');
+ assert.equal(await main.getByRole('navigation',{name:'当前位置'}).getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  await page.goto(base+'/simulation');
  await main.getByRole('heading',{name:'经典人生模拟',exact:true}).waitFor();
+ assert.equal(await main.getByRole('navigation',{name:'当前位置'}).getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  await main.getByRole('button',{name:/进入开放世界/}).waitFor();
  // Immersive exercises must protect local, unfinished work before route changes.
  await page.setViewportSize({width:1440,height:960});

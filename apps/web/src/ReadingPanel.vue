@@ -12,6 +12,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch, type CSSPropert
 import VocabularyTags from './VocabularyTags.vue';
 import LearningCenterTabs from './LearningCenterTabs.vue';
 import {readingTabs} from './route-state';
+import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
 import GradedReaderGenerator from './GradedReaderGenerator.vue';
 import ReaderLoadReport from './ReaderLoadReport.vue';
 import { buildReadingShelves } from './reading-shelves';
@@ -172,7 +173,7 @@ function hasUnsavedWork(){return generatorStatus.value.busy||materialLocked.valu
 function allowLeave(){return !generatorStatus.value.busy&&allowMaterialChange()&&!savingEncounter.value&&!capturing.value&&(radar.value?.allowLeave()??true)&&(sentenceCapture.value?.allowLeave()??true)&&(previewPanel.value?.allowLeave()??true)}
 defineExpose({allowLeave,hasUnsavedWork});
 </script>
-<template><main class="reading-page"><header><h1>阅读中心</h1></header>
+<template><main class="reading-page"><header><div><h1>阅读中心</h1><RouteBreadcrumbs/></div></header>
 <LearningCenterTabs :items="readingTabs" aria-label="阅读中心视图"/>
 <nav class="library-switch" aria-label="读物视图"><button v-for="item in ([{id:'books',label:'我的书架'},{id:'generate',label:'生成故事'},{id:'analysis',label:'词汇分析'},{id:'import',label:'导入材料'}] as const)" :key="item.id" type="button" :aria-pressed="tab==='library'&&libraryView===item.id" @click="libraryView=item.id;switchTab('library')">{{item.label}}</button><button type="button" :aria-pressed="tab==='reader'" @click="switchTab('reader')">阅读器</button></nav>
 <section v-show="tab==='library'" class="library-area">

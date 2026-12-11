@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import ReadingLab from './ReadingLab.vue';
 import LearningCenterTabs from './LearningCenterTabs.vue';
+import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
 import {readingTabs} from './route-state';
 const emit=defineEmits<{refresh:[]}>();
 const lab=ref<InstanceType<typeof ReadingLab>|null>(null);
@@ -11,7 +12,7 @@ defineExpose({allowLeave,hasUnsavedWork});
 </script>
 <template>
   <main class="reading-page">
-    <header><h1>阅读中心</h1></header>
+    <header><div><h1>信息获取训练</h1><p>快速抓取主旨、定位证据并记录阅读表现。</p><RouteBreadcrumbs/></div></header>
     <LearningCenterTabs :items="readingTabs" aria-label="阅读中心视图"/>
     <ReadingLab ref="lab" standalone @refresh="emit('refresh')" />
   </main>

@@ -169,8 +169,8 @@ onBeforeUnmount(()=>{disposed=true;captureReaderPosition();window.removeEventLis
 </script>
 <template>
 <main class="story-page" :data-route-loading="busy?'':undefined">
-<header v-if="chapter" class="reader-header"><div><RouteBreadcrumbs/><h1>{{recallMode?'合书回忆':chapter.zh}}</h1></div><button class="quiet" :disabled="busy||recallSaving||wordSaving" @click="back">{{recallMode?'返回章节':'返回章节目录'}}</button></header>
-<header v-else class="workbench-header"><h1 class="visually-hidden">英语人生</h1><label class="level-control"><select aria-label="学习等级" :value="level" :disabled="busy||!board" @change="changeLevel"><template v-if="board"><option v-for="s in board.seasons" :key="s.level" :value="s.level" :disabled="!s.published">{{s.level}} · {{s.title}}{{s.published?'':'（尚未发布）'}}</option></template><option v-else :value="level">{{level}}</option></select></label></header>
+<header v-if="chapter" class="reader-header"><div><RouteBreadcrumbs include-current/><h1>{{recallMode?'合书回忆':chapter.zh}}</h1></div><button class="quiet" :disabled="busy||recallSaving||wordSaving" @click="back">{{recallMode?'返回章节':'返回章节目录'}}</button></header>
+<header v-else class="workbench-header"><RouteBreadcrumbs include-current/><h1 class="visually-hidden">英语人生</h1><label class="level-control"><select aria-label="学习等级" :value="level" :disabled="busy||!board" @change="changeLevel"><template v-if="board"><option v-for="s in board.seasons" :key="s.level" :value="s.level" :disabled="!s.published">{{s.level}} · {{s.title}}{{s.published?'':'（尚未发布）'}}</option></template><option v-else :value="level">{{level}}</option></select></label></header>
 <p v-if="chapter&&error" role="alert" class="notice error">{{error}}</p>
 <template v-if="!chapter">
 <nav class="story-workbench-nav" aria-label="英语人生功能">
