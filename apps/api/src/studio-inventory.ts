@@ -1,9 +1,8 @@
-import {Prisma} from '@prisma/client';
-import type {Database} from './routes';
+import {Prisma,type PrismaClient} from '@prisma/client';
 import {trainingCatalog} from './studio-training';
 
 // Counts are per entity, never additive: relationships, revisions and subsets overlap.
-export async function studioInventory(db:Database){
+export async function studioInventory(db:PrismaClient){
  const counts=await db.$transaction([
   db.bank.count(),
   db.bankWord.count(),
