@@ -1,13 +1,13 @@
 import type {CreationAsset} from './studio-library';
 import type {DraftEntry} from './curation-drafts';
 export type CatalogKind='cards'|'reading'|'exercise'|'story';
-export type CatalogState='candidate'|'draft'|'published'|'saved'|'undone';
+export type CatalogState='candidate'|'draft'|'published'|'saved'|'undone'|'history';
 export type CatalogRow={key:string;kind:CatalogKind;state:CatalogState;title:string;level:string|null;updatedAt:string|null;source:'local'|'database';action:'candidate'|'bank'|'chapter'|'reading'|'exercise';id:string;version?:number;detail:string;reviewKey?:string};
 type Chapter={id:string;level:string;latest:{id?:string;title:string;version:number;createdAt:string;publishedAt:string|null}|null;published:{id?:string;title:string;version:number;createdAt:string;publishedAt:string|null}|null};
 export type ExerciseRecord={id:string;assetId:string;title:string;level:string;version:number;createdAt:string;publishedAt:string|null};
 export type CatalogRemote={reading:{documentId:string;assetId:string;level:string;createdAt:string;document:{name:string}}[];exercises:ExerciseRecord[];publishedExercises:ExerciseRecord[];batches:{id:string;bankId:string;bankName:string;created:number;submitted:number;createdAt:string;undoneAt:string|null}[];limited:boolean;limit:number};
 export const kindLabels:Record<CatalogKind,string>={cards:'词卡',reading:'阅读',exercise:'训练',story:'故事'};
-export const stateLabels:Record<CatalogState,string>={candidate:'本机候选',draft:'待审核草稿',published:'已发布',saved:'已保存批次',undone:'已撤销批次'};
+export const stateLabels:Record<CatalogState,string>={candidate:'本机候选',draft:'待审核草稿',published:'已发布',saved:'已保存批次',undone:'已撤销批次',history:'历史草稿'};
 export function catalogRows(assets:readonly CreationAsset[],drafts:readonly DraftEntry[],banks:readonly {id:string;name:string}[],chapters:readonly Chapter[],remote:CatalogRemote|null):CatalogRow[]{
  const result:CatalogRow[]=assets.map(a=>({key:'candidate:'+a.id,kind:a.mode,state:'candidate',title:a.title,level:a.level,updatedAt:a.updatedAt,source:'local',action:'candidate',id:a.id,detail:'独立候选 · 当前修订的发布状态未核对'}));
  const groups=new Map<string,{words:Set<string>;count:number;selected:number}>();

@@ -69,7 +69,8 @@ const shot=async name=>{
  await page.screenshot({path:resolve(output,name+'.png'),fullPage:true,animations:'disabled'});
 };
 const active=async name=>{
- await tab(name).waitFor();
+ // Navigation guards and route updates can complete after the click returns.
+ await tab(name).and(page.locator('[aria-current="page"]')).waitFor();
  assert.equal(await tab(name).getAttribute('aria-current'),'page');
  assert.equal(await sidebar.getByRole('link',{name:'词汇中心',exact:true,includeHidden:true}).getAttribute('aria-current'),'location');
  assert.equal(await sidebar.getByRole('link',{name:'万词速览',exact:true,includeHidden:true}).count(),0);
