@@ -1,5 +1,6 @@
 import type { LocationQuery, RouteLocationRaw } from 'vue-router';
 import type { PersonalTask } from './personal-daily';
+import {legacyGrowthLocation} from './progress-view.ts';
 import { storyDestinations, type StoryDestination, type StoryLevel } from './story-dashboard.ts';
 
 export const pagePaths = {
@@ -30,7 +31,7 @@ export const pageMetadata:Record<Page,PageMetadata>={
   home:{title:'学习首页',group:'学习概览',icon:'home',shared:true},
   story:{title:'英语人生工作台',group:'学习概览',icon:'book',guard:true,shared:true},
   progress:{title:'学习进度',group:'学习概览',icon:'chart',shared:true},
-  growth:{title:'万词成长',group:'学习概览',icon:'chart',breadcrumbParent:'progress'},
+  growth:{title:'词汇成长',navParent:'progress',breadcrumbParent:'progress'},
   words:{title:'我的词汇',group:'词汇与训练',icon:'words',guard:true,shared:true},
   sprint:{title:'万词速览',group:'词汇与训练',icon:'words',breadcrumbParent:'words',guard:true,shared:true},
   banks:{title:'目标词库',group:'词汇与训练',icon:'bank',guard:true,shared:true},
@@ -131,7 +132,8 @@ export function readPracticeTask(query: Query): PersonalTask | null {
 export function buildRouteRecords<T>(components:Record<Page|'not-found',T>){
   return [
     {path:'/',redirect:(to:{query:LocationQuery;hash:string})=>({name:'home',query:to.query,hash:to.hash})},
-    ...Object.entries(pagePaths).filter(([name])=>name!=='story').map(([name,path])=>({name,path,component:components[name as Page],meta:pageMetadata[name as Page]})),
+    ...Object.entries(pagePaths).filter(([name])=>name!=='story'&&name!=='growth').map(([name,path])=>({name,path,component:components[name as Page],meta:pageMetadata[name as Page]})),
+    {name:'growth',path:pagePaths.growth,redirect:(to:{query:LocationQuery;hash:string})=>({name:'progress',query:{...to.query,...legacyGrowthLocation(to.query,to.hash)},hash:to.hash})},
     {path:pagePaths.story,children:[
       {path:':destination('+storyRouteDestinations.join('|')+')?',name:'story',component:components.story,meta:pageMetadata.story},
     ]},

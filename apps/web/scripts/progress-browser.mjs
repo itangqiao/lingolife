@@ -31,10 +31,15 @@ const fixture={
  '/api/practice/personal-sense-diagnostics':report,
  '/api/recurrence/transfer':{asOf:date,from:'2026-09-12T08:00:00Z',total:0,items:[],summary:{observed:0,promoted:0,needsContext:0,needsOutput:0,ordered:0,noPromotion:0,multiScene:0,recallRisk:0}}
 };
-let diagnosticRequests=0;
+let diagnosticRequests=0,growthRequests=0,snapshotRequests=0;
+const plan={date:'2026-12-11',budget:50,adaptive:false,priorDays:0,processed:0,left:50,due:0,fresh:0,cooling:0,missing:0,reviewTarget:0,newTarget:0,unallocated:50,extraDue:0,availableRoots:0,observed:{activeDays:0,roots:0,rate:0,adequate:false},goals:[]};
+fixture['/api/vocabulary/milestones']={maps:[],history:[],plan,recorded:40,knownForms:30,knownPhrases:0,headwordEstimate:28,ambiguousForms:0,families:{coveredGroups:0,totalGroups:0,multipleKnownMembers:0,knownMembers:0,groups:[]},themes:[],senses:{known:0,total:0},collocations:{known:0,total:0},milestones:[],bands:[],days:[],pace:[],imports:[],notice:'测试词汇口径'};
+fixture['/api/vocabulary/reading/growth']={scanRows:[],assessmentGrowth:[],assessmentRows:[],transferRows:[],yieldRows:[],completed:0,coverageSeries:[],strategies:[],trend:[],levels:[],skills:[],recent:[],notice:'测试阅读口径'};
 await page.route('**/api/**',async route=>{
  const path=new URL(route.request().url()).pathname;
  if(path==='/api/practice/personal-sense-diagnostics')diagnosticRequests++;
+ if(path==='/api/vocabulary/milestones')growthRequests++;
+ if(path==='/api/vocabulary/milestones/snapshot'&&route.request().method()==='POST'){snapshotRequests++;return route.fulfill({json:{ok:true}})}
  if(route.request().method()!=='GET'||!Object.hasOwn(fixture,path)){
   errors.push('Unexpected request: '+route.request().method()+' '+path);
   return route.fulfill({status:404,json:{message:'Unexpected fixture request'}});
@@ -56,6 +61,9 @@ try{
  await main.getByRole('heading',{name:'近七天学习活动'}).waitFor();
  assert.equal(await main.locator('.progress-overview .panel').count(),2);
  assert.equal(diagnosticRequests,0,'Diagnostics must load only when opened');
+ assert.equal(growthRequests,0,'Growth must load only when opened');
+ assert.equal(snapshotRequests,0,'Overview must not write growth snapshots');
+ assert.equal(await tabs.getByRole('button').count(),6);
  assert.equal(await main.getByRole('heading',{name:'累计学习记录'}).isVisible(),false);
  assert.equal(await main.getByText('按浏览器本地日期统计实际提交记录',{exact:false}).isVisible(),false);
  await noOverflow();await shot('01-overview-desktop');
@@ -76,12 +84,13 @@ try{
  await shot('02-info-popover');
  await page.keyboard.press('Escape');
  await popup.waitFor({state:'hidden'});
- await select('学习记录');
+ await select('学习复盘');
  await main.getByRole('heading',{name:'累计学习记录'}).waitFor();
  assert.equal(await main.getByRole('heading',{name:'词汇跨场景复现',exact:true}).first().isVisible(),false);
  assert.equal(await main.getByRole('heading',{name:'词汇掌握情况'}).isVisible(),false);
  await shot('03-activity-desktop');
- await select('词汇复现');
+ await select('词汇成长');
+ await main.getByRole('navigation',{name:'词汇成长分类'}).getByRole('button',{name:'词汇复现'}).click();
  await main.getByRole('heading',{name:'词汇跨场景复现',exact:true}).waitFor();
  assert.equal(await main.getByRole('heading',{name:'累计学习记录'}).isVisible(),false);
  await shot('03b-recurrence-desktop');
@@ -101,7 +110,7 @@ try{
  assert.equal(await main.getByRole('heading',{name:'资料覆盖'}).isVisible(),false);
  assert.equal(diagnosticRequests,1,'Memory and diagnostics share the same report');
  await shot('04b-memory-desktop');
- await select('数据备份');
+ await main.getByRole('button',{name:'数据备份',exact:true}).click();
  await main.getByRole('link',{name:'导出数据库 JSON'}).waitFor();
  assert.equal(await main.getByRole('link',{name:'导出数据库 JSON'}).getAttribute('href'),'/api/backup/export');
  await select('学习诊断');
@@ -110,7 +119,7 @@ try{
  await page.goto(base+'/progress#vocabulary-transfer');
  await main.getByRole('heading',{name:'逐词跨场景迁移证据'}).waitFor();
  await main.getByRole('button',{name:'收起',exact:true}).waitFor();
- assert.equal(await tabs.getByRole('button',{name:'词汇复现',exact:true}).getAttribute('aria-pressed'),'true');
+ assert.equal(await tabs.getByRole('button',{name:'词汇成长',exact:true}).getAttribute('aria-pressed'),'true');
  await page.setViewportSize({width:390,height:844});
  await select('概览');
  await main.getByRole('heading',{name:'词汇掌握情况'}).waitFor();
@@ -121,8 +130,19 @@ try{
  await select('记忆复习');
  await main.getByRole('heading',{name:'FSRS 回忆与日程'}).waitFor();
  await noOverflow();await shot('07-memory-mobile');
- await select('词汇复现');
+ await select('词汇成长');
+ await main.getByRole('navigation',{name:'词汇成长分类'}).getByRole('button',{name:'词汇复现'}).click();
  await noOverflow();await shot('08-recurrence-mobile');
+ await page.goto(base+'/progress/growth#growth-map');
+ await page.waitForURL(url=>url.pathname==='/progress'&&url.searchParams.get('tab')==='growth');
+ await main.locator('#growth-map').waitFor();
+ await noOverflow();await shot('09-growth-map-mobile');
+ await select('阅读能力');
+ await main.getByRole('heading',{name:'阅读信息获取能力'}).waitFor();
+ await noOverflow();await shot('10-reading-mobile');
+ await select('学习复盘');
+ await main.getByRole('heading',{name:'每日学习复盘'}).waitFor();
+ await noOverflow();await shot('11-review-mobile');
  assert.deepEqual(errors,[],'No browser errors or unexpected API calls');
  console.log('Progress Chromium acceptance: passed (production bundle with isolated synthetic read-only API fixtures).');
 }catch(error){
