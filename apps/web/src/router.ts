@@ -7,6 +7,7 @@ import { resolveScroll, scrollIntent, setExplicitScroll, navigationScrollRequest
 
 const loaders={
   home:()=>import('./HomePanel.vue'),
+  immersion:()=>import('./ImmersionHubPanel.vue'),
   words:()=>import('./WordsPanel.vue'),
   sprint:()=>import('./WordsPanel.vue'),
   banks:()=>import('./BanksPanel.vue'),
