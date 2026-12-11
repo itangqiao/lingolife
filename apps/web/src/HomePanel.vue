@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LoadingSkeleton from './LoadingSkeleton.vue';
+import { homeQuickLinks } from './home-quick-links';
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue';
 import {moveTabFocus} from './tab-navigation';
 import { useRouter } from 'vue-router';
@@ -25,7 +26,7 @@ const emit=defineEmits<{go:[page:'banks'|'words'|'sprint'|'practice'|'reading'|'
 const router=useRouter();
 const {loaded:banksReady,busy:banksBusy,run:runVocabulary,refresh:refreshVocabulary}=useVocabulary();
 const words=ref<Word[]>([]),schedules=ref<{wordId:string;dueAt:string|null}[]>([]);
-const chapter=ref<number|null>(null),storyProgress=ref('—'),storyLevel=ref<StoryLevel>('A2'),storyTitle=ref(''),storySummary=ref('');
+const storyProgress=ref('—'),storyLevel=ref<StoryLevel>('A2'),storyTitle=ref(''),storySummary=ref('');
 const workspace=ref<'vocabulary'|'story'>('vocabulary');
 const secondaryView=ref<'coverage'|'tools'|'words'>('coverage');
 const secondaryId=useId(),secondaryTabs=['coverage','tools','words'] as const;
@@ -102,31 +103,22 @@ const masterySegments=[
 ] as const;
 const masteryTotal=computed(()=>masterySegments.reduce((n,s)=>n+masteryCounts.value[s.key],0));
 const dateLabel=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
-const tools=[
- {label:'情境阅读',detail:'从文章中理解词汇和表达',page:'reading'},
- {label:'自由对话',detail:'用英语进行连续交流',page:'chat'},
- {label:'自由造句',detail:'用目标词写一句自己的英文',page:'mission'},
- {label:'人生模拟',detail:'继续原有生活情境',page:'life'},
- {label:'人生事件',detail:'探索情境与选择',page:'events'},
- {label:'学习进度',detail:'查看学习记录与掌握变化',page:'progress'},
-] as const;
 
 async function request<T>(path:string):Promise<T>{const r=await fetch('/api'+path);if(!r.ok)throw Error('读取失败');return await r.json() as T}
 async function loadOverview(){
  const epoch=++dataEpoch;busy.value=true;error.value='';readLocalLearning();
- const [w,p,j,b]=await Promise.allSettled([
+ const [w,p,b]=await Promise.allSettled([
   request<Word[]>('/words'),
   request<{schedules:{wordId:string;dueAt:string|null}[]}>('/practice'),
-  request<{sceneIndex:number}>('/journey'),
   request<BreadthSummary>('/vocabulary/breadth/status'),
  ]);
  if(epoch!==dataEpoch)return;
  wordsReady.value=w.status==='fulfilled';practiceReady.value=p.status==='fulfilled';
  if(w.status==='fulfilled')words.value=w.value;else words.value=[];
  if(p.status==='fulfilled')schedules.value=p.value.schedules;else schedules.value=[];
- chapter.value=j.status==='fulfilled'?j.value.sceneIndex+1:null;
+ 
  breadthStatus.value=b.status==='fulfilled'?b.value:null;breadthUnavailable.value=b.status==='rejected';
- const failed=[w.status==='rejected'?'词汇':'',p.status==='rejected'?'复习计划':'',j.status==='rejected'?'人生模拟':''].filter(Boolean);
+ const failed=[w.status==='rejected'?'词汇':'',p.status==='rejected'?'复习计划':''].filter(Boolean);
  error.value=failed.length?failed.join('、')+'暂时无法读取，可重新加载。':'';
  busy.value=false;
 }
@@ -227,7 +219,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
     <ExamCoveragePanel :banks="banks" :words="words" :ready="wordsReady&&banksReady" @open="openVocabulary" @banks="emit('go','banks')"/>
     </div>
     <section v-show="secondaryView==='tools'" role="tabpanel" :id="secondaryId+'-panel-tools'" :aria-labelledby="secondaryId+'-tab-tools'" tabindex="0" class="panel home-quick" aria-label="学习工具">
-     <div class="quick-grid"><button v-for="item in tools" :key="item.page" class="quick-link" @click="emit('go',item.page)"><strong>{{item.label}}</strong><span>{{item.detail}}</span><small v-if="item.page==='life'&&chapter!==null">原进度 {{chapter}} / 5</small></button></div>
+     <div class="quick-grid"><button v-for="item in homeQuickLinks" :key="item.page" class="quick-link" @click="emit('go',item.page)"><strong>{{item.label}}</strong><span>{{item.detail}}</span></button></div>
     </section>
     <section v-show="secondaryView==='words'" role="tabpanel" :id="secondaryId+'-panel-words'" :aria-labelledby="secondaryId+'-tab-words'" tabindex="0" class="panel home-recent">
      <div class="section-title"><h2>词汇预览</h2><button class="text-link" @click="emit('go','words')">全部 →</button></div>
