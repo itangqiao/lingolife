@@ -17,6 +17,7 @@ const visualPassed=computed(()=>visualPreflight.value?.items.filter(i=>i.status=
 const tabs=[{id:'body',label:'正文'},{id:'words',label:'词汇'},{id:'images',label:'配图'},{id:'questions',label:'理解题'},{id:'review',label:'质量审核'}] as const;
 const activeTab=ref<(typeof tabs)[number]['id']>('body');
 const articlePreview=ref(false);
+const trailingIllustrations=computed(()=>{const current=form.value;return current?.illustrations?.filter(x=>x.paragraph===current.paragraphs?.length)??[]});
 watch(()=>props.assetId,()=>{activeTab.value='body';articlePreview.value=false});
 const source= computed(()=>reviewStudioCandidate(props.raw,'reading',props.level));
 const fingerprint=computed(()=>form.value?JSON.stringify(form.value):'');
@@ -65,14 +66,14 @@ async function run(path:'audit'|'publish'){
      <textarea v-model="form.paragraphs![i]" class="article-paragraph" :aria-label="'段落 '+(i+1)" :placeholder="'段落 '+(i+1)" rows="3" maxlength="4000" :disabled="locked"></textarea>
      <button type="button" class="quiet article-remove" :aria-label="'移除段落 '+(i+1)" title="移除段落" :disabled="locked||form.paragraphs!.length<=2" @click="removeParagraph(i)">×</button>
     </div>
-    <div v-for="image in (form.illustrations??[]).filter(x=>x.paragraph===form.paragraphs?.length)" :key="image.paragraph" class="article-image-note"><button type="button" class="quiet" @click="activeTab='images'">配图 · {{image.alt}}</button></div>
+    <div v-for="image in trailingIllustrations" :key="image.paragraph" class="article-image-note"><button type="button" class="quiet" @click="activeTab='images'">配图 · {{image.alt}}</button></div>
     <button type="button" class="quiet article-add" :disabled="locked||form.paragraphs!.length>=12" @click="form.paragraphs!.push('')">＋ 添加段落</button>
     <label class="article-main-idea">文章主旨<textarea v-model="form.mainIdea" rows="2" maxlength="1000" :disabled="locked"></textarea></label>
    </article>
    <article v-else class="article-canvas article-preview" aria-label="文章正文预览" lang="en">
     <h1>{{form.title}}</h1>
     <template v-for="(paragraph,i) in form.paragraphs" :key="i"><figure v-for="image in (form.illustrations??[]).filter(x=>x.paragraph===i)" :key="image.paragraph"><img :src="image.src" :alt="image.alt"><figcaption v-if="image.caption">{{image.caption}}</figcaption></figure><p>{{paragraph}}</p></template>
-    <figure v-for="image in (form.illustrations??[]).filter(x=>x.paragraph===form.paragraphs?.length)" :key="image.paragraph"><img :src="image.src" :alt="image.alt"><figcaption v-if="image.caption">{{image.caption}}</figcaption></figure>
+    <figure v-for="image in trailingIllustrations" :key="image.paragraph"><img :src="image.src" :alt="image.alt"><figcaption v-if="image.caption">{{image.caption}}</figcaption></figure>
    </article>
   </div>
   <div v-show="activeTab==='words'">
