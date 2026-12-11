@@ -208,7 +208,8 @@ try{
  await readingControls.getByRole('button',{name:'我的书架',exact:true}).click();
  await main.getByRole('heading',{name:/^我的书架/}).waitFor();
  assert.equal(await page.locator('#reading-lab').count(),0,'No hidden duplicate training instance on the bookshelf');
- assert.equal(await sidebar.getByRole('link',{name:'阅读中心',exact:true,includeHidden:true}).getAttribute('aria-current'),'location');
+ assert.equal(await sidebar.getByRole('link',{name:'沉浸学习',exact:true,includeHidden:true}).getAttribute('aria-current'),'location');
+ assert.equal(await sidebar.getByRole('link',{name:'阅读中心',exact:true,includeHidden:true}).count(),0);
  assert.equal(await sidebar.getByRole('link',{name:'信息获取训练',exact:true,includeHidden:true}).count(),0);
  await noOverflow();await shot('11-reading-center-books-desktop');
  await readingTab('信息获取训练').click();await readingActive('信息获取训练');
