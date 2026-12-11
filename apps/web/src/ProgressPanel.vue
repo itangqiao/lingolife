@@ -66,12 +66,12 @@ onMounted(refresh);
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
 <div v-show="activeTab==='overview'" class="progress-overview" aria-label="进度概览">
 <section class="panel mastery-panel">
-<div class="section-title mastery-heading"><h2>词汇掌握情况</h2></div>
+<div class="section-title mastery-heading"><div class="progress-title-hint"><h2>词汇掌握情况</h2><ProgressInfoHint v-if="words.length" label="各阶段掌握比例" :text="groups.map(g=>g.label+' · '+g.count+' 词 · '+Math.round(g.count/words.length*100)+'%').join('；')" /></div></div>
 <LoadingSkeleton v-if="busy&&!wordsReady" layout="dashboard" label="正在读取词汇记录" />
 <p v-else-if="!wordsReady" class="sub">词汇记录暂不可用，请刷新重试。</p>
 <template v-else-if="words.length"><div class="mastery-summary"><strong>{{knownPercent}}<small>%</small></strong><span>已认识<br><b>{{known}} / {{words.length}} 词</b></span></div>
 <div class="mastery-track" role="img" :aria-label="groups.map(g=>g.label+' '+g.count+' 词').join('，')"><div v-for="g in groups.filter(g=>g.count>0)" :key="g.key" :style="{flex:g.count,background:g.color}" :title="g.label+' · '+g.count+' 词'"></div></div>
-<div class="mastery-grid"><div v-for="g in groups" :key="g.key" class="mastery-stat"><div class="mastery-label"><i :style="{background:g.color}"></i>{{g.label}}<ProgressInfoHint label="掌握比例" :text="g.label+' · '+g.count+' 词 · '+Math.round(g.count/words.length*100)+'%'" /></div><strong>{{g.count}}<small> 词</small></strong></div></div></template>
+<div class="mastery-grid"><div v-for="g in groups" :key="g.key" class="mastery-stat"><div class="mastery-label"><i :style="{background:g.color}"></i>{{g.label}}</div><strong>{{g.count}}<small> 词</small></strong></div></div></template>
 <div v-else class="mastery-empty"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11c-5-4-10-5-15-3v22c5-2 10-1 15 3 5-4 10-5 15-3V8c-5-2-10-1-15 3ZM20 11v22M10 15l5 2M10 21l5 2M25 17l5-2M25 23l5-2"/></svg></div><div><strong>从第一个单词开始</strong><p class="sub">导入词库，开始记录你的掌握进度。</p></div><button class="quiet" @click="emit('go','banks')">导入词汇</button></div>
 </section>
 <section class="panel"><div class="section-title"><div class="progress-title-hint"><h2>近七天学习活动</h2><ProgressInfoHint label="统计说明" :text="'按浏览器本地日期统计实际提交记录；每道题只计一次。'+(activity?.historyRestored?'已包含原型备份的历史每日汇总（沿用原记录日期）。':'')" /></div><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
