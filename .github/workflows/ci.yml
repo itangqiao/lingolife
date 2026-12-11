@@ -82,6 +82,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -106,6 +108,40 @@ jobs:
         env:
           STUDIO_DB_VERIFY: '1'
         run: npm run studio:verify-db -w @lingolife/api
+
+      - name: Verify progress page in Chromium when its UI changes
+        if: github.event_name == 'pull_request'
+        id: progress-browser
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- apps/web/src/ProgressPanel.vue apps/web/src/ProgressInfoHint.vue apps/web/src/PersonalSenseDiagnostics.vue apps/web/src/VocabularyTransferPanel.vue apps/web/scripts/progress-browser.mjs; then
+            echo "Progress UI unchanged; browser check skipped."
+            exit 0
+          fi
+          echo "ran=true" >> "$GITHUB_OUTPUT"
+          # Ubuntu's default fonts lack CJK glyphs; inspect real Chinese typography.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          fc-match :lang=zh-cn
+          npm install --prefix "$RUNNER_TEMP/progress-browser" --no-save --package-lock=false playwright@1.57.0
+          export PROGRESS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/progress-browser/node_modules/playwright"
+          export PROGRESS_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
+          export PROGRESS_SCREENSHOT_DIR="$RUNNER_TEMP/progress-browser-artifacts"
+          npm run preview -w @lingolife/web -- --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/progress-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:4173/progress > /dev/null; then break; fi
+            sleep 1
+          done
+          node apps/web/scripts/progress-browser.mjs
+      - name: Publish progress page browser screenshots
+        if: always() && steps.progress-browser.outputs.ran == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: progress-browser-screenshots
+          path: ${{ runner.temp }}/progress-browser-artifacts
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Record the tree that passed full CI
         if: github.event_name == 'pull_request' && github.base_ref == 'main'

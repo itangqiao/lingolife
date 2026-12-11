@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LoadingSkeleton from './LoadingSkeleton.vue';
+import ProgressInfoHint from './ProgressInfoHint.vue';
 import {computed,nextTick,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import {useRoute} from 'vue-router';
 type Kind='reading_lookup'|'reading_understood'|'story_lookup'|'story_understood'|'story_recall_known'|'story_recall_missed'|'chat_seen'|'chat_used'|'life_used'|'story_used'|'promotion'|'recall_success'|'recall_miss';
@@ -34,13 +35,13 @@ onMounted(locate);watch(()=>route.hash,locate);onBeforeUnmount(()=>{epoch++});
 </script>
 <template>
 <section id="vocabulary-transfer" ref="region" class="transfer-evidence" aria-label="逐词跨场景迁移证据">
- <div class="transfer-heading"><div><h3>逐词跨场景迁移证据</h3><p class="sub">最近90天 · 全个人词库 · 按真实学习记录追踪</p></div><button class="quiet" type="button" :aria-expanded="open" @click="toggle">{{open?'收起':'查看逐词证据'}}</button></div>
+ <div class="transfer-heading"><div class="transfer-heading"><h3>逐词跨场景迁移证据</h3><ProgressInfoHint label="统计说明" text="最近90天，全个人词库，按真实学习记录追踪。同一词条可出现在多个场景；升星、理解或回忆成功、表达含词依次发生才计入顺序线索。缺少记录表示缺少观测证据。词形命中不证明用法正确；所有证据只读。" /></div><button class="quiet" type="button" :aria-expanded="open" @click="toggle">{{open?'收起':'查看逐词证据'}}</button></div>
  <template v-if="open">
   <div class="transfer-controls"><label>证据筛选 <select :value="filter" :disabled="busy" @change="choose(($event.target as HTMLSelectElement).value)"><option v-for="f in filters" :key="f.key" :value="f.key">{{f.label}}</option></select></label><button type="button" class="quiet" :disabled="busy" @click="load(page)">刷新证据</button></div>
   <LoadingSkeleton v-if="busy&&!report" layout="list" label="正在读取实际学习记录" /><p v-if="error" class="notice error" role="alert">{{error}}</p>
   <template v-if="report">
    <div class="transfer-metrics"><button type="button" class="quiet" @click="choose('all')">已观测 <b>{{report.summary.observed}}</b></button><button type="button" class="quiet" @click="choose('multiScene')">多场景互动 <b>{{report.summary.multiScene}}</b></button><button type="button" class="quiet" @click="choose('needsContext')">待补理解/回忆 <b>{{report.summary.needsContext}}</b></button><button type="button" class="quiet" @click="choose('needsOutput')">待补后续表达 <b>{{report.summary.needsOutput}}</b></button><button type="button" class="quiet" @click="choose('ordered')">有顺序线索 <b>{{report.summary.ordered}}</b></button><button type="button" class="quiet" @click="choose('recallRisk')">回忆失败线索 <b>{{report.summary.recallRisk}}</b></button></div>
-   <p class="sub">有升星记录 {{report.summary.promoted}} 词，其他来源观测 {{report.summary.noPromotion}} 词。观测区间 {{new Date(report.from).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}} 至 {{new Date(report.asOf).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})}}（滚动90×24小时）。</p>
+   <div class="transfer-heading"><span>观测范围</span><ProgressInfoHint label="观测范围" :text="'升星记录 '+report.summary.promoted+' 词；其他来源 '+report.summary.noPromotion+' 词。观测区间 '+new Date(report.from).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})+' 至 '+new Date(report.asOf).toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai'})+'（滚动90×24小时）。'" /></div>
    <p v-if="!report.total" class="sub">此筛选暂无符合条件的词条。可在万词速览、阅读、故事、对话及复习中自然积累记录。</p>
    <article v-for="row in report.items" :key="row.id" class="transfer-row">
     <div class="transfer-heading"><div><strong lang="en">{{row.text}}</strong><span class="sub"> · {{masteryLabels[row.mastery]||row.mastery}}</span></div><span class="sub">{{stageLabels[row.stage]}}<template v-if="row.recallRisk"> · 近期回忆失败线索</template></span></div>
@@ -54,12 +55,12 @@ onMounted(locate);watch(()=>route.hash,locate);onBeforeUnmount(()=>{epoch++});
      <div><span>故事回忆成功 / 遗漏</span><b>{{row.counts.story_recall_known}} / {{row.counts.story_recall_missed}}</b></div>
      <div><span>对话 / 故事 / 人生表达含词</span><b>{{row.counts.chat_used}} / {{row.counts.story_used}} / {{row.counts.life_used}}</b></div>
     </div>
-    <p class="sub">模型回复含词 {{row.counts.chat_seen}} 次 · 最近记录 {{format(row.lastAt)}}</p>
-    <details><summary>证据时间顺序（北京时间）</summary><p class="sub">最近升星 {{format(row.promotionAt)}} · 最近理解或回忆成功 {{format(row.understoodAt)}} · 最近用户表达含词 {{format(row.outputAt)}}。</p></details>
+    
+    <details><summary>证据时间顺序（北京时间）</summary><p>最近升星 {{format(row.promotionAt)}} · 最近理解或回忆成功 {{format(row.understoodAt)}} · 最近用户表达含词 {{format(row.outputAt)}}。</p><p>模型回复含词 {{row.counts.chat_seen}} 次 · 最近记录 {{format(row.lastAt)}}</p></details>
     <div class="transfer-actions"><RouterLink :to="{name:'words',query:{q:row.text,profile:row.id}}">查看知识档案 →</RouterLink><RouterLink v-if="row.meaning.trim()" :to="{name:'practice',query:{word:row.id}}">定向回忆 →</RouterLink><RouterLink v-if="row.stage==='needsContext'" :to="{name:'reading'}">阅读训练 →</RouterLink><RouterLink v-if="row.stage==='needsOutput'" :to="{name:'chat'}">对话表达 →</RouterLink></div>
    </article>
    <div v-if="totalPages>1" class="transfer-controls"><button type="button" class="quiet" :disabled="busy||page<=1" @click="load(page-1)">上一页</button><span class="sub">{{page}} / {{totalPages}}</span><button type="button" class="quiet" :disabled="busy||page>=totalPages" @click="load(page+1)">下一页</button></div>
-   <p class="sub">同一词条可出现在多个场景。顺序线索要求最近升星、最近理解或回忆成功、最近表达含词依次发生，属于保守的时间顺序证据；查词和模型回复不算理解或主动输入，用户表达含词也不代表用法正确。缺少记录表示缺少观测证据，不能推断真实能力；单词复习成功与失败按原始提交次数统计，和每日首次回忆的口径不同。故事回忆对每章、每个词按 UTC 日期只保留当天最后一次结果。所有证据只读，不自动升降星。</p>
+   <div class="transfer-heading"><span>统计口径</span><ProgressInfoHint label="统计说明" text="查词和模型回复不算理解或主动输入。单词复习成功与失败按原始提交次数统计，与每日首次回忆口径不同。故事回忆对每章、每个词按 UTC 日期保留当天最后一次结果。所有证据只读，不自动升降星。" /></div>
   </template>
  </template>
 </section>

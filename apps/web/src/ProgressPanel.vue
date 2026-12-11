@@ -1,9 +1,25 @@
 <script setup lang="ts">
 import LoadingSkeleton from './LoadingSkeleton.vue';
-import { computed, onMounted, ref } from 'vue';
+import ProgressInfoHint from './ProgressInfoHint.vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import PersonalSenseDiagnostics from './PersonalSenseDiagnostics.vue';
 import VocabularyTransferPanel from './VocabularyTransferPanel.vue';
 import { getRecurrence, encounterLabels, type RecurrenceSummary } from './recurrence';
+const tabs=[{id:'overview',label:'概览'},{id:'activity',label:'学习记录'},{id:'diagnostics',label:'学习诊断'},{id:'backup',label:'数据备份'}] as const;
+type ProgressTab=typeof tabs[number]['id'];
+const route=useRoute(),router=useRouter();
+const activeTab=computed<ProgressTab>(()=>{
+ if(route.hash==='#vocabulary-transfer')return 'activity';
+ const requested=route.query.tab;
+ return tabs.find(tab=>tab.id===requested)?.id??'overview';
+});
+const diagnosticsVisited=ref(false);
+watch(activeTab,tab=>{if(tab==='diagnostics')diagnosticsVisited.value=true},{immediate:true});
+function selectTab(tab:ProgressTab){
+ if(tab===activeTab.value)return;
+ void router.replace({name:'progress',query:{...route.query,tab:tab==='overview'?undefined:tab},hash:''}).catch(()=>{});
+}
 const recurrence=ref<RecurrenceSummary|null>(null),recurrenceError=ref(''),lifeStats=ref<{completed:number;correct:number}|null>(null);
 async function refreshLife(){try{lifeStats.value=await get<{completed:number;correct:number}>('/life-events/stats')}catch{lifeStats.value=null}}
 async function refreshRecurrence(){try{recurrence.value=await getRecurrence();recurrenceError.value=''}catch(e){recurrenceError.value=(e as Error).message}}
@@ -43,11 +59,22 @@ onMounted(refresh);
 </script>
 <template>
 <main class="progress-page">
-<header><div><h1>学习进度</h1></div><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></header>
+<header><div><h1>学习进度</h1></div><div class="progress-actions"><RouterLink :to="{name:'growth'}">万词成长 →</RouterLink><button class="quiet" :disabled="busy" @click="refresh">刷新记录</button></div></header>
+<nav class="progress-tabs" aria-label="学习进度分类">
+ <button v-for="tab in tabs" :key="tab.id" type="button" :class="{selected:activeTab===tab.id}" :aria-pressed="activeTab===tab.id" @click="selectTab(tab.id)">{{tab.label}}</button>
+</nav>
 <p v-if="error" class="notice error" role="alert">{{error}}</p>
-<section class="panel"><div class="section-title"><div><h2>万词突破 · 成长看板</h2><p class="sub">词头、义项、搭配、频率梯度与真实阅读能力趋势。</p></div><RouterLink :to="{name:'growth'}">查看成长看板</RouterLink></div></section>
-<section v-if="activity" class="panel"><h2>学习记录</h2><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></section>
-<section class="panel"><div class="section-title"><h2>近七天学习活动</h2><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
+<div v-show="activeTab==='overview'" class="progress-overview" aria-label="进度概览">
+<section class="panel mastery-panel">
+<div class="section-title mastery-heading"><div class="progress-title-hint"><h2>词汇掌握情况</h2><ProgressInfoHint v-if="words.length" label="各阶段掌握比例" :text="groups.map(g=>g.label+' · '+g.count+' 词 · '+Math.round(g.count/words.length*100)+'%').join('；')" /></div></div>
+<LoadingSkeleton v-if="busy&&!wordsReady" layout="dashboard" label="正在读取词汇记录" />
+<p v-else-if="!wordsReady" class="sub">词汇记录暂不可用，请刷新重试。</p>
+<template v-else-if="words.length"><div class="mastery-summary"><strong>{{knownPercent}}<small>%</small></strong><span>已认识<br><b>{{known}} / {{words.length}} 词</b></span></div>
+<div class="mastery-track" role="img" :aria-label="groups.map(g=>g.label+' '+g.count+' 词').join('，')"><div v-for="g in groups.filter(g=>g.count>0)" :key="g.key" :style="{flex:g.count,background:g.color}" :title="g.label+' · '+g.count+' 词'"></div></div>
+<div class="mastery-grid"><div v-for="g in groups" :key="g.key" class="mastery-stat"><div class="mastery-label"><i :style="{background:g.color}"></i>{{g.label}}</div><strong>{{g.count}}<small> 词</small></strong></div></div></template>
+<div v-else class="mastery-empty"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11c-5-4-10-5-15-3v22c5-2 10-1 15 3 5-4 10-5 15-3V8c-5-2-10-1-15 3ZM20 11v22M10 15l5 2M10 21l5 2M25 17l5-2M25 23l5-2"/></svg></div><div><strong>从第一个单词开始</strong><p class="sub">导入词库，开始记录你的掌握进度。</p></div><button class="quiet" @click="emit('go','banks')">导入词汇</button></div>
+</section>
+<section class="panel"><div class="section-title"><div class="progress-title-hint"><h2>近七天学习活动</h2><ProgressInfoHint label="统计说明" :text="'按浏览器本地日期统计实际提交记录；每道题只计一次。'+(activity?.historyRestored?'已包含原型备份的历史每日汇总（沿用原记录日期）。':'')" /></div><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
 <LoadingSkeleton v-if="busy&&!activity" layout="chart" label="正在读取学习记录" />
 <div v-else-if="activity" class="week">
 <div v-for="day in days" :key="day.date" class="day">
@@ -56,22 +83,75 @@ onMounted(refresh);
   <span class="sub">{{dayLabel(day.date)}}</span>
 </div></div>
 <p v-if="activity" class="sub legend"><span><i class="practice"></i>练习题</span><span><i class="review"></i>复习卡</span></p>
-<p class="sub">按浏览器本地日期统计实际提交记录；每道题只计一次。<span v-if="activity?.historyRestored">已包含所选原型备份中的历史每日汇总（沿用原记录日期）。</span></p>
+<p v-if="!busy&&!activity" class="sub">学习活动暂不可用，请刷新重试。</p>
+
 </section>
-<section v-if="activity" class="panel mastery-panel">
-<div class="section-title mastery-heading"><div><h2>词汇掌握情况</h2><p class="sub">从认识到主动运用</p></div><span v-if="words.length" class="sub">共 {{words.length}} 词</span></div>
-<template v-if="words.length"><div class="mastery-summary"><strong>{{knownPercent}}<small>%</small></strong><span>已认识<br><b>{{known}} / {{words.length}} 词</b></span></div>
-<div class="mastery-track" role="img" :aria-label="groups.map(g=>g.label+' '+g.count+' 词').join('，')"><div v-for="g in groups.filter(g=>g.count>0)" :key="g.key" :style="{flex:g.count,background:g.color}" :title="g.label+' · '+g.count+' 词'"></div></div>
-<div class="mastery-grid"><div v-for="g in groups" :key="g.key" class="mastery-stat"><div class="mastery-label"><i :style="{background:g.color}"></i>{{g.label}}</div><strong>{{g.count}}<small> 词</small></strong><span class="sub">{{g.stars}} · {{Math.round(g.count/words.length*100)}}%</span></div></div></template>
-<div v-else class="mastery-empty"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11c-5-4-10-5-15-3v22c5-2 10-1 15 3 5-4 10-5 15-3V8c-5-2-10-1-15 3ZM20 11v22M10 15l5 2M10 21l5 2M25 17l5-2M25 23l5-2"/></svg></div><div><strong>从第一个单词开始</strong><p class="sub">导入词库，开始记录你的掌握进度。</p></div><button class="quiet" @click="emit('go','banks')">导入词汇</button></div>
-</section>
-<section class="panel"><div class="section-title"><div><h2>词汇跨场景复现</h2><p class="sub">来自阅读操作、对话、人生事件及主线故事表达</p></div><span v-if="recurrence" class="sub">{{recurrence.distinctWords}} 个词</span></div><p v-if="recurrenceError" class="notice error" role="alert">{{recurrenceError}}</p><template v-if="recurrence"><div class="recurrence-metrics"><div v-for="kind in (['reading_lookup','reading_understood','chat_seen','chat_used','life_used','story_used','story_lookup','story_understood','story_recall_known','story_recall_missed'] as const)" :key="kind"><span class="sub">{{encounterLabels[kind]}}</span><strong>{{recurrence.counts[kind]||0}}</strong></div></div><p class="sub">阅读、故事理解及合书回忆均为自评；回忆按章节、词条、日期保留最后一次结果；模型回复含词仅表示文本中出现，英文输入、主线表达和人生事件表达含词仅表示尝试使用。以上记录不改变词汇星级及复习计划。</p><h3>最近的复现记录</h3><p v-if="!recurrence.recent.length" class="sub">点击阅读中的词卡，或使用对话目标词后开始积累。</p><div v-for="event in recurrence.recent" :key="event.id" class="recurrence-event"><strong>{{event.word.text}}</strong><span>{{encounterLabels[event.kind]}}</span><time class="sub">{{new Date(event.createdAt).toLocaleString('zh-CN')}}</time></div></template></section>
+</div>
+<div v-show="activeTab==='activity'" class="progress-content" aria-label="学习记录">
+<section class="panel"><h2>累计学习记录</h2><LoadingSkeleton v-if="busy&&!activity" layout="dashboard" label="正在读取学习记录" /><p v-else-if="!activity" class="sub">学习记录暂不可用，请刷新重试。</p><template v-else><div class="metrics"><span>词汇 <b>{{words.length}}</b></span><span>复习 <b>{{stats.schedules.reduce((n,s)=>n+s.reviews,0)}}</b></span><span>真实对话轮次 <b>{{activity.chats}}</b></span><span>剧情选择 <b>{{choices}}</b></span><span v-if="lifeStats">人生事件 <b>{{lifeStats.completed}}</b></span></div><p class="sub">练习答题 {{stats.completed}} 次，答对 {{stats.correct}} 次。<span v-if="activity.legacyChats">旧原型模拟对话 {{activity.legacyChats}} 次。</span></p></template></section>
+<section class="panel"><div class="section-title"><div class="progress-title-hint"><h2>词汇跨场景复现</h2><ProgressInfoHint label="统计说明" text="阅读、故事理解及合书回忆为自评。回忆按章节、词条、日期保留最后一次结果。模型回复含词仅表示文本出现；学习者表达含词表示尝试使用。记录不改变星级及复习计划。" /></div><span v-if="recurrence" class="sub">{{recurrence.distinctWords}} 个词</span></div><p v-if="recurrenceError" class="notice error" role="alert">{{recurrenceError}}</p><template v-if="recurrence"><div class="recurrence-metrics"><div v-for="kind in (['reading_lookup','reading_understood','chat_seen','chat_used','life_used','story_used','story_lookup','story_understood','story_recall_known','story_recall_missed'] as const)" :key="kind"><span class="sub">{{encounterLabels[kind]}}</span><strong>{{recurrence.counts[kind]||0}}</strong></div></div><details class="progress-details"><summary>最近的复现记录（{{recurrence.recent.length}}）</summary><p v-if="!recurrence.recent.length" class="sub">点击阅读中的词卡，或使用对话目标词后开始积累。</p><div v-for="event in recurrence.recent" :key="event.id" class="recurrence-event"><strong>{{event.word.text}}</strong><span>{{encounterLabels[event.kind]}}</span><time class="sub">{{new Date(event.createdAt).toLocaleString('zh-CN')}}</time></div></details></template></section>
 <VocabularyTransferPanel/>
+</div>
+<div v-if="diagnosticsVisited" v-show="activeTab==='diagnostics'" class="progress-content progress-diagnostics" aria-label="学习诊断">
 <PersonalSenseDiagnostics :banks="props.banks" :current="props.current" @go="emit('go',$event)" @task="emit('task',$event)" @story="emit('story',$event)"/>
-<section class="panel"><div class="section-title"><h2>数据备份</h2><a class="prototype-link" href="/api/backup/export" download>导出数据库 JSON</a></div><p class="sub">导出词库、阅读材料、练习记录、复习计划、剧情、个人造句、对话历史、词汇复现记录、故事章节存档、人生事件记录和原始备份。文件包含个人学习内容，请妥善保管。新版 JSON 目前用于保留完整快照，恢复功能尚未实现；正式恢复仍请保留 PostgreSQL 备份。</p><a class="sub" href="/prototype/lingolife_demo.html">查看旧版原型 ↗</a></section>
+</div>
+<div v-show="activeTab==='backup'" class="progress-content" aria-label="数据备份">
+<section class="panel"><div class="section-title"><h2>数据备份</h2><a class="prototype-link" href="/api/backup/export" download>导出数据库 JSON</a></div><p>文件包含个人学习内容，请妥善保管。恢复功能尚未实现，请同时保留 PostgreSQL 备份。<ProgressInfoHint label="备份范围" text="JSON 完整快照包括词库、阅读材料、练习记录、复习计划、剧情、个人造句、对话历史、词汇复现、章节存档、人生事件记录和原始备份。" /></p><a class="sub" href="/prototype/lingolife_demo.html">查看旧版原型 ↗</a></section>
+</div>
 </main>
 </template>
 <style scoped>
+.progress-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.progress-actions a{font-size:13px;white-space:nowrap}.progress-tabs{display:flex;align-items:center;gap:20px;border-bottom:1px solid #e3e7ee;margin-bottom:18px;overflow-x:auto}.progress-tabs button{background:transparent;color:#64748b;border:0;border-radius:0;border-bottom:2px solid transparent;padding:10px 4px;font-size:14px;white-space:nowrap;box-shadow:none}.progress-tabs button.selected{color:#5268d8;border-bottom-color:#5268d8;font-weight:600}.progress-tabs button:focus-visible{outline:2px solid #5268d8;outline-offset:-2px}.progress-content,.progress-overview{display:grid;gap:16px;min-width:0}.progress-overview{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.progress-overview>.panel,.progress-content>.panel{margin:0;min-width:0}.progress-details{margin-top:14px;font-size:13px}.progress-details summary{cursor:pointer;color:#526174;font-weight:600}.progress-details[open] summary{margin-bottom:8px}.progress-overview .mastery-stat{padding-left:8px;padding-right:8px}.progress-overview .mastery-stat:first-child{padding-left:0}.progress-overview .mastery-stat:last-child{padding-right:0}@media(max-width:1100px){.progress-overview{grid-template-columns:1fr}}@media(max-width:550px){.progress-tabs{gap:12px}.progress-overview .mastery-stat:nth-child(3){padding-left:0}.progress-actions{gap:8px}}
+
 .recurrence-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.recurrence-metrics>div{display:flex;flex-direction:column;gap:6px;padding:10px;background:#f4f6fa;border-radius:8px}.recurrence-metrics strong{font-size:24px}.recurrence-event{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid #e9edf3;padding:10px 0;font-size:13px}.recurrence-event time{margin-left:auto}.recurrence-event strong{overflow-wrap:anywhere}@media(max-width:550px){.recurrence-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}.progress-page{align-self:flex-start}.group{margin-top:18px}.group .row{justify-content:space-between}.group progress{width:100%;height:10px;accent-color:#5b6ee1}.metrics{flex-wrap:wrap;margin-bottom:18px}.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.day{min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}.bar-space{height:110px;width:100%;display:flex;align-items:flex-end;justify-content:center}.stack{display:flex;flex-direction:column-reverse;width:min(28px,75%);border-radius:5px;overflow:hidden}.stack i{min-height:0}.stack.emptybar{background:#e7e9ef}.practice{background:#6677d2}.review{background:#25866b}.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px}.legend span{display:inline-flex;align-items:center;gap:5px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px}
 .mastery-heading{align-items:flex-start;margin-bottom:20px}.mastery-heading p{margin:5px 0 0}.mastery-summary{display:flex;align-items:center;gap:14px;margin:0 0 16px}.mastery-summary>strong{font-size:36px;letter-spacing:-1.5px;line-height:1;font-variant-numeric:tabular-nums}.mastery-summary>strong small{font-size:17px;letter-spacing:0}.mastery-summary>span{font-size:12px;color:#64748b;line-height:1.6}.mastery-summary b{font-weight:600;color:#334155}.mastery-track{display:flex;gap:3px;height:14px;overflow:hidden;border-radius:6px;background:#eef0f4}.mastery-track>div{min-width:0}.mastery-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:18px}.mastery-stat{min-width:0;padding:0 12px;border-left:1px solid #e9edf3;display:flex;flex-direction:column;gap:5px}.mastery-stat:first-child{border-left:0;padding-left:0}.mastery-stat:last-child{padding-right:0}.mastery-label{display:flex;align-items:center;gap:6px;font-size:12px;color:#536174}.mastery-label i{width:8px;height:8px;border-radius:3px;flex:none}.mastery-stat>strong{font-size:23px;font-variant-numeric:tabular-nums;line-height:1.2}.mastery-stat>strong small{font-size:11px;color:#64748b;font-weight:400}.mastery-stat>.sub{font-size:11px;white-space:nowrap;margin:0}.mastery-empty{display:flex;align-items:center;gap:14px;padding:18px 0 6px}.empty-mark{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;flex:none;background:#eef0ff;color:#687ed4}.mastery-empty>div:nth-child(2){flex:1;min-width:0}.mastery-empty .quiet{white-space:nowrap}.mastery-empty strong{font-size:14px}@media(max-width:550px){.mastery-grid{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:16px}.mastery-stat:nth-child(3){border-left:0;padding-left:0}.mastery-empty{flex-wrap:wrap}}
+
+/* Page-local typography and spacing: readable labels, restrained surfaces, fewer nested cards. */
+.progress-page{font-size:15px;line-height:1.55;min-width:0;--progress-ink:#1d293b;--progress-muted:#526174;--progress-accent:#5268d8;--progress-line:#e3e7ee}
+.shell>main.progress-page>header{margin-bottom:24px}
+.shell>main.progress-page>header h1{font-size:28px;font-weight:700;letter-spacing:-.03em}
+.progress-page h2{font-size:19px;line-height:1.4;font-weight:650}
+.progress-page h3{font-size:17px;line-height:1.45}
+.progress-page .sub,.progress-page .metrics,.progress-actions a,.progress-details,.recurrence-event{font-size:14px;color:var(--progress-muted);line-height:1.6}
+.progress-actions{gap:16px}.progress-actions a{font-weight:600;color:var(--progress-accent);text-decoration:none}
+.progress-actions a:hover{text-decoration:underline}
+.progress-tabs{gap:6px;width:fit-content;max-width:100%;padding:4px;background:#e9edf3;border:0;border-radius:12px;margin-bottom:24px}
+.progress-tabs button{min-height:40px;padding:8px 18px;border:0;border-radius:9px;font-size:15px;font-weight:500;color:var(--progress-muted)}
+.progress-tabs button.selected{color:var(--progress-ink);background:white;box-shadow:0 1px 3px #15223c15;font-weight:650}
+.progress-tabs button:not(.selected):hover{background:#ffffff80}
+.progress-overview,.progress-content{gap:20px}
+.progress-overview{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));align-items:stretch}
+.progress-page :deep(.panel){padding:24px;border:1px solid var(--progress-line);border-radius:16px;box-shadow:none}
+.progress-page .section-title{align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+.mastery-summary{gap:16px;margin:4px 0 20px}
+.mastery-summary>strong{font-size:44px;font-weight:700;letter-spacing:-.035em}
+.mastery-summary>strong small{font-size:22px}
+.mastery-summary>span{font-size:15px;color:var(--progress-muted)}
+.mastery-track{height:10px;gap:2px}
+.progress-overview .mastery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;margin-top:22px}
+.progress-overview .mastery-stat{padding:0;border:0;gap:4px}
+.mastery-label,.mastery-stat>.sub,.mastery-stat>strong small{font-size:14px;color:var(--progress-muted);white-space:normal}
+.mastery-stat>strong{font-size:25px}
+.mastery-empty strong{font-size:16px}
+.bar-space{height:164px}.stack{width:min(32px,72%);border-radius:6px 6px 0 0}
+.legend{margin:16px 0;gap:18px}.progress-details{margin-top:16px}
+.recurrence-metrics{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 20px}
+.recurrence-metrics>div{padding:14px 0;background:none;border-radius:0;border-bottom:1px solid var(--progress-line)}
+.recurrence-metrics strong{font-size:28px;color:var(--progress-ink);font-variant-numeric:tabular-nums}
+.progress-page :deep(.sense-diagnostics .sub),.progress-page :deep(.transfer-evidence .sub){font-size:14px;line-height:1.65;color:var(--progress-muted)}
+.progress-page :deep(.sense-grid){grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 20px;margin:14px 0}
+.progress-page :deep(.sense-grid>div){border:0;border-bottom:1px solid var(--progress-line);border-radius:0;padding:12px 0}
+.progress-page :deep(.sense-grid strong){font-size:26px;font-weight:650}
+.progress-page :deep(.sense-grid span),.progress-page :deep(.priority summary),.progress-page :deep(.transfer-grid>div),.progress-page :deep(.transfer-metrics button),.progress-page :deep(.transfer-scenes),.progress-page :deep(.transfer-actions),.progress-page :deep(.transfer-evidence details){font-size:14px}
+.progress-page :deep(.sense-diagnostics h3){margin:28px 0 12px;font-weight:650}
+.progress-page :deep(.priority),.progress-page :deep(.skill){padding:16px 0}
+.progress-page :deep(.transfer-evidence){margin:0;padding:24px;background:white;border:1px solid var(--progress-line);border-radius:16px;gap:16px}
+.progress-page :deep(.transfer-grid){gap:12px}
+.progress-page :deep(.transfer-grid>div){padding:10px;background:#f5f7fa;border-radius:8px}
+.progress-page :deep(.transfer-metrics){gap:10px}
+.progress-page :deep(.transfer-row){padding:18px 0;gap:10px}
+@media(max-width:800px){.shell>main.progress-page>header{display:flex;flex-wrap:wrap}.shell>main.progress-page>header h1{font-size:24px}.progress-tabs{margin-bottom:18px}.progress-tabs button{padding:8px 12px}.progress-page :deep(.panel),.progress-page :deep(.transfer-evidence){padding:20px}.progress-overview,.progress-content{gap:16px}}
+@media(max-width:460px){.progress-tabs{gap:2px}.progress-tabs button{font-size:14px;padding:8px 10px}.progress-page :deep(.panel),.progress-page :deep(.transfer-evidence){padding:16px}.progress-page :deep(.sense-grid),.recurrence-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.progress-actions{gap:10px}.mastery-summary>strong{font-size:38px}}
+
+.progress-title-hint{display:flex;align-items:center;gap:4px}.mastery-label{font-size:15px}.progress-overview .mastery-grid{row-gap:12px}.progress-page :deep(.diagnostic-heading){display:flex;align-items:center;gap:4px;flex-wrap:wrap}.progress-page :deep(.diagnostic-heading h3){margin:0}.progress-page :deep(.diagnostic-heading){margin:24px 0 12px}.progress-page :deep(.diagnostic-row-info){display:flex;align-items:center;gap:8px;flex-wrap:wrap}.progress-page :deep(.diagnostic-queue){margin-top:20px;border-top:1px solid #e3e7ee;padding-top:16px}.progress-page :deep(.diagnostic-queue>summary){cursor:pointer;font-size:16px;font-weight:600}
 </style>
