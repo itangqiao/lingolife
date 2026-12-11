@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import StudioCardGrid from './StudioCardGrid.vue';
 import { draftCacheChanged, draftCacheKey, decodeDraftCache, pasteHeadwords, planDraftPaste, mergePasteTargets, stageStudioCards, type LookupTarget } from './curation-drafts';
 const props=defineProps<{raw:string;banks:{id:string;name:string}[];currentBankId:string|null;disabled:boolean}>();
 const emit=defineEmits<{staged:[bankId:string,count:number];busy:[value:boolean];cancel:[]}>();
@@ -57,7 +58,7 @@ async function stage(){
  <div class="section-title"><div><h3>词卡候选 · 匹配与审核</h3><p class="sub">精确匹配已收录词头；按词性与释义规范化去重，保留原草稿和已有义项。每行按 Tab 分隔：单词、词性、具体释义、可选例句。</p></div><button type="button" class="quiet" :disabled="locked" @click="emit('cancel')">关闭</button></div>
  <label>目标词库<select v-model="bank" :disabled="locked"><option value="" disabled>请选择词库</option><option v-for="item in banks" :key="item.id" :value="item.id">{{item.name}}</option></select></label>
  <p v-if="!banks.length" class="sub">请先进入词库管理导入词头，再返回创作助手。</p>
- <textarea v-model="raw" rows="6" maxlength="12000" aria-label="待匹配词卡 TSV" :disabled="locked"></textarea>
+ <StudioCardGrid :raw="raw" :disabled="locked" @update-raw="raw=$event"/>
  <div class="row"><button type="button" :disabled="locked||!bank||!raw.trim()" @click="match">{{busy?'处理中…':'匹配词库并预览'}}</button><span v-if="plan" class="sub">可用 {{plan.rows.length}} 条 · 重复 {{plan.issues.filter(i=>i.kind==='duplicate').length}} 行 · 其他问题 {{plan.issues.filter(i=>i.kind!=='duplicate').length}} 行</span></div>
  <p v-if="error" class="error" role="alert">{{error}}</p>
  <template v-if="plan">
