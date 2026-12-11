@@ -3,7 +3,7 @@ import StudioPagination from './StudioPagination.vue';
 import LoadingSkeleton from './LoadingSkeleton.vue';
 import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import StudioReviewEditor from './StudioReviewEditor.vue';
-import {statusLabels,priorityLabels,statuses,priorities,type Status,type Priority,type Review} from './studio-review-rules';
+import {statusLabels,priorityLabels,statuses,priorities,initialReview,parseReview,type Status,type Priority,type Review} from './studio-review-rules';
 import {catalogRows,filterCatalog,filterReviews,kindLabels,stateLabels,type CatalogRow,type CatalogKind,type CatalogState,type CatalogRemote} from './studio-catalog';
 import {decodeDraftCache,draftCacheKey,type DraftEntry} from './curation-drafts';
 import type {CreationAsset,CreationLevel} from './studio-library';
@@ -33,6 +33,21 @@ const locked=computed(()=>props.disabled||busy.value||reviewBusy.value);
 function childBusy(value:boolean){reviewBusy.value=value;emit('busy',value)}
 function childDirty(value:boolean){reviewDirty.value=value;emit('dirty',value)}
 function summary(row:CatalogRow){return row.reviewKey?summaries.value[row.reviewKey]:undefined}
+function canEditPriority(row:CatalogRow){return !!row.reviewKey&&completeReviews.value&&!locked.value&&!selectedReview.value&&!detail.value}
+function editPriority(row:CatalogRow,event:Event){
+ const input=event.target as HTMLSelectElement,key=row.reviewKey,prior=summary(row),value=input.value as Priority;
+ input.value=prior?.priority??'normal';
+ if(!key||!canEditPriority(row)||!priorities.includes(value)||value===(prior?.priority??'normal'))return;
+ const base:Review=prior?{status:prior.status,priority:prior.priority,tags:prior.tags,checks:prior.checks,note:prior.note}:initialReview();
+ void run(async()=>{
+  try{
+   const review=parseReview({...base,priority:value},base);
+   const saved=await request<Summary|null>('/content-review/save',{key,expectedVersion:prior?.version??0,review});
+   if(!saved)throw Error('审核记录未返回，请刷新资产');
+   summaries.value={...summaries.value,[key]:saved};notice.value='已保存优先级：'+row.title;
+  }catch(e){reviewReady.value=false;reviewError.value='行内编辑未确认，请刷新资产后重试。';throw e}
+ });
+}
 function closeReview(){if(locked.value||reviewDirty.value&&!window.confirm('放弃尚未保存的审核修改？'))return false;selectedReview.value=null;childDirty(false);return true}
 function showReview(row:CatalogRow){if(!row.reviewKey||locked.value||selectedReview.value?.key===row.reviewKey||!closeReview())return;closeDetail();selectedReview.value={key:row.reviewKey,title:row.title}}
 function receiveReview(value:Summary|null){const key=selectedReview.value?.key;if(!key)return;const next={...summaries.value};if(value)next[key]=value;else delete next[key];summaries.value=next}
@@ -101,7 +116,7 @@ function publish(){
       <td><span class="catalog-name" :title="row.title+' · '+row.detail">{{row.title}}</span></td>
       <td>{{kindLabels[row.kind]}}</td><td>{{stateLabels[row.state]}}</td><td>{{row.level||'—'}}</td>
       <td><button v-if="row.reviewKey" type="button" class="quiet catalog-cell-action" :aria-label="'审核记录：'+row.title" :disabled="locked" @click="showReview(row)">{{reviewReady&&loadedReviewKeys.includes(row.reviewKey)?statusLabels[summary(row)?.status??'pending']:'查看'}}</button><span v-else>—</span></td>
-      <td>{{row.reviewKey&&reviewReady&&loadedReviewKeys.includes(row.reviewKey)?priorityLabels[summary(row)?.priority??'normal']:'—'}}</td>
+      <td><select v-if="row.reviewKey&&reviewReady&&loadedReviewKeys.includes(row.reviewKey)" class="catalog-priority" :aria-label="'优先级：'+row.title" :value="summary(row)?.priority??'normal'" :disabled="!canEditPriority(row)" @change="editPriority(row,$event)"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select><span v-else>—</span></td>
       <td>{{row.source==='local'?'本机':'数据库'}}</td><td :title="row.updatedAt||''">{{formatDate(row.updatedAt)}}</td>
       <td><RouterLink v-if="row.action==='reading'&&!locked" :to="{name:'reading',query:{document:row.id}}">打开阅读</RouterLink><button v-else type="button" class="quiet catalog-cell-action" :disabled="locked||row.action==='reading'||row.action==='bank'&&!banks.some(b=>b.id===row.id)" @click="open(row)">{{actionLabel(row)}}</button></td>
      </tr><tr v-if="!paged.length"><td colspan="9" class="catalog-empty">{{busy?'正在读取资产…':'当前范围没有匹配记录。'}}</td></tr></tbody>
@@ -137,10 +152,15 @@ function publish(){
 .catalog-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
 .catalog-workspace.with-detail{grid-template-columns:minmax(0,1fr) minmax(360px,480px)}
 .catalog-data,.catalog-drawer{min-width:0}.catalog-scroll{overflow-x:auto;max-width:100%;border:1px solid var(--catalog-border);border-radius:5px}
-.catalog-table{border-collapse:collapse;width:100%;min-width:900px;table-layout:fixed;text-align:left;font-size:13px}
+.catalog-table{border-collapse:separate;border-spacing:0;width:100%;min-width:900px;table-layout:fixed;text-align:left;font-size:13px}
 .catalog-table th,.catalog-table td{height:36px;box-sizing:border-box;border-bottom:1px solid var(--catalog-border);padding:0 8px;white-space:nowrap;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .catalog-table th{height:32px;background:#f7f8fa;color:var(--catalog-muted);font-weight:500}
-.catalog-table th:nth-child(1){width:29%}.catalog-table th:nth-child(2){width:7%}.catalog-table th:nth-child(3){width:13%}.catalog-table th:nth-child(4){width:6%}.catalog-table th:nth-child(5){width:10%}.catalog-table th:nth-child(6){width:7%}.catalog-table th:nth-child(7){width:8%}.catalog-table th:nth-child(8){width:10%}.catalog-table th:nth-child(9){width:10%}
+.catalog-table th:nth-child(1){width:26%}.catalog-table th:nth-child(2){width:7%}.catalog-table th:nth-child(3){width:13%}.catalog-table th:nth-child(4){width:6%}.catalog-table th:nth-child(5){width:10%}.catalog-table th:nth-child(6){width:10%}.catalog-table th:nth-child(7){width:8%}.catalog-table th:nth-child(8){width:10%}.catalog-table th:nth-child(9){width:96px}
+.catalog-table th:last-child,.catalog-table td:last-child:not([colspan]){position:sticky;right:0;z-index:1;box-shadow:-1px 0 var(--catalog-border);background:#fff}
+.catalog-table th:last-child{background:#f7f8fa;z-index:2}.catalog-table tbody tr:hover td:last-child:not([colspan]),.catalog-table tbody tr.selected td:last-child:not([colspan]){background:#f5f6fc}
+.catalog-priority{width:100%;font-size:13px;min-height:28px;border:1px solid transparent;border-radius:4px;padding:2px 3px;background:transparent;cursor:pointer}
+.catalog-priority:not(:disabled):hover,.catalog-priority:focus-visible{border-color:var(--catalog-border);background:#fff}
+.catalog-priority:disabled{cursor:default;opacity:.65}
 .catalog-name{font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis}
 .catalog-table tr:last-child td{border-bottom:0}.catalog-table tbody tr:hover,.catalog-table tbody tr.selected{background:#5268d80a}
 .catalog-table .catalog-cell-action{background:transparent;border:0;color:var(--catalog-accent);padding:4px 0;font-size:13px;min-height:26px;text-align:left}.catalog-table a{color:var(--catalog-accent)}
