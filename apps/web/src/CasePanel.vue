@@ -30,7 +30,10 @@ const level=ref<Level>('A2'), opened=ref<number[]>([]), choice=ref<number|null>(
 const recordKey='lingolife-case-files-v1';
 function load():Partial<Record<Level,{solved:boolean;draft:string}>>{try{const raw:unknown=JSON.parse(localStorage.getItem(recordKey)||'{}');if(!raw||typeof raw!=='object')return {};const result:Partial<Record<Level,{solved:boolean;draft:string}>>={};for(const l of levels){const v=(raw as Record<string,unknown>)[l];if(v&&typeof v==='object'){const r=v as Record<string,unknown>;if(typeof r.solved==='boolean'&&typeof r.draft==='string')result[l]={solved:r.solved,draft:r.draft.slice(0,2000)}}}return result}catch{return {}}}
 const history=ref(load()), current=computed(()=>cases[level.value]), solvedCount=computed(()=>levels.filter(l=>history.value[l]?.solved).length);
-function reset(l:Level){level.value=l;opened.value=[];choice.value=null;hint.value=false;reveal.value=false;draft.value=history.value[l]?.draft||''}
+function hasUnsavedWork(){return opened.value.length>0||choice.value!==null}
+function allowLeave(){return !hasUnsavedWork()||window.confirm('离开当前调查？英文报告草稿会保留；证据查看和本轮选择进度将重置。')}
+defineExpose({allowLeave,hasUnsavedWork});
+function reset(l:Level){if(l!==level.value&&!allowLeave())return;level.value=l;opened.value=[];choice.value=null;hint.value=false;reveal.value=false;draft.value=history.value[l]?.draft||''}
 reset(level.value);
 function selectEvidence(i:number){if(!opened.value.includes(i))opened.value=[...opened.value,i]}
 function persist(){try{localStorage.setItem(recordKey,JSON.stringify(history.value));storageError.value=''}catch{storageError.value='浏览器存储不可用，本次记录可能无法在刷新后恢复。'}}
