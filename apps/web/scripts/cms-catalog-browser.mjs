@@ -20,6 +20,7 @@ await page.route('**/api/**',async route=>{
  if(method==='GET'&&path==='/api/words')return route.fulfill({json:[]});
  if(method==='GET'&&path==='/api/cms/story')return route.fulfill({json:{seasons:seed.seasons,assets:seed.assets,chapters}});
  if(method==='GET'&&path==='/api/cms/story/content-catalog')return route.fulfill({json:remote});
+ if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{asOf:date,database:[{id:'readingDocuments',label:'阅读文档',total:350},{id:'studioReadings',label:'CMS 发布阅读（文档子集）',total:280}],fixedTraining:[{id:'grammar',label:'语法知识树',total:120}]}});
  if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:current&&req.postDataJSON().keys.includes(current.targetKey)?[current]:[]});
  if(method==='GET'&&path==='/api/cms/story/content-review/history')return route.fulfill({json:{items:[],nextBefore:null}});
  if(method==='POST'&&path==='/api/cms/story/content-review/save'){
@@ -95,6 +96,14 @@ try{
  const right=await action.boundingBox();
  assert.ok(left&&right&&Math.abs(left.x-right.x)<2,'Action column stays reachable during horizontal scroll');
  await shot('06-fixed-action-mobile');
+ await page.setViewportSize({width:1440,height:960});
+ await catalog.getByText('全库资产数量',{exact:true}).click();
+ await catalog.getByRole('button',{name:'读取全库数量'}).click();
+ const inventory=catalog.getByRole('table',{name:'数据库资产数量'});
+ await inventory.getByRole('row',{name:'阅读文档 350',exact:true}).waitFor();
+ assert.equal(await inventory.getByRole('row',{name:'CMS 发布阅读（文档子集） 280',exact:true}).count(),1);
+ await catalog.getByRole('table',{name:'固定训练数量'}).getByRole('row',{name:'语法知识树 120',exact:true}).waitFor();
+ await shot('07-inventory-desktop');
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}

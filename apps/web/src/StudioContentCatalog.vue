@@ -15,6 +15,16 @@ const emit=defineEmits<{candidate:[id:string];bank:[id:string];chapter:[id:strin
 const remote=ref<CatalogRemote|null>(null),drafts=ref<DraftEntry[]>([]),localError=ref(''),error=ref(''),notice=ref(''),busy=ref(false);
 const query=ref(''),kind=ref<CatalogKind|'all'>('all'),state=ref<CatalogState|'all'>('all'),level=ref(''),queue=ref(false),page=ref(1);
 const detail=ref<ExerciseDetail|null>(null),confirmed=ref(false);
+type InventoryRow={id:string;label:string;total:number};
+type Inventory={asOf:string;database:InventoryRow[];fixedTraining:InventoryRow[]};
+const inventory=ref<Inventory|null>(null),inventoryBusy=ref(false),inventoryError=ref('');
+async function readInventory(){
+ if(inventoryBusy.value)return;
+ inventoryBusy.value=true;inventoryError.value='';
+ try{inventory.value=await request<Inventory>('/content-inventory')}
+ catch(e){inventoryError.value=e instanceof Error?e.message:'资产统计读取失败'}
+ finally{inventoryBusy.value=false}
+}
 type Summary=Review&{targetKey:string;version:number;updatedAt:string};
 const summaries=ref<Record<string,Summary>>({}),loadedReviewKeys=ref<string[]>([]),reviewReady=ref(false),reviewError=ref(''),reviewBusy=ref(false),reviewDirty=ref(false),selectedReview=ref<{key:string;title:string}|null>(null),reviewStatus=ref<Status|'all'>('all'),priority=ref<Priority|'all'>('all'),tag=ref('');
 const rows=computed(()=>catalogRows(props.assets,drafts.value,props.banks,props.chapters,remote.value));
@@ -134,6 +144,16 @@ function publish(){
 
   </div>
  </div>
+ <details class="catalog-scope"><summary>全库资产数量</summary>
+  <p>按实体分别计数。历史、关联和子集存在重叠；不合计为覆盖率。固定训练仅统计已接入目录的五类，未包含其他固定内容、本机候选与磁盘文件。</p>
+  <button type="button" class="quiet" :disabled="inventoryBusy" @click="readInventory">{{inventoryBusy?'读取中…':'读取全库数量'}}</button>
+  <p v-if="inventoryError" role="alert" class="error">{{inventoryError}}</p>
+  <template v-if="inventory">
+   <p>统计时间：{{new Date(inventory.asOf).toLocaleString('zh-CN')}}{{inventoryError?'（上次成功读取）':''}}</p>
+   <table class="inventory-table" aria-label="数据库资产数量"><thead><tr><th scope="col">数据库实体</th><th scope="col">记录数</th></tr></thead><tbody><tr v-for="row in inventory.database" :key="row.id"><td>{{row.label}}</td><td>{{row.total.toLocaleString('zh-CN')}}</td></tr></tbody></table>
+   <table class="inventory-table" aria-label="固定训练数量"><thead><tr><th scope="col">固定训练</th><th scope="col">题目数</th></tr></thead><tbody><tr v-for="row in inventory.fixedTraining" :key="row.id"><td>{{row.label}}</td><td>{{row.total.toLocaleString('zh-CN')}}</td></tr></tbody></table>
+  </template>
+ </details>
  <details class="catalog-scope"><summary>数据范围与版本说明</summary><p>数据库每类最多加载 {{remote?.limit??100}} 条。审核记录绑定具体数据库版本或批次，审核与发布独立；本机候选与已发布版本分别展示。媒体和固定训练内容仍在各自模块管理。</p></details>
 </section>
 </template>
@@ -148,6 +168,7 @@ function publish(){
 .catalog-toolbar input,.catalog-toolbar select,.catalog-toolbar button,.catalog-heading button{min-width:0;width:auto;min-height:32px;box-sizing:border-box;padding:5px 8px;font-size:13px;border-radius:5px}
 .catalog-toolbar input{flex:1 1 160px;max-width:300px}.catalog-toolbar select{flex:0 1 auto}
 .catalog-extra,.catalog-scope{font-size:13px;color:var(--catalog-muted);margin:6px 0}.catalog-extra summary,.catalog-scope summary{cursor:pointer;width:fit-content}.catalog-scope p{margin:6px 0;line-height:1.5}
+.inventory-table{border-collapse:collapse;width:100%;max-width:560px;margin:8px 0;font-size:13px}.inventory-table th,.inventory-table td{padding:6px 8px;border-bottom:1px solid var(--catalog-border);text-align:left}.inventory-table th:last-child,.inventory-table td:last-child{text-align:right;font-variant-numeric:tabular-nums}.inventory-table th{font-weight:500;background:#f7f8fa}
 .catalog-warning{padding:7px 9px;border-left:2px solid #b98532;background:#b985320d;margin:6px 0;font-size:13px}
 .catalog-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
 .catalog-workspace.with-detail{grid-template-columns:minmax(0,1fr) minmax(360px,480px)}
