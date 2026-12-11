@@ -46,7 +46,7 @@ export const pageMetadata:Record<Page,PageMetadata>={
   events:{title:'情境应对',navParent:'immersion',breadcrumbParent:'immersion',guard:true},
   explore:{title:'灰港夜话 · 实验',navParent:'immersion',breadcrumbParent:'immersion',shared:true},
   cms:{title:'内容工作台',group:'内容管理',icon:'practice',guard:true},
-  mission:{title:'学习任务',navParent:'home',guard:true,shared:true},
+  mission:{title:'自由造句',navParent:'practice',breadcrumbParent:'practice',guard:true,shared:true},
 };
 export const vocabularyTabs = [
   {page:'words',label:'词汇总表'},

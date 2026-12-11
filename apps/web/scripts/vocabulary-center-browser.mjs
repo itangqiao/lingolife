@@ -32,6 +32,7 @@ await page.route('**/api/**',async route=>{
    '/api/practice':{schedules:[],mistakes:[],completed:0,correct:0},
    '/api/practice/personal-senses':{due:0,newCount:0,upcoming:0,missingExample:0,nextDueAt:null,items:[]},
    '/api/practice/phonetics/stats':[],
+   '/api/words/a1/mission':{answer:''},
    '/api/journey':{spatialIndex:0,sceneIndex:0,alex:45,mia:30,choices:0},
    '/api/life-events':{events:[{id:'event-a',title:'测试预约变更',category:'daily',person:'Mia',attempts:0}],recommendedId:'event-a',completed:0,correct:0,recent:[]},
    '/api/life-events/event-a':{id:'event-a',level:'A2',title:'测试预约变更',category:'daily',person:'Mia',message:'The hotel changed my booking. Can you help me?',question:'What should you do first?',options:['I will contact the hotel and confirm the booking.','I will ignore the message.'],targets:[]},
@@ -260,6 +261,14 @@ try{
  await noOverflow();await shot('14-practice-review-desktop');
  await practiceTab('词汇与表达').click();
  assert.equal(await quizHeading.count(),0,'Quiz is opened on demand');
+ assert.equal(await main.getByRole('button',{name:/自由造句/}).count(),1);
+ await main.getByRole('button',{name:/自由造句/}).click();
+ await page.waitForURL(url=>url.pathname==='/mission');
+ await main.getByRole('heading',{name:'自由造句',exact:true}).waitFor();
+ assert.equal(await main.getByRole('navigation',{name:'当前位置'}).getByRole('link',{name:'练习中心'}).getAttribute('href'),'/practice');
+ await main.getByRole('button',{name:'返回练习中心'}).click();
+ await page.waitForURL(url=>url.pathname==='/practice');
+ await practiceTab('词汇与表达').click();
  await main.getByRole('button',{name:/义项实战/}).click();await quizHeading.waitFor();
  await main.getByRole('button',{name:'返回词汇与表达'}).click();
  assert.equal(await quizHeading.count(),0);

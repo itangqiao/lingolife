@@ -105,7 +105,7 @@ const dateLabel=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric
 const tools=[
  {label:'情境阅读',detail:'从文章中理解词汇和表达',page:'reading'},
  {label:'自由对话',detail:'用英语进行连续交流',page:'chat'},
- {label:'词汇情境练习',detail:'在任务中运用目标词汇',page:'mission'},
+ {label:'自由造句',detail:'用目标词写一句自己的英文',page:'mission'},
  {label:'人生模拟',detail:'继续原有生活情境',page:'life'},
  {label:'人生事件',detail:'探索情境与选择',page:'events'},
  {label:'学习进度',detail:'查看学习记录与掌握变化',page:'progress'},
