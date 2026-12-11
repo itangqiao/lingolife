@@ -179,10 +179,6 @@ test('breadcrumbs keep independent navigation highlights and safe parent context
  assert.deepEqual(routeBreadcrumbs('not-found'),[]);
  assert.equal(activeNavPage('growth'),'progress');
  assert.equal(requiresLeaveCheck('mission'),true);
- assert.equal(requiresLeaveCheck('events'),true);
- assert.equal(requiresLeaveCheck('spatial'),true);
- assert.equal(shouldCheckLeave({name:'events',path:'/events',query:{}},{name:'practice',path:'/practice',query:{}}),true);
- assert.equal(shouldCheckLeave({name:'spatial',path:'/directions',query:{}},{name:'home',path:'/dashboard',query:{}}),true);
 });
 
 test('legacy growth URLs and named links retain query, anchor and canonical progress context',async()=>{

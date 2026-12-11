@@ -274,6 +274,7 @@ try{
  await main.getByRole('heading',{name:'alpha',exact:true}).waitFor();
  assert.equal(await practiceNav.count(),0);
  // Immersive exercises must protect local, unfinished work before route changes.
+ await page.setViewportSize({width:1440,height:960});
  await page.goto(base+'/events');
  await main.getByRole('heading',{name:'人生事件',exact:true}).waitFor();
  await main.getByRole('button',{name:/开始事件/}).click();
