@@ -295,8 +295,17 @@ try{
  await legacy.getByRole('link',{name:/经典人生模拟/}).waitFor();
  assert.equal(await legacy.getByRole('link',{name:/经典人生模拟/}).getAttribute('href'),'/simulation');
  await page.setViewportSize({width:390,height:844});await noOverflow();await shot('18-immersion-hub-mobile');
+ await page.setViewportSize({width:1440,height:960});
  await page.goto(base+'/events');
+ assert.equal(await page.evaluate(()=>window.innerWidth),1440);
  await main.getByRole('heading',{name:'情境应对',exact:true}).waitFor();
+ await main.getByRole('heading',{name:'练习设置',exact:true}).waitFor();
+ await main.getByRole('heading',{name:'情境列表',exact:true}).waitFor();
+ await main.getByRole('heading',{name:'练习记录',exact:true}).waitFor();
+ await main.getByRole('button',{name:'开始练习 →',exact:true}).waitFor();
+ await noOverflow();await shot('23-situation-practice-desktop');
+ await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>window.innerWidth),390);await noOverflow();await shot('24-situation-practice-mobile');
+ await page.setViewportSize({width:1440,height:960});
  assert.equal(await immersionLink.getAttribute('aria-current'),'location');
  assert.equal(await main.getByRole('navigation',{name:'当前位置'}).getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  await page.goto(base+'/simulation');
@@ -307,8 +316,9 @@ try{
  await page.setViewportSize({width:1440,height:960});
  await page.goto(base+'/events');
  await main.getByRole('heading',{name:'情境应对',exact:true}).waitFor();
- await main.getByRole('button',{name:/开始事件/}).click();
+ await main.getByRole('button',{name:/开始练习/}).click();
  await main.getByRole('heading',{name:'测试预约变更',exact:true}).waitFor();
+ await main.getByRole('button',{name:'返回情境列表',exact:true}).waitFor();
  await main.getByRole('button',{name:'I will contact the hotel and confirm the booking.',exact:true}).click();
  const eventDialog=page.waitForEvent('dialog').then(async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.dismiss()});
  await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
