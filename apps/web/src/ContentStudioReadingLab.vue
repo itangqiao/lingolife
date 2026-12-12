@@ -8,7 +8,7 @@ type Review={status:'pending'|'in_review'|'changes_requested'|'approved';priorit
 const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean]}>();
 const sources=ref<Source[]>([]),selected=ref(''),draftId=ref(''),draftVersion=ref(0),envelope=ref<Envelope|null>(null),passage=ref<Passage|null>(null),review=ref<Review|null>(null),reviewedVersion=ref<number|null>(null);
 const search=ref(''),level=ref(''),busy=ref(false),error=ref(''),notice=ref(''),confirmed=ref(false);
-const filtered=computed(()=>sources.value.filter(x=>(!level.value||x.level===level.value)&&[x.id,x.title,x.zh].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
+const filtered=computed(()=>sources.value.filter(x=>(!level.value||x.level===level.value)&&[x.id,x.title].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
 const checks=[{id:'language',label:'语言自然与表达正确'},{id:'level',label:'目标等级与学习价值'},{id:'accuracy',label:'内容准确与语境依据'},{id:'answers',label:'答案与解析正确'}];
 const dirty=ref(false),reviewDirty=ref(false);
 watch(()=>dirty.value||reviewDirty.value,value=>emit('dirty',value),{immediate:true,flush:'sync'});
