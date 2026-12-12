@@ -140,3 +140,11 @@ export async function readReadingLabSource(db:PrismaClient,id:string){
  const {createReadingLabPassageEnvelope}=await import('./reading-lab-publication-contract');
  return {assetId:id,envelope:createReadingLabPassageEnvelope(current),isPublished:current!==original,title:current.title,level:current.level};
 }
+
+export async function readReadingLabDraftReview(db:PrismaClient,id:string){
+ const row=await db.readingDocument.findUnique({where:{id},select:{id:true,generation:true,studioContent:{select:{documentId:true}}}});
+ const g=generation(row?.generation);
+ if(!row||row.studioContent||!g)throw new NotFoundException('阅读草稿不存在');
+ const review=await db.studioContentReview.findUnique({where:{targetKey:'reading:'+id}});
+ return {review:review?{status:review.status,priority:review.priority,tags:review.tags,checks:review.checks,note:review.note,version:review.version}:{status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},draftVersion:g.version,reviewedVersion:record(row.generation)?row.generation.reviewedVersion??null:null};
+}
