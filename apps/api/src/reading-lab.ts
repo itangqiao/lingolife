@@ -24,7 +24,7 @@ import {readingPace,timedPortfolios,type PaceSample} from './reading-time-budget
 export type ReadingStrategy='full'|'skim'|'scan';
 const passageText=(p:Passage)=>p.paragraphs.join('\n\n');
 export function passageDigest(p:Passage){return createHash('sha256').update(JSON.stringify(p)).digest('hex')}
-function passageFromVersionMap(id:string,digest:string,versions:Map<string,Passage>){const published=versions.get(id+'\\u0000'+digest);if(published)return published;const legacy=readingPassages.find(p=>p.id===id);return legacy&&passageDigest(legacy)===digest?legacy:null}
+function passageFromVersionMap(id:string,digest:string,versions:Map<string,Passage>){const published=versions.get(id+'\u0000'+digest);if(published)return published;const legacy=readingPassages.find(p=>p.id===id);return legacy&&passageDigest(legacy)===digest?legacy:null}
 export function gradeReading(p:Passage,answers:number[]){
  if(!Array.isArray(answers)||answers.length!==p.questions.length||answers.some((a,i)=>!Number.isInteger(a)||a<0||a>=p.questions[i].options.length))throw new BadRequestException('请完成所有理解题');
  return {correct:p.questions.filter((q,i)=>q.correct===answers[i]).length,total:p.questions.length,items:p.questions.map((q,i)=>({id:q.id,focus:q.focus,correct:q.correct,selected:answers[i],ok:q.correct===answers[i],quote:q.quote,explanation:q.explanation}))};
@@ -32,6 +32,7 @@ export function gradeReading(p:Passage,answers:number[]){
 const assessmentPassages=(passages:Passage[])=>passages.map(p=>({id:p.id,body:passageText(p)}));
 export async function readReadingCatalog(db:PrismaClient,level:string,assessment=false,rawTargets?:unknown){
  if(!['A1','A2','B1','B2','C1','C2',...(assessment?[]:['all'])].includes(level))throw new BadRequestException('无效等级');
+ const [passages,versions]=await Promise.all([readCurrentReadingLabPassages(db),readPublishedReadingLabVersions(db)]);
  if(assessment){
   const [starts,completed]=await Promise.all([db.readingLabSession.findMany({distinct:['passageId'],select:{passageId:true}}),db.readingLabSession.findMany({where:{assessment:true,finishedAt:{not:null},level},orderBy:[{finishedAt:'desc'},{id:'asc'}],take:200})]);
   const seen=seenAssessmentBodies(assessmentPassages(passages),starts.map(s=>s.passageId)),available=passages.filter(p=>assessmentAvailable({id:p.id,body:passageText(p)},seen));
@@ -108,6 +109,7 @@ export async function resumeReadingLab(db:PrismaClient,id:string){
 }
 export async function startReadingLab(db:PrismaClient,id:string,passageId:string,strategy:ReadingStrategy,assessment=false){
  if(!['full','skim','scan'].includes(strategy))throw new BadRequestException('无效训练方式');
+ const passages=await readCurrentReadingLabPassages(db);
  const p=await resolveReadingLabPassage(db,passageId);if(!p)throw new NotFoundException('文章不存在');const digest=passageDigest(p);
  const session=await db.$transaction(async tx=>{
   // Both practice and assessment starts share a transaction lock for the same current body.
@@ -119,7 +121,7 @@ export async function startReadingLab(db:PrismaClient,id:string,passageId:string
    return old;
   }
   if(assessment){
-   const equivalent=assessmentPassages().filter(x=>x.body.trim()===passageText(p).trim()).map(x=>x.id);
+   const equivalent=assessmentPassages(passages).filter(x=>x.body.trim()===passageText(p).trim()).map(x=>x.id);
    if(await tx.readingLabSession.count({where:{passageId:{in:equivalent}}}))throw new ConflictException('材料已有开始记录，请选择其他测评材料');
   }
   const lex=await loadLexicalEvidence(tx),coverage=analyzeCoverage(passageText(p),lex.evidence,lex.aliases);
@@ -157,7 +159,7 @@ export async function finishReadingLab(db:PrismaClient,id:string,input:{readingS
  return db.$transaction(async tx=>{
   await tx.$queryRaw`SELECT id FROM "ReadingLabSession" WHERE id = ${id} FOR UPDATE`;
   const s=await tx.readingLabSession.findUnique({where:{id}});if(!s)throw new NotFoundException('训练不存在');
-  const p=findPassage(s.passageId);
+  const p=await resolveReadingLabPassage(db,s.passageId,s.passageDigest);if(!p)throw new ConflictException('文章版本已归档或不存在，请联系内容管理员恢复历史版本');
   if(s.passageDigest!==passageDigest(p))throw new ConflictException('文章版本已变化，请开启新训练');
   const result=gradeReading(p,input.answers);
   let scanMillis:number[];try{scanMillis=validateScanMillis(input.scanMillis,p.questions,s.assessment,s.strategy,input.readingSeconds)}catch(e){throw new BadRequestException(e instanceof Error?e.message:'定位计时无效')}
@@ -178,7 +180,7 @@ export async function readDocumentCoverage(db:PrismaClient,id:string){
 }
 export async function readReadingGrowth(db:PrismaClient){
  const sessions=await db.readingLabSession.findMany({where:{finishedAt:{not:null}},orderBy:{finishedAt:'desc'},take:200});
- const valid=sessions.flatMap(s=>{const p=readingPassages.find(p=>p.id===s.passageId);if(!p||passageDigest(p)!==s.passageDigest||!Array.isArray(s.answers)||!s.readingSeconds)return [];
+ const valid=sessions.flatMap(s=>{const p=passageFromVersionMap(s.passageId,s.passageDigest,versions);if(!p||passageDigest(p)!==s.passageDigest||!Array.isArray(s.answers)||!s.readingSeconds)return [];
   try{const grade=gradeReading(p,s.answers as number[]);if(s.correct!==grade.correct||s.total!==grade.total)return [];
    return [{...s,title:p.title,grade,wpm:readingWpm(s)}]}catch{return []}
  });
