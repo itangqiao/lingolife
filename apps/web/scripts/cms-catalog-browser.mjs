@@ -20,7 +20,7 @@ let worldReview=null,worldPublishes=0,worldDraftRequests=0,worldPublishRequests=
 const worldDetail=()=>({asset:{id:'fixture-event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,characterId:'fixture-character',character:'CMS Fixture Character',sourceContent:worldContent,historyCount:1},versions:[...worldVersions].sort((a,b)=>b.version-a.version),history:[{id:'world-decision-1',day:2,choice:0,revisionId:'fixture-revision-v1',snapshot:{title:'A cup of tea',reply:'Yes, please.'},createdAt:date}],historyLimited:false,runtime:'学习端仍读取原始内容。编辑、审核及发布只写入 CMS 修订表。'});
 
 const labPassage={id:'a2:fixture-reading:v1',level:'A2',title:'A quiet study room',zh:'安静的自习室',paragraphs:['Emma studies English after work.','The library stays open until eight on Tuesdays.'],questions:[{id:'a2:fixture-reading:v1:q1',focus:'detail',quote:'The library stays open until eight on Tuesdays.',prompt:'When does the library stay open?',options:['On Tuesdays','On Sundays','Every morning'],correct:0,explanation:'The text says Tuesday evenings.'}],source:'Fixture source',theme:'Community'};
-let labEnvelope={format:1,passageJson:JSON.stringify(labPassage),digest:'fixture-digest'},labDraft=null,labReview={status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},labReviewedVersion=null,labPublished=false;
+let independentDraft=null;let labEnvelope={format:1,passageJson:JSON.stringify(labPassage),digest:'fixture-digest'},labDraft=null,labReview={status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},labReviewedVersion=null,labPublished=false;
 await page.route('**/api/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
  if(method==='GET'&&path==='/api/banks')return route.fulfill({json:{banks:[{id:'fixture-bank',name:'测试词库'}],currentBankId:'fixture-bank'}});
@@ -34,15 +34,24 @@ await page.route('**/api/**',async route=>{
  }
  if(method==='GET'&&path==='/api/words')return route.fulfill({json:[]});
  if(method==='GET'&&path==='/api/cms/story')return route.fulfill({json:{seasons:seed.seasons,assets:seed.assets,chapters}});
- if(method==='GET'&&path==='/api/cms/story/reading/lab/sources')return route.fulfill({json:{total:1,items:[{id:labPassage.id,level:'A2',title:labPublished?JSON.parse(labEnvelope.passageJson).title:labPassage.title,digest:labEnvelope.digest,paragraphs:2,questions:labPassage.questions.length,words:12,historySessions:3,publishedVersions:labPublished?2:1,alreadyPublished:true,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null}]}});
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/sources')return route.fulfill({json:{total:independentDraft?2:1,items:[{id:labPassage.id,level:'A2',title:labPublished?JSON.parse(labEnvelope.passageJson).title:labPassage.title,digest:labEnvelope.digest,paragraphs:2,questions:labPassage.questions.length,words:12,historySessions:3,publishedVersions:labPublished?2:1,alreadyPublished:true,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null},...(independentDraft?[{id:independentDraft.assetId,level:'B1',title:independentDraft.name,digest:independentDraft.envelope.digest,paragraphs:1,questions:1,words:7,historySessions:0,publishedVersions:0,alreadyPublished:false,draftId:independentDraft.draftId,draftVersion:1}]:[])]}});
  if(method==='GET'&&path==='/api/cms/story/reading/lab/sources/'+encodeURIComponent(labPassage.id))return route.fulfill({json:{assetId:labPassage.id,envelope:labEnvelope,isPublished:true,title:JSON.parse(labEnvelope.passageJson).title,level:'A2'}});
  if(method==='POST'&&path==='/api/cms/story/reading/lab/import-preview')return route.fulfill({json:{items:[{id:labPassage.id,level:'A2',title:labPassage.title,digest:labEnvelope.digest,historySessions:3,matchingHistory:2,otherHistoricalVersions:1,publishedVersions:1,alreadyPublished:true,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null,ready:true}],totals:{selected:1,historySessions:3,matchingHistory:2,alreadyPublished:1,withDraft:0},notice:'预演只读。'}});
  if(method==='POST'&&path==='/api/cms/story/reading/lab/drafts'){
-  const body=req.postDataJSON();assert.equal(body.assetId,labPassage.id);const parsed=JSON.parse(body.envelope.passageJson);
+  const body=req.postDataJSON();const parsed=JSON.parse(body.envelope.passageJson);
+  if(body.assetId.startsWith('cms:')){
+   assert.equal(parsed.id,body.assetId);assert.equal(parsed.level,'B1');assert.equal(parsed.title,'A new independent lesson');assert.equal(parsed.questions[0].quote,parsed.paragraphs[0]);
+   independentDraft={draftId:'lab-independent-ui',assetId:body.assetId,version:1,envelope:body.envelope,name:parsed.title,updatedAt:date};
+   return route.fulfill({json:{draftId:independentDraft.draftId,version:1,digest:body.envelope.digest}});
+  }
+  assert.equal(body.assetId,labPassage.id);
   labDraft={draftId:'lab-draft-ui',assetId:body.assetId,version:1,envelope:body.envelope,name:parsed.title,updatedAt:date};
   labReview={status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0};labReviewedVersion=null;
   return route.fulfill({json:{draftId:labDraft.draftId,version:1,digest:body.envelope.digest}});
  }
+ if(method==='GET'&&independentDraft&&path==='/api/cms/story/reading/lab/sources/'+encodeURIComponent(independentDraft.assetId))return route.fulfill({json:{assetId:independentDraft.assetId,envelope:independentDraft.envelope,isPublished:false,title:independentDraft.name,level:'B1'}});
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/drafts/lab-independent-ui')return route.fulfill({json:independentDraft});
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/drafts/lab-independent-ui/review')return route.fulfill({json:{review:{status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},reviewedVersion:null}});
  if(method==='GET'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-ui')return route.fulfill({json:labDraft});
  if(method==='GET'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-ui/review')return route.fulfill({json:{review:labReview,reviewedVersion:labReviewedVersion}});
  if(method==='POST'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-ui/review'){
@@ -651,6 +660,31 @@ try{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Published Reading Lab view avoids page-level mobile overflow');
  await shot('28-reading-lab-published-mobile');
  await page.setViewportSize({width:1440,height:960});
+ await lab.getByRole('button',{name:'新建教材',exact:true}).click();
+ await lab.getByLabel('英文标题').fill('A new independent lesson');
+ await lab.getByLabel('教材等级').selectOption('B1');
+ await lab.getByLabel('主题',{exact:true}).fill('Community');
+ await lab.locator('.lab-paragraph textarea').first().fill('A reader visits the library every morning.');
+ await lab.getByLabel('原文引用').fill('A reader visits the library every morning.');
+ await lab.getByLabel('题干').fill('Where does the reader go?');
+ await lab.getByLabel('选项 1').fill('The library');
+ await lab.getByLabel('选项 2').fill('The market');
+ await lab.getByLabel('选项 3').fill('The beach');
+ await lab.getByLabel('解析').fill('The text says library.');
+ await lab.getByRole('button',{name:'保存草稿',exact:true}).click();
+ await lab.getByText(/草稿已保存为 V1/).waitFor();
+ assert.ok(independentDraft);
+ await lab.getByRole('button',{name:/A new independent lesson/}).waitFor();
+ assert.ok(await lab.getByRole('button',{name:'发布到学习目录',exact:true}).isDisabled());
+ await shot('29-reading-lab-independent-draft-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+ await shot('30-reading-lab-independent-draft-mobile');
+ await page.setViewportSize({width:1440,height:960});
+ await lab.getByRole('button',{name:/A quieter study room/}).click();
+ await lab.getByRole('button',{name:/A new independent lesson/}).click();
+ await lab.getByLabel('英文标题').waitFor();
+ assert.equal(await lab.getByLabel('英文标题').inputValue(),'A new independent lesson');
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}

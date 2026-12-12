@@ -27,7 +27,7 @@ import {startReadingLab,resumeReadingLab,finishReadingLab,readReadingCatalog,rea
 import {createReadingLabPassageEnvelope} from './reading-lab-publication-contract';
 import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,publishReadingLabDraft,markReadingLabDraftReviewed,listReadingLabSources,readReadingLabSource} from './studio-reading-lab';
 import {saveReview} from './studio-review';
-import type {Database} from './routes';
+import {AppController,type Database} from './routes';
 import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {resolve,basename,join} from 'node:path';
 import {attachStoryOutput} from './studio-production-output';
@@ -385,6 +385,41 @@ async function verify(){
   const labAfter=await previewReadingLabImport(db,{ids:[labSource.id]});
   assert.equal(labAfter.items[0].publishedVersions,1);
   assert.equal(labAfter.items[0].alreadyPublished,false,'edited content has a distinct digest from the static source');
+
+  // Independent CMS materials have a separate identity and remain invisible until publication.
+  const newId='cms:'+randomUUID();
+  const independent={...labSource,id:newId,title:'Independent practice fixture',questions:labSource.questions.map((q,i)=>({...q,id:newId+':q'+(i+1)}))};
+  const invalid={...independent,questions:independent.questions.map((q,i)=>i===0?{...q,quote:'absent evidence fixture'}:q)};
+  await assert.rejects(()=>saveReadingLabDraft(db,{assetId:newId,envelope:createReadingLabPassageEnvelope(invalid)}),/原文引用/);
+  const newDraft=await saveReadingLabDraft(db,{assetId:newId,envelope:createReadingLabPassageEnvelope(independent)});
+  const reader=new AppController(db as Database);
+  assert.ok(!(await reader.readingList()).some(x=>x.id===newDraft.draftId));
+  await assert.rejects(()=>reader.readingGet(newDraft.draftId),/阅读材料不存在/);
+  assert.ok((await listReadingLabSources(db)).items.some(x=>x.id===newId&&x.draftId===newDraft.draftId));
+  assert.equal((await readReadingLabSource(db,newId)).isPublished,false);
+  assert.ok(!(await readReadingCatalog(db,'all')).items.some(x=>x.id===newId));
+  await assert.rejects(()=>startReadingLab(db,prefix+'-unpublished',newId,'full'),/文章不存在/);
+  await assert.rejects(()=>saveReadingLabDraft(db,{assetId:newId,envelope:createReadingLabPassageEnvelope(independent)}),/已有草稿/);
+  await assert.rejects(()=>publishReadingLabDraft(db,newDraft.draftId,{expectedVersion:1,confirmed:true}),/尚未完成审核/);
+  const newKey='reading:'+newDraft.draftId;
+  await saveReview(db as Database,{key:newKey,expectedVersion:0,review:{status:'in_review',priority:'normal',tags:[],checks:[],note:''}});
+  await saveReview(db as Database,{key:newKey,expectedVersion:1,review:{status:'approved',priority:'normal',tags:[],checks:['language','level','accuracy','answers'],note:'Independent material checked.'}});
+  await markReadingLabDraftReviewed(db,newDraft.draftId,1);
+  const newPublication=await publishReadingLabDraft(db,newDraft.draftId,{expectedVersion:1,confirmed:true});
+  assert.equal(newPublication.assetId,'lab:'+newId);
+  assert.ok((await listReadingLabSources(db)).items.some(x=>x.id===newId&&x.alreadyPublished));
+  assert.ok((await readReadingCatalog(db,'all')).items.some(x=>x.id===newId));
+  assert.ok(!(await readReadingCatalog(db,independent.level,true)).items.some(x=>x.id===newId));
+  await assert.rejects(()=>startReadingLab(db,prefix+'-new-assessment',newId,'full',true),/暂仅用于普通阅读训练/);
+  const newSession=await startReadingLab(db,prefix+'-independent',newId,'full');
+  assert.equal(newSession.passage.title,independent.title);
+  assert.equal((await resumeReadingLab(db,newSession.id)).session.passage.id,newId);
+  const newGrade=await finishReadingLab(db,newSession.id,{readingSeconds:1,answers:independent.questions.map(q=>q.correct)},new Date(Date.now()+1000));
+  assert.equal(newGrade.correct,independent.questions.length);
+  assert.ok(!(await reader.readingList()).some(x=>x.id===newDraft.draftId));
+  assert.equal((await reader.readingGet(newDraft.draftId)).generation,null);
+  assert.equal((await resumeReadingLab(db,legacyLabSession.id)).session.passage.title,labSource.title);
+  console.log('Independent Reading Lab material: draft isolation, approved publication, practice catalog and historical session protection passed.');
 
   const batch=(versionA:number,versionB:number)=>({label:'Isolated media fixture',items:[{path:a,version:versionA,tags:['market'],note:'fixture a'},{path:b,version:versionB,tags:['city'],note:'fixture b'}]});
   await assert.rejects(()=>cms.executeMediaOperation(batch(0,1)),/素材已更新/);
