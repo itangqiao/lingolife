@@ -133,7 +133,22 @@ function restartReading(){
  window.scrollTo({top:0,behavior:'auto'});
 }
 const readingStages=[{id:'story-text',title:'阅读正文'},{id:'story-recall',title:'合书回忆'},{id:'story-understanding',title:'理解故事'},{id:'story-response',title:'英语回应'},{id:'story-choice',title:'剧情选择'}] as const;
-function jumpToStage(stage:string){const target=document.getElementById(stage);target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true})}
+function jumpToStage(stage:string,control?:string){
+ const target=document.getElementById(stage);
+ target?.scrollIntoView({block:'start',behavior:'auto'});
+ (control?target?.querySelector<HTMLElement>(control)??target:target)?.focus({preventScroll:true});
+}
+const missingRequirements=computed(()=>[
+ ...(answerIndex.value===null?[{stage:'story-understanding',label:'理解题',control:'button.option'}]:[]),
+ ...(!answer.value.trim()?[{stage:'story-response',label:'英文回应',control:'textarea'}]:[]),
+ ...(choice.value===null?[{stage:'story-choice',label:'剧情选择',control:'button.option'}]:[]),
+]);
+const completionError=ref('');
+const directoryRefresh=ref<'ready'|'loading'|'failed'>('ready');
+const completionHeading=ref<HTMLElement|null>(null);
+function focusCompletionIfLost(){
+ if(!disposed&&document.activeElement===document.body)completionHeading.value?.focus({preventScroll:true});
+}
 let recallReturnScroll=0;
 const vocabularyPanel=ref<HTMLElement|null>(null);
 const wordFeedback=ref(''),wordSaving=ref(false),wordFromBody=ref(false);
@@ -176,7 +191,29 @@ function speak(text:string){stop();speechError.value='';if(!('speechSynthesis' i
 function open(c:ChapterCard){if(c.status==='locked'||recallSaving.value||wordSaving.value)return;void router.push(storyLocation('reading',{level:level.value,chapter:c.id})).catch(()=>{})}
 function loadChapter(c:ChapterCard){if(c.status==='locked')return;void run(async()=>{captureReaderPosition();stop();recallMode.value=false;chapter.value=await api<Chapter>('/'+encodeURIComponent(c.id));saved.value=chapter.value.saved;answerIndex.value=null;choice.value=saved.value?.choice??null;answer.value=saved.value?.answer??'';difficulty.value=(saved.value?.difficulty as typeof difficulty.value)||'right';id.value=crypto.randomUUID();activeWord.value=null;wordFromBody.value=false;wordFeedback.value='';showGlossary.value=false;showReadingTools.value=readerPreferences.value.tools;await restoreReaderPosition(chapter.value)})}
 function back(){if(busy.value||recallSaving.value||wordSaving.value)return;if(recallMode.value){closeRecall();return;}void router.push(storyLocation('reading',{level:level.value})).catch(()=>{})}
-function complete(){if(!chapter.value||choice.value===null||answerIndex.value===null||!answer.value.trim())return;const cid=chapter.value.id;void run(async()=>{saved.value=await api<Saved>('/'+encodeURIComponent(cid)+'/complete',{id:id.value,revisionId:chapter.value!.revisionId,choice:choice.value,answerIndex:answerIndex.value,answer:answer.value,difficulty:difficulty.value});try{await loadBoard()}catch{error.value='本章已保存；目录暂时无法刷新'}})}
+async function refreshCompletionDirectory(){
+ directoryRefresh.value='loading';
+ try{await loadBoard();directoryRefresh.value='ready'}
+ catch{directoryRefresh.value='failed'}
+}
+function retryCompletionDirectory(){
+ if(!saved.value||directoryRefresh.value!=='failed')return;
+ void run(async()=>{await refreshCompletionDirectory();await nextTick();focusCompletionIfLost()});
+}
+function complete(){
+ const c=chapter.value;
+ if(!c||saved.value||busy.value||choice.value===null||answerIndex.value===null||!answer.value.trim())return;
+ const payload={id:id.value,revisionId:c.revisionId,choice:choice.value,answerIndex:answerIndex.value,answer:answer.value,difficulty:difficulty.value};
+ void run(async()=>{
+  completionError.value='';
+  try{saved.value=await api<Saved>('/'+encodeURIComponent(c.id)+'/complete',payload)}
+  catch(e){completionError.value=e instanceof Error?e.message:'保存失败，请重试';return}
+  const refresh=refreshCompletionDirectory();
+  await nextTick();
+  focusCompletionIfLost();
+  await refresh;
+ });
+}
 function escapeRegex(s:string){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function pieces(text:string){const targets=chapter.value?.targets||[];if(!targets.length)return [{text,target:null as Target|null}];const pattern=new RegExp('(^|[^A-Za-z0-9_])('+[...new Set(targets.flatMap(t=>t.forms))].map(t=>escapeRegex(t)).sort((a,b)=>b.length-a.length).join('|')+')(?=$|[^A-Za-z0-9_])','gi');const out:{text:string;target:Target|null}[]=[];let last=0;for(const m of text.matchAll(pattern)){const start=(m.index??0)+m[1].length;const target=targets.find(t=>t.text.toLowerCase()===m[2].toLowerCase())||targets.find(t=>t.forms.includes(m[2].toLowerCase()))||null;if(start>last)out.push({text:text.slice(last,start),target:null});out.push({text:m[2],target});last=start+m[2].length}if(last<text.length)out.push({text:text.slice(last),target:null});return out}
 async function openInitialChapter(){
@@ -229,10 +266,35 @@ onBeforeUnmount(()=>{disposed=true;captureReaderPosition();window.removeEventLis
 <div class="reading-layout" :class="{'reader-focus':!showReadingTools}"><article id="story-text" tabindex="-1" class="panel story-article" :class="{'reader-large':readingFont==='large','no-highlight':!highlightWords}"><p class="eyebrow">CHAPTER {{chapter.id.slice(-2)}} · 目标 {{chapter.level}}</p><h2>{{chapter.title}}</h2><p class="sub">{{chapter.zh}} · {{chapter.words}} 词（正文） · {{chapter.topic}}</p><div v-if="chapter.opening" class="opening"><span class="sub">承接上一章的选择</span><p lang="en">{{chapter.opening}}</p></div>
 <div v-if="chapter.recall" class="opening"><span class="sub">之前的决定</span><p lang="en">{{chapter.recall}}</p></div><StoryCastPanel :level="chapter.level"/><section v-for="(scene,i) in chapter.scenes" :key="i"><StoryMedia v-if="scene.media" :media="scene.media" :caption="scene.caption"/><StoryIllustration v-else :art="scene.art" :caption="scene.caption"/><div class="scene-toolbar"><span>场景 {{i+1}} / {{chapter.scenes.length}}</span><button class="quiet" :disabled="playing" @click="speak(scene.paragraphs.join(' '))">朗读本节</button><button v-if="playing" class="quiet" @click="stop">停止</button></div><p v-for="(paragraph,j) in scene.paragraphs" :id="'reader-p-'+i+'-'+j" data-reading-anchor :key="j" lang="en" class="story-paragraph"><template v-for="(part,k) in pieces(paragraph)" :key="k"><button v-if="part.target" type="button" class="story-word" :class="{focus:chapter.focus.includes(part.target.text)}" @click="selectWord(part.target,true)">{{part.text}}</button><template v-else>{{part.text}}</template></template></p><ReadingSentenceCapture ref="sentenceCaptures" :key="chapter.revisionId+'-sentence-'+i" :text="scene.paragraphs.join('\n\n')" :title="chapter.title" :source="'LingoLife 故事 '+chapter.id+' · '+chapter.revisionId+' · 场景 '+(i+1)"/></section><p v-if="speechError" role="alert" class="sub">{{speechError}}</p>
 </article><aside v-show="showReadingTools" ref="vocabularyPanel" class="panel vocab-panel" aria-label="词汇辅助"><h2>本章重点词</h2><div v-if="activeWord" class="active-word" role="region" aria-label="当前词卡"><div class="row"><strong>{{activeWord.text}}</strong><button class="quiet" @click="activeWord=null">关闭</button></div><VocabularyTags v-if="activeWord.wordId" :tags="tagIndex.get(activeWord.wordId)"/><p>{{activeWord.meaning}}</p><p class="sub">{{senseLabels[activeWord.senseProgress.status]}} · 历史自评记得 {{activeWord.senseProgress.known}} / 遗漏 {{activeWord.senseProgress.missed}}。记录仅对应本处义项。</p><p v-if="activeWord.matchKind==='form'" class="sub">关联词库词形：{{activeWord.bankTerm}}（词形关联，具体义项仍需判断）</p><button class="quiet" @click="speak(activeWord.text)">朗读</button><button v-if="wordFromBody" class="quiet" :disabled="wordSaving" @click="recordWord(activeWord,'story_understood')">我已理解本处含义</button><p v-if="wordFeedback" role="status" class="sub">{{wordFeedback}}</p></div><details class="adaptive-plan"><summary>{{adaptiveLabels[chapter.adaptive.mode]}} · 学习依据</summary><p class="sub">依据此前 {{chapter.adaptive.chapters}} 章 · 理解题 {{chapter.adaptive.accuracy===null?'暂无':chapter.adaptive.accuracy+'%'}} · 回忆自评 {{chapter.adaptive.recallRate===null?'暂无':chapter.adaptive.recallRate+'%'}}（{{chapter.adaptive.recallCount}} 项）</p><p v-for="reason in chapter.adaptive.reasons" :key="reason" class="sub">{{reason}}</p><p class="sub">本章最多 {{chapter.adaptive.focusLimit}} 项重点词 · {{chapter.adaptive.recallLimit}} 张回忆卡。{{chapter.adaptive.notice}}</p><p class="sub">依据同等级近期学习反馈调整重点词数量；已发布正文保持固定。</p></details><p class="sub">个人词库匹配 {{matched}} / {{chapter.targets.length}} 项；优先学习当前目标词库中的词。</p><div v-for="w in focusTargets" :key="w.text" class="vocab-item"><button type="button" class="focus-word-link" @click="selectWord(w)">{{w.text}}</button><VocabularyTags v-if="w.wordId" :tags="tagIndex.get(w.wordId)"/><span>{{w.meaning}}</span><small>{{senseLabels[w.senseProgress.status]}} · {{w.senseProgress.contexts}} 个章节语境<span v-if="w.srsDue"> · FSRS 已到期</span></small><small>{{w.kind==='review'?'跨章复现':'本章引入'}}<span v-if="w.recallMissed"> · 回忆遗漏</span><span v-else-if="w.needsReview"> · 查词后待复现</span> · {{w.mastery==='NEW'?'个人词级生词':w.mastery?'已在词库':'词级状态未知'}}</small><small><a v-if="w.senseEvidence" :href="w.senseEvidence.source" target="_blank" rel="noopener noreferrer">{{w.senseEvidence.level}} · {{w.senseEvidence.sense}}</a><span v-else>义项等级待核查</span></small></div><button class="quiet" :aria-expanded="showGlossary" @click="showGlossary=!showGlossary">全部词卡</button><div v-if="showGlossary"><button v-for="w in chapter.targets" :key="w.text" class="quiet word-link" @click="selectWord(w)">{{w.text}} · {{w.meaning}}</button></div><p class="sub">目标 {{chapter.level}} 为编辑目标；全文与具体词义尚待完整等级审核。</p><details class="chapter-audit"><summary>本章词汇证据与难度检查</summary><LearnerEvidencePanel :evidence="chapter.learner" /><p class="sub">正文篇幅 {{chapter.audit.lengthPass?'符合':'超出'}} {{chapter.audit.minWords}}–{{chapter.audit.maxWords}} 词；重点词 {{chapter.audit.targetCount}} 项，义项出处已核查 {{chapter.audit.sourceCheckedTargets}} 项，待核查 {{chapter.audit.sourceUncheckedTargets}} 项。完整 CEFR 审核仍待完成。</p></details></aside></div>
-<div class="chapter-learning"><div class="learning-heading"><p class="eyebrow">READ · RECALL · RESPOND</p><h2>完成本章学习</h2><p class="sub">回忆重点词，理解情节，作出回应与选择。</p></div><section id="story-recall" tabindex="-1" class="panel learning-stage"><h2><span>02</span>合书回忆</h2><p>读完正文后，花几分钟回忆本章重点词的含义。遗漏词在后续章节再次出现时会优先列入学习重点。</p><button :disabled="busy||wordSaving" @click="startRecall">开始 {{Math.min(chapter.adaptive.recallLimit,chapter.targets.length)}} 张回忆卡 →</button></section>
+<div class="chapter-learning"><div class="learning-heading"><p class="eyebrow">READ · RECALL · RESPOND</p><h2>完成本章学习</h2><p class="sub">回忆重点词，理解情节，作出回应与选择。</p></div><section id="story-recall" tabindex="-1" class="panel learning-stage"><h2><span>02</span>合书回忆 <small class="sub">选做</small></h2><p>读完正文后，花几分钟回忆本章重点词的含义。遗漏词在后续章节再次出现时会优先列入学习重点。</p><button :disabled="busy||wordSaving" @click="startRecall">开始 {{Math.min(chapter.adaptive.recallLimit,chapter.targets.length)}} 张回忆卡 →</button></section>
 <section id="story-understanding" tabindex="-1" class="panel learning-stage"><h2><span>03</span>理解故事</h2><p lang="en">{{chapter.question}}</p><div class="options"><button v-for="(opt,i) in chapter.options" :key="i" class="quiet option" :class="{selected:answerIndex===i,correct:saved&&saved.correctIndex===i}" :disabled="!!saved||busy" @click="answerIndex=i">{{opt}}</button></div><p v-if="saved" role="status">{{saved.correct?'本章理解题正确':'参考答案已标出。'}}</p></section>
 <section id="story-response" tabindex="-1" class="panel learning-stage"><h2><span>04</span>用英语回应</h2><p lang="en">{{chapter.prompt}}</p><textarea v-model="answer" :disabled="!!saved||busy" aria-label="英文回应" rows="4" maxlength="2000" placeholder="Write your response in English…"></textarea><div v-if="saved"><p class="sub">参考表达 · 自评对照</p><p lang="en">{{saved.reference}}</p></div></section>
-<section id="story-choice" tabindex="-1" class="panel learning-stage"><h2><span>05</span>你的下一步</h2><p class="sub">这个选择将写入下一章开头，并保存在本地数据库。</p><div class="options"><button v-for="(opt,i) in chapter.choices" :key="i" class="quiet option" :class="{selected:choice===i}" :disabled="!!saved||busy" @click="choice=i">{{opt}}</button></div><template v-if="!saved"><h3>这章对你而言如何？</h3><div class="row"><button v-for="item in [{v:'easy',label:'偏简单'},{v:'right',label:'刚刚好'},{v:'hard',label:'偏难'}] as const" :key="item.v" class="quiet" :class="{selected:difficulty===item.v}" :aria-pressed="difficulty===item.v" @click="difficulty=item.v">{{item.label}}</button></div><p class="sub">自评、理解题和实际回忆反馈共同影响后续学习节奏。</p><button :disabled="busy||answerIndex===null||choice===null||!answer.trim()" @click="complete">完成本章并保存选择 →</button></template><template v-else><p role="status">{{saved.effect}}</p><button v-if="nextChapter" :disabled="busy" @click="open(nextChapter)">继续下一章 →</button><button v-else class="quiet" @click="back">返回目录</button></template></section></div>
+<section id="story-choice" tabindex="-1" class="panel learning-stage"><h2><span>05</span>你的下一步</h2><p class="sub">这个选择将写入下一章开头，并保存在本地数据库。</p><div class="options"><button v-for="(opt,i) in chapter.choices" :key="i" class="quiet option" :class="{selected:choice===i}" :disabled="!!saved||busy" @click="choice=i">{{opt}}</button></div><template v-if="!saved"><h3>这章对你而言如何？</h3><div class="row"><button v-for="item in [{v:'easy',label:'偏简单'},{v:'right',label:'刚刚好'},{v:'hard',label:'偏难'}] as const" :key="item.v" class="quiet" :class="{selected:difficulty===item.v}" :aria-pressed="difficulty===item.v" @click="difficulty=item.v">{{item.label}}</button></div><p class="sub">自评、理解题和实际回忆反馈共同影响后续学习节奏。</p></template>
+ <div class="chapter-completion" aria-labelledby="story-completion-heading">
+  <h3 id="story-completion-heading" ref="completionHeading" tabindex="-1">{{saved?'本章已保存':'提交本章'}}</h3>
+  <template v-if="!saved">
+   <div v-if="missingRequirements.length">
+    <p class="sub">还差 {{missingRequirements.length}} 项。点击可直接补上：</p>
+    <div class="row" role="group" aria-label="未完成项目">
+     <button v-for="item in missingRequirements" :key="item.stage" type="button" class="quiet" :disabled="busy" @click="jumpToStage(item.stage,item.control)">{{item.label}}</button>
+    </div>
+   </div>
+   <p v-if="completionError" role="alert" class="notice error">保存未确认：{{completionError}}</p>
+   <button type="button" :disabled="busy||missingRequirements.length>0" @click="complete">{{actionBusy?'正在保存…':'完成本章并保存选择 →'}}</button>
+  </template>
+  <template v-else>
+   <p v-if="saved.effect" role="status">{{saved.effect}}</p>
+   <p v-if="directoryRefresh==='loading'" role="status" class="sub">正在刷新目录…</p>
+   <p v-else-if="directoryRefresh==='failed'" role="status" class="sub">目录暂时无法刷新。答案已保存，无需再次提交。</p>
+   <div class="row">
+    <button type="button" class="quiet" :disabled="busy" @click="jumpToStage('story-understanding')">看理解题解析</button>
+    <button v-if="directoryRefresh==='failed'" type="button" :disabled="busy" @click="retryCompletionDirectory">重试刷新目录</button>
+    <button v-if="directoryRefresh==='ready'&&nextChapter" type="button" :disabled="busy" @click="open(nextChapter)">继续下一章 →</button>
+    <button v-else class="quiet" type="button" :disabled="busy" @click="back">返回目录</button>
+   </div>
+  </template>
+ </div>
+</section></div>
 </template>
 </template>
 </main>
@@ -246,5 +308,6 @@ onBeforeUnmount(()=>{disposed=true;captureReaderPosition();window.removeEventLis
 .reader-header{align-items:center;margin-bottom:16px}.reader-header .eyebrow{margin:0 0 5px}.reader-header h1{font-size:25px}.reader-toolbar{display:grid;gap:8px;margin-bottom:16px;padding:10px 12px;background:#fff;border:1px solid #e3e7ee;border-radius:12px}.reader-stages,.reader-controls{display:flex;gap:4px;align-items:center;overflow-x:auto;scrollbar-width:thin}.reader-stages button,.reader-controls button{display:flex;gap:7px;align-items:center;white-space:nowrap;min-height:38px;background:transparent;color:#59677a;padding:6px 10px;font-size:13px}.reader-stages button span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#edf0fc;color:#344dbb;font-size:11px}.reader-controls{border-top:1px solid #edf0f3;padding-top:6px}.reader-controls button[aria-pressed=true]{background:#edf0fc;color:#344dbb}.reader-stages button:hover,.reader-controls button:hover{color:#344dbb}.reading-layout{grid-template-columns:minmax(0,1fr) minmax(220px,270px);gap:18px}.reading-layout.reader-focus{grid-template-columns:minmax(0,1fr)}.story-article{margin-bottom:0;padding:clamp(18px,3.5vw,36px);min-width:0}.story-article>.eyebrow{margin-top:0;color:#59677a}.story-article h2{font-size:clamp(26px,3vw,34px);line-height:1.2;overflow-wrap:anywhere}.story-article :deep(figure){margin:22px 0 8px}.story-article :deep(svg){border-radius:10px;display:block;width:100%;height:auto}.story-paragraph{max-width:72ch;margin:18px auto;font-size:20px;line-height:1.85}.reader-large .story-paragraph{font-size:24px}.no-highlight .story-word.focus{background:transparent;color:inherit}.scene-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 0}.scene-toolbar>span{flex:1;color:#59677a;font-size:12px}.scene-toolbar button{font-size:12px;padding:7px 10px}.vocab-panel{width:100%;flex-shrink:1;min-width:0;padding:16px;gap:10px;position:sticky;top:12px;max-height:calc(100dvh - 24px);overflow-y:auto}.vocab-panel .adaptive-plan{font-size:13px;color:#59677a}.vocab-panel summary{cursor:pointer}.focus-word-link{background:transparent;color:#344dbb;text-align:left;padding:2px 0;font-size:15px;align-self:flex-start}.active-word{margin:0;padding:12px}.active-word .row{justify-content:space-between}.active-word .quiet{padding:7px 9px;margin-top:4px;font-size:12px}.chapter-learning{max-width:800px;margin:24px auto 0;display:grid;gap:14px}.learning-heading{padding:6px 0}.learning-heading .eyebrow{margin:0 0 4px;color:#59677a}.learning-stage{margin:0;scroll-margin-top:16px}.learning-stage h2{display:flex;gap:10px;align-items:center}.learning-stage h2 span{display:grid;place-items:center;width:28px;height:28px;background:#edf0fc;color:#344dbb;border-radius:8px;font-size:12px}.story-article:focus,.learning-stage:focus{outline:2px solid #8593ef;outline-offset:3px}.story-article{scroll-margin-top:16px}
 @media(max-width:950px){.reading-layout{grid-template-columns:1fr}.vocab-panel{order:0;position:static;max-height:none;overflow:visible}.active-word{position:fixed;z-index:60;bottom:14px;left:14px;right:14px;max-height:55dvh;overflow:auto;box-shadow:0 5px 24px #27335333;border:1px solid #bac4e1;max-width:420px;margin:0 auto}.story-article{padding:22px}.reader-header{display:flex;flex-wrap:wrap}}
 @media(max-width:600px){.story-article{padding:18px}.story-paragraph{font-size:18px;line-height:1.8}.reader-large .story-paragraph{font-size:22px}.reader-toolbar{padding:8px}.reader-stages button,.reader-controls button{padding:6px 8px}.learning-stage{padding:16px}}
+.chapter-completion{display:grid;justify-items:start;gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid #e5e8ef}.chapter-completion h3,.chapter-completion p{margin:0}.chapter-completion .row{gap:8px}.chapter-completion .sub + .row{margin-top:8px}.chapter-completion h3:focus{outline:2px solid #8593ef;outline-offset:3px}
 .story-paragraph{scroll-margin-top:120px}.reader-resume{margin:0 0 10px}
 </style>
