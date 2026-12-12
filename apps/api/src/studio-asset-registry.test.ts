@@ -48,3 +48,12 @@ test('registry rejects duplicate IDs and incomplete source declarations',()=>{
  assert.throws(()=>validateStudioAssetRegistry([studioAssetRegistry[0],studioAssetRegistry[0]]),/重复/);
  assert.throws(()=>validateStudioAssetRegistry([{...studioAssetRegistry[0],sourceFiles:[],databaseModels:[]}]),/来源/);
 });
+
+test('registry count sources resolve to explicit inventory collections',()=>{
+ const valid={
+  database:new Set(['banks','bankWords','words','lexemes','lexemeSenses','wordSenses','examples','collocations','families','familyMembers','pronunciations','storyChapters','storyRevisions','roleScenarios','characters','worldEvents','places','activities','actions','listening','readingDocuments','studioReadings','exerciseRevisions','storyAssets','mediaMetadata','cardBatches','personalSentences','profileSources','profiles','frequencies','corpusCollocations','dictionarySnapshots']),
+  fixedContent:new Set(['readingPassages','readingQuestions','topicUnits','spiralCafeUnits','lifeEvents','formationLessons','transferRules']),
+  fixedTraining:new Set(['phonetics','flow','shadowing','grammar','reading'])
+ };
+ for(const row of studioAssetRegistry)for(const source of row.countSources??[])assert.ok(valid[source.collection].has(source.id),row.id+': '+source.collection+'/'+source.id);
+});
