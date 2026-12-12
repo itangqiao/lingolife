@@ -152,7 +152,7 @@ function publish(){
  <StudioAssetRegistry v-if="registryView" :inventory="inventory" :busy="inventoryBusy" :error="inventoryError" @refresh="readInventory" @navigate="emit('navigate',$event)"/>
  <StudioInteractiveAssets v-if="interactiveView" />
  <StudioReadingLabManager v-if="labView" @busy="childBusy" @dirty="childDirty" @refresh="run(load)" @close="closeLab"/>
- <div v-if="!registryView&&!interactiveView" class="catalog-toolbar">
+ <div v-if="!registryView&&!interactiveView&&!labView" class="catalog-toolbar">
   <input v-model="query" aria-label="搜索资产" @keydown.enter.prevent="databaseView&&searchDatabase()" placeholder="搜索标题、词库或 ID">
   <select v-model="kind" aria-label="类型"><option value="all">全部类型</option><option v-for="(label,value) in kindLabels" :key="value" :value="value">{{label}}</option></select>
   <select v-model="state" aria-label="状态"><option value="all">全部状态</option><option value="candidate">本机候选</option><option value="draft">待审核草稿</option><template v-if="!queue"><option value="published">已发布</option><option value="saved">已保存批次</option><option value="undone">已撤销批次</option><option v-if="databaseView" value="history">历史草稿</option></template></select>
@@ -164,8 +164,8 @@ function publish(){
   <select v-model="priority" aria-label="优先级" :disabled="!databaseView&&!completeReviews"><option value="all">全部优先级</option><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select>
   <input v-model="tag" aria-label="分类标签" :disabled="!databaseView&&!completeReviews" placeholder="筛选分类标签">
  </div></details>
- <p v-if="!registryView&&databasePending" class="catalog-warning" role="status">数据库筛选尚未应用或读取未完成。点击搜索数据库更新结果。</p>
- <p v-if="!registryView&&reviewError" class="error" role="alert">审核元数据：{{reviewError}}</p><p v-else-if="reviewReady&&!completeReviews" class="catalog-warning">资产版本已变化，请刷新资产以重新读取审核状态。</p>
+ <p v-if="!registryView&&!labView&&databasePending" class="catalog-warning" role="status">数据库筛选尚未应用或读取未完成。点击搜索数据库更新结果。</p>
+ <p v-if="!registryView&&!labView&&reviewError" class="error" role="alert">审核元数据：{{reviewError}}</p><p v-else-if="!labView&&reviewReady&&!completeReviews" class="catalog-warning">资产版本已变化，请刷新资产以重新读取审核状态。</p>
  <div v-if="!registryView&&!interactiveView" class="catalog-workspace" :class="{'with-detail':selectedReview||detail}">
   <div class="catalog-data">
    <div v-if="selectedKeys.length" class="catalog-bulk" aria-label="批量操作"><strong>已选 {{selectedKeys.length}} 项</strong><select v-model="batchPriority" aria-label="批量优先级" :disabled="!batchEnabled"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select><button type="button" :disabled="!batchEnabled" @click="previewBatch">预览修改</button><button type="button" class="quiet" :disabled="locked" @click="clearSelection">取消选择</button></div>
