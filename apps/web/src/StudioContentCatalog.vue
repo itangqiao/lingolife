@@ -5,6 +5,7 @@ import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue';
 import StudioReviewEditor from './StudioReviewEditor.vue';
 import StudioDialog from './StudioDialog.vue';
 import StudioAssetRegistry from './StudioAssetRegistry.vue';
+import StudioInteractiveAssets from './StudioInteractiveAssets.vue';
 import type {StudioTab} from './content-studio';
 import {statusLabels,priorityLabels,statuses,priorities,initialReview,parseReview,type Status,type Priority,type Review} from './studio-review-rules';
 import {catalogRows,filterCatalog,filterReviews,kindLabels,stateLabels,type CatalogRow,type CatalogKind,type CatalogState,type CatalogRemote} from './studio-catalog';
@@ -18,7 +19,7 @@ const emit=defineEmits<{candidate:[id:string];bank:[id:string];chapter:[id:strin
 const remote=ref<CatalogRemote|null>(null),drafts=ref<DraftEntry[]>([]),localError=ref(''),error=ref(''),notice=ref(''),busy=ref(false);
 const query=ref(''),kind=ref<CatalogKind|'all'>('all'),state=ref<CatalogState|'all'>('all'),level=ref(''),queue=ref(false),page=ref(1);
 const detail=ref<ExerciseDetail|null>(null),confirmed=ref(false);
-const databaseView=ref(false),registryView=ref(false);
+const databaseView=ref(false),registryView=ref(false),interactiveView=ref(false);
 type DatabasePage={items:CatalogRow[];total:number;page:number;pages:number};
 const databaseResult=ref<DatabasePage|null>(null),appliedQuery=ref(''),databaseStale=ref(false);
 function databaseParams(){return new URLSearchParams({q:query.value.trim(),kind:kind.value,state:state.value,level:level.value,status:reviewStatus.value,priority:priority.value,tag:tag.value.trim(),queue:queue.value?'1':'0'}).toString()}
@@ -30,7 +31,7 @@ async function loadDatabase(target=1,params=databaseParams()){
 }
 function searchDatabase(){if(locked.value||!closeReview())return;closeDetail();void run(()=>loadDatabase())}
 function changePage(target:number){if(databaseView.value){if(locked.value||!closeReview())return;closeDetail();void run(()=>loadDatabase(target,appliedQuery.value))}else page.value=target}
-function openDatabase(){if(locked.value||databaseView.value||!closeReview())return;closeDetail();registryView.value=false;databaseView.value=true;queue.value=false;resetFilters();databaseResult.value=null;void run(()=>loadDatabase())}
+function openDatabase(){if(locked.value||databaseView.value||!closeReview())return;closeDetail();registryView.value=false;interactiveView.value=false;databaseView.value=true;queue.value=false;resetFilters();databaseResult.value=null;void run(()=>loadDatabase())}
 type InventoryRow={id:string;label:string;total:number;note?:string};
 type CountSource={collection:'database'|'fixedContent'|'fixedTraining'|'media';id:string};
 type RegistryRow={id:string;label:string;scope:string;storage:string;status:string;priority:'P0'|'P1'|'P2';sourceFiles:string[];databaseModels:string[];relatedHistoryModels?:string[];countSources?:CountSource[];consumers:string[];currentEntry:string;currentCapabilities:string[];gaps:string[];historyPolicy:string};
@@ -69,8 +70,9 @@ watch(batchPriority,()=>{batchPreview.value=null});
 const queueCount=computed(()=>rows.value.filter(r=>r.state==='draft'||r.state==='candidate').length);
 const reviewFilterCount=computed(()=>Number(reviewStatus.value!=='all')+Number(priority.value!=='all')+Number(!!tag.value.trim()));
 function resetFilters(){query.value='';kind.value='all';state.value='all';level.value='';reviewStatus.value='all';priority.value='all';tag.value=''}
-function selectView(value:boolean){if(registryView.value){if(locked.value||!closeReview())return;registryView.value=false;closeDetail();resetFilters();queue.value=value;void run(load)}else if(databaseView.value){if(locked.value||!closeReview())return;closeDetail();registryView.value=false;databaseView.value=false;databaseStale.value=false;resetFilters();queue.value=value;void run(load)}else{queue.value=value;state.value='all'}}
-function openRegistry(){if(locked.value||registryView.value||!closeReview())return;closeDetail();clearSelection();databaseView.value=false;databaseStale.value=false;queue.value=false;registryView.value=true;if(!inventory.value)void readInventory()}
+function selectView(value:boolean){if(registryView.value||interactiveView.value){if(locked.value||!closeReview())return;registryView.value=false;interactiveView.value=false;closeDetail();resetFilters();queue.value=value;void run(load)}else if(databaseView.value){if(locked.value||!closeReview())return;closeDetail();registryView.value=false;interactiveView.value=false;databaseView.value=false;databaseStale.value=false;resetFilters();queue.value=value;void run(load)}else{queue.value=value;state.value='all'}}
+function openRegistry(){if(locked.value||registryView.value||!closeReview())return;closeDetail();clearSelection();interactiveView.value=false;databaseView.value=false;databaseStale.value=false;queue.value=false;registryView.value=true;if(!inventory.value)void readInventory()}
+function openInteractive(){if(locked.value||interactiveView.value||!closeReview())return;closeDetail();clearSelection();databaseView.value=false;registryView.value=false;interactiveView.value=true;databaseStale.value=false;}
 function closeDetail(){if(!locked.value){detail.value=null;confirmed.value=false}}
 function formatDate(value:string|null){return value?new Date(value).toLocaleDateString('zh-CN'):'—'}
 function actionLabel(row:CatalogRow){return row.action==='exercise'?'查看版本':row.action==='bank'?'词库建卡':row.action==='chapter'?'打开章节':row.action==='reading'?'打开阅读':'编辑候选'}
@@ -141,25 +143,26 @@ function publish(){
 <section class="panel content-catalog" aria-label="内容资产与审核队列">
  <header class="catalog-heading"><h2>内容资产</h2><button type="button" class="quiet" :disabled="locked" @click="refresh">刷新资产</button></header>
  <p v-if="localIssue" class="error" role="alert">{{localIssue}}</p><p v-if="localError" class="error" role="alert">{{localError}}</p><p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
- <p v-if="!databaseView&&!registryView&&!remote" class="catalog-warning" role="status">{{busy?'正在读取数据库目录；暂显示本机资料和章节。':'数据库目录尚未读取成功；暂显示本机资料和章节。'}}</p>
- <p v-else-if="!databaseView&&!registryView&&remote&&(remote.limited||error)" class="catalog-warning" role="status">{{remote.limited?'部分数据库记录超过每类 '+remote.limit+' 条加载上限。':''}}{{error?' 目录可能为上次成功读取的缓存。':''}}</p>
- <div class="catalog-views" aria-label="资产视图"><button type="button" class="quiet" :aria-pressed="!databaseView&&!registryView&&!queue" :class="{active:!databaseView&&!registryView&&!queue}" @click="selectView(false)">全部资产 <span v-if="!databaseView&&!registryView">{{rows.length}}</span></button><button type="button" class="quiet" :aria-pressed="!databaseView&&!registryView&&queue" :class="{active:!databaseView&&!registryView&&queue}" @click="selectView(true)">审核队列 <span v-if="!databaseView&&!registryView">{{queueCount}}</span></button><button type="button" class="quiet" :aria-pressed="databaseView" :class="{active:databaseView}" :disabled="locked" @click="openDatabase">数据库全量</button><button type="button" class="quiet" :aria-pressed="registryView" :class="{active:registryView}" :disabled="locked" @click="openRegistry">内容资产注册表 <span v-if="inventory">{{inventory.registrySummary.total}}</span></button></div>
+ <p v-if="!databaseView&&!registryView&&!interactiveView&&!remote" class="catalog-warning" role="status">{{busy?'正在读取数据库目录；暂显示本机资料和章节。':'数据库目录尚未读取成功；暂显示本机资料和章节。'}}</p>
+ <p v-else-if="!databaseView&&!registryView&&!interactiveView&&remote&&(remote.limited||error)" class="catalog-warning" role="status">{{remote.limited?'部分数据库记录超过每类 '+remote.limit+' 条加载上限。':''}}{{error?' 目录可能为上次成功读取的缓存。':''}}</p>
+ <div class="catalog-views" aria-label="资产视图"><button type="button" class="quiet" :aria-pressed="!databaseView&&!registryView&&!interactiveView&&!queue" :class="{active:!databaseView&&!registryView&&!interactiveView&&!queue}" @click="selectView(false)">全部资产 <span v-if="!databaseView&&!registryView&&!interactiveView">{{rows.length}}</span></button><button type="button" class="quiet" :aria-pressed="!databaseView&&!registryView&&!interactiveView&&queue" :class="{active:!databaseView&&!registryView&&!interactiveView&&queue}" @click="selectView(true)">审核队列 <span v-if="!databaseView&&!registryView&&!interactiveView">{{queueCount}}</span></button><button type="button" class="quiet" :aria-pressed="databaseView" :class="{active:databaseView}" :disabled="locked" @click="openDatabase">数据库全量</button><button type="button" class="quiet" :aria-pressed="registryView" :class="{active:registryView}" :disabled="locked" @click="openRegistry">内容资产注册表 <span v-if="inventory">{{inventory.registrySummary.total}}</span></button><button type="button" class="quiet" :aria-pressed="interactiveView" :class="{active:interactiveView}" :disabled="locked" @click="openInteractive">互动内容 <span>6 类</span></button></div>
  <StudioAssetRegistry v-if="registryView" :inventory="inventory" :busy="inventoryBusy" :error="inventoryError" @refresh="readInventory" @navigate="emit('navigate',$event)"/>
- <div v-if="!registryView" class="catalog-toolbar">
+ <StudioInteractiveAssets v-if="interactiveView" />
+ <div v-if="!registryView&&!interactiveView" class="catalog-toolbar">
   <input v-model="query" aria-label="搜索资产" @keydown.enter.prevent="databaseView&&searchDatabase()" placeholder="搜索标题、词库或 ID">
   <select v-model="kind" aria-label="类型"><option value="all">全部类型</option><option v-for="(label,value) in kindLabels" :key="value" :value="value">{{label}}</option></select>
   <select v-model="state" aria-label="状态"><option value="all">全部状态</option><option value="candidate">本机候选</option><option value="draft">待审核草稿</option><template v-if="!queue"><option value="published">已发布</option><option value="saved">已保存批次</option><option value="undone">已撤销批次</option><option v-if="databaseView" value="history">历史草稿</option></template></select>
   <select v-model="level" aria-label="等级"><option value="">全部等级</option><option v-for="l in ['A1','A2','B1','B2','C1','C2']" :key="l" :value="l">{{l}}</option></select>
   <button type="button" class="quiet" @click="resetFilters">清除筛选</button><button v-if="databaseView" type="button" :disabled="locked" @click="searchDatabase">搜索数据库</button>
  </div>
- <details v-if="!registryView" class="catalog-extra"><summary>审核筛选<span v-if="reviewFilterCount"> · {{reviewFilterCount}}</span></summary><div class="catalog-toolbar">
+ <details v-if="!registryView&&!interactiveView" class="catalog-extra"><summary>审核筛选<span v-if="reviewFilterCount"> · {{reviewFilterCount}}</span></summary><div class="catalog-toolbar">
   <select v-model="reviewStatus" aria-label="审核状态" :disabled="!databaseView&&!completeReviews"><option value="all">全部审核状态</option><option v-for="s in statuses" :key="s" :value="s">{{statusLabels[s]}}</option></select>
   <select v-model="priority" aria-label="优先级" :disabled="!databaseView&&!completeReviews"><option value="all">全部优先级</option><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select>
   <input v-model="tag" aria-label="分类标签" :disabled="!databaseView&&!completeReviews" placeholder="筛选分类标签">
  </div></details>
  <p v-if="!registryView&&databasePending" class="catalog-warning" role="status">数据库筛选尚未应用或读取未完成。点击搜索数据库更新结果。</p>
  <p v-if="!registryView&&reviewError" class="error" role="alert">审核元数据：{{reviewError}}</p><p v-else-if="reviewReady&&!completeReviews" class="catalog-warning">资产版本已变化，请刷新资产以重新读取审核状态。</p>
- <div v-if="!registryView" class="catalog-workspace" :class="{'with-detail':selectedReview||detail}">
+ <div v-if="!registryView&&!interactiveView" class="catalog-workspace" :class="{'with-detail':selectedReview||detail}">
   <div class="catalog-data">
    <div v-if="selectedKeys.length" class="catalog-bulk" aria-label="批量操作"><strong>已选 {{selectedKeys.length}} 项</strong><select v-model="batchPriority" aria-label="批量优先级" :disabled="!batchEnabled"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select><button type="button" :disabled="!batchEnabled" @click="previewBatch">预览修改</button><button type="button" class="quiet" :disabled="locked" @click="clearSelection">取消选择</button></div>
    <StudioDialog v-if="batchPreview" title="批量修改预览" title-id="catalog-batch-title" :busy="locked" @dismiss="batchPreview=null"><strong>{{batchPreview.changed}} 项将修改 · {{batchPreview.items.length-batchPreview.changed}} 项保持原样</strong><ul class="catalog-batch-list"><li v-for="item in batchPreview.items" :key="item.key">{{selectedRows.find(row=>row.reviewKey===item.key)?.title||item.key}} · {{priorityLabels[item.from]}} → {{priorityLabels[item.to]}}</li></ul><template #actions><button type="button" class="quiet" :disabled="locked" @click="batchPreview=null">取消预览</button><button type="button" :disabled="!batchEnabled||!batchPreview.changed" @click="applyBatch">确认批量修改</button></template></StudioDialog>
@@ -177,7 +180,7 @@ function publish(){
      </tr><tr v-if="!paged.length"><td colspan="10" class="catalog-empty">{{busy?'正在读取资产…':'当前范围没有匹配记录。'}}</td></tr></tbody>
     </table>
    </div>
-   <div v-if="!registryView" class="catalog-footer"><span v-if="databaseView">数据库匹配 {{databaseResult?.total??'—'}} 项 · 本页 {{paged.length}} 项</span><span v-else>已加载 {{rows.length}} 项 · 匹配 {{visible.length}} 项</span><StudioPagination :page="page" :pages="pages" :total="databaseView?(databaseResult?.total??0):visible.length" :disabled="locked||databasePending" @change="changePage"/></div>
+   <div v-if="!registryView&&!interactiveView" class="catalog-footer"><span v-if="databaseView">数据库匹配 {{databaseResult?.total??'—'}} 项 · 本页 {{paged.length}} 项</span><span v-else>已加载 {{rows.length}} 项 · 匹配 {{visible.length}} 项</span><StudioPagination :page="page" :pages="pages" :total="databaseView?(databaseResult?.total??0):visible.length" :disabled="locked||databasePending" @change="changePage"/></div>
   </div>
   <div v-if="selectedReview||detail" class="catalog-drawer" role="complementary" aria-label="资产详情">
    <section v-if="selectedReview"><div class="catalog-review-nav"><span v-if="reviewIndex>=0" class="catalog-review-position">{{reviewIndex+1}} / {{reviewSequence.length}}</span><button type="button" class="quiet" :disabled="locked||databasePending||!canReviewPrev" @click="moveReview(-1)">上一条审核</button><button type="button" class="quiet" :disabled="locked||databasePending||!canReviewNext" @click="moveReview(1)">下一条审核</button><button type="button" class="quiet" :disabled="locked" @click="closeReview">关闭审核记录</button></div><StudioReviewEditor :key="selectedReview.key" :target-key="selectedReview.key" :title="selectedReview.title" :disabled="disabled||busy" :can-advance="canReviewNext&&!databasePending" @busy="childBusy" @dirty="childDirty" @saved="receiveReview" @advance="moveReview(1)"/></section>
@@ -189,7 +192,7 @@ function publish(){
 
   </div>
  </div>
- <details v-if="!registryView" class="catalog-scope"><summary>全库资产数量</summary>
+ <details v-if="!registryView&&!interactiveView" class="catalog-scope"><summary>全库资产数量</summary>
   <p>按实体分别计数。历史、关联和子集存在重叠；不合计为覆盖率。固定内容与固定训练分开统计；本机候选与磁盘文件需要独立来源适配器。</p>
   <button type="button" class="quiet" :disabled="inventoryBusy" @click="readInventory">{{inventoryBusy?'读取中…':'读取全库数量'}}</button>
   <p v-if="inventoryError" role="alert" class="error">{{inventoryError}}</p>
