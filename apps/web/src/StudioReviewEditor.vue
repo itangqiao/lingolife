@@ -3,7 +3,7 @@ import {computed,onMounted,ref,watch} from 'vue';
 import {initialReview,allowedStatuses,parseReview,sameReview,checks,checkLabels,statusLabels,priorityLabels,priorities,type Review} from './studio-review-rules';
 type Current=Review&{targetKey:string;version:number;updatedAt:string};
 type Event=Review&{version:number;createdAt:string};
-const props=defineProps<{targetKey:string;title:string;disabled:boolean;canAdvance?:boolean}>();
+const props=defineProps<{targetKey:string;title:string;disabled:boolean;canAdvance?:boolean;approvalVersion?:number}>();
 const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];saved:[value:Current|null];advance:[]}>();
 const current=ref<Current|null>(null),form=ref<Review>(initialReview()),tagText=ref(''),events=ref<Event[]>([]),before=ref<number|null>(null),ready=ref(false),busy=ref(false),error=ref(''),notice=ref('');
 const base=computed(()=>current.value||initialReview());
@@ -24,7 +24,7 @@ async function history(more=false){
 async function run(fn:()=>Promise<void>){if(locked.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'审核操作失败'}finally{busy.value=false;emit('busy',false)}}
 function reload(){if(dirty.value&&!window.confirm('放弃未保存的审核修改并重新读取？'))return;void run(async()=>{const rows=await request<Current[]>('lookup',{keys:[props.targetKey]});current.value=rows[0]??null;reset();ready.value=true;emit('saved',current.value);await history()})}
 async function save(advance=false){if(locked.value||!ready.value||!dirty.value||!validation.value.value)return;const review=validation.value.value;let success=false;await run(async()=>{
- current.value=await request<Current|null>('save',{key:props.targetKey,expectedVersion:current.value?.version??0,review});reset();emit('saved',current.value);notice.value='审核记录已保存，发布状态保持原样。';success=true;try{await history()}catch{error.value='记录已保存，历史刷新失败'}
+ current.value=await request<Current|null>('save',{key:props.targetKey,expectedVersion:current.value?.version??0,review,...(review.status==='approved'&&props.approvalVersion!==undefined?{expectedDraftVersion:props.approvalVersion}:{})});reset();emit('saved',current.value);notice.value='审核记录已保存，发布状态保持原样。';success=true;try{await history()}catch{error.value='记录已保存，历史刷新失败'}
 });if(success&&advance&&props.canAdvance)emit('advance')}
 onMounted(reload);
 </script>
