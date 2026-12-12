@@ -7,7 +7,8 @@ import { readVocabularyBankSource, type Page } from './route-state';
 import VocabularyTabs from './VocabularyTabs.vue';
 import WordSensesPanel from './WordSensesPanel.vue';
 import PronunciationReference from './PronunciationReference.vue';
-import { classifyPart, posFacets, filterQuality, qualityFields, type QualityFilter, type PosFacet } from './bank-overview';
+import { matchListWords, visibleListWords } from './features/vocabulary/wordList';
+import { posFacets, qualityFields, type QualityFilter, type PosFacet } from './bank-overview';
 import { focusQueue, focusShortcut, masteryDistribution } from './vocabulary-focus';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { breadthShortcut } from './breadth-shortcuts';
@@ -46,12 +47,15 @@ const alphabetic=ref(false),detailId=ref<string|null>(null),selection=ref<string
 type Mastery='NEW'|'PASSIVE'|'LEARNING'|'ACTIVE';type Word={id:string;text:string;meaning:string;part:string;phonetic:string;example:string;mastery:Mastery};
 const emit=defineEmits<{review:[id:string];refresh:[]}>();
 const words=ref<Word[]>([]),query=ref(''),filter=ref('all'),editing=ref<Word|null>(null),adding=ref(false),busy=ref(false),error=ref('');const form=ref({text:'',meaning:'',part:'',phonetic:'',example:'',mastery:'NEW' as Mastery});
-const matching=computed(()=>words.value.filter(w=>(tagFilter.value==='all'||(tagFilter.value==='exam:both'?['exam:雅思','exam:考研'].every(key=>tagIndex.value.get(w.id)?.some(t=>t.key===key)):tagIndex.value.get(w.id)?.some(t=>t.key===tagFilter.value)))&&(filter.value==='all'||w.mastery===filter.value)&&(posFilter.value==='all'||classifyPart(w.part).includes(posFilter.value))&&(reportSearch.value?`${w.text} ${w.meaning}`:`${w.text} ${w.meaning} ${w.part} ${w.phonetic}`).toLowerCase().includes(query.value.trim().toLowerCase())));
+const matching = computed(() => matchListWords(words.value, tagIndex.value, {
+  tag: tagFilter.value, mastery: filter.value, pos: posFilter.value,
+  query: query.value, reportSearch: reportSearch.value,
+}));
 const readyCount=computed(()=>matching.value.filter(hasMeaning).length);
-const visible=computed(()=>{
- const rows=filterQuality(matching.value.filter(w=>(readiness.value==='all'||(readiness.value==='ready'?hasMeaning(w):!hasMeaning(w)))&&(!missingPart.value||!w.part.trim())&&w.part.toLowerCase().includes(rawPartFilter.value.trim().toLowerCase())),qualityFilter.value);
- return priority.value?rows.sort((a,b)=>collectionPriority(tagIndex.value.get(b.id))-collectionPriority(tagIndex.value.get(a.id))||a.text.localeCompare(b.text)||a.id.localeCompare(b.id)):alphabetic.value?rows.sort((a,b)=>a.text.localeCompare(b.text)||a.id.localeCompare(b.id)):rows;
-});
+const visible = computed(() => visibleListWords(matching.value, tagIndex.value, {
+  readiness: readiness.value, missingPart: missingPart.value, rawPart: rawPartFilter.value,
+  quality: qualityFilter.value, priority: priority.value, alphabetic: alphabetic.value,
+}));
 const pageSize=ref(50), wordsLoading=ref(false), editorPanel=ref<HTMLElement|null>(null);
 const masteryFilters=[{value:'all',label:'全部词汇',stars:''},{value:'NEW',label:'生词',stars:'☆☆☆'},{value:'PASSIVE',label:'能理解',stars:'★☆☆'},{value:'LEARNING',label:'正在运用',stars:'★★☆'},{value:'ACTIVE',label:'主动使用',stars:'★★★'}] as const;
 const masteryCounts=computed(()=>({all:words.value.length,...masteryDistribution(words.value)}));
