@@ -83,7 +83,7 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/check-repo-hygiene.mjs
-      - run: node --test scripts/ci-scope.test.mjs
+      - run: node --test scripts/ci-scope.test.mjs scripts/ci-gate.test.mjs
       - id: scope
         run: node scripts/ci-scope.mjs
 
@@ -270,6 +270,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Require every validation lane
         env:
           MERGE_CHECK: ${{ needs.check-merge.result }}
@@ -280,22 +283,7 @@ jobs:
           API_REQUIRED: ${{ needs.plan.outputs.api }}
           WEB_REQUIRED: ${{ needs.plan.outputs.web }}
           REUSED: ${{ needs.check-merge.outputs.already-tested }}
-        run: |
-          case "$MERGE_CHECK" in success|skipped) ;; *) exit 1 ;; esac
-          if [ "$REUSED" = true ]; then
-            test "$MERGE_CHECK" = success
-            test "$PLAN" = skipped
-            test "$API_TESTS" = skipped
-            test "$DATABASE_BUILD" = skipped
-            test "$WEB_BUILD" = skipped
-            exit 0
-          fi
-          test "$PLAN" = success
-          case "$API_REQUIRED" in true) test "$API_TESTS" = success && test "$DATABASE_BUILD" = success;; false) test "$API_TESTS" = skipped && test "$DATABASE_BUILD" = skipped;; *) exit 1;; esac
-          case "$WEB_REQUIRED" in true) test "$WEB_BUILD" = success;; false) test "$WEB_BUILD" = skipped;; *) exit 1;; esac
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
+        run: bash scripts/ci-gate.sh
       - name: Record the tree that passed full CI
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         id: tested-tree
