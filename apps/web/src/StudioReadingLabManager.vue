@@ -97,7 +97,7 @@ async function publish(){
 }
 function back(){
  if(dirty.value&&!window.confirm('放弃尚未保存的内容修改？'))return;
- selected.value=null;passage.value=null;draftId.value=null;draftVersion.value=null;dirty.value=false;emit('dirty',false);confirmed.value=false;
+ selected.value=null;passage.value=null;preview.value=null;draftId.value=null;draftVersion.value=null;dirty.value=false;emit('dirty',false);confirmed.value=false;
 }
 onMounted(()=>{void run(load)});
 </script>
