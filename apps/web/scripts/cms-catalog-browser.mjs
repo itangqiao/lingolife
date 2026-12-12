@@ -503,6 +503,8 @@ try{
  page.once('dialog',d=>d.accept());
  await world.getByRole('button',{name:'恢复 V1 为新草稿'}).click();
  await world.getByText('已创建 V3 恢复草稿，来源 V1。',{exact:true}).waitFor();
+ await world.getByText('V3 · draft',{exact:true}).waitFor();
+ await review.waitFor();await review.getByLabel('审核状态').waitFor();
  await review.getByLabel('审核状态').selectOption('in_review');
  await review.getByRole('button',{name:'保存审核记录'}).click();
  await review.getByLabel('审核状态').selectOption('approved');
