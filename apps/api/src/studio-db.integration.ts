@@ -149,7 +149,7 @@ async function verify(){
   await db.storyLifePlace.create({data:{id:interactiveIds.place,level:'B1',content:{title:interactivePrefix+' life place'}}});
   await db.storyLifeActivity.create({data:{id:interactiveIds.activity,placeId:interactiveIds.place,content:{title:interactivePrefix+' life activity'}}});
   await db.storyListeningLesson.create({data:{id:interactiveIds.lesson,revisionId:interactiveRevision.id,content:{title:interactivePrefix+' listening lesson',topic:'fixture',turns:[],questions:[]}}});
-  await db.storyListeningAttempt.create({data:{id:interactiveIds.attempt,lessonId:interactiveIds.lesson,level:'B1',answers:[],correct:0,total:0}});
+  await db.storyListeningAttempt.create({data:{id:interactiveIds.attempt,lessonId:interactiveIds.lesson,level:'B1',answers:[0],correct:1,total:1}});
   try{
    const interactivePage=await interactiveAssetPage(db,{q:interactivePrefix,pageSize:'2'});
    assert.equal(interactivePage.total,6,'all six interactive content families are searchable');
