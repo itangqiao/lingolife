@@ -18,7 +18,7 @@ const canLeave=computed(()=>!formDirty.value&&!reviewDirty.value);
 const canPublish=computed(()=>editable.value&&current.value?.status==='approved'&&confirmed.value&&!busy.value&&!reviewDirty.value);
 const visible=computed(()=>items.value.filter(x=>(!level.value||x.level===level.value)&&[x.id,x.title,x.character].join(' ').toLowerCase().includes(filter.value.trim().toLowerCase())));
 async function request<T>(path:string,body?:unknown):Promise<T>{
- const response=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const response=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await response.json().catch(()=>null);if(!response.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'世界事件管理失败');return data as T;
 }
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false;emit('busy',false)}}
