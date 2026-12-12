@@ -504,8 +504,8 @@ try{
  await world.locator('.world-review > header span').filter({hasText:'V2 · approved'}).waitFor();
  await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
  await world.getByRole('button',{name:'发布 V2'}).click();
- await world.getByText('V2 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。',{exact:true}).waitFor();
  assert.equal(worldPublishes,1);
+ assert.match(await world.locator('.world-version-strip button.active').innerText(),/V2 · published/);
  await world.getByRole('button',{name:'比较',exact:true}).click();
  await world.getByText('V1',{exact:true}).first().waitFor();
  page.once('dialog',d=>d.accept());
@@ -522,8 +522,8 @@ try{
  await world.locator('.world-review > header span').filter({hasText:'V3 · approved'}).waitFor();
  await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
  await world.getByRole('button',{name:'发布 V3'}).click();
- await world.getByText('V3 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。',{exact:true}).waitFor();
  assert.equal(worldPublishes,2);
+ assert.match(await world.locator('.world-version-strip button.active').innerText(),/V3 · published/);
  await shot('24-world-event-cms-desktop');
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'World event editor does not cause mobile page overflow');
