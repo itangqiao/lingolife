@@ -82,3 +82,6 @@ node -r ts-node/register ../../deploy/garage/media-recovery.ts restore /absolute
 ```
  
 联合备份正式操作：停写后完整 pg_dump -Fc、上述对象导出、所有尚未迁移的本地媒体目录副本；备份凭据/配置独立加密保存，不提交 Git。恢复到独立数据库与 Bucket，校验历史引用及原文件，再由用户授权切换；本轮未执行生产迁移。CI 新增真实 Garage 的复制、冲突、幂等、篡改拒绝及独立 Bucket 恢复；同一轮真实 PostgreSQL 临时容器用引用 fixture 做 pg_dump/pg_restore，并对恢复对象重新读取核对 SHA256。fixture 联合演练不代替主 CI 的完整项目数据库恢复，也不代表正式 Mac 数据已备份。正式备份的全部历史本地文件及真实库联合恢复待 Mac 实机验收。
+
+## 联合恢复启动时序修复
+b15eef1 的分级 CI #1339 全部通过；Garage #5 (49022258938, job 150786442221) 的生成、参考图、迁移、幂等、冲突、原文件保留、篡改拒绝、独立 Bucket 恢复均通过。联合恢复脚本在 PostgreSQL 初始化期间 socket 消失而失败，符合镜像临时 socket-only server 停止、正式服务启动的竞争时序。改为 TCP 127.0.0.1 上实际 SELECT 1 验证，超时明确失败并输出隔离容器日志。仅修复该失败；尚未扩展媒体类型、执行正式 Mac 迁移或删除原始文件。

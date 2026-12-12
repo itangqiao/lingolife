@@ -8,10 +8,22 @@ name="lingolife-joint-pg-$(openssl rand -hex 8)"
 cleanup_pg(){ docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup_pg EXIT
 docker run -d --name "$name" -e POSTGRES_PASSWORD=isolated-recovery-only postgres:16-alpine >/dev/null
+# The image entrypoint starts a socket-only temporary server during initdb.
+# Wait for the final TCP listener and an actual authenticated query.
+pg_ready=0
 for i in {1..60}; do
-  if docker exec "$name" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+  if docker exec -e PGPASSWORD=isolated-recovery-only "$name" psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc 'SELECT 1' 2>/dev/null | grep -qx '1'; then
+    pg_ready=1
+    break
+  fi
   sleep 1
 done
+if [[ "$pg_ready" != 1 ]]; then
+  echo "PostgreSQL final TCP server did not become ready" >&2
+  docker logs --tail 80 "$name" >&2
+  exit 1
+fi
+echo "PASS: PostgreSQL final TCP listener ready"
 path=$(node -e 'const x=require(process.argv[1]); if(!/^\/media\/story\/generated\/[a-f0-9-]+\.png$/.test(x.path))throw Error("bad path");process.stdout.write(x.path)' "$receipt")
 sha=$(node -e 'const x=require(process.argv[1]);if(!/^[a-f0-9]{64}$/.test(x.sha256))throw Error("bad sha");process.stdout.write(x.sha256)' "$receipt")
 docker exec "$name" psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE TABLE media_reference(path text PRIMARY KEY, sha256 text NOT NULL); INSERT INTO media_reference VALUES ('$path','$sha');" >/dev/null
