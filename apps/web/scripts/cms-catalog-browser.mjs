@@ -56,12 +56,12 @@ await page.route('**/api/**',async route=>{
   const p=new URL(req.url()).searchParams,a=worldVersions.find(x=>x.version===Number(p.get('from'))),b=worldVersions.find(x=>x.version===Number(p.get('to')));
   return route.fulfill({json:{from:{version:a.version,digest:a.digest},to:{version:b.version,digest:b.digest},changed:JSON.stringify(a.content)!==JSON.stringify(b.content),before:a.content,after:b.content}});
  }
- if(method==='POST'&&/^\\/api\\/cms\\/story\\/world-events\\/fixture-event\\/revisions\\/\\d+\\/publish$/.test(path)){
+ if(method==='POST'&&path.startsWith('/api/cms/story/world-events/fixture-event/revisions/')&&path.endsWith('/publish')){
   const version=Number(path.split('/').at(-2)),body=req.postDataJSON(),row=worldVersions.find(x=>x.version===version);
   assert.equal(body.expectedVersion,version);assert.equal(body.confirmed,true);assert.equal(row.status,'approved');assert.equal(worldReview?.status,'approved');
   row.status='published';row.publishedAt=date;worldPublishes++;return route.fulfill({json:{id:row.id,version,status:'published',unchanged:false,publishedAt:date}});
  }
- if(method==='POST'&&/^\\/api\\/cms\\/story\\/world-events\\/fixture-event\\/revisions\\/\\d+\\/restore$/.test(path)){
+ if(method==='POST'&&path.startsWith('/api/cms/story/world-events/fixture-event/revisions/')&&path.endsWith('/restore')){
   const version=Number(path.split('/').at(-2)),body=req.postDataJSON(),source=worldVersions.find(x=>x.version===version),latest=worldVersions.at(-1);
   assert.equal(body.expectedVersion,latest.version);assert.equal(body.confirmed,true);assert.equal(source.status,'published');
   const next=latest.version+1;worldVersions.push({id:'world-v'+next,version:next,content:source.content,digest:source.digest,status:'draft',isBaseline:false,restoredFromVersion:version,createdAt:date,publishedAt:null});worldReview=null;
