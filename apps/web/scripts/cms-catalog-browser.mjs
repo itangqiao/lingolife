@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {mkdir,readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -13,6 +14,11 @@ const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const date='2026-12-09T00:00:00Z';
 const chapters=seed.chapters.slice(0,1).map(c=>({id:c.id,level:c.level,index:c.index,volume:c.volume,latest:{id:'story-v2',version:2,title:'故事草稿',zh:c.zh,words:300,createdAt:date,publishedAt:null},published:{id:'story-v1',version:1,title:'故事旧版',zh:c.zh,words:300,createdAt:date,publishedAt:date},revisionCount:2}));
 const remote={reading:Array.from({length:28},(_,i)=>({documentId:'reading-'+i,assetId:'asset-'+i,level:'B1',createdAt:date,document:{name:'阅读材料 '+String(i).padStart(2,'0')}})),exercises:[],publishedExercises:[],batches:[],limited:false,limit:100};
+const labPassage={id:'a2:lab-fixture',level:'A2',title:'A quiet place to study',zh:'安静的学习地点',theme:'社区生活',source:'LingoLife 原创教学文章 · 难度目标',paragraphs:['Mia studies English after work. She visits a small library because her home is noisy. The library gives her a quiet place to read and practise.','The library opens early on weekdays. Mia plans her visits and writes new words in a notebook. She feels more confident each week.'],questions:[{id:'a2:lab-fixture:q1',focus:'main-idea',quote:'Mia studies English after work.',prompt:'Why does Mia visit the library?',options:['Her home is noisy.','She works at the library.','She wants to meet her brother.'],correct:0,explanation:'The text says that her home is noisy.'},{id:'a2:lab-fixture:q2',focus:'detail',quote:'Mia plans her visits and writes new words in a notebook.',prompt:'What does Mia write in her notebook?',options:['Work plans','New words','Library rules'],correct:1,explanation:'She writes new words in a notebook.'}]};
+const labPassageJson=JSON.stringify(labPassage),labDigest=createHash('sha256').update(labPassageJson).digest('hex'),labEnvelope={format:1,passageJson:labPassageJson,digest:labDigest};
+const labSource={id:labPassage.id,level:'A2',title:labPassage.title,digest:labDigest,wordCount:43,paragraphs:2,questions:2,historySessions:3,publishedVersions:0,alreadyPublished:false,draftId:null,draftVersion:null};
+let labDraft=null,labReview=null,labPublished=false;
+
 let current=null,saves=0,conflict=false,batchWrites=0,batchConflict=false,batchPlan=null;const batchMeta=new Map();
 await page.route('**/api/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
@@ -32,6 +38,31 @@ await page.route('**/api/**',async route=>{
   const p=new URL(req.url()).searchParams,all=Array.from({length:126},(_,i)=>({key:'reading:db-'+i,kind:'reading',state:'published',title:'全库阅读 '+String(i).padStart(3,'0'),level:'B1',updatedAt:date,source:'database',action:'reading',id:'db-'+i,detail:'已发布阅读文档',reviewKey:'reading:db-'+i}));
   const matches=all.filter(x=>x.title.includes(p.get('q')||'')&&(!p.get('kind')||p.get('kind')==='all'||p.get('kind')===x.kind)),pages=Math.max(1,Math.ceil(matches.length/25)),n=Math.min(Number(p.get('page')||1),pages);
   return route.fulfill({json:{items:matches.slice((n-1)*25,n*25),total:matches.length,page:n,pages}});
+ }
+
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/sources'){
+  return route.fulfill({json:{items:[{...labSource,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null,publishedVersions:labPublished?1:0,alreadyPublished:labPublished}]}});
+ }
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/sources/'+encodeURIComponent(labPassage.id)){
+  return route.fulfill({json:{assetId:labPassage.id,envelope:labDraft?.envelope??labEnvelope,source:labPublished?'published':'static'}});
+ }
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/import-preview'){
+  const body=req.postDataJSON();assert.deepEqual(body.ids,[labPassage.id]);
+  return route.fulfill({json:{items:[{...labSource,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null}],totals:{selected:1,historySessions:3,matchingHistory:3,alreadyPublished:0,withDraft:0},notice:'预演只读；历史答案和查词记录未读取。'}});
+ }
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/drafts'){
+  const body=req.postDataJSON();assert.equal(body.assetId,labPassage.id);
+  labDraft={draftId:'lab-draft-1',assetId:body.assetId,version:(labDraft?.version??0)+1,envelope:body.envelope,name:JSON.parse(body.envelope.passageJson).title,updatedAt:date};
+  labReview=null;
+  return route.fulfill({json:{draftId:labDraft.draftId,assetId:body.assetId,version:labDraft.version,digest:body.envelope.digest,updatedAt:date}});
+ }
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-1'){
+  if(!labDraft)return route.fulfill({status:404,json:{message:'草稿不存在'}});
+  return route.fulfill({json:labDraft});
+ }
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-1/publish'){
+  const body=req.postDataJSON();assert.equal(body.expectedVersion,labDraft.version);assert.equal(body.confirmed,true);assert.equal(labReview?.status,'approved');
+  labPublished=true;labDraft=null;return route.fulfill({json:{documentId:'lab-draft-1',assetId:'lab:'+labPassage.id,digest:labEnvelope.digest,unchanged:false}});
  }
  if(method==='GET'&&path==='/api/cms/story/interactive-assets'){
   const items=[
@@ -86,7 +117,7 @@ await page.route('**/api/**',async route=>{
   fixedContent:[{id:'readingPassages',label:'固定分级阅读篇章',total:15,note:'与主题单元存在重叠。'},{id:'readingQuestions',label:'固定分级阅读理解题',total:63}],
   fixedTraining:[{id:'grammar',label:'语法知识树',total:120}]
  }});
- if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:[...(current?[current]:[]),...batchMeta.values()].filter(x=>req.postDataJSON().keys.includes(x.targetKey))});
+ if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:[...(current?[current]:[]),...(labReview?[labReview]:[]),...batchMeta.values()].filter(x=>req.postDataJSON().keys.includes(x.targetKey))});
  if(method==='GET'&&path==='/api/cms/story/content-review/history')return route.fulfill({json:{items:[],nextBefore:null}});
  if(method==='POST'&&path==='/api/cms/story/content-review/batch/preview'){
   const body=req.postDataJSON();assert.equal(body.targets.length,2);
@@ -100,7 +131,14 @@ await page.route('**/api/**',async route=>{
   for(const x of items)batchMeta.set(x.targetKey,x);batchWrites++;return route.fulfill({json:{changed:items.length,items}});
  }
  if(method==='POST'&&path==='/api/cms/story/content-review/save'){
-  const body=req.postDataJSON();assert.equal(body.key,'story:story-v2');assert.equal(body.expectedVersion,current?.version??0);
+  const body=req.postDataJSON();
+  if(body.key==='reading:lab-draft-1'){
+   assert.equal(body.expectedVersion,labReview?.version??0);
+   if(body.review.status==='approved')assert.equal(body.expectedDraftVersion,labDraft.version,'approval must bind to the current draft version');
+   labReview={...body.review,targetKey:body.key,version:body.expectedVersion+1,updatedAt:date};
+   return route.fulfill({json:{...labReview,...(body.review.status==='approved'?{contentApproval:{draftId:'lab-draft-1',reviewedVersion:body.expectedDraftVersion}}:{})}});
+  }
+  assert.equal(body.key,'story:story-v2');assert.equal(body.expectedVersion,current?.version??0);
   if(conflict){conflict=false;current={...current,version:current.version+1,note:'其他会话已编辑'};return route.fulfill({status:409,json:{message:'审核记录已更新，请重新读取'}})}
   assert.equal(body.review.note,current?.note??'');assert.deepEqual(body.review.tags,current?.tags??[]);assert.deepEqual(body.review.checks,current?.checks??[]);assert.equal(body.review.status,current?.status??'pending');
   saves++;current={...body.review,targetKey:body.key,version:body.expectedVersion+1,updatedAt:date};return route.fulfill({json:current});
