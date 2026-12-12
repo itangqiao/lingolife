@@ -79,7 +79,7 @@ export async function saveWorldEventDraft(db:PrismaClient,id:string,raw:unknown)
  if(!record(raw)||!Number.isSafeInteger(raw.expectedVersion)||Number(raw.expectedVersion)<1||Number(raw.expectedVersion)>1000000)throw new BadRequestException('需要有效的最新版本号');
  const expectedVersion=Number(raw.expectedVersion),content=parseWorldEventContent(raw.content);
  try{return await db.$transaction(async tx=>{
-  await tx.$queryRaw\`SELECT id FROM "StoryWorldEvent" WHERE id=\${id} FOR UPDATE\`;
+  await tx.$queryRaw`SELECT id FROM "StoryWorldEvent" WHERE id=${id} FOR UPDATE`;
   const event=await sourceEvent(tx,id);
   if(content.after){
    const prior=await sourceEvent(tx,content.after.eventId);
@@ -108,7 +108,7 @@ export async function restoreWorldEventVersion(db:PrismaClient,id:string,version
  const sourceVersion=typeof versionRaw==='string'&&/^\d+$/.test(versionRaw)?Number(versionRaw):NaN;
  if(!Number.isSafeInteger(sourceVersion)||sourceVersion<1||!record(raw)||!Number.isSafeInteger(raw.expectedVersion)||Number(raw.expectedVersion)<1||raw.confirmed!==true)throw new BadRequestException('恢复版本及确认信息无效');
  try{return await db.$transaction(async tx=>{
-  await tx.$queryRaw\`SELECT id FROM "StoryWorldEvent" WHERE id=\${id} FOR UPDATE\`;
+  await tx.$queryRaw`SELECT id FROM "StoryWorldEvent" WHERE id=${id} FOR UPDATE`;
   await sourceEvent(tx,id);
   const [source,latest]=await Promise.all([
    tx.studioInteractiveAssetRevision.findUnique({where:{assetType_assetId_version:{assetType:'world-event',assetId:id,version:sourceVersion}}}),
@@ -125,7 +125,7 @@ export async function publishWorldEventVersion(db:PrismaClient,id:string,version
  const version=typeof versionRaw==='string'&&/^\d+$/.test(versionRaw)?Number(versionRaw):NaN;
  if(!Number.isSafeInteger(version)||version<1||!record(raw)||raw.expectedVersion!==version||raw.confirmed!==true)throw new BadRequestException('发布版本及人工确认无效');
  try{return await db.$transaction(async tx=>{
-  await tx.$queryRaw\`SELECT id FROM "StoryWorldEvent" WHERE id=\${id} FOR UPDATE\`;
+  await tx.$queryRaw`SELECT id FROM "StoryWorldEvent" WHERE id=${id} FOR UPDATE`;
   await sourceEvent(tx,id);
   const revision=await tx.studioInteractiveAssetRevision.findUnique({where:{assetType_assetId_version:{assetType:'world-event',assetId:id,version}}});
   if(!revision)throw new NotFoundException('世界事件版本不存在');
