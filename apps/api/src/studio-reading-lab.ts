@@ -78,8 +78,14 @@ export async function publishReadingLabDraft(db:PrismaClient,id:string,raw:unkno
  try{return await db.$transaction(async tx=>{
   await tx.$queryRaw`SELECT id FROM "ReadingDocument" WHERE id = ${id} FOR UPDATE`;
   const row=await tx.readingDocument.findUnique({where:{id},include:{studioContent:true}});
-  const g=generation(row?.generation);
-  if(!row||row.studioContent||!g)throw new NotFoundException('阅读草稿不存在或已发布');
+  if(!row)throw new NotFoundException('阅读草稿不存在');
+  const stored=row.generation;
+  if(record(stored)&&stored.kind==='reading-lab-published'&&typeof stored.assetId==='string'&&typeof stored.digest==='string'&&stored.version===raw.expectedVersion){
+   const prior=await tx.studioReadingPublication.findUnique({where:{assetId_digest:{assetId:publishedAsset(stored.assetId),digest:stored.digest}},select:{documentId:true,digest:true}});
+   if(prior)return {documentId:prior.documentId,assetId:publishedAsset(stored.assetId),digest:prior.digest,unchanged:true};
+  }
+  const g=generation(stored);
+  if(row.studioContent||!g)throw new NotFoundException('阅读草稿不存在或已发布');
   if(g.version!==raw.expectedVersion)throw new ConflictException('草稿已更新，请重新审核');
   const review=await tx.studioContentReview.findUnique({where:{targetKey:'reading:'+id}});
   if(review?.status!=='approved'||!Array.isArray(review.checks)||review.checks.length!==4)throw new ConflictException('阅读内容须完成四项质量审核并获批准后发布');
