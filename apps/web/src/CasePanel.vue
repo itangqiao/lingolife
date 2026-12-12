@@ -1,32 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import RouteBreadcrumbs from './RouteBreadcrumbs.vue';
-type Level = 'A2' | 'B1' | 'B2' | 'C1';
-type Case = { title:string; briefing:string; evidence:{title:string;text:string}[]; question:string; options:string[]; answer:number; explanation:string; hint:string; prompt:string; model:string };
-const cases:Record<Level,Case> = {
- A2:{title:'The missing bag · 消失的背包',briefing:'Mia cannot find her blue bag. Read three messages and find out where it is.',evidence:[
- {title:'01 · Mia’s message',text:'I left the café at nine. I had my blue bag with me.'},
- {title:'02 · Bus driver',text:'I found a blue bag on the bus. There was a book called English Today inside.'},
- {title:'03 · Mia’s friend',text:'Mia bought a book called English Today yesterday. She took bus 12 this morning.'}],
- question:'Where should Mia look first?',options:['At the café','On bus 12 / at its lost property office','At the bookshop'],answer:1,explanation:'Mia 离开咖啡馆时带着包；司机发现的蓝色包内有她昨天买的书。两条线索共同指向公交车失物招领处。',hint:'left ... with me 带着……离开；inside 在里面；lost property 失物招领。',prompt:'Tell Mia where to look, and give one reason.',model:'You should ask the bus driver. He found a blue bag with your book inside.'},
- B1:{title:'The changed booking · 被改动的预约',briefing:'A hotel guest arrives on Friday, but the front desk expects her on Saturday. Find out what happened.',evidence:[
- {title:'01 · Original confirmation',text:'Your room is booked for Friday, 18 December. Check-in begins at 3 p.m.'},
- {title:'02 · Guest’s email',text:'Could I check in later on Friday? My flight has been delayed, so I expect to arrive after 10 p.m.'},
- {title:'03 · Reception log',text:'I changed the arrival date to Saturday after reading the guest’s email. I assumed that arriving after 10 p.m. meant she would arrive the next day.'}],
- question:'What caused the booking problem?',options:['The guest asked to cancel the booking.','The hotel had no rooms available.','Reception confused a late arrival with a change of date.'],answer:2,explanation:'客人要求周五晚些入住；前台自行推断她会次日到达并修改日期。邮件没有提出改期要求。',hint:'check in 办理入住；be delayed 被延误；assume 推断、假定。',prompt:'Write a polite message to reception explaining the misunderstanding.',model:'The guest asked to check in later on Friday, so the arrival date should remain Friday. Could you restore the original booking, please?'},
- B2:{title:'The broken handover · 交接谜案',briefing:'A team missed its delivery deadline. Review the written evidence and identify the process failure.',evidence:[
- {title:'01 · Project manager',text:'The deadline was Thursday at noon. I asked the design team to notify engineering once the final files were ready.'},
- {title:'02 · Design team',text:'We uploaded the final files on Wednesday evening, but the notification was sent to the archived project channel.'},
- {title:'03 · Engineering team',text:'We checked the active channel until Thursday morning. Since no confirmation appeared, we kept working on the previous version.'}],
- question:'Which explanation is best supported by the evidence?',options:['The final files were uploaded too late.','A notification sent to the wrong channel prevented a timely handover.','Engineering deliberately ignored a confirmed handover.'],answer:1,explanation:'设计文件按时上传，但通知发往已归档频道；工程团队在当前频道等候确认。证据支持沟通交接失效。',hint:'handover 交接；archived 已归档的；confirmation 确认；previous version 上一版本。',prompt:'Explain the root cause and propose one practical prevention measure.',model:'The handover failed because the notification went to an archived channel. The team should agree on a single active channel and require acknowledgement of each delivery.'},
- C1:{title:'The misleading metric · 指标背后的真相',briefing:'A subscription product reports impressive retention. Decide whether the conclusion is justified by the available evidence.',evidence:[
- {title:'01 · Management memo',text:'Our headline retention rate rose from 65% to 82%. Management attributes the improvement to the redesigned onboarding experience.'},
- {title:'02 · Analyst’s note',text:'This quarter, accounts that cancelled during their free trial were excluded from the retention calculation. They had been included in the previous quarter.'},
- {title:'03 · Experiment summary',text:'Among users eligible under both definitions, retention remained broadly unchanged. The onboarding redesign was rolled out alongside several pricing changes.'}],
- question:'What can reasonably be concluded?',options:['The redesign caused a 17-point improvement.','The pricing changes definitely reduced retention.','The headline comparison is affected by a definition change; the redesign’s causal effect remains uncertain.'],answer:2,explanation:'两个季度的指标口径不同；可比用户的留存率基本不变，价格变动也会影响因果归因。因此当前证据不足以确认改版的独立效果。',hint:'attribute A to B 将 A 归因于 B；eligible 符合条件的；causal effect 因果效应；broadly unchanged 大致不变。',prompt:'Write a concise assessment and recommend a more reliable evaluation method.',model:'The reported increase is confounded by a change in the retention definition. A comparison using consistent cohorts, ideally within a controlled experiment, would provide stronger evidence of the redesign’s impact.'}
-};
+import {caseLevels as levels,caseFiles as cases,type CaseLevel as Level} from './case-content';
 const emit=defineEmits<{back:[]}>();
-const levels:Level[]=['A2','B1','B2','C1'];
 const level=ref<Level>('A2'), opened=ref<number[]>([]), choice=ref<number|null>(null), hint=ref(false), draft=ref(''), reveal=ref(false), storageError=ref('');
 const recordKey='lingolife-case-files-v1';
 function load():Partial<Record<Level,{solved:boolean;draft:string}>>{try{const raw:unknown=JSON.parse(localStorage.getItem(recordKey)||'{}');if(!raw||typeof raw!=='object')return {};const result:Partial<Record<Level,{solved:boolean;draft:string}>>={};for(const l of levels){const v=(raw as Record<string,unknown>)[l];if(v&&typeof v==='object'){const r=v as Record<string,unknown>;if(typeof r.solved==='boolean'&&typeof r.draft==='string')result[l]={solved:r.solved,draft:r.draft.slice(0,2000)}}}return result}catch{return {}}}
