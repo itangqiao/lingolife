@@ -751,6 +751,28 @@ async function verify(){
   assert.ok(allLevels.portfolios.some(plan=>plan.rows.some(row=>row.kind==='lab'&&row.id===outside.id)),'Fixture must actually select the A2 article');
   assert.ok(b1Only.items.length>0&&b1Only.items.every(item=>item.level==='B1'),'Catalog still respects its requested level');
   assert.deepEqual(b1Only.portfolios,allLevels.portfolios,'Portfolio scope must be independent of catalog level');
+  // Replaying the same normalized set must respect any later manual changes.
+  {
+   const repeatKeys=['zzknownreplayfirst','zzknownreplaysecond','zzknownreplaythird'];
+   const initial={...input,text:repeatKeys.join('\n')};
+   const fresh=await previewKnownWords(db,initial);
+   assert.equal(fresh.create,3);
+   await applyKnownWords(db,{...initial,id:fresh.id,confirmed:true});
+   for(const [i,mastery] of (['NEW','LEARNING','ACTIVE'] as const).entries()){
+    await db.word.update({where:{normalized:repeatKeys[i]},data:{mastery,reviewSchedule:{create:{reviews:4,step:2,dueAt:now}}}});
+   }
+   const saved=()=>db.word.findMany({where:{normalized:{in:repeatKeys}},include:{reviewSchedule:true},orderBy:{normalized:'asc'}});
+   const beforeReplay=await saved();
+   const reordered={...input,text:[repeatKeys[2].toUpperCase(),repeatKeys[1],repeatKeys[0],repeatKeys[0].toUpperCase()].join('\n')};
+   const again=await previewKnownWords(db,reordered);
+   assert.equal(again.id,fresh.id);
+   assert.equal(again.alreadyImported,true);
+   assert.equal(again.duplicates,1);
+   const replay=await applyKnownWords(db,{...reordered,id:again.id,confirmed:true});
+   assert.deepEqual(replay,{id:fresh.id,replayed:true,created:0,promoted:0,unchanged:3});
+   assert.deepEqual(await saved(),beforeReplay);
+   assert.deepEqual([again.create,again.promote,again.unchanged],[replay.created,replay.promoted,replay.unchanged]);
+  }
   console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }
