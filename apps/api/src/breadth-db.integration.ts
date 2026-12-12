@@ -43,6 +43,44 @@ import {isLocationQuestion} from './reading-scan-timing';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
 const [alpha,beta,gamma,delta]=keys;
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
+async function verifyJointPlanBoundaries(db:Database){
+ // Local 23:30 plan. Its end is inclusive, except the next learning day always wins.
+ const since='2040-01-01T15:30:00.000Z',now=new Date('2040-01-02T02:00:00.000Z');
+ const ids=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
+ const snapshot={version:1,since,total:5,sprintMinutes:0,sprintTarget:0,ids,reinforcement:0,secondsPerWord:30};
+ await db.word.createMany({data:ids.map(id=>({id,text:id,normalized:id}))});
+ try{
+  const attempts=[
+   {wordId:ids[0],at:since,correct:false},
+   {wordId:ids[0],at:'2040-01-01T15:30:00.001Z',correct:true},
+   {wordId:ids[1],at:'2040-01-01T15:45:00.000Z',correct:true},
+   {wordId:ids[2],at:'2040-01-01T15:45:00.001Z',correct:false},
+   {wordId:ids[3],at:'2040-01-01T16:00:00.000Z',correct:false}
+  ];
+  await db.practiceAttempt.createMany({data:attempts.map(({wordId,at,correct})=>({id:randomUUID(),wordId,createdAt:new Date(at),kind:'review',correct}))});
+  for(const [until,count] of [['2040-01-01T15:45:00.000Z',2],['2040-01-01T17:00:00.000Z',3]] as const){
+   await db.jointLearningPlanArchive.create({data:{since,until,snapshot}});
+   try{
+    for(const zone of ['UTC','Asia/Shanghai']){
+     const url=new URL(process.env.DATABASE_URL!);
+     url.searchParams.set('connection_limit','1');
+     const client=new Database({datasourceUrl:url.toString()});
+     try{
+      await client.$queryRaw`SELECT set_config('TimeZone',${zone},false)`;
+      const [actual]=await client.$queryRaw<{zone:string}[]>`SELECT current_setting('TimeZone') AS zone`;
+      assert.equal(actual.zone,zone);
+      const live=await readJointLearningProgress(client,since,JSON.stringify(ids),now,until,true);
+      assert.deepEqual(live.reviews.map(r=>[r.wordId,r.correct]),attempts.slice(1,1+count).map(r=>[r.wordId,r.correct]));
+      const archive=(await readJointPlanComparison(client,now)).groups.find(g=>g.kind==='review')!;
+      assert.equal(archive.reviewed,live.reviews.length,zone+' reviewed through '+until);
+      assert.equal(archive.correct,live.reviews.filter(r=>r.correct).length,zone+' correct through '+until);
+     }finally{await client.$disconnect()}
+    }
+   }finally{await db.jointLearningPlanArchive.delete({where:{since}})}
+  }
+ }finally{await db.word.deleteMany({where:{id:{in:ids}}})}
+ console.log('Joint plan boundaries match live progress under UTC and Asia/Shanghai.');
+}
 async function verifyReadingAssessment(db:Database,knownWordId:string){
  assert.equal(await db.readingLabSession.count(),0,'Reading verification requires a fresh isolated history');
  const practice=longPassages.find(p=>p.id==='a2:long-library:v1')!,target=longPassages.find(p=>p.id==='b1:long-repair:v1')!;
@@ -710,6 +748,7 @@ async function verify(){
   assert.equal((await readServerJointPlan(db)).revision,null);
   const archivedFixtures=Array.from({length:30},(_,i)=>({plan:{...fixture,since:new Date(Date.parse(fixture.since)-(i+1)*86400000).toISOString()},until:new Date(Date.parse(fixture.since)-i*86400000).toISOString()}));
   assert.equal(await db.jointLearningPlanArchive.count(),0);
+  await verifyJointPlanBoundaries(db);
   const importedJointPlan=await mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:{version:2,current:fixture,history:archivedFixtures}},jt);assert.equal(importedJointPlan.revision,1);
   try{
    await assert.rejects(()=>mutateServerJointPlan(db,{mode:'save',expectedRevision:null,plan:fixture},jt),/服务器联合计划已更新/);
