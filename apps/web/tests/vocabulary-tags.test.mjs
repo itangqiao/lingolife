@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildVocabularyTags, bankLabel, collectionPriority, hasMeaning } from '../src/vocabulary-tags.ts';
+import { buildVocabularyTags, bankLabel, collectionPriority, hasMeaning } from '../src/features/vocabulary/vocabulary-tags.ts';
 test('all actual source memberships are retained and both exam tags coexist',()=>{
  const id='shared', words=[{id},{id:'grad-only'}];
  const tags=buildVocabularyTags([

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {frequencyGaps,nextFrequencyGap,themeGaps,coveragePercent} from '../src/vocabulary-ability.ts';
-import {posMasteryMatrix,filterPos} from '../src/bank-overview.ts';
+import {frequencyGaps,nextFrequencyGap,themeGaps,coveragePercent} from '../src/features/vocabulary/vocabulary-ability.ts';
+import {posMasteryMatrix,filterPos} from '../src/features/wordbooks/bank-overview.ts';
 const band=(n,extra={})=>({band:n,start:(n-1)*1000+1,end:n*1000,total:1000,known:100,ready:0,due:0,cooling:0,missingMeaning:0,unrecorded:0,unranked:0,...extra});
 test('frequency gap: due first, then high-frequency ready, then material gaps',()=>{
  const a=band(1,{ready:20}),b=band(2,{due:5});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultReaderPreferences,readReaderPreferences,writeReaderPreferences,readReaderPosition,readChapterBookmark,writeReaderPosition,clearReaderPosition} from '../src/story-reader-state.ts';
+import {defaultReaderPreferences,readReaderPreferences,writeReaderPreferences,readReaderPosition,readChapterBookmark,writeReaderPosition,clearReaderPosition} from '../src/features/story/story-reader-state.ts';
 
 function memoryStorage(){
  const map=new Map();

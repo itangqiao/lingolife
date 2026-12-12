@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ref} from 'vue';
-import {useWorldEventReceipt} from '../src/studio-world-event-receipt.ts';
+import {useWorldEventReceipt} from '../src/features/studio/interactive/studio-world-event-receipt.ts';
 
 for(const failed of ['detail','index']){
  test('retain committed version and retry only reads when '+failed+' fails',async()=>{

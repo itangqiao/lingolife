@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rankTargets,recommendTargets,targetInstruction,visibleTargetRows} from '../src/studio-i-plus-one.ts';
+import {rankTargets,recommendTargets,targetInstruction,visibleTargetRows} from '../src/features/studio/studio-i-plus-one.ts';
 const word={id:'new',text:'apply',meaning:'申请',part:'v.',mastery:'NEW',due:false,reviewedLevels:['B1'],profileLevels:['A2','C1'],frequencyRank:100};
 test('exact reviewed sense overrides word-level profile; excludes higher and active, retains due lower',()=>{
  const rows=rankTargets([word,{...word,id:'high',reviewedLevels:['B2']},{...word,id:'active',mastery:'ACTIVE'},{...word,id:'due',mastery:'PASSIVE',due:true,reviewedLevels:['A1']},{...word,id:'ambiguous',reviewedLevels:[],profileLevels:['A2','B2']},{...word,id:'unknown',reviewedLevels:[],profileLevels:[]}],'B1');

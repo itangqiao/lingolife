@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recommendNextPlan} from '../src/studio-next-plan-rules.ts';
-import {topicSimilarity} from '../src/studio-topic-insight-rules.ts';
+import {recommendNextPlan} from '../src/features/studio/production/studio-next-plan-rules.ts';
+import {topicSimilarity} from '../src/features/studio/production/studio-topic-insight-rules.ts';
 const evidence={eligible:80,uncovered:40,uncoveredFresh:30,targetCount:8,reviewRatio:.3,providerAttempts:12,providerValid:10,pending:0,running:0,unansweredAssets:0,coverageLimited:false,topicsLimited:false,efficiencyLimited:false};
 const catalog=[{domain:'A',topic:'Job interview'},{domain:'A',topic:'Team conflict'},{domain:'B',topic:'Travel planning'},{domain:'C',topic:'Housing contract'}];
 test('recommend distinct unused topics, prefer domains with positive exact history',()=>{

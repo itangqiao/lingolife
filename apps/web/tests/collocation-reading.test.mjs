@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collocationReadingTarget,collocationReadingLocation,expansionReadingSelection} from '../src/collocation-reading.ts';
+import {collocationReadingTarget,collocationReadingLocation,expansionReadingSelection} from '../src/features/collocations/collocation-reading.ts';
 test('normalize literal multiword expressions and reuse the unopened reading route',()=>{
  assert.equal(collocationReadingTarget('  Look   forward to '),'look forward to');
  assert.equal(collocationReadingTarget('one’s own'),"one's own");

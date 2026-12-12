@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {strategyInventory,strategyEvidence,selectStrategyEvidence,recommendBatch} from '../src/breadth-strategy.ts';
+import {strategyInventory,strategyEvidence,selectStrategyEvidence,recommendBatch} from '../src/features/breadth/breadth-strategy.ts';
 const now=Date.parse('2026-12-10T04:00:00Z');
 const status={asOf:new Date(now).toISOString(),recommended:{left:35,handledIds:['done']},states:[{wordId:'due',dueAt:'2026-12-09T00:00:00Z'},{wordId:'later',dueAt:'2026-12-11T00:00:00Z'}]};
 const word=(id,meaning='x',mastery='NEW')=>({id,meaning,mastery});

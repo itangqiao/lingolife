@@ -1,6 +1,6 @@
 import { nextTick, watch, type Ref } from 'vue';
 import type { LocationQueryRaw, RouteLocationNormalizedLoaded, Router } from 'vue-router';
-import { bankFilterKeys, bankFilterQuery, readBankFilters, type BankFilters } from '../../bank-filter-route.ts';
+import { bankFilterKeys, bankFilterQuery, readBankFilters, type BankFilters } from './bank-filter-route.ts';
 
 type FilterRefs = { [K in keyof BankFilters]: Ref<BankFilters[K]> };
 type Context = {

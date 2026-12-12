@@ -1,7 +1,7 @@
 import examSources from '../../../packages/contracts/exam-sources.json' with { type: 'json' };
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { examCoverage, examBankInfo } from '../src/vocabulary-tags.ts';
+import { examCoverage, examBankInfo } from '../src/features/vocabulary/vocabulary-tags.ts';
 const words=[
  {id:'shared',mastery:'PASSIVE',meaning:'共同'},
  {id:'g',mastery:'NEW',meaning:''},

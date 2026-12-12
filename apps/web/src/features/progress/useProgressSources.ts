@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { getRecurrence, type RecurrenceSummary } from '../../recurrence.ts';
+import { getRecurrence, type RecurrenceSummary } from '../learning/recurrence.ts';
 
 export type Word={id:string;mastery:string;part:string;meaning:string};
 type Stats={completed:number;correct:number;schedules:{reviews:number}[]};

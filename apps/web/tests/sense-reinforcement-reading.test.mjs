@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {senseReinforcementReading} from '../src/sense-reinforcement-reading.ts';
+import {senseReinforcementReading} from '../src/features/vocabulary/sense-reinforcement-reading.ts';
 const row=(text,latestReinforce=1)=>({text,latestReinforce});
 test('only unresolved reports become unique exact-word targets, in report order',()=>{
  const items=[row('ignored',0),row('Address',3),row('address',2),row('look up'),row('bad,term'),row('run'),row('other',-1),row('charge')];

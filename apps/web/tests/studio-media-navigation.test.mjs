@@ -1,5 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mediaNavigationDecision} from '../src/studio-media-navigation.ts';
+import test from 'node:test';import assert from 'node:assert/strict';import {mediaNavigationDecision} from '../src/features/studio/media/studio-media-navigation.ts';
 test('media writes lock navigation; unsaved edits require confirmation',()=>{assert.equal(mediaNavigationDecision(true,true),'block');assert.equal(mediaNavigationDecision(true,false),'block');assert.equal(mediaNavigationDecision(false,true),'confirm');assert.equal(mediaNavigationDecision(false,false),'allow')});
 
-import {defaultMediaBrowseState,restoreMediaPosition} from '../src/studio-media-navigation.ts';
+import {defaultMediaBrowseState,restoreMediaPosition} from '../src/features/studio/media/studio-media-navigation.ts';
 test('restore selected media by stable ID after reorder, clamp deleted selection and empty catalog',()=>{const ids=Array.from({length:90},(_,i)=>'image-'+i);assert.deepEqual(restoreMediaPosition(ids,{page:1,selected:'image-81'}),{page:3,selected:'image-81'});assert.deepEqual(restoreMediaPosition(ids.slice(0,45),{page:3,selected:'removed'}),{page:2,selected:'image-40'});assert.deepEqual(restoreMediaPosition([],{page:8,selected:'removed'}),{page:1,selected:''});assert.equal(defaultMediaBrowseState().view,'grid')});

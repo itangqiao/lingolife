@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recommendReadingImages,planReadingImages} from '../src/studio-reading-recommendations.ts';
+import {recommendReadingImages,planReadingImages} from '../src/features/studio/reading/studio-reading-recommendations.ts';
 test('paragraph outranks title and unrelated images are excluded',()=>{
  const paths=['/media/story/river.webp','/media/story/market.webp','/media/story/moon.webp'];
  assert.deepEqual(recommendReadingImages(paths,'At the market','River journey',[]).map(x=>x.path),[paths[1],paths[0]]);

@@ -33,7 +33,7 @@ A2 A New Beginning：初到奥克兰，以住处、工作、朋友和学习为�
 
 ## 第二卷义项审核记录
 
-正文中的 repair 使用动词义（修好损坏物品，A2），避免 B1 名词义；save、spend 限于储蓄及花钱，lesson 为 A1 课程中的一节课，describe、course、improve、plan、form、quiet、join 使用具体 A2 语境。部分词条已取得 Cambridge 词典检索结果中的义项与级别，链接及释义证据存放于 `apps/api/src/story-difficulty.ts`；其他目标词与全文语法、非目标词、理解难度仍待完整审核。每个词条只能作为该义项的参考，不能由此自动推断全文等级。
+正文中的 repair 使用动词义（修好损坏物品，A2），避免 B1 名词义；save、spend 限于储蓄及花钱，lesson 为 A1 课程中的一节课，describe、course、improve、plan、form、quiet、join 使用具体 A2 语境。部分词条已取得 Cambridge 词典检索结果中的义项与级别，链接及释义证据存放于 `apps/api/src/modules/story/story-difficulty.ts`；其他目标词与全文语法、非目标词、理解难度仍待完整审核。每个词条只能作为该义项的参考，不能由此自动推断全文等级。
 
 ## A2–B2 分级实现（本轮）
 

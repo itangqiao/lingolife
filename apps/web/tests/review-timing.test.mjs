@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {REVIEW_TIMING_PREFIX,reviewTimingSample,reviewPace,readReviewTiming,saveReviewTiming,captureReviewSubmission} from '../src/review-timing.ts';
+import {REVIEW_TIMING_PREFIX,reviewTimingSample,reviewPace,readReviewTiming,saveReviewTiming,captureReviewSubmission} from '../src/shared/lib/review-timing.ts';
 const now=Date.parse('2026-12-10T09:00:00Z');
 const sample=(i,ms=20000,ago=1000,wordId='w'+i)=>({id:'12345678-1234-1234-1234-'+String(i).padStart(12,'0'),wordId,createdAt:new Date(now-ago).toISOString(),milliseconds:ms,correct:i%2===0});
 test('pace uses recent distinct words, rejects short invalid future samples and does not inflate retries',()=>{

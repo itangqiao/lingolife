@@ -1,5 +1,5 @@
-import { classifyPart, filterQuality, type PosFacet, type QualityFilter, type QualityWord } from '../../bank-overview.ts';
-import { collectionPriority, hasMeaning, type VocabularyTag } from '../../vocabulary-tags.ts';
+import { classifyPart, filterQuality, type PosFacet, type QualityFilter, type QualityWord } from '../wordbooks/bank-overview.ts';
+import { collectionPriority, hasMeaning, type VocabularyTag } from './vocabulary-tags.ts';
 
 type Tags = ReadonlyMap<string, VocabularyTag[]>;
 

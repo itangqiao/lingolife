@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogRows,filterCatalog} from '../src/studio-catalog.ts';
+import {catalogRows,filterCatalog} from '../src/features/studio/catalog/studio-catalog.ts';
 const asset={id:'a',sessionId:'s',turnIndex:1,mode:'exercise',level:'B1',title:'Candidate',content:'new revision',updatedAt:'2026-12-10T00:00:00Z'};
 const exercise={id:'e2',assetId:'a',title:'Exercise',level:'B1',version:2,createdAt:'2026-12-10T00:00:00Z',publishedAt:null};
 const published={...exercise,id:'e1',version:1,publishedAt:'2026-12-09T00:00:00Z'};

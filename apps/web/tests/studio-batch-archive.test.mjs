@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {archiveBatchResult,batchAssetId,prepareHistoricalCardReview} from '../src/studio-batch-archive.ts';
-import {emptyStudioLibrary} from '../src/studio-library.ts';
+import {archiveBatchResult,batchAssetId,prepareHistoricalCardReview} from '../src/features/studio/production/studio-batch-archive.ts';
+import {emptyStudioLibrary} from '../src/features/studio/catalog/studio-library.ts';
 const task={id:'t1',title:'B1 · Work',prompt:'Create a reading',result:'original',mode:'reading',level:'B1',provider:'codex',completedAt:'2026-12-10T00:00:00Z'};
 test('archive creates original session and asset together and preserves subsequent edits',()=>{
  const first=archiveBatchResult(emptyStudioLibrary(),task);

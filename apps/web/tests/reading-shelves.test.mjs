@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildReadingShelves} from '../src/reading-shelves.ts';
+import {buildReadingShelves} from '../src/features/reading/reading-shelves.ts';
 test('series resumes first unfinished chapter and counts only explicit completions',()=>{
  const a={id:'a',seriesKey:'book',chapterIndex:1,completedAt:'2026-12-10'},b={id:'b',seriesKey:'book',chapterIndex:2,completedAt:null},c={id:'c',seriesKey:'book',chapterIndex:3,completedAt:null};
  const [s]=buildReadingShelves([c,a,b]);

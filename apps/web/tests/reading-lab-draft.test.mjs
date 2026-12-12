@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeReadingDraft,restoreDraftAnswers,draftElapsed,pauseReadingClock,readingTargetFeedback} from '../src/reading-lab-draft.ts';
+import {decodeReadingDraft,restoreDraftAnswers,draftElapsed,pauseReadingClock,readingTargetFeedback} from '../src/features/reading/reading-lab-draft.ts';
 const base={version:1,id:'b7371f4b-8820-4c8c-9ca8-0195e4c49e07',passageId:'b1:long-repair:v1',strategy:'full',phase:'questions',elapsedMs:123456,answers:{q1:1,q2:3,old:0},savedAt:'2026-12-10T00:00:00.000Z'};
 test('restore typed reading draft and keep only actual valid question answers',()=>{
  const d=decodeReadingDraft(JSON.stringify(base));assert.deepEqual(d,base);

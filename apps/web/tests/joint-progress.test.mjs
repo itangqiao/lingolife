@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeJointSnapshot,summarizeJointProgress} from '../src/joint-progress.ts';
+import {decodeJointSnapshot,summarizeJointProgress} from '../src/features/learning/joint-progress.ts';
 const since='2026-12-10T08:00:00.000Z',asOf='2026-12-10T08:20:00.000Z',at='2026-12-10T08:01:00.000Z';
 const plan={version:1,since,total:20,sprintMinutes:10,sprintTarget:20,ids:['a','b'],reinforcement:1,secondsPerWord:30};
 test('validate snapshot bounds and reject invalid or duplicate review targets',()=>{

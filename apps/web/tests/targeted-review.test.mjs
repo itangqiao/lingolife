@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseTargetedReview,targetedReviewWords} from '../src/targeted-review.ts';
+import {parseTargetedReview,targetedReviewWords} from '../src/features/learning/targeted-review.ts';
 test('bounded explicit query preserves priority order and deduplicates',()=>{
  assert.equal(parseTargetedReview(undefined),null);assert.deepEqual(parseTargetedReview('a'),['a']);assert.deepEqual(parseTargetedReview(['b','a','b']),['b','a']);
  for(const raw of [null,[],['a',null],[' a'],Array(11).fill('a')])assert.deepEqual(parseTargetedReview(raw),[]);

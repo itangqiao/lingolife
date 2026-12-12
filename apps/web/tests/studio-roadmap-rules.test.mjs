@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildRoadmap,milestoneProgress} from '../src/studio-roadmap-rules.ts';
+import {buildRoadmap,milestoneProgress} from '../src/features/studio/studio-roadmap-rules.ts';
 const word=(id,level,extra={})=>({id,level,role:'new',matchable:true,bodyAssets:0,listedAssets:0,generated:false,...extra});
 const policies=[{level:'A2',count:6,reviewRatio:.5,mode:'consolidate'},{level:'B1',count:8,reviewRatio:.3,mode:'maintain'}];
 const evidence={attempts:12,validCandidates:8,limited:false};

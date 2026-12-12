@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyStudioLibrary,decodeStudioLibrary,encodeStudioLibrary,upsertStudioSession,upsertStudioAsset,filterStudioLibrary,sessionContentKey,studioSessionTitle} from '../src/studio-library.ts';
+import {emptyStudioLibrary,decodeStudioLibrary,encodeStudioLibrary,upsertStudioSession,upsertStudioAsset,filterStudioLibrary,sessionContentKey,studioSessionTitle} from '../src/features/studio/catalog/studio-library.ts';
 const session={id:'s',mode:'cards',level:'B1',provider:'codex',turns:[{role:'user',content:'  职场词汇  '},{role:'assistant',content:'book\tn.\t书'}],draft:'下一轮',updatedAt:'2026-12-10T00:00:00Z'};
 const asset={id:'a',sessionId:'s',turnIndex:1,mode:'cards',level:'B1',title:'职场词卡',content:'book\tn.\t书',updatedAt:'2026-12-10T00:00:01Z'};
 test('session roundtrip, update by identity and preserve unsent instruction',()=>{
@@ -37,7 +37,7 @@ test('reject corrupt or oversized library and preserve source identity',()=>{
  assert.throws(()=>decodeStudioLibrary(JSON.stringify({...lib,sessions:[session,session]})));
 });
 
-import {mergeStudioLibraries} from '../src/studio-library.ts';
+import {mergeStudioLibraries} from '../src/features/studio/catalog/studio-library.ts';
 test('backup merge preserves distinct identities and rejects divergent snapshots',()=>{
  const a=upsertStudioAsset(upsertStudioSession(emptyStudioLibrary(),session),asset);
  const b=upsertStudioSession(emptyStudioLibrary(),{...session,id:'s2'});

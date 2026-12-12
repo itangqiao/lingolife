@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {captureCandidates,isCapturableSentence,paragraphNumberAt} from '../src/reading-sentence-capture.ts';
+import {captureCandidates,isCapturableSentence,paragraphNumberAt} from '../src/features/reading/reading-sentence-capture.ts';
 test('captures exact original punctuation, contractions and internal whitespace',()=>{
  const text='  Dr. Smith said, “I can’t go.”  The report is  ready.\nAnother sentence.';
  const result=captureCandidates(text);

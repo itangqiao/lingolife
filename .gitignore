@@ -1,3 +1,4 @@
+# Finder metadata (all directories)
 .DS_Store
 node_modules/
 .env

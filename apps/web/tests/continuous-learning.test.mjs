@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nextLearningStep} from '../src/continuous-learning.ts';
+import {nextLearningStep} from '../src/features/learning/continuous-learning.ts';
 const base={blocked:false,statusError:false,wordTarget:12,specialties:null,specialtyError:false};
 test('pending operations always block transitions',()=>{
  assert.equal(nextLearningStep({...base,blocked:true}).kind,'blocked');

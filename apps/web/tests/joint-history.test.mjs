@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeJointPlanStore,replaceJointPlan,jointHistoryLimit} from '../src/joint-history.ts';
+import {decodeJointPlanStore,replaceJointPlan,jointHistoryLimit} from '../src/features/learning/joint-history.ts';
 const plan=(minute)=>({version:1,since:new Date(Date.UTC(2026,11,10,0,minute)).toISOString(),total:10,sprintMinutes:5,sprintTarget:10,ids:['a'],reinforcement:1,secondsPerWord:30});
 test('legacy current snapshot upgrades without discarding it; replacement archives exact cutoff',()=>{
  const original=decodeJointPlanStore(JSON.stringify(plan(0)));

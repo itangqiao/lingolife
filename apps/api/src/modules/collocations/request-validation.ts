@@ -1,5 +1,5 @@
 import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
-import { productionCategories, type ProductionCategory } from '../../collocation-production-history';
+import { productionCategories, type ProductionCategory } from './collocation-production-history';
 
 export function assertCollocationScope(bankId?: string, senseId?: string) {
   if (bankId !== undefined && (typeof bankId !== 'string' || !bankId || bankId.length > 100)) {

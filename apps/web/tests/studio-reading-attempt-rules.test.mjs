@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseReadingAttempt,matchesReadingAttempt,estimatedWpm,emptyReadingTimer,startReadingTimer,pauseReadingTimer,clickReadingTimer,readingTimerSnapshot} from '../src/studio-reading-attempt-rules.ts';
+import {parseReadingAttempt,matchesReadingAttempt,estimatedWpm,emptyReadingTimer,startReadingTimer,pauseReadingTimer,clickReadingTimer,readingTimerSnapshot} from '../src/features/studio/reading/studio-reading-attempt-rules.ts';
 const input={id:'12345678-1234-4123-8123-123456789abc',answers:[0,1],activeSeconds:120,lookupClicks:4};
 test('validate optional timing pair and exact idempotent snapshot',()=>{
  assert.deepEqual(parseReadingAttempt(input),input);

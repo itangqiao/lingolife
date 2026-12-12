@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitGloss,stageSplitDrafts } from '../src/curation-split.ts';
+import { splitGloss,stageSplitDrafts } from '../src/features/curation/curation-split.ts';
 test('split only top-level separators and preserve annotations and commas',()=>{
  assert.deepEqual(splitGloss('记录（书面；正式）；唱片, 光盘\n档案'),['记录（书面；正式）','唱片, 光盘','档案']);
  assert.deepEqual(splitGloss('“甲；乙”；丙'),['“甲；乙”','丙']);

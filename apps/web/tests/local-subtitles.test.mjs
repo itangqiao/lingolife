@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTimestamp,parseSubtitles,cueAt,playableCue,formatMediaTime } from '../src/local-subtitles.ts';
-import { gradeLocalDictation } from '../src/speech-comparison.ts';
+import { parseTimestamp,parseSubtitles,cueAt,playableCue,formatMediaTime } from '../src/features/training/local-subtitles.ts';
+import { gradeLocalDictation } from '../src/shared/lib/speech-comparison.ts';
 test('SRT accepts BOM, CRLF, multiline and comma milliseconds',()=>{
  const r=parseSubtitles('\uFEFF1\r\n00:00:01,250 --> 00:00:03,500\r\n<i>Hello</i>\r\nthere.\r\n\r\n2\r\n00:00:04,000 --> 00:00:06,000\r\nGood morning.');
  assert.equal(r.format,'SRT');assert.equal(r.skipped,0);assert.deepEqual(r.cues.map(c=>[c.start,c.end,c.text]),[[1.25,3.5,'Hello\nthere.'],[4,6,'Good morning.']]);

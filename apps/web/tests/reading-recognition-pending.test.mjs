@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {updatePendingRecognition} from '../src/reading-recognition-pending.ts';
+import {updatePendingRecognition} from '../src/features/reading/reading-recognition-pending.ts';
 test('concurrent target saves retain leave protection until the final save settles',()=>{
  const initial=new Set();
  const a=updatePendingRecognition(initial,'address',true);
