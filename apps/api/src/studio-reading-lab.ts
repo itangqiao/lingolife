@@ -123,14 +123,22 @@ export async function listReadingLabSources(db:PrismaClient){
  const ids=readingPassages.map(p=>p.id),assets=ids.map(publishedAsset);
  const [sessions,publications,existingDrafts]=await Promise.all([
   db.readingLabSession.groupBy({by:['passageId','passageDigest','level'],where:{passageId:{in:ids}},_count:{_all:true}}),
-  db.studioReadingPublication.findMany({where:{assetId:{in:assets}},select:{assetId:true,digest:true,createdAt:true}}),
+  db.studioReadingPublication.findMany({where:{assetId:{in:assets}},orderBy:[{createdAt:'desc'},{documentId:'desc'}],select:{documentId:true,assetId:true,digest:true,level:true,candidate:true,createdAt:true}}),
   drafts(db)
  ]);
- return {items:readingPassages.map(p=>{
-  const history=sessions.filter(s=>s.passageId===p.id);
-  const versions=publications.filter(x=>x.assetId===publishedAsset(p.id));
-  const draft=existingDrafts.find(x=>x.g.assetId===p.id);
-  return {id:p.id,level:p.level,title:p.title,paragraphs:p.paragraphs.length,questions:p.questions.length,words:p.paragraphs.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0,historySessions:history.reduce((n,x)=>n+x._count._all,0),publishedVersions:versions.length,draftId:draft?.row.id??null,draftVersion:draft?.g.version??null};
+ return {items:readingPassages.map(original=>{
+  const versions=publications.filter(x=>x.assetId===publishedAsset(original.id));
+  let current=original,latestDigest:string|null=null;
+  for(const version of versions){
+   try{
+    const candidate=parseReadingLabPassageEnvelope(version.candidate);
+    const digest=createHash('sha256').update(JSON.stringify(candidate)).digest('hex');
+    if(candidate.id===original.id&&candidate.level===version.level&&digest===version.digest){current=candidate;latestDigest=version.digest;break}
+   }catch{}
+  }
+  const history=sessions.filter(x=>x.passageId===original.id);
+  const draft=existingDrafts.find(x=>x.g.assetId===original.id);
+  return {id:original.id,level:current.level,title:current.title,digest:latestDigest??createHash('sha256').update(JSON.stringify(original)).digest('hex'),paragraphs:current.paragraphs.length,questions:current.questions.length,words:current.paragraphs.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0,historySessions:history.reduce((n,x)=>n+x._count._all,0),publishedVersions:versions.length,alreadyPublished:latestDigest!==null,draftId:draft?.row.id??null,draftVersion:draft?.g.version??null};
  }).sort((a,b)=>a.level.localeCompare(b.level)||a.id.localeCompare(b.id)),total:readingPassages.length};
 }
 export async function readReadingLabSource(db:PrismaClient,id:string){
