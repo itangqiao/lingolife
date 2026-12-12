@@ -507,6 +507,7 @@ try{
  const publishV2=world.getByRole('button',{name:'发布 V2'});
  assert.equal(await publishV2.isEnabled(),true,'Approved world event revision becomes publishable after confirmation');
  console.log('World publish preflight',JSON.stringify({review:worldReview?.status,revision:worldVersions.at(-1).status,confirmed:await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').isChecked()}));
+ page.once('dialog',d=>d.accept());
  await publishV2.click();
  await page.waitForTimeout(250);
  console.log('World publish result',JSON.stringify({requests:worldPublishRequests,publishes:worldPublishes,status:worldVersions.at(-1).status,feedback:await world.locator('.world-feedback').allTextContents()}));
@@ -528,6 +529,7 @@ try{
  await review.getByRole('button',{name:'保存审核记录'}).click();
  await world.locator('.world-review > header span').filter({hasText:'V3 · approved'}).waitFor();
  await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
+ page.once('dialog',d=>d.accept());
  await world.getByRole('button',{name:'发布 V3'}).click();
  assert.equal(worldPublishes,2);
  assert.match(await world.locator('.world-version-strip button.active').innerText(),/V3 · published/);
