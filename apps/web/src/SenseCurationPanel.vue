@@ -8,7 +8,8 @@ import CurationHistory from './CurationHistory.vue';
 const historyRevision=ref(0);
 import { splitGloss, stageSplitDrafts } from './curation-split';
 import { filterQualityRows, qualityFilters, type QualityFilter } from './curation-quality-filter';
-import { planBatchSelection, batchPreviewCounts, stageDictionaryDrafts, reviewDrafts, curationReviewShortcut, denseDraftRows, filterDenseDraftRows, type DenseDraftFilter } from './curation-batch';
+import { batchPreviewCounts, stageDictionaryDrafts, curationReviewShortcut, type DenseDraftFilter } from './curation-batch';
+import { useCurationQueue } from './features/curation/useCurationQueue';
 type Bank={id:string;name:string;words:unknown[]};
 type Profile={headword:string;pos:string;cefr:string;sourceId:string;source:{title:string;version:string;sourceUrl:string;attribution:string}};
 type ReferenceSense={id:string;meaning:string;cefr:string|null;source:string|null;evidence:string|null;reviewedAt:string|null;reviewed:boolean};
@@ -29,7 +30,6 @@ const filter=ref<CurationFilter>(props.standalone?'unbuilt':'all');
 const filterOptions:{value:CurationFilter;label:string}[]=[{value:'all',label:'全部词条'},{value:'unbuilt',label:'待建卡（无有效个人义项）'},{value:'built',label:'已有有效个人义项'},{value:'part',label:'原词条缺词性'},{value:'meaning',label:'原词条缺释义'},{value:'phonetic',label:'原词条缺音标'},{value:'example',label:'原词条缺例句'}];
 const batchLimit=100;
 const denseMode=ref(false),denseFilter=ref<DenseDraftFilter>('all'),focusedWord=ref(''),detailEditor=ref<HTMLElement|null>(null);
-const denseFilters=[{value:'all',label:'全部'},{value:'ready',label:'待核对'},{value:'selected',label:'已选'},{value:'attention',label:'待修正'}] as const;
 const reviewOpen=ref(false),reviewPanel=ref<HTMLElement|null>(null),skipped=ref<string[]>([]),exampleQueueOpen=ref(false);
 const reviewKey=(row:{wordId:string;index:number;draft:Draft})=>JSON.stringify([row.wordId,row.index,row.draft.part,row.draft.meaning,row.draft.example]);
 const previewOpen=ref(false),previewHeading=ref<HTMLElement|null>(null),savedBank=ref('');
@@ -90,13 +90,9 @@ const pageCount=computed(()=>Math.max(1,Math.ceil((result.value?.matchedTotal||0
 const page=computed(()=>Math.floor(offset.value/limit)+1);
 const selectedItems=computed(()=>selectedBankDrafts(cachedDrafts.value,bankId.value));
 const selectedRows=computed(()=>selectedDraftRows(cachedDrafts.value,bankId.value));
-const pageSelected=computed(()=>Object.values(drafts.value).reduce((n,rows)=>n+rows.filter(d=>d.selected).length,0));
+const { pageSelected, selectable, reviewRows, denseRows, denseCounts, visibleDenseRows } =
+  useCurationQueue(result, drafts, selectedItems, batchLimit, denseFilter);
 const invalidCount=computed(()=>countInvalidSelection(selectedItems.value)+(result.value?.items.reduce((count,item)=>(drafts.value[item.word.id]||[]).reduce((n,d,index)=>n+(d.selected&&item.existingSenses.some(s=>s.part.trim()===d.part.trim()&&s.meaning.trim()===d.meaning.trim())?1:0),count),0)||0));
-const selectable=computed(()=>planBatchSelection((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses})),Math.max(0,batchLimit-selectedItems.value.length+pageSelected.value)));
-const reviewRows=computed(()=>reviewDrafts((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses}))));
-const denseRows=computed(()=>denseDraftRows((result.value?.items||[]).map(item=>({wordId:item.word.id,drafts:drafts.value[item.word.id]||[],existing:item.existingSenses}))));
-const denseCounts=computed(()=>denseFilters.map(option=>({...option,count:filterDenseDraftRows(denseRows.value,option.value).length})));
-const visibleDenseRows=computed(()=>filterDenseDraftRows(denseRows.value,denseFilter.value));
 const pageWords=computed(()=>new Map((result.value?.items||[]).map(item=>[item.word.id,item])));
 const editorItems=computed(()=>denseMode.value?(result.value?.items||[]).filter(item=>item.word.id===focusedWord.value):result.value?.items||[]);
 async function focusDenseWord(wordId:string){
