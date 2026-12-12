@@ -4,7 +4,7 @@ import { buildVocabularyTags, bankLabel, collectionPriority, hasMeaning } from '
 test('all actual source memberships are retained and both exam tags coexist',()=>{
  const id='shared', words=[{id},{id:'grad-only'}];
  const tags=buildVocabularyTags([
-  {id:'g1',name:'2025考研英语词汇红宝书 ['+'a'.repeat(40)+']',words},
+  {id:'g1',name:'2025考研英语词汇红宝书 [73ce883afe530fe5dfe1804fd146c19cefad7351]',words},
   {id:'g2',name:'2025考研英语词汇的逻辑',words:[{id}]},
   {id:'i1',name:'7天搞定雅思高频核心词',words:[{id}]},
   {id:'u1',name:'我的生词',words:[{id}]}
@@ -30,4 +30,13 @@ test('core collection outranks ordinary overlap; blank glosses are not ready',()
  assert.ok(collectionPriority(tags)>50);
  assert.equal(hasMeaning({meaning:'  \n  '}),false);
  assert.equal(hasMeaning({meaning:'处理'}),true);
+});
+
+test('only pinned membership contributes a textbook bonus, without merging same-title banks',()=>{
+ const title='2025考研英语词汇红宝书';
+ const tags=buildVocabularyTags([title,title+' ['+'a'.repeat(40)+']',title+' [73ce883afe530fe5dfe1804fd146c19cefad7351]']
+  .map((name,i)=>({name,id:String(i),words:[{id:'shared'},{id:String(i)}]})));
+ assert.deepEqual(['0','1','2','shared'].map(id=>collectionPriority(tags.get(id))),[0,0,1,1]);
+ assert.deepEqual(tags.get('shared').map(t=>t.key).sort(),['bank:0','bank:1','bank:2','exam:考研']);
+ assert.equal(tags.get('shared').filter(t=>t.kind==='source').length,1);
 });

@@ -86,7 +86,7 @@ try{
  await hint.click();
  const popup=page.getByRole('dialog',{name:'各阶段掌握比例'});
  await popup.waitFor();
- assert.match(await popup.innerText(),/25%/);
+ assert.match(await popup.innerText(),/按当前星级统计，1 星及以上计入已认识，不代表独立答对率。生词 · 10 词 · 25%/);
  const surface=popup.locator('.progress-hint-content');
  const surfaceStyle=await surface.evaluate(el=>{
   const s=getComputedStyle(el),r=el.getBoundingClientRect();

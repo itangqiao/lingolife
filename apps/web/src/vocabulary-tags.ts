@@ -1,27 +1,33 @@
+import { examSources } from '../../api/src/exam-sources.ts';
 export type VocabularyBank={id:string;name:string;words:{id:string}[]};
-const sourceNames:Record<string,{exam:'雅思'|'考研';label:string}>={
- '2025你还在背考研英语单词吗':{exam:'考研',label:'你还在背考研英语单词吗 2025'},
- '2025考研英语词汇的逻辑':{exam:'考研',label:'词汇的逻辑 2025'},
- '2025考研英语词汇红宝书':{exam:'考研',label:'红宝书 2025'},
- '7天搞定雅思高频核心词':{exam:'雅思',label:'7天搞定雅思高频核心词'},
- '剑桥雅思阅读考点词真经 考点词':{exam:'雅思',label:'剑桥雅思阅读考点词真经'},
- '鸭圈雅思核心词2.0':{exam:'雅思',label:'鸭圈雅思核心词 2.0'}
+const sourceLabels:Record<typeof examSources[number]['id'],string>={
+ 'liu-2025':'你还在背考研英语单词吗 2025',
+ 'tang-2025':'词汇的逻辑 2025',
+ 'red-2025':'红宝书 2025',
+ 'ielts-core':'7天搞定雅思高频核心词',
+ 'ielts-reading':'剑桥雅思阅读考点词真经',
+ 'ielts-duck':'鸭圈雅思核心词 2.0'
 };
 export type VocabularyTag={key:string;label:string;kind:'exam'|'source'|'group'|'bank';detail:string};
 export function bankLabel(name:string){return name.replace(/ \[(?:[a-f0-9]{40}|[a-f0-9]{64})\]$/,'')}
 export function examBankInfo(name:string){
-  const title=bankLabel(name),source=Object.hasOwn(sourceNames,title)?sourceNames[title]:undefined;
+  const title=bankLabel(name),candidate=examSources.find(row=>row.title===title);
+  // A title can describe the exam, but only the pinned snapshot identifies a source.
+  const exam=candidate?.exam==='graduate'?'考研':'雅思';
+  const source=candidate&&name===candidate.title+' ['+candidate.sha+']'
+    ?{exam,label:sourceLabels[candidate.id]}:undefined;
+  const label=source?.label??(candidate?(title===name?'自定义 · ':'未核验 · ')+title:title);
   const group=/^(雅思考研|考研|雅思) · (双侧多源核心|共同词汇|多源共同收录)$/.test(title);
   const declaredTitle=title.replace(/^20\d{2}\s*/, '');
   const declaredExams=[...(/^(?:雅思|IELTS\b)/i.test(declaredTitle)?['雅思']:[]),...(/^(?:考研|雅思考研|雅思\s*[+＋/、]\s*考研)/.test(declaredTitle)?['考研']:[])];
-  const exams=source?[source.exam]:group?(title.startsWith('雅思考研')?['雅思','考研']:[title.startsWith('雅思')?'雅思':'考研']):declaredExams;
- return {title,source,group,exams};
+  const exams=candidate?[exam]:group?(title.startsWith('雅思考研')?['雅思','考研']:[title.startsWith('雅思')?'雅思':'考研']):declaredExams;
+ return {title,label,source,group,exams};
 }
 export function buildVocabularyTags(banks:VocabularyBank[]){
  const index=new Map<string,Map<string,VocabularyTag>>();
  for(const bank of banks){
-  const {title,source,group,exams}=examBankInfo(bank.name);
-  const tag:VocabularyTag={key:'bank:'+bank.id,label:source?.label||title,kind:source?'source':group?'group':'bank',detail:bank.name};
+  const {label,source,group,exams}=examBankInfo(bank.name);
+  const tag:VocabularyTag={key:'bank:'+bank.id,label,kind:source?'source':group?'group':'bank',detail:bank.name};
   for(const word of bank.words){
    let tags=index.get(word.id);if(!tags){tags=new Map();index.set(word.id,tags)}
    for(const exam of exams)tags.set('exam:'+exam,{key:'exam:'+exam,label:exam,kind:'exam',detail:'依据词库收录关系，非真题频率或义项证据'});
@@ -73,7 +79,7 @@ export function examCoverage(banks:VocabularyBank[],words:readonly CoverageWord[
  const sources=banks.flatMap(bank=>{
   const info=examBankInfo(bank.name);
   if(!info.exams.length)return [];
-  return [{key:'bank:'+bank.id,label:info.source?.label??info.title,exams:info.exams,kind:info.source?'source':info.group?'group':'custom',...coverageCounts(new Set(bank.words.map(w=>w.id)),live)}];
+  return [{key:'bank:'+bank.id,label:info.label,exams:info.exams,kind:info.source?'source':info.group?'group':'custom',...coverageCounts(new Set(bank.words.map(w=>w.id)),live)}];
  }).sort((a,b)=>a.kind.localeCompare(b.kind)||a.label.localeCompare(b.label,'zh-CN')||a.key.localeCompare(b.key));
  return {rows,sources,combined:coverageCounts(new Set([...ielts,...graduate]),live)};
 }

@@ -8,7 +8,7 @@ const words=[
  {id:'custom',mastery:'LEARNING',meaning:'使用'}
 ];
 const banks=[
- {id:'g1',name:'2025考研英语词汇红宝书 ['+'a'.repeat(40)+']',words:[{id:'shared'},{id:'g'},{id:'g'}]},
+ {id:'g1',name:'2025考研英语词汇红宝书 [73ce883afe530fe5dfe1804fd146c19cefad7351]',words:[{id:'shared'},{id:'g'},{id:'g'}]},
  {id:'g2',name:'2025考研英语词汇的逻辑',words:[{id:'shared'},{id:'g'}]},
  {id:'i1',name:'7天搞定雅思高频核心词',words:[{id:'shared'},{id:'i'}]},
  {id:'i2',name:'IELTS personal list',words:[{id:'custom'}]},
@@ -46,4 +46,15 @@ test('empty or missing sources have no fabricated percentage',()=>{
  assert.equal(empty.sources.length,1);
  assert.equal(empty.sources[0].percent,null);
  assert.equal(empty.rows[0].total,0);
+});
+
+test('title alone and a different snapshot keep the exam category but not pinned provenance',()=>{
+ const title='7天搞定雅思高频核心词';
+ const pinned=title+' [d7bbd7f13d5d0442d6bd324062955a10f1b5ae6a]';
+ const result=examCoverage([title,title+' ['+'b'.repeat(40)+']',pinned].map((name,i)=>({name,id:String(i),words:[{id:'shared'}]})),words);
+ assert.deepEqual(result.sources.map(s=>[s.key,s.kind,s.label]).sort(),[
+  ['bank:0','custom','自定义 · '+title],['bank:1','custom','未核验 · '+title],['bank:2','source',title]
+ ]);
+ assert.equal(result.rows.find(r=>r.key==='exam:雅思').total,1);
+ assert.equal(result.combined.known,1);
 });

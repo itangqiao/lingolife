@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaultReaderPreferences,readReaderPreferences,writeReaderPreferences,readReaderPosition,writeReaderPosition,clearReaderPosition} from '../src/story-reader-state.ts';
+import {defaultReaderPreferences,readReaderPreferences,writeReaderPreferences,readReaderPosition,readChapterBookmark,writeReaderPosition,clearReaderPosition} from '../src/story-reader-state.ts';
 
 function memoryStorage(){
  const map=new Map();
@@ -38,4 +38,19 @@ test('corrupt or blocked storage cannot prevent reading',()=>{
   assert.doesNotThrow(()=>writeReaderPosition(storage,'A2','chapter-1',{revisionId:'revision-1',anchor:'reader-p-1-0'}));
   assert.doesNotThrow(()=>clearReaderPosition(storage,'A2','chapter-1'));
  }
+});
+
+test('only complete same-chapter bookmarks can identify a superseded edition',()=>{
+ const storage=memoryStorage();
+ const key='lingolife-story-reader-position-v1:B1:story';
+ for(const value of [{revisionId:'v1'},{revisionId:' ',anchor:'story-text'},{anchor:'reader-p-0-3'},{revisionId:'v1',anchor:'invalid'}]){
+  storage.setItem(key,JSON.stringify(value));
+  assert.equal(readChapterBookmark(storage,'B1','story'),null);
+ }
+ const old={revisionId:'v1',anchor:'reader-p-0-3'};
+ writeReaderPosition(storage,'B1','story',old);
+ assert.deepEqual(readChapterBookmark(storage,'B1','story'),old);
+ assert.equal(readReaderPosition(storage,'B1','story','v2'),null);
+ assert.equal(readChapterBookmark(storage,'B1','other'),null);
+ assert.equal(readChapterBookmark(storage,'A2','story'),null);
 });

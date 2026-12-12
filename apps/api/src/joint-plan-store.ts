@@ -2,6 +2,7 @@ import {BadRequestException,ConflictException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {parseJointStore,parseJointMutation,replaceServerJointPlan,type JointStore,type JointSnapshot} from './joint-plan-store-rules';
 import {readJointLearningProgress} from './joint-learning-progress';
+import {utcTimestamp} from './breadth-retention-observation';
 import {dayWindow} from './breadth-learning';
 import {summarizePlanComparison} from './joint-plan-comparison';
 const key=1;
@@ -69,7 +70,7 @@ export async function readJointPlanComparison(db:PrismaClient,now=new Date()){
   const evidence=entries.length?await tx.$queryRaw<{since:string;processed:number;promoted:number;reviewed:number;correct:number}[]>(Prisma.sql`
    WITH plans("since","startAt","endAt","dayEnd","ids") AS (VALUES ${Prisma.join(entries.map(({plan,until})=>{
     const start=new Date(plan.since),end=dayWindow(start).end,cutoff=new Date(Math.min(end.getTime(),Date.parse(until)));
-    return Prisma.sql`(${plan.since}::text,${start}::timestamp,${cutoff}::timestamp,${end}::timestamp,${JSON.stringify(plan.ids)}::jsonb)`;
+    return Prisma.sql`(${plan.since}::text,${utcTimestamp(start)},${utcTimestamp(cutoff)},${utcTimestamp(end)},${JSON.stringify(plan.ids)}::jsonb)`;
    }))})
    SELECT p.since,b.processed,b.promoted,r.reviewed,r.correct FROM plans p
    CROSS JOIN LATERAL (

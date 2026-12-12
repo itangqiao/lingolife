@@ -27,6 +27,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
+import {verifyLearningTrendTimeZones} from './learning-trend-db.integration';
 import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation,readStrategyRepeatEvidence,readDailyStrategyObservations,saveStrategyExecution} from './strategy-observation';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
@@ -43,6 +44,44 @@ import {isLocationQuestion} from './reading-scan-timing';
 const keys=['zzbreadthfixturealpha','zzbreadthfixturebeta','zzbreadthfixturegamma','zzbreadthfixturedelta'];
 const [alpha,beta,gamma,delta]=keys;
 const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
+async function verifyJointPlanBoundaries(db:Database){
+ // Local 23:30 plan. Its end is inclusive, except the next learning day always wins.
+ const since='2040-01-01T15:30:00.000Z',now=new Date('2040-01-02T02:00:00.000Z');
+ const ids=[randomUUID(),randomUUID(),randomUUID(),randomUUID()];
+ const snapshot={version:1,since,total:5,sprintMinutes:0,sprintTarget:0,ids,reinforcement:0,secondsPerWord:30};
+ await db.word.createMany({data:ids.map(id=>({id,text:id,normalized:id}))});
+ try{
+  const attempts=[
+   {wordId:ids[0],at:since,correct:false},
+   {wordId:ids[0],at:'2040-01-01T15:30:00.001Z',correct:true},
+   {wordId:ids[1],at:'2040-01-01T15:45:00.000Z',correct:true},
+   {wordId:ids[2],at:'2040-01-01T15:45:00.001Z',correct:false},
+   {wordId:ids[3],at:'2040-01-01T16:00:00.000Z',correct:false}
+  ];
+  await db.practiceAttempt.createMany({data:attempts.map(({wordId,at,correct})=>({id:randomUUID(),wordId,createdAt:new Date(at),kind:'review',correct}))});
+  for(const [until,count] of [['2040-01-01T15:45:00.000Z',2],['2040-01-01T17:00:00.000Z',3]] as const){
+   await db.jointLearningPlanArchive.create({data:{since,until,snapshot}});
+   try{
+    for(const zone of ['UTC','Asia/Shanghai']){
+     const url=new URL(process.env.DATABASE_URL!);
+     url.searchParams.set('connection_limit','1');
+     const client=new Database({datasourceUrl:url.toString()});
+     try{
+      await client.$queryRaw`SELECT set_config('TimeZone',${zone},false)`;
+      const [actual]=await client.$queryRaw<{zone:string}[]>`SELECT current_setting('TimeZone') AS zone`;
+      assert.equal(actual.zone,zone);
+      const live=await readJointLearningProgress(client,since,JSON.stringify(ids),now,until,true);
+      assert.deepEqual(live.reviews.map(r=>[r.wordId,r.correct]),attempts.slice(1,1+count).map(r=>[r.wordId,r.correct]));
+      const archive=(await readJointPlanComparison(client,now)).groups.find(g=>g.kind==='review')!;
+      assert.equal(archive.reviewed,live.reviews.length,zone+' reviewed through '+until);
+      assert.equal(archive.correct,live.reviews.filter(r=>r.correct).length,zone+' correct through '+until);
+     }finally{await client.$disconnect()}
+    }
+   }finally{await db.jointLearningPlanArchive.delete({where:{since}})}
+  }
+ }finally{await db.word.deleteMany({where:{id:{in:ids}}})}
+ console.log('Joint plan boundaries match live progress under UTC and Asia/Shanghai.');
+}
 async function verifyReadingAssessment(db:Database,knownWordId:string){
  assert.equal(await db.readingLabSession.count(),0,'Reading verification requires a fresh isolated history');
  const practice=longPassages.find(p=>p.id==='a2:long-library:v1')!,target=longPassages.find(p=>p.id==='b1:long-repair:v1')!;
@@ -274,6 +313,60 @@ async function verifyRecallPool(db:Database,wordId:string){
  }finally{await db.word.update({where:{id:wordId},data:{mastery:old.mastery}})}
  console.log('Verified persisted review attempts, same-day deduplication, delayed recall and mastered-word batch exclusion.');
 }
+// Synthetic rows, a fixed instant, and a private single-connection pool per zone.
+// No global/session changes on the shared verification client.
+async function verifyRetentionTimeZones(db:Database){
+ const planId=randomUUID(),miss=randomUUID(),today=randomUUID(),later=randomUUID();
+ const ids=[miss,today,later],promotion=new Date('2026-12-04T01:00:00.000Z');
+ const seven=new Date('2026-12-11T01:00:00.000Z'),now=new Date('2026-12-12T01:00:00.002Z');
+ const cohort=[{id:miss,text:'miss',promotionAt:promotion.toISOString()}];
+ await db.$transaction([
+  db.word.createMany({data:ids.map(id=>({id,text:id,normalized:id,meaning:'fixture',mastery:'PASSIVE' as const}))}),
+  db.readingQueuePlan.create({data:{id:planId,createdAt:promotion,archivedAt:new Date(+promotion+1000),snapshot:{},archivedEvidence:{vocabulary:{promoted:1,cohort}}}}),
+  db.wordBreadthDecision.create({data:{id:randomUUID(),wordId:miss,action:'known',before:'NEW',after:'PASSIVE',createdAt:promotion}}),
+  db.practiceAttempt.createMany({data:[
+   {id:randomUUID(),wordId:miss,kind:'review',correct:false,createdAt:seven},
+   {id:randomUUID(),wordId:miss,kind:'review',correct:true,createdAt:new Date(+seven+1)},
+   {id:randomUUID(),wordId:today,kind:'review',correct:true,createdAt:new Date('2026-12-11T17:00:00Z')}
+  ]}),
+  db.reviewSchedule.create({data:{wordId:later,dueAt:new Date(+now+4*3600000)}})
+ ]);
+ try{
+  for(const zone of ['UTC','Asia/Shanghai']){
+   const url=new URL(process.env.DATABASE_URL!);
+   url.searchParams.set('connection_limit','1');
+   const client=new Database({datasourceUrl:url.toString()});
+   try{
+    await client.$queryRaw`SELECT set_config('TimeZone',${zone},false)`;
+    const before=await readBreadthRetention(client,new Date(+seven-1));
+    assert.equal(before.rows[0].eligible,0,zone);
+    const breadth=await readBreadthRetention(client,now);
+    assert.equal(breadth.rows[0].missed,1,zone);
+    const plan=await readReadingPlanRetention(client,planId,now);
+    assert.ok(plan.available);
+    assert.equal(plan.rows[0].tested,1,zone);
+    assert.equal(plan.rows[0].missed,1,zone);
+    assert.deepEqual(plan.reinforcement.batch,[miss],zone);
+    const global=await readGlobalReadingReinforcement(client,now,ids);
+    assert.deepEqual(global.jointReview.reinforcement,[miss],zone);
+    assert.deepEqual(global.jointReview.regular,[],zone);
+    assert.equal(global.reviewBudget.date,'2026-12-12',zone);
+    assert.equal(global.reviewBudget.processed,1,zone);
+    const [actual]=await client.$queryRaw<{zone:string}[]>`SELECT current_setting('TimeZone') AS zone`;
+    assert.equal(actual.zone,zone);
+   }finally{await client.$disconnect()}
+  }
+ }finally{
+  await db.$transaction([
+   db.practiceAttempt.deleteMany({where:{wordId:{in:ids}}}),
+   db.reviewSchedule.deleteMany({where:{wordId:later}}),
+   db.wordBreadthDecision.deleteMany({where:{wordId:miss}}),
+   db.readingQueuePlan.delete({where:{id:planId}}),
+   db.word.deleteMany({where:{id:{in:ids}}})
+  ]);
+ }
+ console.log('Verified retention windows, first miss, daily budget and review queue under UTC and Asia/Shanghai PostgreSQL sessions.');
+}
 async function verify(){
  if(process.env.BREADTH_DB_VERIFY!=='1')throw Error('Use an isolated, freshly migrated test database and explicitly set BREADTH_DB_VERIFY=1.');
  const db=new Database();
@@ -281,6 +374,8 @@ async function verify(){
   assert.equal(await db.word.count({where:{normalized:{in:keys}}}),0,'Fixture already exists; use a fresh isolated database');
   assert.equal(await db.wordBreadthDecision.count(),0,'Breadth verification requires a fresh learning history');
   assert.equal(await db.knownVocabularyImport.count(),0,'Breadth verification requires a fresh import history');
+  await verifyRetentionTimeZones(db);
+  await verifyLearningTrendTimeZones(db);
   // The production parser accepts a reduced explicit limit for fixture tests.
   const writtenCsv=['lemma,pos,count,per_million,genres_present,n_magazine,n_academic,n_travel,n_government,n_fiction,n_letters',
     // Real-source aggregate reproduced with synthetic words: JS sums to 22216.850000000002.
@@ -655,6 +750,7 @@ async function verify(){
   assert.equal((await readServerJointPlan(db)).revision,null);
   const archivedFixtures=Array.from({length:30},(_,i)=>({plan:{...fixture,since:new Date(Date.parse(fixture.since)-(i+1)*86400000).toISOString()},until:new Date(Date.parse(fixture.since)-i*86400000).toISOString()}));
   assert.equal(await db.jointLearningPlanArchive.count(),0);
+  await verifyJointPlanBoundaries(db);
   const importedJointPlan=await mutateServerJointPlan(db,{mode:'import',expectedRevision:null,store:{version:2,current:fixture,history:archivedFixtures}},jt);assert.equal(importedJointPlan.revision,1);
   try{
    await assert.rejects(()=>mutateServerJointPlan(db,{mode:'save',expectedRevision:null,plan:fixture},jt),/服务器联合计划已更新/);
@@ -751,6 +847,28 @@ async function verify(){
   assert.ok(allLevels.portfolios.some(plan=>plan.rows.some(row=>row.kind==='lab'&&row.id===outside.id)),'Fixture must actually select the A2 article');
   assert.ok(b1Only.items.length>0&&b1Only.items.every(item=>item.level==='B1'),'Catalog still respects its requested level');
   assert.deepEqual(b1Only.portfolios,allLevels.portfolios,'Portfolio scope must be independent of catalog level');
+  // Replaying the same normalized set must respect any later manual changes.
+  {
+   const repeatKeys=['zzknownreplayfirst','zzknownreplaysecond','zzknownreplaythird'];
+   const initial={...input,text:repeatKeys.join('\n')};
+   const fresh=await previewKnownWords(db,initial);
+   assert.equal(fresh.create,3);
+   await applyKnownWords(db,{...initial,id:fresh.id,confirmed:true});
+   for(const [i,mastery] of (['NEW','LEARNING','ACTIVE'] as const).entries()){
+    await db.word.update({where:{normalized:repeatKeys[i]},data:{mastery,reviewSchedule:{create:{reviews:4,step:2,dueAt:now}}}});
+   }
+   const saved=()=>db.word.findMany({where:{normalized:{in:repeatKeys}},include:{reviewSchedule:true},orderBy:{normalized:'asc'}});
+   const beforeReplay=await saved();
+   const reordered={...input,text:[repeatKeys[2].toUpperCase(),repeatKeys[1],repeatKeys[0],repeatKeys[0].toUpperCase()].join('\n')};
+   const again=await previewKnownWords(db,reordered);
+   assert.equal(again.id,fresh.id);
+   assert.equal(again.alreadyImported,true);
+   assert.equal(again.duplicates,1);
+   const replay=await applyKnownWords(db,{...reordered,id:again.id,confirmed:true});
+   assert.deepEqual(replay,{id:fresh.id,replayed:true,created:0,promoted:0,unchanged:3});
+   assert.deepEqual(await saved(),beforeReplay);
+   assert.deepEqual([again.create,again.promote,again.unchanged],[replay.created,replay.promoted,replay.unchanged]);
+  }
   console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }

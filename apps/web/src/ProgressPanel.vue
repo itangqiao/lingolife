@@ -75,7 +75,7 @@ onMounted(refresh);
 <nav v-if="activeTab==='growth'" class="progress-subtabs" aria-label="词汇成长分类"><button v-for="section in growthSections" :key="section.id" type="button" :aria-pressed="growthSection===section.id" @click="selectGrowthSection(section.id)">{{section.label}}</button></nav>
 <div v-show="activeTab==='overview'" class="progress-overview" aria-label="进度概览">
 <section class="panel mastery-panel">
-<div class="section-title mastery-heading"><div class="progress-title-hint"><h2>词汇掌握情况</h2><ProgressInfoHint v-if="words.length" label="各阶段掌握比例" :text="groups.map(g=>g.label+' · '+g.count+' 词 · '+Math.round(g.count/words.length*100)+'%').join('；')" /></div></div>
+<div class="section-title mastery-heading"><div class="progress-title-hint"><h2>词汇掌握情况</h2><ProgressInfoHint v-if="words.length" label="各阶段掌握比例" :text="'按当前星级统计，1 星及以上计入已认识，不代表独立答对率。'+groups.map(g=>g.label+' · '+g.count+' 词 · '+Math.round(g.count/words.length*100)+'%').join('；')" /></div></div>
 <LoadingSkeleton v-if="busy&&!wordsReady" layout="dashboard" label="正在读取词汇记录" />
 <p v-else-if="!wordsReady" class="sub">词汇记录暂不可用，请刷新重试。</p>
 <template v-else-if="words.length"><div class="mastery-summary"><strong>{{knownPercent}}<small>%</small></strong><span>已认识<br><b>{{known}} / {{words.length}} 词</b></span></div>
