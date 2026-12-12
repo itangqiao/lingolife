@@ -287,7 +287,7 @@ export class StoryCmsController{
   return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
  }
  @Get('reading/lab/sources') async readingLabSources(){return listReadingLabSources(this.db)}
- @Get('reading/lab/sources/:id') async readingLabSource(@Param('id') id:string){return readReadingLabSource(id)}
+ @Get('reading/lab/sources/:id') async readingLabSource(@Param('id') id:string){return readReadingLabSource(this.db,id)}
  @Post('reading/lab/import-preview') async readingLabImportPreview(@Body() raw:unknown){return previewReadingLabImport(this.db,raw)}
  @Get('reading/lab/drafts') async readingLabDrafts(){return listReadingLabDrafts(this.db)}
  @Post('reading/lab/drafts') async saveReadingLabDraft(@Body() raw:unknown){return saveReadingLabDraft(this.db,raw)}
