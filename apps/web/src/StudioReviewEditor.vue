@@ -12,6 +12,7 @@ const dirty=computed(()=>ready.value&&!sameReview(base.value,draft.value));
 const locked=computed(()=>props.disabled||busy.value);
 const validation=computed(()=>{try{return {value:parseReview(draft.value,base.value),error:''}}catch(e){return {value:null,error:e instanceof Error?e.message:'审核参数无效'}}});
 watch(dirty,value=>emit('dirty',value),{immediate:true,flush:'sync'});
+watch(()=>props.disabled,(value,previous)=>{if(previous&&!value)reload()});
 async function request<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story/content-review/'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await r.json().catch(()=>null);if(!r.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'审核操作失败');return data;
