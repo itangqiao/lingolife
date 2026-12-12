@@ -27,6 +27,22 @@ test('reading freezes first-answer timing across page reload and retries, change
  assert.deepEqual(open(reading).prepare(),payload);
  assert.deepEqual(open({...reading,candidate:{...reading.candidate,title:'Revised'}}).answers.value,{});
 });
+test('restoring partial and retry drafts exposes a detached timer snapshot without starting a new attempt',()=>{
+ for(const stats of [{activeSeconds:150,lookupClicks:3},{activeSeconds:null,lookupClicks:null}]){
+  const {open}=fixture(),first=open(reading);
+  assert.equal(first.restore(reading),undefined);
+  first.choose(0,1,()=>stats);
+  const partial=open(reading),display=partial.restore(reading);
+  assert.deepEqual(display,stats);
+  display.activeSeconds=5;
+  partial.choose(1,0,()=>assert.fail('do not read live clock'));
+  const attempt=partial.prepare(),retry=open(reading);
+  assert.deepEqual(attempt,{id:attempt.id,answers:[1,0],...stats});
+  assert.deepEqual(retry.restore(reading),stats);
+  assert.deepEqual(retry.prepare(),attempt);
+  assert.equal(retry.restore(exercise),undefined);
+ }
+});
 test('corrupt or incomplete retry snapshots cannot be submitted',()=>{
  const {data,open}=fixture();open().choose(0,0);
  const draft=JSON.parse(data.get(practiceKey(exercise)));
