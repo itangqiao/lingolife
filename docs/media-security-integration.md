@@ -1,0 +1,5 @@
+# 全媒体与 P0 安全修复联合验收
+仅供集成验证，不合并此验证 PR。基线 main 6084533e45066cfdcaf4d1c916a056e307a4dae5；#270 4e24a8c58626ef5e12a88bdfb1038ced4faaaa2d，#272 aca13bf3c1c2be0165b9bf10ed5309864df43260。#272 独立 CI #1353、Garage #13、P0 audit #1 全部通过，报告 24 -> 4 high、0 critical，516 前端测试含真实 XLS/XLSX。唯一重叠路径 deploy/garage/verify.sh：以 #270 完整安全清理、预检、全媒体及真实 Chromium 测试为基础，保留 #272 复用工作区 SDK 的修复，禁止额外安装旧 SDK。其他 #270 文件逐一复用已验收 blob，#272 锁文件原样保留。不改业务、真实数据或历史素材。两个来源 PR 保持 Draft。联合树完整 L3、组合审计、真实 Garage 与真实 Chromium 证据待执行。Prisma 6 兼容候选另行隔离测试，未纳入本次联合树。
+
+## 零告警最终联合树
+上一联合树 c5c7093 完整 CI #1354、Garage #14、真实 Chromium MP3/WAV、MP4/WebM seek/VTT/SRT、历史 URL、PG/S3 联合恢复及清理通过（artifact 16641391700）。Prisma 候选 CI #3（49034046671，61950c7）实际零告警、130 migrations、历史保护、完整 PostgreSQL restore 通过。#272 5fdedc1f60336f9dba0e7e108e889f1ef81ee690 已提交候选精确 manifest/lock blobs（c072cf4f3db63c497c51372b571c5051be0d977d / 42ac8fed573d5154cf7bff7de513db0252915272），移除旧审计豁免。最终联合树仅更新四份安全修复文件与本验收说明，原媒体业务及所有数据保护断言不改；新树完整 L3、零告警、真实 Garage/Chromium 待验证。仅供验证，禁止合并；正式素材与数据库不操作。
