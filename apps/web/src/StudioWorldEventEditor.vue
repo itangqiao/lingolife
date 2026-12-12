@@ -58,7 +58,11 @@ async function publish(){
  if(!window.confirm('确认发布世界事件 V'+current.value.version+'？发布快照将保持不可变。'))return;
  await run(async()=>{const version=current.value!.version;await request('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+version+'/publish',{expectedVersion:version,confirmed:true});await loadDetail(detail.value!.asset.id);await loadIndex();notice.value='V'+version+' 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。'});
 }
-function reviewSaved(){if(detail.value)void run(async()=>{await loadDetail(detail.value!.asset.id);await loadIndex()})}
+function reviewSaved(saved:{status:string}|null){
+ if(!saved||!current.value)return;
+ current.value.status=saved.status==='approved'?'approved':saved.status==='in_review'?'in-review':saved.status==='changes_requested'?'revision-requested':'draft';
+ void loadIndex().catch(()=>{});
+}
 onMounted(()=>void run(loadIndex));
 </script>
 <template>
