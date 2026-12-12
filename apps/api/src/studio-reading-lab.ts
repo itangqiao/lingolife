@@ -28,6 +28,26 @@ export function parseLabDraftInput(raw:unknown){
  if(raw.expectedVersion!==undefined&&(!Number.isSafeInteger(raw.expectedVersion)||Number(raw.expectedVersion)<1))throw new BadRequestException('草稿版本无效');
  return {assetId:passage.id,passage,envelope:raw.envelope as ReadingLabPassageEnvelope,draftId:raw.draftId as string|undefined,expectedVersion:raw.expectedVersion as number|undefined};
 }
+export async function listReadingLabSources(db:PrismaClient){
+ const ids=readingPassages.map(p=>p.id),assets=ids.map(publishedAsset);
+ const [sessions,publications,existingDrafts]=await Promise.all([
+  db.readingLabSession.groupBy({by:['passageId','passageDigest'],where:{passageId:{in:ids}},_count:{_all:true}}),
+  db.studioReadingPublication.findMany({where:{assetId:{in:assets}},select:{assetId:true,digest:true,createdAt:true}}),
+  drafts(db)
+ ]);
+ return {items:readingPassages.map(p=>{
+  const digest=createHash('sha256').update(JSON.stringify(p)).digest('hex');
+  const history=sessions.filter(s=>s.passageId===p.id);
+  const versions=publications.filter(x=>x.assetId===publishedAsset(p.id));
+  const draft=existingDrafts.find(x=>x.g.assetId===p.id);
+  return {id:p.id,level:p.level,title:p.title,digest,wordCount:p.paragraphs.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0,paragraphs:p.paragraphs.length,questions:p.questions.length,historySessions:history.reduce((n,x)=>n+x._count._all,0),publishedVersions:versions.length,alreadyPublished:versions.some(x=>x.digest===digest),draftId:draft?.row.id??null,draftVersion:draft?.g.version??null};
+ })};
+}
+export function readReadingLabSource(id:string){
+ const passage=readingPassages.find(p=>p.id===id);
+ if(!passage)throw new NotFoundException('固定阅读材料不存在');
+ return {assetId:id,envelope:{format:1 as const,passageJson:JSON.stringify(passage),digest:createHash('sha256').update(JSON.stringify(passage)).digest('hex')}};
+}
 export async function previewReadingLabImport(db:PrismaClient,raw:unknown){
  if(!record(raw)||!Array.isArray(raw.ids)||raw.ids.length<1||raw.ids.length>100||raw.ids.some(x=>typeof x!=='string'||x.length>160)||new Set(raw.ids).size!==raw.ids.length)throw new BadRequestException('请选择 1–100 条不重复的阅读材料');
  const ids=raw.ids as string[],unknown=ids.filter(id=>!readingPassages.some(p=>p.id===id));
