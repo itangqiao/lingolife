@@ -17,7 +17,7 @@ async function assertTarget(tx:Prisma.TransactionClient,key:string){
    if(draft?.studioContent===null&&generation&&typeof generation==='object'&&!Array.isArray(generation)&&(generation as Record<string,unknown>).kind==='reading-lab-draft')found={documentId:draft.id};
   }
  }else if(kind==='interactive'){
-  const match=key.match(/^interactive:world-event:(.+):(\\d+)$/);
+  const match=key.match(/^interactive:world-event:(.+):(\d+)$/);
   if(!match)throw new NotFoundException('互动内容审核对象无效');
   found=await tx.studioInteractiveAssetRevision.findUnique({where:{assetType_assetId_version:{assetType:'world-event',assetId:match[1],version:Number(match[2])}},select:{id:true}});
  }else found=await tx.senseCurationBatch.findUnique({where:{id},select:{id:true}});
@@ -47,7 +47,7 @@ export async function saveReview(db:Database,raw:unknown){
   const version=input.expectedVersion+1;
   const saved=await tx.studioContentReview.upsert({where:{targetKey:input.key},create:{targetKey:input.key,version,...next},update:{version,...next}});
   await tx.studioContentReviewEvent.create({data:{targetKey:input.key,version,...next}});
-  const interactive=input.key.match(/^interactive:world-event:(.+):(\\d+)$/);
+  const interactive=input.key.match(/^interactive:world-event:(.+):(\d+)$/);
   if(interactive){
    const revisionVersion=Number(interactive[2]);
    if(next.status==='approved'){
