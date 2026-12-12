@@ -279,9 +279,9 @@ async function verify(){
   assert.equal(await db.studioMediaOperation.count(),0);
   assert.equal(await db.studioMediaMetadata.count({where:{path:{in:[a,b]}}}),0);
   const cms=new StoryCmsController(db as Database);
-  const labSource=readingPassages[0],labPreview=await previewReadingLabImport(db,{ids:[labSource.id]});
+  const labSource=readingPassages[0],historyBeforeImport=await db.readingLabSession.count({where:{passageId:labSource.id}}),labPreview=await previewReadingLabImport(db,{ids:[labSource.id]});
   assert.equal(labPreview.items[0].ready,true);
-  assert.equal(labPreview.items[0].historySessions,0);
+  assert.equal(labPreview.items[0].historySessions,historyBeforeImport);
   const draftOne=await saveReadingLabDraft(db,{assetId:labSource.id,envelope:createReadingLabPassageEnvelope(labSource)});
   assert.equal(draftOne.version,1);
   const loadedDraft=await readReadingLabDraft(db,draftOne.draftId);
