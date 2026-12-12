@@ -2,7 +2,7 @@ export type StudioAssetScope='curriculum'|'reference'|'learner-authored'|'media'
 export type StudioAssetStorage='postgres'|'typescript'|'filesystem'|'local-storage'|'csv'|'mixed';
 export type StudioAssetStatus='cms-managed'|'partially-managed'|'code-managed'|'database-unmanaged'|'metadata-only'|'local-only'|'managed-outside-cms';
 export type StudioAssetPriority='P0'|'P1'|'P2';
-export type StudioAssetCountSource={collection:'database'|'fixedContent'|'fixedTraining';id:string};
+export type StudioAssetCountSource={collection:'database'|'fixedContent'|'fixedTraining'|'filesystem'|'frontendStatic'|'browserLocal';id:string};
 
 export type StudioAssetDefinition={
  id:string;
@@ -26,7 +26,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'personal-vocabulary',label:'个人词汇与目标词库',scope:'learner-authored',storage:'postgres',status:'partially-managed',priority:'P1',
   sourceFiles:['apps/api/src/routes.ts','apps/web/src/WordsPanel.vue','apps/web/src/BanksPanel.vue','apps/web/src/ContentStudioBanks.vue','apps/web/src/ContentStudioContexts.vue'],
-  databaseModels:['Word','Bank','BankWord','WordSense','WordSenseExample','WordSenseCollocation'],countSources:[{collection:'database',id:'banks'},{collection:'database',id:'bankWords'},{collection:'database',id:'words'},{collection:'database',id:'wordSenses'},{collection:'database',id:'examples'},{collection:'database',id:'collocations'}],
+  databaseModels:['Word','Bank','BankWord','WordSense','WordSenseExample','WordSenseCollocation'],countSources:[{collection:'database',id:'banks'},{collection:'database',id:'bankWords'},{collection:'database',id:'words'},{collection:'database',id:'wordSenses'},{collection:'database',id:'examples'},{collection:'database',id:'collocations'},{collection:'database',id:'collocationRevisions'}],
   consumers:['个人词汇','目标词库','词汇练习','阅读与媒体查词'],
   currentEntry:'个人词汇/目标词库页面；CMS 词库、词典和搭配例句页面',
   currentCapabilities:['词库创建与选择','词汇导入','词条与义项维护','例句和搭配维护','批量建卡','建卡批次撤销'],
@@ -36,7 +36,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'shared-lexicon',label:'共享词典与 CEFR 参考义项',scope:'reference',storage:'postgres',status:'partially-managed',priority:'P1',
   sourceFiles:['apps/api/src/shared-lexicon.ts','apps/api/src/vocabulary-profile-import.ts','apps/api/src/frequency-wordlist-import.ts','apps/api/src/ecdict-import.ts'],
-  databaseModels:['Lexeme','LexemeSense','VocabularyProfileSource','LexemeProfile','LexemePronunciation','LexemeFrequency','DictionaryImportSnapshot','DictionaryEntryReference'],countSources:[{collection:'database',id:'lexemes'},{collection:'database',id:'lexemeSenses'},{collection:'database',id:'pronunciations'},{collection:'database',id:'profileSources'},{collection:'database',id:'profiles'},{collection:'database',id:'frequencies'},{collection:'database',id:'corpusCollocations'},{collection:'database',id:'dictionarySnapshots'}],
+  databaseModels:['Lexeme','LexemeSense','VocabularyProfileSource','LexemeProfile','LexemePronunciation','LexemeFrequency','DictionaryImportSnapshot','DictionaryEntryReference'],countSources:[{collection:'database',id:'lexemes'},{collection:'database',id:'lexemeSenses'},{collection:'database',id:'pronunciations'},{collection:'database',id:'profileSources'},{collection:'database',id:'profiles'},{collection:'database',id:'frequencies'},{collection:'database',id:'corpusCollocations'},{collection:'database',id:'dictionarySnapshots'},{collection:'database',id:'dictionaryReferences'}],
   consumers:['CMS 词典','个人词条关联','词汇等级与覆盖分析','阅读难度扫描'],
   currentEntry:'CMS 共享词典审核；独立 CLI/导入流程',
   currentCapabilities:['共享义项来源审核','CEFR 词表导入','词典与词频导入','个人词条关联'],
@@ -46,7 +46,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'story-chapters',label:'主线故事章节与版本',scope:'curriculum',storage:'postgres',status:'cms-managed',priority:'P2',
   sourceFiles:['apps/api/src/story-cms.ts','apps/api/src/story-import.ts','apps/api/src/story-store.ts','apps/web/src/StoryCmsPanel.vue','docs/story-content-database.md'],
-  databaseModels:['StorySeason','StoryVolume','StoryChapter','StoryRevision','StoryRevisionTarget','StudioStoryReview','StudioStoryReviewEvent'],countSources:[{collection:'database',id:'storyChapters'},{collection:'database',id:'storyRevisions'}],
+  databaseModels:['StorySeason','StoryVolume','StoryChapter','StoryRevision','StoryRevisionTarget','StudioStoryReview','StudioStoryReviewEvent'],countSources:[{collection:'database',id:'storyChapters'},{collection:'database',id:'storyRevisions'},{collection:'database',id:'storySeasons'},{collection:'database',id:'storyVolumes'},{collection:'database',id:'storyRevisionTargets'}],
   consumers:['故事阅读','故事角色对话','世界事件','听力课程','故事进度'],
   currentEntry:'CMS 故事编辑、版本与发布；story:import / story:export',
   currentCapabilities:['草稿保存','导入预演','结构校验','审核状态','版本比较','人工发布','历史版本读取','导入导出'],
@@ -75,8 +75,8 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  },
  {
   id:'topic-courses',label:'主题词汇、主题阅读与螺旋咖啡课程',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
-  sourceFiles:['apps/api/src/topic-vocabulary-content.ts','apps/api/src/spiral-cafe-content.ts','apps/api/src/graded-reading-questions.ts','apps/api/src/topic-vocabulary.ts'],
-  databaseModels:[],relatedHistoryModels:['TopicVocabularyAttempt','SpiralGrammarAttempt','CoreReadingSignal','CoreReadingCapture'],countSources:[{collection:'fixedContent',id:'topicUnits'},{collection:'fixedContent',id:'spiralCafeUnits'}],
+  sourceFiles:['apps/api/src/topic-vocabulary-content.ts','apps/api/src/core-reading-content.ts','apps/api/src/core-reading-expansion.ts','apps/api/src/core-theme-content.ts','apps/api/src/core-consensus-content.ts','apps/api/src/core-consensus-advanced.ts','apps/api/src/core-consensus-final.ts','apps/api/src/adaptive-reading-content.ts','apps/api/src/core-relations.ts','apps/api/src/wider-level-content.ts','apps/api/src/spiral-cafe-content.ts','apps/api/src/graded-reading-questions.ts','apps/api/src/topic-vocabulary.ts','apps/api/src/argument-reading-route.ts','apps/api/src/collocation-exam-composition-content.ts'],
+  databaseModels:[],relatedHistoryModels:['TopicVocabularyAttempt','SpiralGrammarAttempt','CoreReadingSignal','CoreReadingCapture'],countSources:[{collection:'fixedContent',id:'topicUnits'},{collection:'fixedContent',id:'topicItems'},{collection:'fixedContent',id:'topicReadingParagraphs'},{collection:'fixedContent',id:'topicArgumentQuestions'},{collection:'fixedContent',id:'coreReadingUnits'},{collection:'fixedContent',id:'adaptiveReadingUnits'},{collection:'fixedContent',id:'widerLevelUnits'},{collection:'fixedContent',id:'spiralCafeUnits'}],
   consumers:['故事主题课程','主题词汇练习','主题阅读','螺旋语法','学习成长统计'],
   currentEntry:'学习页面只读课程；修改源文件并提交软件版本',
   currentCapabilities:['稳定课程/题目 ID','学习作答记录','CEFR 目标等级标注'],
@@ -85,7 +85,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  },
  {
   id:'fixed-training',label:'固定训练题库',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
-  sourceFiles:['apps/api/src/phonetics-content.ts','apps/api/src/connected-speech-content.ts','apps/api/src/shadowing-content.ts','apps/api/src/grammar-path.ts','apps/api/src/graded-reading-questions.ts','apps/api/src/studio-training.ts','apps/web/src/ContentStudioTraining.vue'],
+  sourceFiles:['apps/api/src/phonetics-content.ts','apps/api/src/connected-speech-content.ts','apps/api/src/shadowing-content.ts','apps/api/src/grammar-path.ts','apps/api/src/spiral-grammar.ts','apps/api/src/graded-reading-questions.ts','apps/api/src/studio-training.ts','apps/web/src/ContentStudioTraining.vue'],
   databaseModels:[],relatedHistoryModels:['PhoneticsAttempt','ConnectedSpeechAttempt','ShadowingAttempt','GrammarPathAttempt'],countSources:[{collection:'fixedTraining',id:'phonetics'},{collection:'fixedTraining',id:'flow'},{collection:'fixedTraining',id:'shadowing'},{collection:'fixedTraining',id:'grammar'},{collection:'fixedTraining',id:'reading'}],
   consumers:['语音基础','自然语流','跟读训练','语法知识树','分级阅读理解'],
   currentEntry:'CMS 固定训练只读目录；内容修改仍需源码与测试提交',
@@ -96,7 +96,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'fixed-life-expression',label:'人生事件、构词与固定表达训练',scope:'curriculum',storage:'mixed',status:'code-managed',priority:'P0',
   sourceFiles:['apps/api/src/life-event-data.ts','apps/api/src/word-formation.ts','apps/api/src/collocation-error-transfer-content.ts','apps/api/src/collocation-exam-composition-content.ts'],
-  databaseModels:[],relatedHistoryModels:['LifeEventAttempt','WordFormationAttempt','WordFormationTransferAttempt','WordSenseErrorTransfer','WordSenseCollocationComposition'],countSources:[{collection:'fixedContent',id:'lifeEvents'},{collection:'fixedContent',id:'formationLessons'},{collection:'fixedContent',id:'transferRules'}],
+  databaseModels:[],relatedHistoryModels:['LifeEventAttempt','WordFormationAttempt','WordFormationTransferAttempt','WordSenseErrorTransfer','WordSenseCollocationComposition'],countSources:[{collection:'fixedContent',id:'lifeEvents'},{collection:'fixedContent',id:'formationLessons'},{collection:'fixedContent',id:'transferRules'},{collection:'fixedContent',id:'transferRuleQuestions'},{collection:'fixedContent',id:'examCompositionTasks'}],
   consumers:['人生模拟','构词训练','搭配纠错迁移','考试表达练习'],
   currentEntry:'各学习模块读取固定内容源；部分用户结果写入数据库',
   currentCapabilities:['稳定任务 ID','学习尝试持久化','部分表达反馈修订'],
@@ -115,8 +115,8 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  },
  {
   id:'scenario-games',label:'情境探索、方位与互动游戏',scope:'curriculum',storage:'mixed',status:'code-managed',priority:'P1',
-  sourceFiles:['apps/web/src/challenge-data.ts','apps/web/src/journey-data.ts','apps/web/src/exploration.ts','apps/web/src/exploration-night.ts','apps/web/src/greyhaven-art.ts','apps/web/public/greyhaven'],
-  databaseModels:[],
+  sourceFiles:['apps/web/src/ChallengePanel.vue','apps/web/src/challenge-data.ts','apps/web/src/CasePanel.vue','apps/web/src/case-content.ts','apps/web/src/JourneyPanel.vue','apps/web/src/journey-data.ts','apps/web/src/ExplorationPanel.vue','apps/web/src/ExplorationScene.vue','apps/web/src/exploration.ts','apps/web/src/GreyhavenNightPanel.vue','apps/web/src/exploration-night.ts','apps/web/src/greyhaven-art.ts','apps/web/public/greyhaven','apps/api/src/routes.ts'],
+  databaseModels:[],relatedHistoryModels:['LearningJourney','localStorage:lingolife-challenge-best-v1','localStorage:lingolife-case-files-v1','localStorage:lingolife:exploration:v1:<level>','localStorage:lingolife:greyhaven-night:v2','localStorage:lingolife:greyhaven-night:v1 (legacy)'],countSources:[{collection:'frontendStatic',id:'challengeModules'},{collection:'frontendStatic',id:'challengeQuestions'},{collection:'frontendStatic',id:'caseFiles'},{collection:'frontendStatic',id:'journeyScenes'},{collection:'frontendStatic',id:'spatialStages'},{collection:'frontendStatic',id:'explorationLevels'},{collection:'frontendStatic',id:'explorationSites'},{collection:'frontendStatic',id:'explorationClues'},{collection:'frontendStatic',id:'nightScenes'},{collection:'frontendStatic',id:'nightChoices'},{collection:'frontendStatic',id:'nightCharacters'},{collection:'frontendStatic',id:'greyhavenIllustrations'}],
   consumers:['情境挑战','方位闯关','探索场景','互动叙事'],
   currentEntry:'学习页面直接导入静态前端数据',
   currentCapabilities:['固定场景和题目展示','部分浏览器本地进度保存'],
@@ -126,7 +126,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'media-files',label:'媒体文件与素材元数据',scope:'media',storage:'mixed',status:'metadata-only',priority:'P1',
   sourceFiles:['apps/api/src/studio-media.ts','apps/api/src/studio-media-metadata.ts','apps/web/src/ContentStudioMedia.vue','apps/web/public/media/story/README.md'],
-  databaseModels:['StoryAsset','StudioMediaMetadata','StudioMediaOperation','StudioMediaOperationItem'],countSources:[{collection:'database',id:'storyAssets'},{collection:'database',id:'mediaMetadata'}],
+  databaseModels:['StoryAsset','StudioMediaMetadata','StudioMediaOperation','StudioMediaOperationItem'],countSources:[{collection:'database',id:'storyAssets'},{collection:'database',id:'mediaMetadata'},{collection:'filesystem',id:'storyMediaFiles'}],
   consumers:['故事章节插图/媒体','阅读配图','课程人物与场景素材'],
   currentEntry:'CMS 媒体目录；文件系统扫描与元数据管理',
   currentCapabilities:['文件/引用扫描','标签与备注','批量元数据操作','操作历史','备份/恢复与撤销'],
@@ -136,7 +136,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'ai-candidate-library',label:'AI 创作会话与候选资产',scope:'curriculum',storage:'mixed',status:'local-only',priority:'P1',
   sourceFiles:['apps/web/src/ContentStudioAssistant.vue','apps/web/src/studio-library.ts','apps/api/src/studio-library-snapshot.ts'],
-  databaseModels:['StudioLibraryRevision'],
+  databaseModels:['StudioLibraryRevision'],countSources:[{collection:'database',id:'librarySnapshots'},{collection:'browserLocal',id:'creationSessions'},{collection:'browserLocal',id:'candidateAssets'}],
   consumers:['CMS AI 创作助手','候选编辑','词卡交接','阅读/练习生产'],
   currentEntry:'浏览器创作资料库；数据库整库快照备份',
   currentCapabilities:['本机会话保存','候选编辑','JSON 导出','整库版本快照与恢复','词卡交接'],

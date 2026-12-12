@@ -33,6 +33,7 @@ const examTasks:Record<string,Partial<Record<Exclude<CompositionMode,'general'>,
   'writing-t2':{prompt:'Clear communication between employers and employees can improve the way workload is managed. Develop one reason in a body paragraph.',guidance:['State a clear main point.','Explain how communication helps.','Give an example and link to the main claim.'],phrases:['take on responsibility','set clear priorities','reach an agreement','make a commitment']}
  }
 };
+export const examCompositionTaskCount=Object.values(examTasks).reduce((n,tasks)=>n+Object.keys(tasks).length,0);
 export function examCompositionTask(unitId:string,mode:CompositionMode){
  return mode==='general'?undefined:examTasks[unitId]?.[mode];
 }
