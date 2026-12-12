@@ -308,7 +308,13 @@ try{
  await page.goto(base+'/events');
  assert.equal(await page.evaluate(()=>window.innerWidth),1440);
  await main.getByRole('heading',{name:'情境应对',exact:true}).waitFor();
- await main.getByRole('heading',{name:'练习设置',exact:true}).waitFor();
+ const eventLevel=main.getByRole('group',{name:'英语难度',exact:true});
+ const eventMode=main.getByRole('group',{name:'输入模式',exact:true});
+ await eventLevel.waitFor();
+ for(const level of ['A2','B1','B2','C1'])await eventLevel.getByRole('button',{name:level,exact:true}).waitFor();
+ assert.equal(await eventLevel.locator('button[aria-pressed="true"]').count(),1);
+ await eventMode.getByRole('button',{name:'阅读',exact:true}).waitFor();
+ await eventMode.getByRole('button',{name:'听力',exact:true}).waitFor();
  await main.getByRole('heading',{name:'情境列表',exact:true}).waitFor();
  await main.getByRole('heading',{name:'练习记录',exact:true}).waitFor();
  await main.getByRole('button',{name:'开始练习 →',exact:true}).waitFor();
