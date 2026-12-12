@@ -2,8 +2,9 @@ import {BadRequestException,ServiceUnavailableException} from '@nestjs/common';
 import {lstat,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {safeIllustrationPath} from '../reading/studio-reading-illustrations';
-import {verifyStoryMediaFile} from './studio-media';
-import {configuredGeneratedS3,generatedObjectKey,storageUnavailable} from './studio-generated-s3';
+import {verifyLocalStoryMediaFile} from './studio-media';
+import {storyObjectKey} from './studio-media-path';
+import {configuredGeneratedS3,storageUnavailable} from './studio-generated-s3';
 
 export interface StudioImageStorage {
  prepare():Promise<void>;
@@ -30,7 +31,7 @@ export function createLocalStudioImageStorage(root:string):StudioImageStorage {
    if(!folder.isDirectory()||folder.isSymbolicLink())throw new ServiceUnavailableException('生成素材目录不可用');
   },
   async read(path,maxBytes){
-   if(!safeIllustrationPath(path)||!await verifyStoryMediaFile(path,'image',root))throw new BadRequestException('图片不可用：'+path);
+   if(!safeIllustrationPath(path)||!await verifyLocalStoryMediaFile(path,'image',root))throw new BadRequestException('图片不可用：'+path);
    const file=join(root,imageObjectKey(path)),stat=await lstat(file);
    if(!stat.size||stat.size>maxBytes)throw new BadRequestException('图片大小超限');
    const bytes=await readFile(file);
@@ -61,14 +62,14 @@ export function createObjectStudioImageStorage(transport:StudioImageObjectTransp
  };
 }
 
-/** Only newly generated immutable PNG keys use S3 in this first runtime slice. */
+/** Generated images write to S3; supported reference images can be read from S3. */
 export function createConfiguredStudioImageStorage(root:string):StudioImageStorage{
  const legacy=createLocalStudioImageStorage(root);
  if(root!==resolve(__dirname,'../../../../../web/public/media/story'))return legacy;
  const remote=configuredGeneratedS3();if(!remote)return legacy;
  return createObjectStudioImageStorage({
   ready:()=>storageUnavailable(()=>remote.ready()),
-  get:(key,maxBytes)=>generatedObjectKey('/media/story/'+key)?storageUnavailable(()=>remote.get(key,maxBytes)):Promise.resolve(null),
+  get:(key,maxBytes)=>storyObjectKey('/media/story/'+key)?storageUnavailable(()=>remote.get(key,maxBytes)):Promise.resolve(null),
   putGenerated:(key,bytes)=>storageUnavailable(()=>remote.putGenerated(key,bytes))
  },legacy);
 }

@@ -6,7 +6,7 @@ import { statSync } from 'node:fs';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, resolve(__dirname, '../..'), '');
   const token = env.LINGO_CMS_TOKEN;
-  const mediaProxy = (process.env.LINGO_MEDIA_PROVIDER??env.LINGO_MEDIA_PROVIDER)==='s3'?{'/media/story/generated':'http://127.0.0.1:3000'}:{};
+  const mediaProxy = (process.env.LINGO_MEDIA_PROVIDER??env.LINGO_MEDIA_PROVIDER)==='s3'?{'/media/story':'http://127.0.0.1:3000'}:{};
   return {
     plugins: [vue(),{
       name:'preview-asset-404',
