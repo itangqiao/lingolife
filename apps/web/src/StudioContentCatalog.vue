@@ -6,6 +6,7 @@ import StudioReviewEditor from './StudioReviewEditor.vue';
 import StudioDialog from './StudioDialog.vue';
 import StudioAssetRegistry from './StudioAssetRegistry.vue';
 import StudioInteractiveAssets from './StudioInteractiveAssets.vue';
+import StudioReadingLabManager from './StudioReadingLabManager.vue';
 import type {StudioTab} from './content-studio';
 import {statusLabels,priorityLabels,statuses,priorities,initialReview,parseReview,type Status,type Priority,type Review} from './studio-review-rules';
 import {catalogRows,filterCatalog,filterReviews,kindLabels,stateLabels,type CatalogRow,type CatalogKind,type CatalogState,type CatalogRemote} from './studio-catalog';
@@ -19,7 +20,7 @@ const emit=defineEmits<{candidate:[id:string];bank:[id:string];chapter:[id:strin
 const remote=ref<CatalogRemote|null>(null),drafts=ref<DraftEntry[]>([]),localError=ref(''),error=ref(''),notice=ref(''),busy=ref(false);
 const query=ref(''),kind=ref<CatalogKind|'all'>('all'),state=ref<CatalogState|'all'>('all'),level=ref(''),queue=ref(false),page=ref(1);
 const detail=ref<ExerciseDetail|null>(null),confirmed=ref(false);
-const databaseView=ref(false),registryView=ref(false),interactiveView=ref(false);
+const databaseView=ref(false),registryView=ref(false),interactiveView=ref(false),labView=ref(false);
 type DatabasePage={items:CatalogRow[];total:number;page:number;pages:number};
 const databaseResult=ref<DatabasePage|null>(null),appliedQuery=ref(''),databaseStale=ref(false);
 function databaseParams(){return new URLSearchParams({q:query.value.trim(),kind:kind.value,state:state.value,level:level.value,status:reviewStatus.value,priority:priority.value,tag:tag.value.trim(),queue:queue.value?'1':'0'}).toString()}
@@ -31,7 +32,7 @@ async function loadDatabase(target=1,params=databaseParams()){
 }
 function searchDatabase(){if(locked.value||!closeReview())return;closeDetail();void run(()=>loadDatabase())}
 function changePage(target:number){if(databaseView.value){if(locked.value||!closeReview())return;closeDetail();void run(()=>loadDatabase(target,appliedQuery.value))}else page.value=target}
-function openDatabase(){if(locked.value||databaseView.value||!closeReview())return;closeDetail();registryView.value=false;interactiveView.value=false;databaseView.value=true;queue.value=false;resetFilters();databaseResult.value=null;void run(()=>loadDatabase())}
+function openDatabase(){if(locked.value||databaseView.value||!closeReview()||labView.value&&!closeLab())return;closeDetail();registryView.value=false;interactiveView.value=false;labView.value=false;databaseView.value=true;queue.value=false;resetFilters();databaseResult.value=null;void run(()=>loadDatabase())}
 type InventoryRow={id:string;label:string;total:number;note?:string};
 type CountSource={collection:'database'|'fixedContent'|'fixedTraining'|'media';id:string};
 type RegistryRow={id:string;label:string;scope:string;storage:string;status:string;priority:'P0'|'P1'|'P2';sourceFiles:string[];databaseModels:string[];relatedHistoryModels?:string[];countSources?:CountSource[];consumers:string[];currentEntry:string;currentCapabilities:string[];gaps:string[];historyPolicy:string};
@@ -70,9 +71,11 @@ watch(batchPriority,()=>{batchPreview.value=null});
 const queueCount=computed(()=>rows.value.filter(r=>r.state==='draft'||r.state==='candidate').length);
 const reviewFilterCount=computed(()=>Number(reviewStatus.value!=='all')+Number(priority.value!=='all')+Number(!!tag.value.trim()));
 function resetFilters(){query.value='';kind.value='all';state.value='all';level.value='';reviewStatus.value='all';priority.value='all';tag.value=''}
-function selectView(value:boolean){if(registryView.value||interactiveView.value){if(locked.value||!closeReview())return;registryView.value=false;interactiveView.value=false;closeDetail();resetFilters();queue.value=value;void run(load)}else if(databaseView.value){if(locked.value||!closeReview())return;closeDetail();registryView.value=false;interactiveView.value=false;databaseView.value=false;databaseStale.value=false;resetFilters();queue.value=value;void run(load)}else{queue.value=value;state.value='all'}}
-function openRegistry(){if(locked.value||registryView.value||!closeReview())return;closeDetail();clearSelection();interactiveView.value=false;databaseView.value=false;databaseStale.value=false;queue.value=false;registryView.value=true;if(!inventory.value)void readInventory()}
-function openInteractive(){if(locked.value||interactiveView.value||!closeReview())return;closeDetail();clearSelection();databaseView.value=false;registryView.value=false;interactiveView.value=true;databaseStale.value=false;}
+function selectView(value:boolean){if(labView.value){if(locked.value||!closeLab())return;resetFilters();queue.value=value;void run(load)}else if(registryView.value||interactiveView.value){if(locked.value||!closeReview())return;registryView.value=false;interactiveView.value=false;closeDetail();resetFilters();queue.value=value;void run(load)}else if(databaseView.value){if(locked.value||!closeReview())return;closeDetail();registryView.value=false;interactiveView.value=false;labView.value=false;databaseView.value=false;databaseStale.value=false;resetFilters();queue.value=value;void run(load)}else{queue.value=value;state.value='all'}}
+function openRegistry(){if(locked.value||registryView.value||!closeReview()||labView.value&&!closeLab())return;closeDetail();clearSelection();interactiveView.value=false;labView.value=false;databaseView.value=false;databaseStale.value=false;queue.value=false;registryView.value=true;if(!inventory.value)void readInventory()}
+function closeLab(){if(reviewDirty.value&&!window.confirm('放弃尚未保存的阅读审核修改？'))return false;labView.value=false;childDirty(false);return true}
+function openLab(){if(locked.value||labView.value||!closeReview())return;closeDetail();clearSelection();databaseView.value=false;registryView.value=false;interactiveView.value=false;labView.value=true;databaseStale.value=false;queue.value=false}
+function openInteractive(){if(locked.value||interactiveView.value||!closeReview()||labView.value&&!closeLab())return;closeDetail();clearSelection();databaseView.value=false;registryView.value=false;labView.value=false;interactiveView.value=true;databaseStale.value=false;}
 function closeDetail(){if(!locked.value){detail.value=null;confirmed.value=false}}
 function formatDate(value:string|null){return value?new Date(value).toLocaleDateString('zh-CN'):'—'}
 function actionLabel(row:CatalogRow){return row.action==='exercise'?'查看版本':row.action==='bank'?'词库建卡':row.action==='chapter'?'打开章节':row.action==='reading'?'打开阅读':'编辑候选'}
@@ -143,11 +146,12 @@ function publish(){
 <section class="panel content-catalog" aria-label="内容资产与审核队列">
  <header class="catalog-heading"><h2>内容资产</h2><button type="button" class="quiet" :disabled="locked" @click="refresh">刷新资产</button></header>
  <p v-if="localIssue" class="error" role="alert">{{localIssue}}</p><p v-if="localError" class="error" role="alert">{{localError}}</p><p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
- <p v-if="!databaseView&&!registryView&&!interactiveView&&!remote" class="catalog-warning" role="status">{{busy?'正在读取数据库目录；暂显示本机资料和章节。':'数据库目录尚未读取成功；暂显示本机资料和章节。'}}</p>
+ <p v-if="!databaseView&&!registryView&&!interactiveView&&!labView&&!labView&&!remote" class="catalog-warning" role="status">{{busy?'正在读取数据库目录；暂显示本机资料和章节。':'数据库目录尚未读取成功；暂显示本机资料和章节。'}}</p>
  <p v-else-if="!databaseView&&!registryView&&!interactiveView&&remote&&(remote.limited||error)" class="catalog-warning" role="status">{{remote.limited?'部分数据库记录超过每类 '+remote.limit+' 条加载上限。':''}}{{error?' 目录可能为上次成功读取的缓存。':''}}</p>
- <div class="catalog-views" aria-label="资产视图"><button type="button" class="quiet" :aria-pressed="!databaseView&&!registryView&&!interactiveView&&!queue" :class="{active:!databaseView&&!registryView&&!interactiveView&&!queue}" @click="selectView(false)">全部资产 <span v-if="!databaseView&&!registryView&&!interactiveView">{{rows.length}}</span></button><button type="button" class="quiet" :aria-pressed="!databaseView&&!registryView&&!interactiveView&&queue" :class="{active:!databaseView&&!registryView&&!interactiveView&&queue}" @click="selectView(true)">审核队列 <span v-if="!databaseView&&!registryView&&!interactiveView">{{queueCount}}</span></button><button type="button" class="quiet" :aria-pressed="databaseView" :class="{active:databaseView}" :disabled="locked" @click="openDatabase">数据库全量</button><button type="button" class="quiet" :aria-pressed="registryView" :class="{active:registryView}" :disabled="locked" @click="openRegistry">内容资产注册表 <span v-if="inventory">{{inventory.registrySummary.total}}</span></button><button type="button" class="quiet" :aria-pressed="interactiveView" :class="{active:interactiveView}" :disabled="locked" @click="openInteractive">互动内容 <span>6 类</span></button></div>
+ <div class="catalog-views" aria-label="资产视图"><button type="button" class="quiet" :aria-pressed="!databaseView&&!registryView&&!interactiveView&&!queue" :class="{active:!databaseView&&!registryView&&!interactiveView&&!queue}" @click="selectView(false)">全部资产 <span v-if="!databaseView&&!registryView&&!interactiveView">{{rows.length}}</span></button><button type="button" class="quiet" :aria-pressed="!databaseView&&!registryView&&!interactiveView&&queue" :class="{active:!databaseView&&!registryView&&!interactiveView&&queue}" @click="selectView(true)">审核队列 <span v-if="!databaseView&&!registryView&&!interactiveView">{{queueCount}}</span></button><button type="button" class="quiet" :aria-pressed="databaseView" :class="{active:databaseView}" :disabled="locked" @click="openDatabase">数据库全量</button><button type="button" class="quiet" :aria-pressed="registryView" :class="{active:registryView}" :disabled="locked" @click="openRegistry">内容资产注册表 <span v-if="inventory">{{inventory.registrySummary.total}}</span></button><button type="button" class="quiet" :aria-pressed="interactiveView" :class="{active:interactiveView}" :disabled="locked" @click="openInteractive">互动内容 <span>6 类</span></button><button type="button" class="quiet" :aria-pressed="labView" :class="{active:labView}" :disabled="locked" @click="openLab">固定阅读</button></div>
  <StudioAssetRegistry v-if="registryView" :inventory="inventory" :busy="inventoryBusy" :error="inventoryError" @refresh="readInventory" @navigate="emit('navigate',$event)"/>
  <StudioInteractiveAssets v-if="interactiveView" />
+ <StudioReadingLabManager v-if="labView" @busy="childBusy" @dirty="childDirty" @refresh="run(load)" @close="closeLab"/>
  <div v-if="!registryView&&!interactiveView" class="catalog-toolbar">
   <input v-model="query" aria-label="搜索资产" @keydown.enter.prevent="databaseView&&searchDatabase()" placeholder="搜索标题、词库或 ID">
   <select v-model="kind" aria-label="类型"><option value="all">全部类型</option><option v-for="(label,value) in kindLabels" :key="value" :value="value">{{label}}</option></select>
