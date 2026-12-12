@@ -83,15 +83,15 @@ onMounted(refresh);
 <div class="mastery-grid"><div v-for="g in groups" :key="g.key" class="mastery-stat"><div class="mastery-label"><i :style="{background:g.color}"></i>{{g.label}}</div><strong>{{g.count}}<small> 词</small></strong></div></div></template>
 <div v-else class="mastery-empty"><div class="empty-mark" aria-hidden="true"><svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11c-5-4-10-5-15-3v22c5-2 10-1 15 3 5-4 10-5 15-3V8c-5-2-10-1-15 3ZM20 11v22M10 15l5 2M10 21l5 2M25 17l5-2M25 23l5-2"/></svg></div><div><strong>从第一个单词开始</strong></div><button class="quiet" @click="emit('go','banks')">导入词汇</button></div>
 </section>
-<section class="panel"><div class="section-title"><div class="progress-title-hint"><h2>近七天学习活动</h2><ProgressInfoHint label="统计说明" :text="'按浏览器本地日期统计实际提交记录；每道题只计一次。'+(activity?.historyRestored?'已包含原型备份的历史每日汇总（沿用原记录日期）。':'')" /></div><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
+<section class="panel"><div class="section-title"><div class="progress-title-hint"><h2>近七天词汇练习与复习</h2><ProgressInfoHint label="统计说明" :text="'按浏览器本地日期统计词汇练习和复习的提交次数。同一提交重试只计一次，重新作答另计。不含自制专项练习和阅读理解。次数不代表掌握程度。'+(activity?.historyRestored?'已包含原型备份的历史每日汇总（沿用原记录日期）。':'')" /></div><span v-if="activity">累计 {{weeklyTotal}} 次</span></div>
 <LoadingSkeleton v-if="busy&&!activity" layout="chart" label="正在读取学习记录" />
 <div v-else-if="activity" class="week">
 <div v-for="day in days" :key="day.date" class="day">
   <span class="sub">{{day.practice+day.review}}</span>
-  <div class="bar-space"><div class="stack" :class="{emptybar:!day.practice&&!day.review}" :style="{height:Math.max(3,((day.practice+day.review)/max)*100)+'%'}" :title="day.date+'：练习 '+day.practice+' 次，复习 '+day.review+' 次'" :aria-label="day.date+'：练习 '+day.practice+' 次，复习 '+day.review+' 次'" role="img"><i :style="{flex:day.practice}" class="practice"></i><i :style="{flex:day.review}" class="review"></i></div></div>
+  <div class="bar-space"><div class="stack" :class="{emptybar:!day.practice&&!day.review}" :style="{height:Math.max(3,((day.practice+day.review)/max)*100)+'%'}" :title="day.date+'：词汇练习 '+day.practice+' 次，词汇复习 '+day.review+' 次'" :aria-label="day.date+'：词汇练习 '+day.practice+' 次，词汇复习 '+day.review+' 次'" role="img"><i :style="{flex:day.practice}" class="practice"></i><i :style="{flex:day.review}" class="review"></i></div></div>
   <span class="sub">{{dayLabel(day.date)}}</span>
 </div></div>
-<p v-if="activity" class="sub legend"><span><i class="practice"></i>练习题</span><span><i class="review"></i>复习卡</span></p>
+<p v-if="activity" class="sub legend"><span><i class="practice"></i>词汇练习</span><span><i class="review"></i>词汇复习</span></p>
 <p v-if="!busy&&!activity" class="sub">学习活动暂不可用，请刷新重试。</p>
 
 </section>

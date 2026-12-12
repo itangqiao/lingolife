@@ -58,14 +58,29 @@ const noOverflow=async()=>assert(await main.evaluate(el=>el.scrollWidth<=el.clie
 try{
  await page.goto(base+'/progress');
  await main.locator('.progress-overview').getByText('75%',{exact:true}).waitFor();
- await main.getByRole('heading',{name:'近七天学习活动'}).waitFor();
+ const week=main.locator('.progress-overview .panel').filter({has:page.getByRole('heading',{name:'近七天词汇练习与复习',exact:true})});
+ const checkWeek=async(restored)=>{
+  await week.getByText('累计 56 次',{exact:true}).waitFor();
+  assert.deepEqual(await week.locator('.legend span').allTextContents(),['词汇练习','词汇复习']);
+  assert.equal(await week.getByRole('img').count(),7);
+  await week.getByRole('img',{name:'2026-12-05：词汇练习 1 次，词汇复习 7 次',exact:true}).waitFor();
+  const info=page.getByRole('dialog',{name:'统计说明',exact:true});
+  assert.equal(await info.isVisible(),false);
+  await week.getByRole('button',{name:'统计说明',exact:true}).click();
+  const text=await info.innerText();
+  for(const phrase of ['按浏览器本地日期','提交次数','同一提交重试只计一次','重新作答另计','不含自制专项练习和阅读理解','次数不代表掌握程度'])assert.ok(text.includes(phrase),phrase);
+  assert.equal(text.includes('历史每日汇总'),restored);
+  assert.ok(await info.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}));
+  await page.keyboard.press('Escape');
+  await info.waitFor({state:'hidden'});
+ };
+ await checkWeek(false);
  assert.equal(await main.locator('.progress-overview .panel').count(),2);
  assert.equal(diagnosticRequests,0,'Diagnostics must load only when opened');
  assert.equal(growthRequests,0,'Growth must load only when opened');
  assert.equal(snapshotRequests,0,'Overview must not write growth snapshots');
  assert.equal(await tabs.getByRole('button').count(),6);
  assert.equal(await main.getByRole('heading',{name:'累计学习记录'}).isVisible(),false);
- assert.equal(await main.getByText('按浏览器本地日期统计实际提交记录',{exact:false}).isVisible(),false);
  await noOverflow();await shot('01-overview-desktop');
  const hint=main.getByRole('button',{name:'各阶段掌握比例'});
  await hint.click();
@@ -125,6 +140,7 @@ try{
  await select('学习诊断');
  await main.getByRole('heading',{name:'资料覆盖'}).waitFor();
  assert.equal(diagnosticRequests,1,'Switching tabs should preserve diagnostics');
+ fixture['/api/activity'].historyRestored=true;
  await page.goto(base+'/progress#vocabulary-transfer');
  await main.getByRole('heading',{name:'逐词跨场景迁移证据'}).waitFor();
  await main.getByRole('button',{name:'收起',exact:true}).waitFor();
@@ -132,6 +148,7 @@ try{
  await page.setViewportSize({width:390,height:844});
  await select('概览');
  await main.getByRole('heading',{name:'词汇掌握情况'}).waitFor();
+ await checkWeek(true);
  await noOverflow();await shot('05-overview-mobile');
  await select('学习诊断');
  await main.getByRole('heading',{name:'资料覆盖'}).waitFor();
