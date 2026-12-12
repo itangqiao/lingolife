@@ -2,6 +2,7 @@ import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/c
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {createHash} from 'node:crypto';
 import {readingPassages} from './reading-lab-content';
+import {resolveReadingLabPassage} from './reading-lab-publications';
 import {createReadingLabPassageEnvelope,parseReadingLabPassageEnvelope,type ReadingLabPassageEnvelope} from './reading-lab-publication-contract';
 
 const kind='reading-lab-draft';
