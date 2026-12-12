@@ -114,6 +114,7 @@ async function verify(){
   await assert.rejects(()=>saveWorldEventDraft(db,worldEvent.id,{expectedVersion:1,content:worldContent}),/世界事件版本已更新/);
   const worldCompare=await compareWorldEventVersions(db,worldEvent.id,'1','2');
   assert.equal(worldCompare.changed,true);
+  assert.deepEqual(worldCompare.changes.map(x=>x.field),['title'],'Version comparison identifies the changed field');
   await assert.rejects(()=>publishWorldEventVersion(db,worldEvent.id,'2',{expectedVersion:2,confirmed:true}),/审核通过/);
   const reviewKey=worldEventReviewKey(worldEvent.id,2);
   await saveReview(db as Database,{key:reviewKey,expectedVersion:0,review:{status:'in_review',priority:'normal',tags:['world-event'],checks:[],note:''}});
