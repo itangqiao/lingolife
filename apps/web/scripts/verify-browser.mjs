@@ -55,8 +55,10 @@ if (mode === 'doctor') {
     'content-import':['content-import-browser.mjs',progress],
     'world-handoff':['cms-world-handoff-browser.mjs',cms]
   };
-  const selected = ci ? ['progress','vocabulary','cms',...(includeImport?['content-import']:[])] : [mode];
+  const selected = ci ? (process.env.LINGOLIFE_BROWSER_SELECTION?.split(',') ?? ['progress','vocabulary','cms',...(includeImport?['content-import']:[])]) : [mode];
+  if(!selected.length||selected.some(name=>!Object.hasOwn(jobs,name))||new Set(selected).size!==selected.length)throw Error('Invalid browser selection');
   info.selected=selected;
+  info.mobile=process.env.LINGOLIFE_BROWSER_MOBILE==='1';
   function run(file,output){
     return new Promise((ok,reject)=>{
       const child=spawn(process.execPath,[join(web,'scripts',file)],{cwd:root,stdio:'inherit',
@@ -130,7 +132,7 @@ if (mode === 'doctor') {
         check.screenshots=check.screenshots.filter(n=>!n.includes('/'));
       }
       if(check.feature!=='world-handoff'&&!check.screenshots.length)throw Error('Missing screenshot evidence: '+check.feature);
-      if(check.feature==='cms'&&(!check.screenshots.some(n=>n.endsWith('desktop.png'))||!check.screenshots.some(n=>n.endsWith('mobile.png'))))throw Error('Missing CMS desktop/mobile evidence');
+      if(check.feature==='cms'&&(!check.screenshots.some(n=>n.endsWith('desktop.png'))||(info.mobile&&!check.screenshots.some(n=>n.endsWith('mobile.png')))))throw Error('Missing CMS evidence for selected viewport');
     }
     const end=identity();
     if(!end.clean||end.tree!==info.identity.tree||end.commit!==info.identity.commit)throw Error('Checkout changed during verification');

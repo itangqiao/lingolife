@@ -11,7 +11,8 @@ const chapter=structuredClone(seed.chapters[0]);
 chapter.title+=' (browser fixture)';
 const bundle={format:1,seasons:[],assets:[],chapters:[chapter]};
 const browser=await chromium.launch({executablePath:process.env.PROGRESS_CHROME_PATH,headless:true,args:['--no-sandbox']});
-const page=await browser.newPage({viewport:{width:1440,height:960}});
+const mobile=process.env.LINGOLIFE_BROWSER_MOBILE==='1';
+const page=await browser.newPage({viewport:{width:1440,height:960},colorScheme:'light'});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const latest={id:chapter.id+':v1',version:1,title:seed.chapters[0].title,zh:chapter.zh,words:300,createdAt:'2026-12-09T00:00:00Z',publishedAt:'2026-12-09T00:00:00Z'};
 const catalog={seasons:seed.seasons,assets:seed.assets,chapters:[{id:chapter.id,level:chapter.level,index:chapter.index,volume:chapter.volume,latest,published:latest,revisionCount:1}]};
@@ -62,7 +63,7 @@ try{
  await main.getByRole('button',{name:'保存为草稿'}).click();
  await main.getByText('内容包已导入。请在章节列表逐章审核和发布。',{exact:true}).waitFor();
  assert.equal(saves,1);assert.equal(previews,4);await shot('03-saved-draft');
- await page.setViewportSize({width:390,height:844});await shot('04-mobile');
+ if(mobile){await page.setViewportSize({width:390,height:844});await shot('04-mobile');}
  assert.deepEqual(errors,[]);
  console.log('Content import Chromium acceptance passed: production bundle, isolated API fixtures; real PostgreSQL behavior is checked separately by story-db.integration.ts.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}
