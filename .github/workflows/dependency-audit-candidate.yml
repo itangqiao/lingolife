@@ -56,7 +56,20 @@ jobs:
           p.overrides={'@prisma/config@6.19.3':{'deepmerge-ts':'8.0.2','effect':'3.22.1'}};
           fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
           NODE
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          # The existing lock retained the old exact versions on plain install.
+          # Explicitly re-resolve only the two affected transitive packages.
+          npm update deepmerge-ts effect --package-lock-only --ignore-scripts --no-audit --no-fund
+          if ! node -e 'const p=require("./package-lock.json").packages; for(const [n,v] of [["deepmerge-ts","8.0.2"],["effect","3.22.1"]]){const a=Object.entries(p).filter(([k])=>k==="node_modules/"+n||k.endsWith("/node_modules/"+n));if(!a.length||a.some(([,x])=>x.version!==v))process.exit(1)}'; then
+            # Candidate only: invalidate cached entries for the override owner
+            # and target packages, leaving unrelated lock entries intact.
+            node <<'NODE'
+          const fs=require('node:fs'),p=require('./package-lock.json');
+          const targets=['@prisma/config','deepmerge-ts','effect'];
+          for(const k of Object.keys(p.packages))if(targets.some(n=>k==='node_modules/'+n||k.endsWith('/node_modules/'+n)))delete p.packages[k];
+          fs.writeFileSync('package-lock.json',JSON.stringify(p,null,2)+'\n');
+          NODE
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
           cp package.json package-lock.json "$out/"
           node - "$out" <<'NODE'
           const fs=require('node:fs'),out=process.argv[2],before=require(out+'/baseline-lock.json').packages,after=require('./package-lock.json').packages;
