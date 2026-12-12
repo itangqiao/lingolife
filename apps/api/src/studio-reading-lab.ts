@@ -61,7 +61,7 @@ export async function saveReadingLabDraft(db:PrismaClient,raw:unknown){
    return {draftId:saved.id,assetId:input.assetId,version:g.version+1,digest:input.envelope.digest,updatedAt:saved.updatedAt};
   }
   if(input.expectedVersion!==undefined)throw new BadRequestException('新建草稿不能携带已有版本号');
-  const existing=(await tx.readingDocument.findMany({where:{studioContent:null},select:{id:true,generation:true},take:1000})).find(r=>generation(r.generation)?.assetId===input.assetId);
+  const existing=(await tx.readingDocument.findMany({where:{studioContent:{is:null}},select:{id:true,generation:true},take:1000})).find(r=>generation(r.generation)?.assetId===input.assetId);
   if(existing)throw new ConflictException('该材料已有草稿，请打开现有草稿继续编辑');
   const saved=await tx.readingDocument.create({data:{name:input.passage.title,text,generation:{kind,assetId:input.assetId,version:1,envelope:input.envelope} as unknown as Prisma.InputJsonValue}});
   return {draftId:saved.id,assetId:input.assetId,version:1,digest:input.envelope.digest,updatedAt:saved.updatedAt};
