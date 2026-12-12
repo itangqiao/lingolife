@@ -22,28 +22,29 @@ type AssetRow={id:string;type:InteractiveAssetType;typeLabel:string;title:string
 const assets=Prisma.sql`
  WITH assets AS (
   SELECT s.id,'role-scenario'::text AS type,s.content->>'title' AS title,c.level,s."chapterId" AS "chapterId",c."chapterIndex" AS "chapterIndex",c.id AS "parentId",('章节 '||c."chapterIndex") AS "parentLabel",s.content,
-   0::int AS "relationCount",(SELECT count(*)::int FROM "StoryRoleSession" h WHERE h."scenarioId"=s.id) AS "historyCount",0::int AS "historyExtraCount",(c.id IS NOT NULL) AS "relationHealthy"
+   1::int AS "relationCount",(SELECT count(*)::int FROM "StoryRoleSession" h WHERE h."scenarioId"=s.id) AS "historyCount",0::int AS "historyExtraCount",(c.id IS NOT NULL) AS "relationHealthy"
   FROM "StoryRoleScenario" s LEFT JOIN "StoryChapter" c ON c.id=s."chapterId"
   UNION ALL
   SELECT p.id,'world-character',p.name,p.level,NULL::text,NULL::int,NULL::text,NULL::text,p.profile,
    (SELECT count(*)::int FROM "StoryWorldEvent" e WHERE e."characterId"=p.id),
-   0::int,0::int,true
+   (SELECT count(*)::int FROM "StoryWorldDecision" d JOIN "StoryWorldEvent" e ON e.id=d."eventId" WHERE e."characterId"=p.id),0::int,true
   FROM "StoryWorldCharacter" p
   UNION ALL
   SELECT e.id,'world-event',e.content->>'title',c.level,e."chapterId",c."chapterIndex",p.id,p.name,e.content,
-   0::int,(SELECT count(*)::int FROM "StoryWorldDecision" h WHERE h."eventId"=e.id),0::int,(c.id IS NOT NULL AND p.id IS NOT NULL)
+   2::int,(SELECT count(*)::int FROM "StoryWorldDecision" h WHERE h."eventId"=e.id),0::int,(c.id IS NOT NULL AND p.id IS NOT NULL)
   FROM "StoryWorldEvent" e LEFT JOIN "StoryChapter" c ON c.id=e."chapterId" LEFT JOIN "StoryWorldCharacter" p ON p.id=e."characterId"
   UNION ALL
   SELECT p.id,'life-place',p.content->>'title',p.level,NULL::text,NULL::int,NULL::text,NULL::text,p.content,
-   (SELECT count(*)::int FROM "StoryLifeActivity" a WHERE a."placeId"=p.id),0::int,0::int,true
+   (SELECT count(*)::int FROM "StoryLifeActivity" a WHERE a."placeId"=p.id),
+   (SELECT count(*)::int FROM "StoryLifeAction" h JOIN "StoryLifeActivity" a ON a.id=h."activityId" WHERE a."placeId"=p.id),0::int,true
   FROM "StoryLifePlace" p
   UNION ALL
   SELECT a.id,'life-activity',a.content->>'title',p.level,NULL::text,NULL::int,p.id,p.content->>'title',a.content,
-   0::int,(SELECT count(*)::int FROM "StoryLifeAction" h WHERE h."activityId"=a.id),0::int,(p.id IS NOT NULL)
+   1::int,(SELECT count(*)::int FROM "StoryLifeAction" h WHERE h."activityId"=a.id),0::int,(p.id IS NOT NULL)
   FROM "StoryLifeActivity" a LEFT JOIN "StoryLifePlace" p ON p.id=a."placeId"
   UNION ALL
   SELECT l.id,'listening-lesson',l.content->>'title',c.level,r."chapterId",c."chapterIndex",r.id,r.title,l.content,
-   0::int,(SELECT count(*)::int FROM "StoryListeningAttempt" h WHERE h."lessonId"=l.id),
+   1::int,(SELECT count(*)::int FROM "StoryListeningAttempt" h WHERE h."lessonId"=l.id),
    (SELECT count(*)::int FROM "IntensiveDictationAttempt" d WHERE d."lessonId"=l.id),(r.id IS NOT NULL AND c.id IS NOT NULL)
   FROM "StoryListeningLesson" l LEFT JOIN "StoryRevision" r ON r.id=l."revisionId" LEFT JOIN "StoryChapter" c ON c.id=r."chapterId"
  )
