@@ -166,7 +166,7 @@ function publish(){
  </div></details>
  <p v-if="!registryView&&!labView&&databasePending" class="catalog-warning" role="status">数据库筛选尚未应用或读取未完成。点击搜索数据库更新结果。</p>
  <p v-if="!registryView&&!labView&&reviewError" class="error" role="alert">审核元数据：{{reviewError}}</p><p v-else-if="!labView&&reviewReady&&!completeReviews" class="catalog-warning">资产版本已变化，请刷新资产以重新读取审核状态。</p>
- <div v-if="!registryView&&!interactiveView" class="catalog-workspace" :class="{'with-detail':selectedReview||detail}">
+ <div v-if="!registryView&&!interactiveView&&!labView" class="catalog-workspace" :class="{'with-detail':selectedReview||detail}">
   <div class="catalog-data">
    <div v-if="selectedKeys.length" class="catalog-bulk" aria-label="批量操作"><strong>已选 {{selectedKeys.length}} 项</strong><select v-model="batchPriority" aria-label="批量优先级" :disabled="!batchEnabled"><option v-for="p in priorities" :key="p" :value="p">{{priorityLabels[p]}}</option></select><button type="button" :disabled="!batchEnabled" @click="previewBatch">预览修改</button><button type="button" class="quiet" :disabled="locked" @click="clearSelection">取消选择</button></div>
    <StudioDialog v-if="batchPreview" title="批量修改预览" title-id="catalog-batch-title" :busy="locked" @dismiss="batchPreview=null"><strong>{{batchPreview.changed}} 项将修改 · {{batchPreview.items.length-batchPreview.changed}} 项保持原样</strong><ul class="catalog-batch-list"><li v-for="item in batchPreview.items" :key="item.key">{{selectedRows.find(row=>row.reviewKey===item.key)?.title||item.key}} · {{priorityLabels[item.from]}} → {{priorityLabels[item.to]}}</li></ul><template #actions><button type="button" class="quiet" :disabled="locked" @click="batchPreview=null">取消预览</button><button type="button" :disabled="!batchEnabled||!batchPreview.changed" @click="applyBatch">确认批量修改</button></template></StudioDialog>
@@ -184,7 +184,7 @@ function publish(){
      </tr><tr v-if="!paged.length"><td colspan="10" class="catalog-empty">{{busy?'正在读取资产…':'当前范围没有匹配记录。'}}</td></tr></tbody>
     </table>
    </div>
-   <div v-if="!registryView&&!interactiveView" class="catalog-footer"><span v-if="databaseView">数据库匹配 {{databaseResult?.total??'—'}} 项 · 本页 {{paged.length}} 项</span><span v-else>已加载 {{rows.length}} 项 · 匹配 {{visible.length}} 项</span><StudioPagination :page="page" :pages="pages" :total="databaseView?(databaseResult?.total??0):visible.length" :disabled="locked||databasePending" @change="changePage"/></div>
+   <div v-if="!registryView&&!interactiveView&&!labView" class="catalog-footer"><span v-if="databaseView">数据库匹配 {{databaseResult?.total??'—'}} 项 · 本页 {{paged.length}} 项</span><span v-else>已加载 {{rows.length}} 项 · 匹配 {{visible.length}} 项</span><StudioPagination :page="page" :pages="pages" :total="databaseView?(databaseResult?.total??0):visible.length" :disabled="locked||databasePending" @change="changePage"/></div>
   </div>
   <div v-if="selectedReview||detail" class="catalog-drawer" role="complementary" aria-label="资产详情">
    <section v-if="selectedReview"><div class="catalog-review-nav"><span v-if="reviewIndex>=0" class="catalog-review-position">{{reviewIndex+1}} / {{reviewSequence.length}}</span><button type="button" class="quiet" :disabled="locked||databasePending||!canReviewPrev" @click="moveReview(-1)">上一条审核</button><button type="button" class="quiet" :disabled="locked||databasePending||!canReviewNext" @click="moveReview(1)">下一条审核</button><button type="button" class="quiet" :disabled="locked" @click="closeReview">关闭审核记录</button></div><StudioReviewEditor :key="selectedReview.key" :target-key="selectedReview.key" :title="selectedReview.title" :disabled="disabled||busy" :can-advance="canReviewNext&&!databasePending" @busy="childBusy" @dirty="childDirty" @saved="receiveReview" @advance="moveReview(1)"/></section>
@@ -196,7 +196,7 @@ function publish(){
 
   </div>
  </div>
- <details v-if="!registryView&&!interactiveView" class="catalog-scope"><summary>全库资产数量</summary>
+ <details v-if="!registryView&&!interactiveView&&!labView" class="catalog-scope"><summary>全库资产数量</summary>
   <p>按实体分别计数。历史、关联和子集存在重叠；不合计为覆盖率。固定内容与固定训练分开统计；本机候选与磁盘文件需要独立来源适配器。</p>
   <button type="button" class="quiet" :disabled="inventoryBusy" @click="readInventory">{{inventoryBusy?'读取中…':'读取全库数量'}}</button>
   <p v-if="inventoryError" role="alert" class="error">{{inventoryError}}</p>
