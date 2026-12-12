@@ -1,0 +1,1 @@
+export async function api<T>(url:string, init?:RequestInit):Promise<T>{const response=await fetch('/api'+url,{...init,headers:{'Content-Type':'application/json',...init?.headers}}); if(!response.ok){let d;try{d=await response.json()}catch{throw new Error('服务暂不可用')}throw new Error(Array.isArray(d.message)?d.message.join('；'):d.message||'请求失败')}return response.json()}

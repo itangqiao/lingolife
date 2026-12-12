@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {summarizeReadingFeedback,feedbackInstruction} from '../src/features/studio/reading/studio-reading-feedback-rules.ts';
+import {summarizeReadingFeedback,feedbackInstruction} from '../src/features/studio/reading/model/studio-reading-feedback-rules.ts';
 const sample=(id,correct=4,over={})=>({assetId:id,documentId:id,createdAt:'2026-12-01T00:00:00.000Z',correct,total:4,wordCount:300,activeSeconds:120,lookupClicks:6,...over});
 test('earliest revision per asset, old first attempts excluded, repeat success cannot inflate accuracy',()=>{
  const r=summarizeReadingFeedback([sample('a',1),sample('a',4,{documentId:'a2',createdAt:'2026-12-02T00:00:00.000Z'}),sample('b',2),sample('c',3),sample('old',4,{createdAt:'2026-01-01T00:00:00.000Z'}),sample('old')],'2026-09-01');

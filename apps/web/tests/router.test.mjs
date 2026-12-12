@@ -1,9 +1,9 @@
 import { test } from 'node:test';
-import { readBankFilters, bankFilterQuery } from '../src/features/wordbooks/bank-filter-route.ts';
-import { homeQuickLinks } from '../src/features/home/home-quick-links.ts';
+import { readBankFilters, bankFilterQuery } from '../src/features/wordbooks/model/bank-filter-route.ts';
+import { homeQuickLinks } from '../src/features/home/model/home-quick-links.ts';
 import assert from 'node:assert/strict';
 import { createRouter, createMemoryHistory } from 'vue-router';
-import { pagePaths, pageFromName, pageMetadata, navigationGroups, vocabularyTabs, readingTabs, legacyReadingTrainingLocation, readVocabularyBankSource, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/app/route-state.ts';
+import { pagePaths, pageFromName, pageMetadata, navigationGroups, vocabularyTabs, readingTabs, legacyReadingTrainingLocation, readVocabularyBankSource, activeNavPage, routeDocumentTitle, routeBreadcrumbs, practiceTaskQuery, readPracticeTask, readStoryContext, buildRouteRecords, routeViewKey, storyLocation, requiresLeaveCheck, needsSharedVocabulary, shouldCheckLeave } from '../src/routes/route-state.ts';
 
 test('module paths are unique and resolve from direct URLs',async()=>{
   const component={render:()=>null};

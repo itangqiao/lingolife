@@ -1,9 +1,9 @@
 import { createApp } from 'vue';
 import App from './App.vue';
-import { router } from './app/router';
-import { reportNavigationError } from './app/navigation-error';
-import './app/style.css';
-import './shared/styles/training-ui.css';
+import { router } from './routes/router';
+import { reportNavigationError } from './routes/navigation-error';
+import './assets/styles/style.css';
+import './assets/styles/training-ui.css';
 const app=createApp(App);
 app.use(router);
 app.mount('#app');

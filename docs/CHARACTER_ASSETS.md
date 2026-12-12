@@ -6,9 +6,9 @@ Keep recurring characters visually recognizable across chapters, scenes, and lea
 
 ## Current implementation
 
-- Registry: `apps/web/src/features/story/story-characters.ts`
-- Reusable portrait: `apps/web/src/features/story/StoryCharacter.vue`
-- Season cast strip: `apps/web/src/features/story/StoryCastPanel.vue`
+- Registry: `apps/web/src/features/story/model/story-characters.ts`
+- Reusable portrait: `apps/web/src/features/story/components/StoryCharacter.vue`
+- Season cast strip: `apps/web/src/features/story/components/StoryCastPanel.vue`
 
 Every character has a stable ID, display name, narrative role, skin/hair/clothing palette, hair silhouette, default expression, and default pose. The current portraits are lightweight SVG vectors that match the existing editorial illustration palette and require no external image dependency.
 

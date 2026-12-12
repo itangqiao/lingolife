@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildReadingStrategy} from '../src/features/studio/production/studio-batch-adaptive.ts';
-import {allocateReadingTargets} from '../src/features/studio/reading/studio-reading-sequence.ts';
+import {buildReadingStrategy} from '../src/features/studio/production/model/studio-batch-adaptive.ts';
+import {allocateReadingTargets} from '../src/features/studio/reading/model/studio-reading-sequence.ts';
 const feedback=(mode,extra={})=>({since:'2026-09-01T00:00:00Z',limited:false,summary:{documents:4,correct:12,total:16,accuracy:75,timedDocuments:0,estimatedWpm:null,lookupClicksPer100Words:null,mode},instruction:'保持目标等级',...extra});
 test('feedback strategies stay within the user cap and fall back for incomplete evidence',()=>{
  const low=buildReadingStrategy('A2',8,feedback('consolidate'));assert.equal(low.count,6);assert.equal(low.reviewRatio,.5);

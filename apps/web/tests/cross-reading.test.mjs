@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aggregateReadingCandidates,combinedProjection,crossReadingImportWords} from '../src/features/reading/cross-reading.ts';
+import {aggregateReadingCandidates,combinedProjection,crossReadingImportWords} from '../src/features/reading/model/cross-reading.ts';
 const candidate=(token,count,rank=null,extra={})=>({token,count,rank,context:'example '+token,known:false,ready:false,cooling:false,word:null,reference:null,...extra});
 const doc=(id,digest,candidates)=>({documentId:id,name:id,digest,coverage:{tokens:100,exactKnown:50,mappedKnown:10},candidates});
 test('distinct articles outrank one-off frequency and identical texts are deduplicated',()=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {latestStrategyDay,strategyWindowComplete} from '../src/features/learning/strategy-calendar.ts';
+import {latestStrategyDay,strategyWindowComplete} from '../src/features/learning/model/strategy-calendar.ts';
 test('a fresh archive date advances a stale trend clock, never reverses it',()=>{
  assert.equal(latestStrategyDay('2026-12-17T15:59:59.999Z','2026-12-18'),'2026-12-18');
  assert.equal(latestStrategyDay('2026-12-17T16:00:00Z','2026-12-17'),'2026-12-18');

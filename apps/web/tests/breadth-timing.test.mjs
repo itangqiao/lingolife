@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newClock,tickClock,takeClock,timingSample,summarizeTiming} from '../src/features/breadth/breadth-timing.ts';
+import {newClock,tickClock,takeClock,timingSample,summarizeTiming} from '../src/shared/learning/timing/breadth-timing.ts';
 test('foreground time excludes idle, hidden and long scheduler gaps',()=>{
  let c=tickClock(newClock(0),0,true);
  for(let n=1000;n<=70000;n+=1000)c=tickClock(c,n,true);

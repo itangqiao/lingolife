@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {classifyDiscovery,discoverySelection} from '../src/features/studio/studio-discovery-rules.ts';
+import {classifyDiscovery,discoverySelection} from '../src/features/studio/model/studio-discovery-rules.ts';
 const term={text:'apply',meaning:'申请',part:'v.',example:'I apply today.',count:1,source:'listed',lemma:null};
 const match={text:'Apply',meaning:'使用',part:'v.',mastery:'ACTIVE',inBank:true,senses:[]};
 test('separate new head, outside-bank membership, exact duplicate and possible sense',()=>{

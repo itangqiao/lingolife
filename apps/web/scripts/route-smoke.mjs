@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pagePaths, storyRouteDestinations } from '../src/app/route-state.ts';
+import { pagePaths, storyRouteDestinations } from '../src/routes/route-state.ts';
 const base=new URL(process.env.LINGOLIFE_WEB_URL||'http://127.0.0.1:4173');
 if(!['127.0.0.1','localhost','[::1]'].includes(base.hostname))throw Error('Use a loopback address or local SSH tunnel; this application is not authenticated.');
 if(base.pathname!=='/'||base.search||base.hash)throw Error('Use the web origin without a path, query or hash.');

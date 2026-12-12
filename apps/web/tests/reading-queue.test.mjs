@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeQueue,queueStatus,selfReport} from '../src/features/reading/reading-queue.ts';
+import {decodeQueue,queueStatus,selfReport} from '../src/features/reading/model/reading-queue.ts';
 const createdAt='2026-12-10T00:00:00.000Z',later='2026-12-10T01:00:00.000Z';
 const row=(kind,id)=>({kind,id,title:id,level:'B1',tokens:100,coverage:95,added:4,selfReportedAt:null});
 const base={version:1,id:'q',createdAt,budget:300,minutes:null,rows:[row('lab','same'),row('document','same')]};

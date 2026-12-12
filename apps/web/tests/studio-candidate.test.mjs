@@ -1,7 +1,7 @@
-import {removeReadingDistractor} from '../src/features/studio/studio-candidate.ts';
+import {removeReadingDistractor} from '../src/features/studio/model/studio-candidate.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewStudioCandidate} from '../src/features/studio/studio-candidate.ts';
+import {reviewStudioCandidate} from '../src/features/studio/model/studio-candidate.ts';
 const question=(prompt)=>({prompt,options:['One','Two','Three'],answer:1,explanation:'答案依据原文。'});
 const exercise={format:1,mode:'exercise',level:'B1',title:'Practice',questions:[question('First?'),question('Second?')]};
 const reading={...exercise,mode:'reading',paragraphs:['First paragraph.','Second paragraph.'],vocabulary:[{text:'paragraph',meaning:'段落'}],mainIdea:'两段文章'};

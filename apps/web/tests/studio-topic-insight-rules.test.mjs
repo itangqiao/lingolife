@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupTopics,summarizeTopic,topicSimilarity,checkDraftTopics,comparePublishedBodies} from '../src/features/studio/production/studio-topic-insight-rules.ts';
+import {groupTopics,summarizeTopic,topicSimilarity,checkDraftTopics,comparePublishedBodies} from '../src/features/studio/production/model/studio-topic-insight-rules.ts';
 test('topic grouping and similarity preserve explicit editorial warnings',()=>{
  const tasks=[{id:'a',title:'B1 · Job Interview',level:'B1',status:'pending'},{id:'b',title:'B1 · job  interview!',level:'B1',status:'succeeded'}];
  assert.equal(groupTopics(tasks).length,1);assert.equal(groupTopics(tasks)[0].tasks.length,2);

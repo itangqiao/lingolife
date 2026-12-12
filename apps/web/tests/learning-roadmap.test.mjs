@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {learningRoadmap} from '../src/features/learning/learning-roadmap.ts';
+import {learningRoadmap} from '../src/features/learning/model/learning-roadmap.ts';
 const plan={left:40,reviewTarget:10,newTarget:30,due:10,fresh:100,cooling:5,missing:3,goals:[{goal:10000,remaining:7700,shortfall:3000,days:null},{goal:3000,remaining:700,shortfall:0,days:80},{goal:2000,remaining:0,shortfall:0,days:0}]};
 const band=(band,due,ready)=>({band,start:(band-1)*1000+1,end:band*1000,total:1000,due,ready,missingMeaning:0,unrecorded:0});
 const map={snapshotId:'s',bands:[band(1,0,22),band(2,4,10)]};

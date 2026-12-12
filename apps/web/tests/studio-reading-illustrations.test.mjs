@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseReadingIllustrations,safeIllustrationPath,readingPieces,removeIllustratedParagraph} from '../src/features/studio/reading/studio-reading-illustrations.ts';
+import {parseReadingIllustrations,safeIllustrationPath,readingPieces,removeIllustratedParagraph} from '../src/features/studio/reading/model/studio-reading-illustrations.ts';
 const img=(paragraph,src='/media/story/a.webp')=>({paragraph,src,alt:'A city',caption:''});
 test('valid static local images only, bounded distinct slots and required alt text',()=>{
  assert.deepEqual(parseReadingIllustrations([img(2),img(0)],2),[img(0),img(2)]);

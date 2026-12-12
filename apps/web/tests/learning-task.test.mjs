@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dailyVocabularyBatch,learningTaskLocation} from '../src/features/learning/learning-task.ts';
+import {dailyVocabularyBatch,learningTaskLocation} from '../src/features/learning/model/learning-task.ts';
 test('shared batch clamps counts to remaining budget with due priority',()=>{
  assert.deepEqual(dailyVocabularyBatch({left:8,reviewTarget:5,newTarget:10}),{kind:'batch',count:8,due:5,fresh:3});
  assert.deepEqual(dailyVocabularyBatch({left:2,reviewTarget:5,newTarget:10}),{kind:'batch',count:2,due:2,fresh:0});

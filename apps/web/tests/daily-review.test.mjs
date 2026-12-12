@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dailyReview} from '../src/features/home/daily-review.ts';
+import {dailyReview} from '../src/features/home/model/daily-review.ts';
 const date='2026-12-10',now=Date.parse('2026-12-10T12:00:00+08:00');
 const activity=[{date,words:12,promoted:7,later:5,known:8,actions:15}];
 const snap=(date,headwordEstimate,method='v1')=>({date,headwordEstimate,knownForms:headwordEstimate+10,method,capturedAt:date+'T11:00:00+08:00'});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLatestRequestGate } from '../src/shared/lib/latest-request.ts';
+import { createLatestRequestGate } from '../src/utils/latest-request.ts';
 test('latest refresh supersedes stale responses',()=>{
   const gate=createLatestRequestGate(),first=gate.begin(),second=gate.begin();
   assert.equal(gate.isCurrent(second),true);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {senseCoverageHistory} from '../src/features/vocabulary/sense-coverage-history.ts';
+import {senseCoverageHistory} from '../src/features/vocabulary/model/sense-coverage-history.ts';
 const point=(date,recorded,senseTotal,senseKnown,wordsWithSenses)=>({date,recorded,senseTotal,senseKnown,wordsWithSenses});
 test('legacy and invalid counts remain unavailable',()=>{
  const r=senseCoverageHistory([{date:'2026-12-01',recorded:20},point('2026-12-02',20,4,5,2),point('2026-12-03',20,8,4,6)]);

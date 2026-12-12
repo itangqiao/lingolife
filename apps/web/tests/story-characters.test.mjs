@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getStoryCast, storyCharacters } from '../src/features/story/story-characters.ts';
+import { getStoryCast, storyCharacters } from '../src/features/story/model/story-characters.ts';
 
 test('each season has a stable cast that follows the story bible',()=>{
   assert.deepEqual(getStoryCast('A2').map(person=>person.id),['learner','mia','alex','ben','sam','eva']);
