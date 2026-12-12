@@ -29,8 +29,13 @@ test('fixed reading and training remain explicitly marked as code-managed P0 gap
 test('learning history is explicitly separated from editable content',()=>{
  const reading=studioAssetRegistry.find(row=>row.id==='reading-lab-fixed');
  const interactive=studioAssetRegistry.find(row=>row.id==='story-interactive');
+ const training=studioAssetRegistry.find(row=>row.id==='fixed-training');
  assert.match(reading?.historyPolicy??'',/历史会话/);
  assert.match(interactive?.historyPolicy??'',/学习历史/);
+ assert.ok(reading?.relatedHistoryModels?.includes('ReadingLabSession'));
+ assert.deepEqual(reading?.databaseModels,[]);
+ assert.ok(training?.relatedHistoryModels?.includes('GrammarPathAttempt'));
+ assert.deepEqual(training?.databaseModels,[]);
 });
 
 test('registry rejects duplicate IDs and incomplete source declarations',()=>{

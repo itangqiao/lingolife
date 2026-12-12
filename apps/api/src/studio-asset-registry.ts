@@ -12,6 +12,7 @@ export type StudioAssetDefinition={
  priority:StudioAssetPriority;
  sourceFiles:readonly string[];
  databaseModels:readonly string[];
+ relatedHistoryModels?:readonly string[];
  consumers:readonly string[];
  currentEntry:string;
  currentCapabilities:readonly string[];
@@ -63,7 +64,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'reading-lab-fixed',label:'固定分级阅读训练',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
   sourceFiles:['apps/api/src/reading-lab-content.ts','apps/api/src/reading-lab.ts','apps/api/src/reading-content-audit.ts','docs/graded-reading-content-migration.md'],
-  databaseModels:['ReadingLabSession'],
+  databaseModels:[],relatedHistoryModels:['ReadingLabSession'],
   consumers:['分级阅读目录','开始/恢复阅读','查词','评分','首次测评','阅读成长统计'],
   currentEntry:'源码维护；reading:audit 只读快照与身份检查',
   currentCapabilities:['稳定篇章 ID','内容 digest','题目 ID','历史会话身份审计','CI 结构校验'],
@@ -73,7 +74,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'topic-courses',label:'主题词汇、主题阅读与螺旋咖啡课程',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
   sourceFiles:['apps/api/src/topic-vocabulary-content.ts','apps/api/src/spiral-cafe-content.ts','apps/api/src/graded-reading-questions.ts','apps/api/src/topic-vocabulary.ts'],
-  databaseModels:['TopicVocabularyAttempt','SpiralGrammarAttempt','CoreReadingSignal','CoreReadingCapture'],
+  databaseModels:[],relatedHistoryModels:['TopicVocabularyAttempt','SpiralGrammarAttempt','CoreReadingSignal','CoreReadingCapture'],
   consumers:['故事主题课程','主题词汇练习','主题阅读','螺旋语法','学习成长统计'],
   currentEntry:'学习页面只读课程；修改源文件并提交软件版本',
   currentCapabilities:['稳定课程/题目 ID','学习作答记录','CEFR 目标等级标注'],
@@ -83,7 +84,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'fixed-training',label:'固定训练题库',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
   sourceFiles:['apps/api/src/phonetics-content.ts','apps/api/src/connected-speech-content.ts','apps/api/src/shadowing-content.ts','apps/api/src/grammar-path.ts','apps/api/src/graded-reading-questions.ts','apps/api/src/studio-training.ts','apps/web/src/ContentStudioTraining.vue'],
-  databaseModels:['PhoneticsAttempt','ConnectedSpeechAttempt','ShadowingAttempt','GrammarPathAttempt'],
+  databaseModels:[],relatedHistoryModels:['PhoneticsAttempt','ConnectedSpeechAttempt','ShadowingAttempt','GrammarPathAttempt'],
   consumers:['语音基础','自然语流','跟读训练','语法知识树','分级阅读理解'],
   currentEntry:'CMS 固定训练只读目录；内容修改仍需源码与测试提交',
   currentCapabilities:['目录筛选','结构质量提示','题目详情查看'],
@@ -93,7 +94,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'fixed-life-expression',label:'人生事件、构词与固定表达训练',scope:'curriculum',storage:'mixed',status:'code-managed',priority:'P0',
   sourceFiles:['apps/api/src/life-event-data.ts','apps/api/src/word-formation.ts','apps/api/src/collocation-error-transfer-content.ts','apps/api/src/collocation-exam-composition-content.ts'],
-  databaseModels:['LifeEventAttempt','WordFormationAttempt','WordFormationTransferAttempt','WordSenseErrorTransfer','WordSenseCollocationComposition'],
+  databaseModels:[],relatedHistoryModels:['LifeEventAttempt','WordFormationAttempt','WordFormationTransferAttempt','WordSenseErrorTransfer','WordSenseCollocationComposition'],
   consumers:['人生模拟','构词训练','搭配纠错迁移','考试表达练习'],
   currentEntry:'各学习模块读取固定内容源；部分用户结果写入数据库',
   currentCapabilities:['稳定任务 ID','学习尝试持久化','部分表达反馈修订'],
@@ -103,7 +104,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'story-interactive',label:'故事角色、世界、生活与听力扩展',scope:'curriculum',storage:'postgres',status:'database-unmanaged',priority:'P0',
   sourceFiles:['apps/api/src/story-role.ts','apps/api/src/story-world.ts','apps/api/src/story-life.ts','apps/api/src/story-listening.ts','apps/api/src/story.ts'],
-  databaseModels:['StoryRoleScenario','StoryWorldCharacter','StoryWorldEvent','StoryLifePlace','StoryLifeActivity','StoryListeningLesson'],
+  databaseModels:['StoryRoleScenario','StoryWorldCharacter','StoryWorldEvent','StoryLifePlace','StoryLifeActivity','StoryListeningLesson'],relatedHistoryModels:['StoryRoleSession','StoryWorldDecision','StoryLifeAction','StoryListeningAttempt','IntensiveDictationAttempt'],
   consumers:['角色对话','世界事件','生活行动','故事听力'],
   currentEntry:'学习端只读读取；内容数据由既有数据库初始化/历史迁移提供',
   currentCapabilities:['学习端读取','用户对话/选择/行动记录','部分内容与故事章节关联'],
