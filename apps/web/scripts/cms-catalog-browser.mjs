@@ -506,6 +506,39 @@ try{
  await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
  const publishV2=world.getByRole('button',{name:'发布 V2'});
  assert.equal(await publishV2.isEnabled(),true,'Approved world event revision becomes publishable after confirmation');
+ const eventTitle=world.getByLabel('事件标题');
+ const consent=world.locator('.world-confirm input');
+ const unsavedTitle='Do not publish this unsaved title';
+ await eventTitle.fill(unsavedTitle);
+ assert.equal(await consent.isChecked(),false,'Editing invalidates previous consent');
+ assert.equal(await consent.isDisabled(),true,'Cannot reconfirm unsaved content');
+ assert.equal(await publishV2.isDisabled(),true,'Dirty approved event cannot publish');
+ const guardedClick=async(button,discard)=>{
+  let type;
+  const respond=dialog=>{type=dialog.type();return discard?dialog.accept():dialog.dismiss()};
+  page.once('dialog',respond);
+  try{await button.click()}finally{page.off('dialog',respond)}
+  assert.equal(type,'confirm','Expected a discard confirmation');
+ };
+ const reloadEvent=world.getByRole('button',{name:'重载当前版本',exact:true});
+ const previousEvent=world.locator('.world-version-strip button').filter({hasText:/V1 ·/});
+ for(const target of [previousEvent,world.getByRole('button',{name:'刷新',exact:true}),world.getByRole('button',{name:/A cup of tea/}),reloadEvent,world.getByRole('button',{name:'返回资产目录'}),registryPanel.getByRole('button',{name:/^全部资产/})]){
+  await guardedClick(target,false);
+  assert.equal(await eventTitle.inputValue(),unsavedTitle,'Cancel preserves unsaved event');
+  assert.match(await world.locator('.world-version-strip button.active').innerText(),/V2 · approved/);
+  assert.equal(await publishV2.isDisabled(),true);
+ }
+ await guardedClick(previousEvent,true);
+ await world.locator('.world-version-strip button.active').filter({hasText:'V1 · published'}).waitFor();
+ assert.equal(await eventTitle.inputValue(),'A cup of tea');
+ await world.locator('.world-version-strip button').filter({hasText:'V2 · approved'}).click();
+ await world.locator('.world-confirm input:enabled').waitFor();
+ assert.equal(await eventTitle.inputValue(),'A cup of tea · revised','Discard returns to saved revision');
+ assert.equal(await consent.isChecked(),false);
+ assert.equal(worldPublishRequests,0);
+ assert.equal(worldDraftRequests,1);
+ await consent.check();
+ assert.equal(await publishV2.isEnabled(),true);
  console.log('World publish preflight',JSON.stringify({review:worldReview?.status,revision:worldVersions.at(-1).status,confirmed:await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').isChecked()}));
  page.once('dialog',d=>d.accept());
  await publishV2.click();
