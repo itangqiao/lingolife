@@ -55,7 +55,7 @@ await page.route('**/api/**',async route=>{
  }
  if(method==='GET'&&path==='/api/cms/story/world-events/fixture-event/compare'){
   const p=new URL(req.url()).searchParams,a=worldVersions.find(x=>x.version===Number(p.get('from'))),b=worldVersions.find(x=>x.version===Number(p.get('to')));
-  return route.fulfill({json:{from:{version:a.version,digest:a.digest},to:{version:b.version,digest:b.digest},changed:JSON.stringify(a.content)!==JSON.stringify(b.content),before:a.content,after:b.content}});
+  const fields=[...new Set([...Object.keys(a.content),...Object.keys(b.content)])],changes=fields.filter(field=>JSON.stringify(a.content[field])!==JSON.stringify(b.content[field])).map(field=>({field,before:a.content[field]??null,after:b.content[field]??null}));return route.fulfill({json:{from:{version:a.version,digest:a.digest},to:{version:b.version,digest:b.digest},changed:changes.length>0,changes,before:a.content,after:b.content}});
  }
  if(method==='POST'&&path.startsWith('/api/cms/story/world-events/fixture-event/revisions/')&&path.endsWith('/publish')){
   const version=Number(path.split('/').at(-2)),body=req.postDataJSON(),row=worldVersions.find(x=>x.version===version);
