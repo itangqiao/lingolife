@@ -6,7 +6,7 @@ import {initialReview,parseReview,reviewKey,reviewUpdate,sameReview,priorities,t
 function validate<T>(fn:()=>T):T{try{return fn()}catch(e){throw new BadRequestException(e instanceof Error?e.message:'审核参数无效')}}
 async function assertTarget(tx:Prisma.TransactionClient,key:string){
  const i=key.indexOf(':'),kind=key.slice(0,i),id=key.slice(i+1);
- const found=kind==='story'?await tx.storyRevision.findUnique({where:{id},select:{id:true}}):kind==='exercise'?await tx.studioExerciseRevision.findUnique({where:{id},select:{id:true}}):kind==='reading'?await tx.studioReadingPublication.findUnique({where:{documentId:id},select:{documentId:true}}):await tx.senseCurationBatch.findUnique({where:{id},select:{id:true}});
+ const found=kind==='story'?await tx.storyRevision.findUnique({where:{id},select:{id:true}}):kind==='exercise'?await tx.studioExerciseRevision.findUnique({where:{id},select:{id:true}}):kind==='reading'?await tx.studioReadingPublication.findUnique({where:{documentId:id},select:{documentId:true}})??(await tx.readingDocument.findUnique({where:{id},select:{id:true,generation:true,studioContent:{select:{documentId:true}}}}))&&((txrow)=>txrow.studioContent===null&&!!txrow.generation&&typeof txrow.generation==='object'&&!Array.isArray(txrow.generation)&&(txrow.generation as Record<string,unknown>).kind==='reading-lab-draft'?{documentId:txrow.id}:null)(await tx.readingDocument.findUnique({where:{id},select:{id:true,generation:true,studioContent:{select:{documentId:true}}}})):await tx.senseCurationBatch.findUnique({where:{id},select:{id:true}});
  if(!found)throw new NotFoundException('审核对象不存在，请刷新目录');
 }
 export async function lookupReviews(db:Database,raw:unknown){
