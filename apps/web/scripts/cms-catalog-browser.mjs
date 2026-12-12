@@ -513,7 +513,7 @@ try{
  console.log('World publish result',JSON.stringify({requests:worldPublishRequests,publishes:worldPublishes,status:worldVersions.at(-1).status,feedback:await world.locator('.world-feedback').allTextContents()}));
  assert.equal(worldPublishRequests,1,'World event publish endpoint receives the request');
  assert.equal(worldPublishes,1);
- assert.match(await world.locator('.world-version-strip button.active').innerText(),/V2 · published/);
+ await world.locator('.world-version-strip button.active').filter({hasText:'V2 · published'}).waitFor();
  await world.getByRole('button',{name:'比较',exact:true}).click();
  await world.locator('.world-diff h5').filter({hasText:'V1'}).waitFor();
  page.once('dialog',d=>d.accept());
@@ -532,7 +532,7 @@ try{
  page.once('dialog',d=>d.accept());
  await world.getByRole('button',{name:'发布 V3'}).click();
  assert.equal(worldPublishes,2);
- assert.match(await world.locator('.world-version-strip button.active').innerText(),/V3 · published/);
+ await world.locator('.world-version-strip button.active').filter({hasText:'V3 · published'}).waitFor();
  await shot('24-world-event-cms-desktop');
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'World event editor does not cause mobile page overflow');
