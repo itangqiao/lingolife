@@ -42,10 +42,11 @@ export const router:Router=createRouter({
     const contextChanged=routeViewKey(to.name,to.path,to.query)!==routeViewKey(from.name,from.path,from.query);
     const requested=navigationScrollRequest.take(to.fullPath);
     const intent=scrollIntent(to,from,savedPosition??requested,contextChanged);
-    setExplicitScroll(intent.kind==='anchor'||intent.kind==='history'?to.fullPath:null);
     let cancelled=false;
     const cancel=()=>{cancelled=true};
     cancelPendingScroll=cancel;
+    setExplicitScroll(intent.kind==='anchor'||intent.kind==='history'?to.fullPath:null,
+      to.name==='story'&&intent.kind==='history'?cancel:undefined);
     const events=['wheel','touchstart','pointerdown','keydown'] as const;
     for(const event of events)window.addEventListener(event,cancel,{capture:true,passive:true});
     try{
