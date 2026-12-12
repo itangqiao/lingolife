@@ -20,7 +20,7 @@ let worldReview=null,worldPublishes=0,worldDraftRequests=0,worldPublishRequests=
 const worldDetail=()=>({asset:{id:'fixture-event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,characterId:'fixture-character',character:'CMS Fixture Character',sourceContent:worldContent,historyCount:1},versions:[...worldVersions].sort((a,b)=>b.version-a.version),history:[{id:'world-decision-1',day:2,choice:0,revisionId:'fixture-revision-v1',snapshot:{title:'A cup of tea',reply:'Yes, please.'},createdAt:date}],historyLimited:false,runtime:'学习端仍读取原始内容。编辑、审核及发布只写入 CMS 修订表。'});
 
 const labPassage={id:'a2:fixture-reading:v1',level:'A2',title:'A quiet study room',zh:'安静的自习室',paragraphs:['Emma studies English after work.','The library stays open until eight on Tuesdays.'],questions:[{id:'a2:fixture-reading:v1:q1',focus:'detail',quote:'The library stays open until eight on Tuesdays.',prompt:'When does the library stay open?',options:['On Tuesdays','On Sundays','Every morning'],correct:0,explanation:'The text says Tuesday evenings.'}],source:'Fixture source',theme:'Community'};
-const labEnvelope={format:1,passageJson:JSON.stringify(labPassage),digest:'fixture-digest'};
+let labEnvelope={format:1,passageJson:JSON.stringify(labPassage),digest:'fixture-digest'},labDraft=null,labReview={status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},labReviewedVersion=null,labPublished=false;
 await page.route('**/api/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
  if(method==='GET'&&path==='/api/banks')return route.fulfill({json:{banks:[{id:'fixture-bank',name:'测试词库'}],currentBankId:'fixture-bank'}});
@@ -34,8 +34,26 @@ await page.route('**/api/**',async route=>{
  }
  if(method==='GET'&&path==='/api/words')return route.fulfill({json:[]});
  if(method==='GET'&&path==='/api/cms/story')return route.fulfill({json:{seasons:seed.seasons,assets:seed.assets,chapters}});
- if(method==='GET'&&path==='/api/cms/story/reading/lab/sources')return route.fulfill({json:{total:1,items:[{id:labPassage.id,level:'A2',title:labPassage.title,paragraphs:2,questions:1,words:12,historySessions:3,publishedVersions:1,draftId:null,draftVersion:null}]}});
- if(method==='GET'&&path==='/api/cms/story/reading/lab/sources/'+encodeURIComponent(labPassage.id))return route.fulfill({json:{assetId:labPassage.id,envelope:labEnvelope,isPublished:true,title:labPassage.title,level:'A2'}});
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/sources')return route.fulfill({json:{total:1,items:[{id:labPassage.id,level:'A2',title:labPublished?JSON.parse(labEnvelope.passageJson).title:labPassage.title,digest:labEnvelope.digest,paragraphs:2,questions:labPassage.questions.length,words:12,historySessions:3,publishedVersions:labPublished?2:1,alreadyPublished:true,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null}]}});
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/sources/'+encodeURIComponent(labPassage.id))return route.fulfill({json:{assetId:labPassage.id,envelope:labEnvelope,isPublished:true,title:JSON.parse(labEnvelope.passageJson).title,level:'A2'}});
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/import-preview')return route.fulfill({json:{items:[{id:labPassage.id,level:'A2',title:labPassage.title,digest:labEnvelope.digest,historySessions:3,matchingHistory:2,otherHistoricalVersions:1,publishedVersions:1,alreadyPublished:true,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null,ready:true}],totals:{selected:1,historySessions:3,matchingHistory:2,alreadyPublished:1,withDraft:0},notice:'预演只读。'}});
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/drafts'){
+  const body=req.postDataJSON();assert.equal(body.assetId,labPassage.id);const parsed=JSON.parse(body.envelope.passageJson);
+  labDraft={draftId:'lab-draft-ui',assetId:body.assetId,version:1,envelope:body.envelope,name:parsed.title,updatedAt:date};
+  labReview={status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0};labReviewedVersion=null;
+  return route.fulfill({json:{draftId:labDraft.draftId,version:1,digest:body.envelope.digest}});
+ }
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-ui')return route.fulfill({json:labDraft});
+ if(method==='GET'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-ui/review')return route.fulfill({json:{review:labReview,reviewedVersion:labReviewedVersion}});
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-ui/review'){
+  const body=req.postDataJSON();assert.equal(body.expectedVersion,labReview.version);
+  if(body.review.status==='approved'){assert.equal(body.expectedDraftVersion,labDraft.version);labReviewedVersion=body.expectedDraftVersion}
+  labReview={...body.review,version:labReview.version+1};return route.fulfill({json:{review:labReview,reviewedVersion:labReviewedVersion}});
+ }
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/drafts/lab-draft-ui/publish'){
+  const body=req.postDataJSON();assert.equal(body.expectedVersion,labDraft.version);assert.equal(body.confirmed,true);assert.equal(labReview.status,'approved');assert.equal(labReviewedVersion,labDraft.version);
+  labEnvelope=labDraft.envelope;labPublished=true;labDraft=null;return route.fulfill({json:{digest:labEnvelope.digest,unchanged:false}});
+ }
  if(method==='GET'&&path==='/api/cms/story/content-catalog')return route.fulfill({json:remote});
  if(method==='GET'&&path==='/api/cms/story/content-catalog/page'){
   const p=new URL(req.url()).searchParams,all=Array.from({length:126},(_,i)=>({key:'reading:db-'+i,kind:'reading',state:'published',title:'全库阅读 '+String(i).padStart(3,'0'),level:'B1',updatedAt:date,source:'database',action:'reading',id:'db-'+i,detail:'已发布阅读文档',reviewKey:'reading:db-'+i}));
@@ -588,6 +606,51 @@ try{
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab CMS does not cause page-level mobile overflow');
  await shot('25-reading-lab-cms-mobile');
+ await page.setViewportSize({width:1440,height:960});
+ await lab.getByRole('button',{name:'导入预演',exact:true}).click();
+ await lab.getByText(/导入预演 · a2:fixture-reading:v1/).waitFor();
+ await lab.locator('.lab-preflight-grid span').filter({hasText:/^匹配当前版本\s*2$/}).waitFor();
+ await shot('24-reading-lab-preflight-desktop');
+ await lab.getByRole('button',{name:'关闭',exact:true}).click();
+ assert.equal(await lab.locator('.lab-preflight').count(),0);
+ await lab.getByLabel('英文标题').fill('A quieter study room');
+ await lab.getByLabel('内容来源').fill('LingoLife revised source');
+ await lab.getByLabel('考查维度').fill('main-idea');
+ await lab.getByLabel('原文引用').fill('Emma studies English after work.');
+ await lab.getByRole('button',{name:/新增题目/}).click();
+ assert.equal(await lab.locator('.lab-question').count(),2,'Reading Lab supports adding a question');
+ page.once('dialog',dialog=>dialog.accept());
+ await lab.locator('.lab-question').last().getByRole('button',{name:'删除题目'}).click();
+ assert.equal(await lab.locator('.lab-question').count(),1,'Reading Lab supports removing a question');
+ await shot('25-reading-lab-editor-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab editor avoids page-level mobile overflow');
+ await shot('26-reading-lab-editor-mobile');
+ await page.setViewportSize({width:1440,height:960});
+ await lab.getByRole('button',{name:'保存草稿',exact:true}).click();
+ await lab.getByRole('heading',{name:'审核与发布'}).waitFor();
+ await lab.getByRole('button',{name:'进入审核',exact:true}).click();
+ for(const label of ['语言自然与表达正确','目标等级与学习价值','内容准确与语境依据','答案与解析正确'])await lab.getByLabel(label).check();
+ await lab.getByRole('button',{name:'批准当前版本',exact:true}).click();
+ await lab.getByLabel('确认发布此版本').check();
+ await lab.getByLabel('英文标题').fill('Unsaved changes');
+ assert.ok(await lab.getByRole('button',{name:'发布到学习目录',exact:true}).isDisabled());
+ assert.equal(await lab.getByLabel('确认发布此版本').isChecked(),false);
+ page.once('dialog',dialog=>dialog.dismiss());
+ await lab.getByRole('button',{name:/A quiet study room/}).click();
+ assert.equal(await lab.getByLabel('英文标题').inputValue(),'Unsaved changes');
+ page.once('dialog',dialog=>dialog.accept());
+ await lab.getByRole('button',{name:/A quiet study room/}).click();
+ await lab.getByLabel('确认发布此版本').check();
+ assert.equal(await lab.getByLabel('英文标题').inputValue(),'A quieter study room');
+ page.once('dialog',dialog=>dialog.accept());
+ await lab.getByRole('button',{name:'发布到学习目录',exact:true}).click();
+ await lab.getByText('发布成功，学习端将读取新版本。',{exact:true}).waitFor();
+ await shot('27-reading-lab-published-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Published Reading Lab view avoids page-level mobile overflow');
+ await shot('28-reading-lab-published-mobile');
+ await page.setViewportSize({width:1440,height:960});
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}
