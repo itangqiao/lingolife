@@ -16,7 +16,7 @@ const remote={reading:Array.from({length:28},(_,i)=>({documentId:'reading-'+i,as
 let current=null,saves=0,conflict=false,batchWrites=0,batchConflict=false,batchPlan=null;const batchMeta=new Map();
 const worldContent={title:'A cup of tea',category:'friendship',message:'Would you like a cup of tea?',choices:[{reply:'Yes, please.',outcome:'You share tea.',trust:2,closeness:1,cooperation:0},{reply:'Maybe another time.',outcome:'The invitation stays open.',trust:1,closeness:0,cooperation:0}]};
 const worldVersions=[{id:'world-v1',version:1,content:worldContent,digest:'world-digest-v1',status:'published',isBaseline:true,restoredFromVersion:null,createdAt:date,publishedAt:date}];
-let worldReview=null,worldPublishes=0;
+let worldReview=null,worldPublishes=0,worldDraftRequests=0;
 const worldDetail=()=>({asset:{id:'fixture-event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,characterId:'fixture-character',character:'CMS Fixture Character',sourceContent:worldContent,historyCount:1},versions:[...worldVersions].sort((a,b)=>b.version-a.version),history:[{id:'world-decision-1',day:2,choice:0,revisionId:'fixture-revision-v1',snapshot:{title:'A cup of tea',reply:'Yes, please.'},createdAt:date}],historyLimited:false,runtime:'学习端仍读取原始内容。编辑、审核及发布只写入 CMS 修订表。'});
 
 const labPassage={id:'a2:fixture-reading:v1',level:'A2',title:'A quiet study room',zh:'安静的自习室',paragraphs:['Emma studies English after work.','The library stays open until eight on Tuesdays.'],questions:[{id:'a2:fixture-reading:v1:q1',focus:'detail',quote:'The library stays open until eight on Tuesdays.',prompt:'When does the library stay open?',options:['On Tuesdays','On Sundays','Every morning'],correct:0,explanation:'The text says Tuesday evenings.'}],source:'Fixture source',theme:'Community'};
@@ -47,6 +47,7 @@ await page.route('**/api/**',async route=>{
  }
  if(method==='GET'&&path==='/api/cms/story/world-events/fixture-event/workspace')return route.fulfill({json:worldDetail()});
  if(method==='POST'&&path==='/api/cms/story/world-events/fixture-event/drafts'){
+  worldDraftRequests++;
   const body=req.postDataJSON(),latest=worldVersions.at(-1);assert.equal(body.expectedVersion,latest.version);
   const version=latest.version+1,content=body.content;
   worldVersions.push({id:'world-v'+version,version,content,digest:'world-digest-v'+version,status:'draft',isBaseline:false,restoredFromVersion:null,createdAt:date,publishedAt:null});worldReview=null;
@@ -487,9 +488,12 @@ try{
  const saveWorldDraft=world.getByRole('button',{name:'保存为新草稿'});
  assert.equal(await saveWorldDraft.isEnabled(),true,'World event draft save enables after a content edit');
  await saveWorldDraft.click();
- await page.waitForFunction(()=>!!document.querySelector('.world-editor .world-feedback')?.textContent?.trim());
- const draftFeedback=await world.locator('.world-feedback').first().textContent();
- assert.match(draftFeedback||'',/草稿 V2 已保存/,'World event draft save completes successfully');
+ await page.waitForTimeout(500);
+ const draftFeedbacks=await world.locator('.world-feedback').allTextContents();
+ console.log('World event draft diagnostics',JSON.stringify({requests:worldDraftRequests,versions:worldVersions.map(x=>x.version),feedback:draftFeedbacks}));
+ assert.equal(worldDraftRequests,1,'World event draft endpoint receives the save request');
+ assert.equal(worldVersions.at(-1).version,2,'World event draft is stored as the next immutable revision');
+ assert.match(draftFeedbacks.join(' '),/草稿 V2 已保存/,'World event draft save completes successfully');
  const review=world.locator('.review-editor');
  await review.getByLabel('审核状态').selectOption('in_review');
  await review.getByRole('button',{name:'保存审核记录'}).click();
