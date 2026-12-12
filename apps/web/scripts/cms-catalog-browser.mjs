@@ -326,11 +326,14 @@ try{
  assert.equal(await focus.getByRole('textbox',{name:'段落 1',exact:true}).inputValue(),reading.paragraphs[0]+' I enjoy this routine.');
  await page.keyboard.press('Escape');
  await main.getByLabel('快速跳转管理页面').selectOption('catalog');
+ await page.setViewportSize({width:1440,height:960});
  const registryPanel=main.locator('.content-catalog');
  await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
  await registryPanel.getByRole('heading',{name:'内容资产注册表'}).waitFor();
  await registryPanel.getByRole('heading',{name:'固定分级阅读训练'}).waitFor();
- await registryPanel.getByText('ReadingLabSession',{exact:true}).waitFor();
+ const registryDetail=registryPanel.getByRole('complementary',{name:'资产族详情'});
+ await registryDetail.getByText('ReadingLabSession',{exact:true}).waitFor();
+ assert.equal(await registryDetail.getByText('ReadingLabSession',{exact:true}).isVisible(),true,'Related learning history remains visible in asset details');
  await registryPanel.getByRole('textbox',{name:'搜索内容资产'}).fill('reading-lab-fixed');
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),1);
  await registryPanel.getByRole('button',{name:'清除筛选'}).click();
@@ -344,6 +347,7 @@ try{
  await fixedInventory.getByRole('row').filter({hasText:'固定分级阅读理解题'}).getByText('63',{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset registry does not cause page-level mobile overflow');
+ assert.equal(await registryDetail.getByText('ReadingLabSession',{exact:true}).isVisible(),true,'Related learning history remains visible on mobile');
  await shot('19-asset-registry-mobile');
  await page.setViewportSize({width:1440,height:960});
  await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('P0');
