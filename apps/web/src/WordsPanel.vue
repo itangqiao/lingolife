@@ -358,6 +358,24 @@ async function applyFrequencyTarget(){
  await nextTick();
  if(breadth.value&&route.fullPath===fullPath&&snapshotId.value===target.snapshotId)band.value=target.band;
 }
+const frequencyError=ref(''),retryingFrequency=ref(false);
+async function loadFrequencySources(){
+ try{
+  snapshots.value=await api<FrequencySnapshot[]>('/vocabulary/frequency/snapshots');
+  frequencyError.value='';
+  return true;
+ }catch(e){
+  snapshots.value=[];
+  frequencyError.value=e instanceof Error&&e.message?e.message:'词频来源读取失败';
+  return false;
+ }
+}
+async function retryFrequencySources(){
+ if(retryingFrequency.value||initializingBreadth.value)return;
+ retryingFrequency.value=true;
+ try{if(await loadFrequencySources())await applyFrequencyTarget()}
+ finally{retryingFrequency.value=false}
+}
 async function initializeBreadth(){
  if(initializingBreadth.value)return;
  initializingBreadth.value=true;initFailed.value=false;batchError.value='';
@@ -365,10 +383,14 @@ async function initializeBreadth(){
   await refresh();
   await loadStatus();if(statusError.value)throw Error(statusError.value);
   refreshStrategySamples();
-  const rows=await api<FrequencySnapshot[]>('/vocabulary/frequency/snapshots');
-  snapshots.value=rows;if(rows.length)snapshotId.value=rows.find(r=>r.unit==='lemma')?.id??rows[0].id;
+  // An ordinary checkpoint only needs current words and learning status.
+  // Never silently change a ranked checkpoint into a personal batch.
+  const sourcesReady=await loadFrequencySources();
+  const rows=snapshots.value;
   let saved:Checkpoint|null=null;
   try{const raw=localStorage.getItem(BREADTH_CHECKPOINT_KEY);saved=parseCheckpoint(raw);if(raw&&!saved)checkpointError.value='旧断点格式无效，请开始新批次。'}catch{checkpointError.value='浏览器断点不可读取。'}
+  if(!sourcesReady&&(!saved||saved.snapshotId))throw Error(frequencyError.value);
+  if(!saved&&rows.length)snapshotId.value=rows.find(r=>r.unit==='lemma')?.id??rows[0].id;
   if(saved){
    const cooling=new Set((status.value?.states??[]).filter(s=>s.dueAt&&Date.parse(s.dueAt)>Date.now()).map(s=>s.wordId));
    const restored=restoreRows(saved,words.value,cooling);
@@ -381,8 +403,7 @@ async function initializeBreadth(){
    if(restored.rows.length)focusPanel();
   }
   initialized=true;
-  if(!saved||(!remaining.value.length&&!hasPending.value))await applyFrequencyTarget();
-  else {await applyFrequencyTarget();}
+  await applyFrequencyTarget();
  }catch(e){initFailed.value=true;batchError.value=e instanceof Error?e.message:'学习状态读取失败，请重试'}finally{initializingBreadth.value=false;if(resumed.value)persistCheckpoint()}
  if(!initFailed.value&&!remaining.value.length&&route.hash==='#breadth-time'){await nextTick();document.getElementById('breadth-time')?.scrollIntoView({block:'start'})}
 }
@@ -495,6 +516,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
 <div v-if="status" v-show="!remaining.length" class="breadth-daily-summary" aria-live="polite"><strong>今日学习</strong><span>已处理 <b>{{status.today.words}}</b> / {{status.recommended.budget}} 词</span><span>到期复现 <b>{{status.due}}</b></span></div>
 <section v-if="strategy&&strategyAvailable&&!statusError" v-show="!remaining.length" id="breadth-time" class="strategy-card" data-breadth-detail aria-label="时间预算学习策略"><div class="strategy-heading"><div><h3>推荐学习</h3></div><label>可用时间 <select aria-label="可用时间" v-model.number="strategyMinutes" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option v-for="minutes in TIME_CHOICES" :key="minutes" :value="minutes">{{minutes}} 分钟</option></select></label></div><div class="strategy-stats"><div><span>建议本批</span><strong>{{strategy.target}} 词</strong></div><div><span>优先复现</span><strong>{{strategy.due}} 词</strong></div><div><span>新词候选</span><strong>{{strategy.fresh}} 词</strong></div><div><span>估计用时</span><strong>{{strategy.estimatedMinutes===null?'待积累样本':strategy.estimatedMinutes+' 分钟'}}</strong></div></div><p v-if="strategy.reason==='budget'" class="sub">今日建议预算已完成，可手动继续学习。</p><p v-else-if="strategy.reason==='inventory'" class="sub">全词库暂无符合条件的可学词条，可补全释义或等待到期。</p><p v-else-if="strategy.reason==='time'" class="sub">可用时间不足以按近期平均速度安排一词，请增大时间预算。</p><div class="row"><button type="button" :disabled="!strategy.target||batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" @click="startBatch(true,false,strategyMinutes)">开始推荐的 {{strategy.target}} 词批次</button></div><details class="breadth-secondary-detail"><summary>推荐依据与预计用时</summary><p class="sub">可学 {{strategyAvailable.due+strategyAvailable.fresh}} 词（到期 {{strategyAvailable.due}}）；暂缓中 {{strategyAvailable.cooling}} · 缺释义 {{strategyAvailable.missing}}<template v-if="strategy.remainingDue"> · 本批后预计另有 {{strategy.remainingDue}} 个到期词</template>。</p><p v-if="strategyStorageError&&strategyStats.source==='pilot'" class="sub">本浏览器计时不可读取，采用小批试学。</p><p v-else-if="strategyStats.secondsPerAction===null" class="sub">近 7 天{{status?.pace?'服务器':'本机'}}有效计时 {{strategyStats.samples}} 次 / {{strategyStats.minutes}} 分钟，至少 10 次且累计 2 分钟后使用实际速度；当前小批试学，时长待测。</p><p v-else class="sub">近 7 天{{strategyStats.source==='server'?'跨设备服务器':'本机'}} {{strategyStats.samples}} 次有效计时，平均每次 {{strategyStats.secondsPerAction.toFixed(1)}} 秒，预留 20% 时间余量（基于有效计时，实际总耗时可能更长）。<template v-if="strategyStats.recognition!==null"> 样本升星事件占比 {{strategyStats.recognition}}%，属于自评观察，未用来推断长期记忆。</template></p><p class="sub">启动时重新校验预算、词条和样本；估计时长仅供参考。</p></details></section>
 <p v-if="remaining.length" class="sub">本次操作计时 {{timing.seconds.value}} 秒 · {{timing.active.value?'计时中':'暂停'}}（后台、失焦与 60 秒无操作自动暂停）</p><p v-if="timing.storageError.value" class="sub" role="status">{{timing.storageError.value}}</p><p v-if="statusError" class="notice error" role="alert">{{statusError}} <button class="quiet" :disabled="batchBusy" @click="loadStatus">重试</button></p>
+<p v-if="frequencyError&&!initFailed&&!initializingBreadth" class="notice error" role="alert">词频来源暂不可用：{{frequencyError}}。个人词库批次不受影响。<button type="button" class="quiet" :disabled="retryingFrequency||batchBusy" @click="retryFrequencySources">重新读取词频来源</button></p>
 <p v-if="checkpointError" class="notice error" role="alert">{{checkpointError}}</p><p v-if="resumed" class="sub" role="status">已从本浏览器恢复批次；已重新核对数据库词条，状态变化跳过 {{skipped.length}} 词。<span v-if="hasPending"> 上次未确认的提交需按原操作重试。</span></p><details v-if="status" v-show="!remaining.length" class="breadth-secondary-detail breadth-daily-detail"><summary>今日统计与按预算组批</summary><div class="row breadth-daily-metrics"><span>确认理解 {{status.today.known}}</span><span>实际升星 {{status.today.promoted}}</span><span>暂缓 {{status.today.later}}</span></div><p class="sub">{{status.date}}（UTC+8） · 到期复现 {{status.due}} · 暂缓中 {{status.deferred}} · {{status.today.actions}} 次操作（含复现）</p><div class="row"><span>今日剩余建议 {{status.recommended.left}} 词</span><button type="button" :disabled="!status.recommended.left||batchBusy||initializingBreadth||initFailed||expansionActive||!!remaining.length||hasPending" @click="startBatch(true)">按今日预算组批（最多 100）</button></div><p class="sub">自动组批使用全个人词库，优先到期、排除今日已处理与冷却词条。</p></details><details v-show="!remaining.length" :open="!!readVocabularyBankSource(route.query.source,banks)||!!readFrequencyTarget(route.query,snapshots)||(!initializingBreadth&&(!strategy||!strategy.target||!!statusError))" class="breadth-manual"><summary>手动组批设置</summary><div class="row breadth-controls">
 <label>每批 <select v-model.number="size" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option v-for="n in [30,50,75,100]" :key="n" :value="n">{{n}} 词</option></select></label>
 <label>推荐来源 <select v-model="snapshotId" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option value="">个人词库 / 考试收录</option><option v-for="s in snapshots" :key="s.id" :value="s.id">{{s.unit==='lemma'?'OANC 书面词头':'OANC 口语词形'}} · {{s._count.entries}} · {{s.id.slice(-8)}}</option></select></label>

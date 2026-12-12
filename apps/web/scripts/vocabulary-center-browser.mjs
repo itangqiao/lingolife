@@ -96,6 +96,57 @@ const noOverflow=async()=>assert(await main.evaluate(el=>el.scrollWidth<=el.clie
 const checkpoint=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
 const waitCheckpoint=async()=>page.waitForFunction(key=>!!localStorage.getItem(key),key);
 const accept=()=>page.once('dialog',dialog=>dialog.accept());
+async function checkCheckpointOutage(){
+ // A confirmed word, an unacknowledged decision and a fresh word, in that order.
+ const savedBatch={version:1,ids:['a1','b1','a2'],skipped:[],decisions:{a1:'known'},pending:{b1:{id:'12345678-1234-1234-1234-123456789012',action:'known'}},ranks:{},size:50,scope:'all',snapshotId:'',band:1,crossBand:true,mode:'continuous',revealMode:'visible'};
+ const endpoint='/api/vocabulary/frequency/snapshots';
+ let down=endpoint;
+ const requests=[];
+ await page.route('**/api/**',route=>{
+  const r=route.request(),path=new URL(r.url()).pathname;
+  if(r.method()!=='GET')requests.push(path);
+  if(path==='/api/practice/personal-sense-daily'){
+   const task={done:0,available:0,goal:5,remaining:0};
+   return route.fulfill({json:{date:status.date,timeZone:'UTC',bankId:'a',review:{...task,due:0,fresh:0},quiz:{...task,mode:'meaning',meaningWrong:0,blankWrong:0},gaps:{wordsWithoutSenses:0,missingExample:0}}});
+  }
+  if(path===down)return route.fulfill({status:503,json:{message:'Synthetic outage'}});
+  if(path===endpoint)return route.fulfill({json:[{id:'freq',sourceKey:'test',unit:'lemma',_count:{entries:1000}}]});
+  return route.fallback();
+ });
+
+ await page.evaluate(([key,v])=>localStorage.setItem(key,JSON.stringify(v)),[key,savedBatch]);
+ await page.goto(base+'/dashboard');
+ await page.getByRole('button',{name:'恢复速览 →'}).click();
+ const retrySources=batch.getByRole('button',{name:'重新读取词频来源'});
+ const retryState=batch.getByRole('button',{name:'重新读取学习状态'});
+ const gamma=batch.locator('.breadth-text').filter({hasText:'gamma'});
+ await gamma.waitFor();
+ await retrySources.waitFor();
+ assert.deepEqual(await checkpoint(),savedBatch);
+ await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname===endpoint&&r.status()===503),retrySources.click()]);
+ await batch.getByText(/词频来源暂不可用：Synthetic outage/).waitFor();
+ down='';
+ await retrySources.click();
+ await retrySources.waitFor({state:'hidden'});
+ await gamma.waitFor();
+ assert.deepEqual(await checkpoint(),savedBatch);
+ for(const path of ['/api/words','/api/vocabulary/breadth/status',endpoint]){
+  down=path;
+  const checkpointValue=path===endpoint?{...savedBatch,snapshotId:'freq'}:savedBatch;
+  await page.evaluate(([key,value])=>localStorage.setItem(key,JSON.stringify(value)),[key,checkpointValue]);
+  await page.reload();
+  if(path==='/api/words')await page.getByText('学习数据加载失败',{exact:true}).waitFor();
+  else await retryState.waitFor();
+  await page.getByText(/Synthetic outage/).first().waitFor();
+  assert.equal(await gamma.count(),0);
+  assert.deepEqual(await checkpoint(),checkpointValue);
+ }
+ down='';
+ await retryState.click();
+ await gamma.waitFor();
+ assert.deepEqual(await checkpoint(),{...savedBatch,snapshotId:'freq'});
+ assert.deepEqual(requests,[],'Checkpoint recovery must not issue writes');
+}
 try{
  await page.goto(base+'/wordbooks');
  await page.locator('.bank-row').first().waitFor();
@@ -412,6 +463,7 @@ try{
  await sidebar.getByRole('link',{name:'练习中心',exact:true}).click();
  await caseAcceptDialog;
  await page.waitForURL(url=>url.pathname==='/practice');
+ await checkCheckpointOutage();
  assert.deepEqual(errors,[],'No uncaught browser errors or unexpected requests');
  console.log('Vocabulary center Chromium acceptance passed (built app, isolated API fixtures, synthetic data only).');
 }catch(error){await shot('failure').catch(()=>{});throw error}
