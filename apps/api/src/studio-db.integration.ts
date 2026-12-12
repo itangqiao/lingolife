@@ -15,6 +15,7 @@ import {studioQuality} from './studio-quality';
 import {studioSearch} from './studio-search';
 import {studioRelations} from './studio-relations';
 import {interactiveAssetPage,interactiveAssetDetail} from './studio-interactive-assets';
+import {backfillInteractiveAssetBaselines,listInteractiveAssetRevisions,readInteractiveAssetRevision} from './studio-interactive-revisions';
 import {studioEfficiency} from './studio-efficiency';
 import {previewGovernance,executeGovernance,governanceHistory} from './studio-governance';
 import {lifecycleCatalog,lifecycleDetail,transitionStoryReview} from './studio-lifecycle';
@@ -64,6 +65,40 @@ async function verify(){
   assert.ok(totals.readingDocuments>=totals.studioReadings);
   assert.deepEqual(inventory.fixedTraining,trainingCatalog().modules.map(m=>({id:m.id,label:m.label,total:m.total})));
   console.log('Studio inventory snapshot counts and fixed training totals passed');
+  assert.equal(await db.studioInteractiveAssetRevision.count(),0,'Interactive revision baseline starts empty in the disposable database');
+  const historyBefore=await Promise.all([
+   db.storyRoleSession.count(),db.storyWorldDecision.count(),db.storyLifeAction.count(),
+   db.storyListeningAttempt.count(),db.intensiveDictationAttempt.count()
+  ]);
+  const interactiveSourceCounts=await Promise.all([
+   db.storyRoleScenario.count(),db.storyWorldCharacter.count(),db.storyWorldEvent.count(),
+   db.storyLifePlace.count(),db.storyLifeActivity.count(),db.storyListeningLesson.count()
+  ]);
+  const baseline=await backfillInteractiveAssetBaselines(db);
+  assert.equal(baseline.total,interactiveSourceCounts.reduce((n,x)=>n+x,0));
+  assert.equal(baseline.created,baseline.total);
+  assert.equal(baseline.unchanged,0);
+  assert.deepEqual(baseline.counts.map(x=>x.type),['role-scenario','world-character','world-event','life-place','life-activity','listening-lesson']);
+  const repeatedBaseline=await backfillInteractiveAssetBaselines(db);
+  assert.equal(repeatedBaseline.created,0,'Repeated baseline command creates no duplicate revisions');
+  assert.equal(repeatedBaseline.unchanged,baseline.total);
+  assert.equal(await db.studioInteractiveAssetRevision.count(),baseline.total);
+  const characterSource=await db.storyWorldCharacter.findFirstOrThrow();
+  const characterBaseline=await db.studioInteractiveAssetRevision.findUniqueOrThrow({where:{assetType_assetId_version:{assetType:'world-character',assetId:characterSource.id,version:1}}});
+  assert.deepEqual(characterBaseline.content,characterSource.profile,'World character profile is preserved byte-structure-equivalently in the baseline');
+  assert.equal(characterBaseline.isBaseline,true);assert.equal(characterBaseline.status,'published');
+  const characterHistory=await listInteractiveAssetRevisions(db,'world-character',characterSource.id);
+  assert.equal(characterHistory.total,1);assert.equal(characterHistory.items[0].version,1);
+  const loadedBaseline=await readInteractiveAssetRevision(db,'world-character',characterSource.id,'1');
+  assert.deepEqual(loadedBaseline.content,characterSource.profile);
+  await assert.rejects(()=>readInteractiveAssetRevision(db,'world-character',characterSource.id,'2'),/内容历史版本不存在/);
+  await assert.rejects(()=>readInteractiveAssetRevision(db,'world-character',characterSource.id,'0'),/版本号无效/);
+  const historyAfter=await Promise.all([
+   db.storyRoleSession.count(),db.storyWorldDecision.count(),db.storyLifeAction.count(),
+   db.storyListeningAttempt.count(),db.intensiveDictationAttempt.count()
+  ]);
+  assert.deepEqual(historyAfter,historyBefore,'Baseline backfill leaves every learner history table unchanged');
+  console.log('Interactive revision baseline: six-family V1 snapshot, digest identity, idempotent rerun and learner history preservation passed');
   const catalogPrefix=prefix+'-catalog';
   const catalogFixtures=Array.from({length:126},(_,i)=>({id:catalogPrefix+'-'+i,assetId:catalogPrefix+'-'+i,version:1,digest:'fixture',title:catalogPrefix+' '+i,level:'B1',candidate:{},createdAt:new Date('2020-01-01T00:00:00Z')}));
   await db.studioExerciseRevision.createMany({data:catalogFixtures});

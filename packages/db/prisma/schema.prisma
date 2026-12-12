@@ -504,6 +504,23 @@ model StoryListeningLesson {
   dictations IntensiveDictationAttempt[]
   @@index([revisionId])
 }
+model StudioInteractiveAssetRevision {
+  id String @id
+  assetType String
+  assetId String
+  version Int
+  content Json
+  digest String
+  status String @default("published")
+  isBaseline Boolean @default(false)
+  createdAt DateTime @default(now())
+  publishedAt DateTime?
+  @@unique([assetType,assetId,version])
+  @@index([assetType,assetId,version])
+  @@index([status,assetType])
+  @@index([digest])
+}
+
 model StoryListeningAttempt {
   id String @id
   lessonId String

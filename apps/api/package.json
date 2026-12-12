@@ -21,7 +21,8 @@
     "breadth:verify-data": "node -r ts-node/register src/verify-breadth-data.ts",
     "breadth:verify-db": "node -r ts-node/register src/breadth-db.integration.ts",
     "breadth:bootstrap": "node -r ts-node/register src/breadth-bootstrap.ts",
-    "exam:audit": "node -r ts-node/register src/exam-vocabulary-audit.ts"
+    "exam:audit": "node -r ts-node/register src/exam-vocabulary-audit.ts",
+    "studio:interactive-baseline": "node -r ts-node/register src/studio-interactive-baseline.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.11",
