@@ -54,7 +54,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'cms-reading',label:'CMS 生产的阅读文档',scope:'curriculum',storage:'postgres',status:'cms-managed',priority:'P2',
   sourceFiles:['apps/api/src/story-cms.ts','apps/api/src/studio-reading-candidate.ts','apps/web/src/StudioReadingEditor.vue','apps/web/src/StudioContentCatalog.vue'],
-  databaseModels:['ReadingDocument','StudioReadingPublication','StudioReadingAttempt'],
+  databaseModels:['ReadingDocument','StudioReadingPublication'],relatedHistoryModels:['StudioReadingAttempt'],
   consumers:['阅读材料库','阅读器','阅读成绩历史'],
   currentEntry:'CMS 阅读候选编辑、质量预检与发布',
   currentCapabilities:['候选编辑','结构校验','媒体检查','人工发布','发布版本保留','答题历史'],

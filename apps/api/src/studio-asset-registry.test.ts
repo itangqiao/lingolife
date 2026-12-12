@@ -18,6 +18,7 @@ test('asset registry covers each audited content family with a stable unique ide
 test('fixed reading and training remain explicitly marked as code-managed P0 gaps',()=>{
  const reading=studioAssetRegistry.find(row=>row.id==='reading-lab-fixed');
  const training=studioAssetRegistry.find(row=>row.id==='fixed-training');
+ const cmsReading=studioAssetRegistry.find(row=>row.id==='cms-reading');
  assert.equal(reading?.status,'code-managed');
  assert.equal(reading?.priority,'P0');
  assert.ok(reading?.sourceFiles.includes('apps/api/src/reading-lab-content.ts'));
@@ -35,6 +36,8 @@ test('learning history is explicitly separated from editable content',()=>{
  assert.ok(reading?.relatedHistoryModels?.includes('ReadingLabSession'));
  assert.deepEqual(reading?.databaseModels,[]);
  assert.ok(training?.relatedHistoryModels?.includes('GrammarPathAttempt'));
+ assert.ok(cmsReading?.relatedHistoryModels?.includes('StudioReadingAttempt'));
+ assert.deepEqual(cmsReading?.databaseModels,['ReadingDocument','StudioReadingPublication']);
  assert.deepEqual(training?.databaseModels,[]);
 });
 
