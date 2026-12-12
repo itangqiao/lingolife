@@ -33,6 +33,7 @@ await page.route('**/api/**',async route=>{
   const matches=all.filter(x=>x.title.includes(p.get('q')||'')&&(!p.get('kind')||p.get('kind')==='all'||p.get('kind')===x.kind)),pages=Math.max(1,Math.ceil(matches.length/25)),n=Math.min(Number(p.get('page')||1),pages);
   return route.fulfill({json:{items:matches.slice((n-1)*25,n*25),total:matches.length,page:n,pages}});
  }
+ if(method==='GET'&&path==='/api/cms/story/training')return route.fulfill({json:{modules:[{id:'grammar',label:'语法知识树',source:'grammar-path.ts',total:120,flagged:0}],items:[]}});
  if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{
   asOf:date,
   registrySummary:{total:2,byStatus:{'code-managed':2},byPriority:{P0:2,P1:0,P2:0}},
@@ -360,7 +361,8 @@ try{
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),2);
  await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
  await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
- assert.equal(await main.getByLabel('快速跳转管理页面').inputValue(),'training');
+ await main.getByRole('heading',{name:'训练内容管理'}).waitFor();
+  await main.getByText('固定题库只读目录 · 当前内容直接来自实际训练模块。',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}
