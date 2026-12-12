@@ -142,6 +142,7 @@ async function checkCompletion(width){
  await button('继续主线故事 →').click();
  await page.waitForURL(directory+'&chapter=A2-03');
  await page.getByText('还差 3 项。点击可直接补上：').waitFor();
+ assert.equal(await page.getByRole('group',{name:'未完成项目'}).evaluate(el=>getComputedStyle(el).flexWrap),'wrap');
  assert.equal(await submit.isDisabled(),true);
  await missing('理解题').focus();
  await page.keyboard.press('Tab'); assert.equal(await focused(),'英文回应');
@@ -160,8 +161,10 @@ async function checkCompletion(width){
   assert.equal(await page.getByLabel('英文回应').inputValue(),'Fictional English response.');
   assert.equal(await submit.isEnabled(),true);
  }
+ await submit.focus();
  await submit.evaluate(el=>{el.click();el.click()});
  await page.getByRole('heading',{name:'本章已保存'}).waitFor();
+ assert.equal(await page.evaluate(()=>document.activeElement?.id),'story-completion-heading');
  await page.getByText('目录暂时无法刷新。答案已保存，无需再次提交。').waitFor();
  assert.equal(completeCount,width===1440?2:1);
  assert.equal(await submit.count(),0);

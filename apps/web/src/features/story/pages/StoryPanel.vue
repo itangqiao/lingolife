@@ -14,6 +14,8 @@ import StoryCastPanel from '../components/StoryCastPanel.vue';
 import StoryMedia from '../components/StoryMedia.vue';
 import type { StoryMediaContent } from '../model/story-media';
 import StoryChapterLibrary from '../components/StoryChapterLibrary.vue';
+import StoryChapterCompletion from '../components/StoryChapterCompletion.vue';
+import { splitStoryTargetPieces } from '../model/story-target-pieces';
 import SenseReviewPanel from '../../vocabulary/components/SenseReviewPanel.vue';
 import SenseUsagePanel from '../../vocabulary/components/SenseUsagePanel.vue';
 import StoryRolePanel from '../components/StoryRolePanel.vue';
@@ -145,9 +147,9 @@ const missingRequirements=computed(()=>[
 ]);
 const completionError=ref('');
 const directoryRefresh=ref<'ready'|'loading'|'failed'>('ready');
-const completionHeading=ref<HTMLElement|null>(null);
+const chapterCompletion=ref<InstanceType<typeof StoryChapterCompletion>|null>(null);
 function focusCompletionIfLost(){
- if(!disposed&&document.activeElement===document.body)completionHeading.value?.focus({preventScroll:true});
+ if(!disposed)chapterCompletion.value?.focusIfLost();
 }
 let recallReturnScroll=0;
 const vocabularyPanel=ref<HTMLElement|null>(null);
@@ -214,8 +216,7 @@ function complete(){
   await refresh;
  });
 }
-function escapeRegex(s:string){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
-function pieces(text:string){const targets=chapter.value?.targets||[];if(!targets.length)return [{text,target:null as Target|null}];const pattern=new RegExp('(^|[^A-Za-z0-9_])('+[...new Set(targets.flatMap(t=>t.forms))].map(t=>escapeRegex(t)).sort((a,b)=>b.length-a.length).join('|')+')(?=$|[^A-Za-z0-9_])','gi');const out:{text:string;target:Target|null}[]=[];let last=0;for(const m of text.matchAll(pattern)){const start=(m.index??0)+m[1].length;const target=targets.find(t=>t.text.toLowerCase()===m[2].toLowerCase())||targets.find(t=>t.forms.includes(m[2].toLowerCase()))||null;if(start>last)out.push({text:text.slice(last,start),target:null});out.push({text:m[2],target});last=start+m[2].length}if(last<text.length)out.push({text:text.slice(last),target:null});return out}
+function pieces(text:string){return splitStoryTargetPieces(text,chapter.value?.targets??[])}
 async function openInitialChapter(){
   if(busy.value)return;
   await run(loadBoard,boardLoading);
@@ -270,30 +271,21 @@ onBeforeUnmount(()=>{disposed=true;captureReaderPosition();window.removeEventLis
 <section id="story-understanding" tabindex="-1" class="panel learning-stage"><h2><span>03</span>理解故事</h2><p lang="en">{{chapter.question}}</p><div class="options"><button v-for="(opt,i) in chapter.options" :key="i" class="quiet option" :class="{selected:answerIndex===i,correct:saved&&saved.correctIndex===i}" :disabled="!!saved||busy" @click="answerIndex=i">{{opt}}</button></div><p v-if="saved" role="status">{{saved.correct?'本章理解题正确':'参考答案已标出。'}}</p></section>
 <section id="story-response" tabindex="-1" class="panel learning-stage"><h2><span>04</span>用英语回应</h2><p lang="en">{{chapter.prompt}}</p><textarea v-model="answer" :disabled="!!saved||busy" aria-label="英文回应" rows="4" maxlength="2000" placeholder="Write your response in English…"></textarea><div v-if="saved"><p class="sub">参考表达 · 自评对照</p><p lang="en">{{saved.reference}}</p></div></section>
 <section id="story-choice" tabindex="-1" class="panel learning-stage"><h2><span>05</span>你的下一步</h2><p class="sub">这个选择将写入下一章开头，并保存在本地数据库。</p><div class="options"><button v-for="(opt,i) in chapter.choices" :key="i" class="quiet option" :class="{selected:choice===i}" :disabled="!!saved||busy" @click="choice=i">{{opt}}</button></div><template v-if="!saved"><h3>这章对你而言如何？</h3><div class="row"><button v-for="item in [{v:'easy',label:'偏简单'},{v:'right',label:'刚刚好'},{v:'hard',label:'偏难'}] as const" :key="item.v" class="quiet" :class="{selected:difficulty===item.v}" :aria-pressed="difficulty===item.v" @click="difficulty=item.v">{{item.label}}</button></div><p class="sub">自评、理解题和实际回忆反馈共同影响后续学习节奏。</p></template>
- <div class="chapter-completion" aria-labelledby="story-completion-heading">
-  <h3 id="story-completion-heading" ref="completionHeading" tabindex="-1">{{saved?'本章已保存':'提交本章'}}</h3>
-  <template v-if="!saved">
-   <div v-if="missingRequirements.length">
-    <p class="sub">还差 {{missingRequirements.length}} 项。点击可直接补上：</p>
-    <div class="row" role="group" aria-label="未完成项目">
-     <button v-for="item in missingRequirements" :key="item.stage" type="button" class="quiet" :disabled="busy" @click="jumpToStage(item.stage,item.control)">{{item.label}}</button>
-    </div>
-   </div>
-   <p v-if="completionError" role="alert" class="notice error">保存未确认：{{completionError}}</p>
-   <button type="button" :disabled="busy||missingRequirements.length>0" @click="complete">{{actionBusy?'正在保存…':'完成本章并保存选择 →'}}</button>
-  </template>
-  <template v-else>
-   <p v-if="saved.effect" role="status">{{saved.effect}}</p>
-   <p v-if="directoryRefresh==='loading'" role="status" class="sub">正在刷新目录…</p>
-   <p v-else-if="directoryRefresh==='failed'" role="status" class="sub">目录暂时无法刷新。答案已保存，无需再次提交。</p>
-   <div class="row">
-    <button type="button" class="quiet" :disabled="busy" @click="jumpToStage('story-understanding')">看理解题解析</button>
-    <button v-if="directoryRefresh==='failed'" type="button" :disabled="busy" @click="retryCompletionDirectory">重试刷新目录</button>
-    <button v-if="directoryRefresh==='ready'&&nextChapter" type="button" :disabled="busy" @click="open(nextChapter)">继续下一章 →</button>
-    <button v-else class="quiet" type="button" :disabled="busy" @click="back">返回目录</button>
-   </div>
-  </template>
- </div>
+ <StoryChapterCompletion
+  ref="chapterCompletion"
+  :saved="saved"
+  :missing-requirements="missingRequirements"
+  :completion-error="completionError"
+  :directory-refresh="directoryRefresh"
+  :has-next-chapter="!!nextChapter"
+  :busy="busy"
+  :action-busy="actionBusy"
+  @focus-stage="jumpToStage"
+  @submit="complete"
+  @retry-directory="retryCompletionDirectory"
+  @next-chapter="nextChapter && open(nextChapter)"
+  @back="back"
+ />
 </section></div>
 </template>
 </template>
@@ -308,6 +300,5 @@ onBeforeUnmount(()=>{disposed=true;captureReaderPosition();window.removeEventLis
 .reader-header{align-items:center;margin-bottom:16px}.reader-header .eyebrow{margin:0 0 5px}.reader-header h1{font-size:25px}.reader-toolbar{display:grid;gap:8px;margin-bottom:16px;padding:10px 12px;background:#fff;border:1px solid #e3e7ee;border-radius:12px}.reader-stages,.reader-controls{display:flex;gap:4px;align-items:center;overflow-x:auto;scrollbar-width:thin}.reader-stages button,.reader-controls button{display:flex;gap:7px;align-items:center;white-space:nowrap;min-height:38px;background:transparent;color:#59677a;padding:6px 10px;font-size:13px}.reader-stages button span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#edf0fc;color:#344dbb;font-size:11px}.reader-controls{border-top:1px solid #edf0f3;padding-top:6px}.reader-controls button[aria-pressed=true]{background:#edf0fc;color:#344dbb}.reader-stages button:hover,.reader-controls button:hover{color:#344dbb}.reading-layout{grid-template-columns:minmax(0,1fr) minmax(220px,270px);gap:18px}.reading-layout.reader-focus{grid-template-columns:minmax(0,1fr)}.story-article{margin-bottom:0;padding:clamp(18px,3.5vw,36px);min-width:0}.story-article>.eyebrow{margin-top:0;color:#59677a}.story-article h2{font-size:clamp(26px,3vw,34px);line-height:1.2;overflow-wrap:anywhere}.story-article :deep(figure){margin:22px 0 8px}.story-article :deep(svg){border-radius:10px;display:block;width:100%;height:auto}.story-paragraph{max-width:72ch;margin:18px auto;font-size:20px;line-height:1.85}.reader-large .story-paragraph{font-size:24px}.no-highlight .story-word.focus{background:transparent;color:inherit}.scene-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 0}.scene-toolbar>span{flex:1;color:#59677a;font-size:12px}.scene-toolbar button{font-size:12px;padding:7px 10px}.vocab-panel{width:100%;flex-shrink:1;min-width:0;padding:16px;gap:10px;position:sticky;top:12px;max-height:calc(100dvh - 24px);overflow-y:auto}.vocab-panel .adaptive-plan{font-size:13px;color:#59677a}.vocab-panel summary{cursor:pointer}.focus-word-link{background:transparent;color:#344dbb;text-align:left;padding:2px 0;font-size:15px;align-self:flex-start}.active-word{margin:0;padding:12px}.active-word .row{justify-content:space-between}.active-word .quiet{padding:7px 9px;margin-top:4px;font-size:12px}.chapter-learning{max-width:800px;margin:24px auto 0;display:grid;gap:14px}.learning-heading{padding:6px 0}.learning-heading .eyebrow{margin:0 0 4px;color:#59677a}.learning-stage{margin:0;scroll-margin-top:16px}.learning-stage h2{display:flex;gap:10px;align-items:center}.learning-stage h2 span{display:grid;place-items:center;width:28px;height:28px;background:#edf0fc;color:#344dbb;border-radius:8px;font-size:12px}.story-article:focus,.learning-stage:focus{outline:2px solid #8593ef;outline-offset:3px}.story-article{scroll-margin-top:16px}
 @media(max-width:950px){.reading-layout{grid-template-columns:1fr}.vocab-panel{order:0;position:static;max-height:none;overflow:visible}.active-word{position:fixed;z-index:60;bottom:14px;left:14px;right:14px;max-height:55dvh;overflow:auto;box-shadow:0 5px 24px #27335333;border:1px solid #bac4e1;max-width:420px;margin:0 auto}.story-article{padding:22px}.reader-header{display:flex;flex-wrap:wrap}}
 @media(max-width:600px){.story-article{padding:18px}.story-paragraph{font-size:18px;line-height:1.8}.reader-large .story-paragraph{font-size:22px}.reader-toolbar{padding:8px}.reader-stages button,.reader-controls button{padding:6px 8px}.learning-stage{padding:16px}}
-.chapter-completion{display:grid;justify-items:start;gap:10px;margin-top:16px;padding-top:16px;border-top:1px solid #e5e8ef}.chapter-completion h3,.chapter-completion p{margin:0}.chapter-completion .row{gap:8px}.chapter-completion .sub + .row{margin-top:8px}.chapter-completion h3:focus{outline:2px solid #8593ef;outline-offset:3px}
 .story-paragraph{scroll-margin-top:120px}.reader-resume{margin:0 0 10px}
 </style>
