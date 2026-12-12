@@ -20,7 +20,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: bash -n deploy/garage/up.sh deploy/garage/verify.sh
+      - run: |
+          for script in deploy/garage/up.sh deploy/garage/verify.sh deploy/garage/verify-joint-recovery.sh deploy/garage/preflight.sh; do bash -n "$script"; done
+      - run: bash deploy/garage/preflight.sh
       - run: docker buildx imagetools inspect dxflrs/garage:v2.6.0
       - run: npm ci
       - run: bash deploy/garage/verify.sh

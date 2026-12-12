@@ -95,3 +95,6 @@ b15eef1 的分级 CI #1339 全部通过；Garage #5 (49022258938, job 1507864422
 
 ## 全媒体编译兼容修复（#270）
 82cfc8b 的分级 CI #1344 与 Garage #7 在 studio-media-recovery.ts 119/167 行 TS2322 失败；@types/node 的 createReadStream flags 类型要求 string，数字 O_NOFOLLOW 组合不能直接传入。改为 fs/promises.open 数值 flags，再通过 FileHandle.createReadStream 创建流，finally 关闭句柄，保留禁止跟随符号链接及流式复制语义。基础 S3、API 两组测试与前端浏览器验收已通过；完整编译及真实全媒体验收待本次新树验证。未执行正式数据迁移、删除或合并。
+
+## 全媒体真实传输通过、隔离清理修复
+提交 e01f104 的 Garage #8（49024489618，job 150793687383）日志确认 AI/参考图/CMS、原生成图迁移、PostgreSQL 联合恢复、13 MiB 视频流、单 Range/HEAD/416、全媒体迁移及独立备份恢复全部通过；最后清理临时 Garage block 文件因权限失败，工作流整体仍为 failure。仅修复临时测试目录清理：独立 mktemp 路径、先停止专属 Compose、普通删除失败时仅在 Linux GitHub Runner 的 RUNNER_TEMP 本轮创建的目录内允许 sudo fallback，开发机保留失败现场，不对正式素材或正式状态目录提权或删除；保留原测试退出状态。Mac 只读预检补充目标磁盘、现有镜像架构/大小及现有 Garage 容器统计、禁用 Git 可选锁、显式 TS 配置。隔离 CI 新增只读脚本的 Linux 执行检查（不代表 Mac 实测）。真实编解码 Chromium 验收待两项门禁整体通过后实施。
