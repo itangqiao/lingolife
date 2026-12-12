@@ -388,6 +388,11 @@ try{
  await registryPanel.getByRole('combobox',{name:'按管理状态筛选'}).selectOption('code-managed');
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),6,'Management status filter covers code-managed assets');
  await registryPanel.getByRole('combobox',{name:'按管理状态筛选'}).selectOption('all');
+ const assetNames=['个人词汇与目标词库','共享词典与 CEFR 参考义项','主线故事章节与版本','CMS 生产的阅读文档','固定分级阅读训练','主题词汇、主题阅读与螺旋咖啡课程','核心阅读、自适应阅读与拓展等级课程','固定训练题库','人生事件、构词与固定表达训练','故事角色、世界、生活与听力扩展','情境探索、方位与互动游戏','媒体文件与素材元数据','AI 创作会话与候选资产','个人造句与词族关系','词频、语料与外部词表'];
+ for(const name of assetNames){
+  await registryPanel.getByRole('button',{name,exact:true}).click();
+  await registryPanel.getByRole('complementary',{name:'资产族详情'}).getByRole('heading',{name,exact:true}).waitFor();
+ }
  await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
  await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
  await main.getByRole('heading',{name:'训练内容管理'}).waitFor();
