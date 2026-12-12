@@ -46,10 +46,10 @@ await page.route('**/api/**',async route=>{
  if(method==='POST'&&path==='/api/cms/story/reading/lab/independent-import/preview'){
   const body=req.postDataJSON();assert.deepEqual(body.items,[labBatchFixture]);
   const status=labBatchConflict?'conflict':labBatchWrites?'existing-draft':'create';
-  return route.fulfill({json:{ready:!labBatchConflict,previewToken:'batch-token',items:[{assetId:labBatchFixtureId,title:'Batch lesson fixture',level:'A2',status}],totals:{selected:1,create:status==='create'?1:0,existing:status==='existing-draft'?1:0,conflicts:labBatchConflict?1:0}}});
+  return route.fulfill({json:{ready:!labBatchConflict,previewToken:'batch-token',requiresDuplicateConfirmation:status==='create',items:[{assetId:labBatchFixtureId,title:'Batch lesson fixture',level:'A2',status,duplicates:[{assetId:labPassage.id,title:labPassage.title,level:'A2',source:'static'}]}],totals:{selected:1,create:status==='create'?1:0,existing:status==='existing-draft'?1:0,conflicts:labBatchConflict?1:0}}});
  }
  if(method==='POST'&&path==='/api/cms/story/reading/lab/independent-import/commit'){
-  const body=req.postDataJSON();assert.deepEqual(body.items,[labBatchFixture]);assert.equal(body.previewToken,'batch-token');assert.equal(body.confirmed,true);assert.equal(labBatchConflict,false);
+  const body=req.postDataJSON();assert.deepEqual(body.items,[labBatchFixture]);assert.equal(body.previewToken,'batch-token');assert.equal(body.confirmed,true);assert.equal(body.duplicateConfirmed,labBatchWrites===0);assert.equal(labBatchConflict,false);
   const created=labBatchWrites?0:1;labBatchWrites++;return route.fulfill({json:{created,unchanged:1-created}});
  }
  if(method==='GET'&&path==='/api/cms/story/reading/lab/sources')return route.fulfill({json:{total:independentDraft?2:1,items:[{id:labPassage.id,level:'A2',title:labPublished?JSON.parse(labEnvelope.passageJson).title:labPassage.title,digest:labEnvelope.digest,paragraphs:2,questions:labPassage.questions.length,words:12,historySessions:3,publishedVersions:labPublished?2:1,alreadyPublished:true,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null},...(independentDraft?[{id:independentDraft.assetId,level:'B1',title:independentDraft.name,digest:independentDraft.envelope.digest,paragraphs:1,questions:1,words:7,historySessions:0,publishedVersions:0,alreadyPublished:false,draftId:independentDraft.draftId,draftVersion:1}]:[])]}});
@@ -712,6 +712,9 @@ try{
  await labBatch.getByRole('button',{name:'预演批量导入'}).click();
  await labBatch.getByRole('cell',{name:'待新建'}).waitFor();
  assert.equal(labBatchWrites,0);
+ assert.ok(await labBatch.getByRole('button',{name:'确认导入草稿'}).isDisabled());
+ await labBatch.getByText('正文重复 · 1 处').click();
+ await labBatch.getByLabel('已核对重复正文，确认保留独立教材').check();
  await shot('31-reading-lab-batch-preview-desktop');
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));

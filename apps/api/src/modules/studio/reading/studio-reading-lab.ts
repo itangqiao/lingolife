@@ -182,11 +182,25 @@ export function parseIndependentLabBatch(raw:unknown){
 type LabBatchInput=ReturnType<typeof parseIndependentLabBatch>;
 async function inspectIndependentLabBatch(tx:Prisma.TransactionClient,items:LabBatchInput){
  const ids=items.map(x=>x.assetId);
- const [draftRows,publications,history]=await Promise.all([
+ const [draftRows,publications,history,allDrafts,allPublished]=await Promise.all([
   tx.readingDocument.findMany({where:{AND:[{generation:{path:['kind'],equals:kind}},{OR:ids.map(id=>({generation:{path:['assetId'],equals:id}}))}]},select:{id:true,generation:true,studioContent:{select:{documentId:true}}}}),
   tx.studioReadingPublication.findMany({where:{assetId:{in:ids.map(publishedAsset)}},select:{assetId:true,digest:true,documentId:true},orderBy:[{assetId:'asc'},{digest:'asc'}]}),
-  tx.readingLabSession.groupBy({by:['passageId'],where:{passageId:{in:ids}},_count:{_all:true}})
+  tx.readingLabSession.groupBy({by:['passageId'],where:{passageId:{in:ids}},_count:{_all:true}}),
+  tx.readingDocument.findMany({where:{studioContent:{is:null},generation:{path:['kind'],equals:kind}},select:{generation:true}}),
+  readPublishedReadingLabVersions(tx)
  ]);
+ // Compare normalized whole bodies across the batch, static material, drafts and immutable publications.
+ // Different levels may legitimately reuse a body; require explicit acknowledgment instead of replacing content.
+ const bodyKey=(p:(typeof readingPassages)[number])=>createHash('sha256').update(p.paragraphs.join(' ').normalize('NFKC').replace(/\s+/gu,' ').trim().toLowerCase()).digest('hex');
+ const byBody=new Map<string,Map<string,{assetId:string;title:string;level:string;source:string}>>();
+ function index(p:(typeof readingPassages)[number],source:string){
+  const key=bodyKey(p),matches=byBody.get(key)??new Map();
+  matches.set(p.id+'\u0000'+source,{assetId:p.id,title:p.title,level:p.level,source});byBody.set(key,matches);
+ }
+ for(const p of readingPassages)index(p,'static');
+ for(const p of allPublished.values())index(p,'published');
+ for(const row of allDrafts){const g=generation(row.generation);if(g)index(parseReadingLabPassageEnvelope(g.envelope),'draft')}
+ for(const input of items)index(input.passage,'batch');
  const rows=items.map(input=>{
   const matching=draftRows.filter(d=>record(d.generation)&&d.generation.assetId===input.assetId);
   const draft=matching.length===1?matching[0]:null,g=generation(draft?.generation);
@@ -196,10 +210,11 @@ async function inspectIndependentLabBatch(tx:Prisma.TransactionClient,items:LabB
   const status=matching.length
    ?matching.length===1&&draft&&!draft.studioContent&&g&&g.envelope.digest===input.envelope.digest?'existing-draft':'conflict'
    :identical?'existing-publication':published.length||historySessions?'conflict':'create';
-  return {assetId:input.assetId,title:input.passage.title,level:input.passage.level,digest:input.envelope.digest,status,draftId:draft?.id??null,draftVersion:g?.version??null,draftDigest:g?.envelope.digest??null,publicationDigests:published.map(p=>p.digest),publishedDocumentId:identical?.documentId??null,historySessions};
+  const duplicates=[...(byBody.get(bodyKey(input.passage))?.values()??[])].filter(p=>p.assetId!==input.assetId).sort((a,b)=>a.assetId.localeCompare(b.assetId)||a.source.localeCompare(b.source));
+  return {assetId:input.assetId,title:input.passage.title,level:input.passage.level,digest:input.envelope.digest,status,duplicates,draftId:draft?.id??null,draftVersion:g?.version??null,draftDigest:g?.envelope.digest??null,publicationDigests:published.map(p=>p.digest),publishedDocumentId:identical?.documentId??null,historySessions};
  });
  const previewToken=createHash('sha256').update(JSON.stringify(rows)).digest('hex');
- return {items:rows,previewToken,ready:rows.every(r=>r.status!=='conflict'),totals:{selected:rows.length,create:rows.filter(r=>r.status==='create').length,existing:rows.filter(r=>r.status.startsWith('existing')).length,conflicts:rows.filter(r=>r.status==='conflict').length}};
+ return {items:rows,previewToken,ready:rows.every(r=>r.status!=='conflict'),requiresDuplicateConfirmation:rows.some(r=>r.status==='create'&&r.duplicates.length>0),totals:{selected:rows.length,create:rows.filter(r=>r.status==='create').length,existing:rows.filter(r=>r.status.startsWith('existing')).length,conflicts:rows.filter(r=>r.status==='conflict').length}};
 }
 export async function previewIndependentLabBatch(db:PrismaClient,raw:unknown){
  const items=parseIndependentLabBatch(raw);
@@ -214,6 +229,7 @@ export async function importIndependentLabBatch(db:PrismaClient,raw:unknown){
    if(!preview.ready)throw new ConflictException('教材身份已有不同内容或历史，请在编辑器中处理');
    // Replaying an entirely identical import is a no-op even after the original preview changes.
    if(preview.totals.create&&preview.previewToken!==raw.previewToken)throw new ConflictException('预演状态已变化，请重新预演');
+   if(preview.requiresDuplicateConfirmation&&raw.duplicateConfirmed!==true)throw new ConflictException('存在跨教材正文重复，请确认保留后重新导入');
    const receipts=[];
    for(const [index,row] of preview.items.entries()){
     if(row.status==='create'){

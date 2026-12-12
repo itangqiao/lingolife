@@ -7,15 +7,16 @@ type Candidate={title:string;paragraphs:string[];questions:{prompt:string;option
 type Target={id:string;text:string;role:string;count:number;listed:boolean};
 type Source={taskId:string;taskTitle:string;level:string;sourceDigest:string;candidate:Candidate|null;coverage:{rows:Target[]}|null;issues:string[]};
 type Selected=Source&{selected:boolean;zh:string;annotations:{focus:string;quote:string}[]};
-type Preview={ready:boolean;previewToken:string;items:{assetId:string;title:string;level:string;status:string}[];totals:{selected:number;create:number;existing:number;conflicts:number}};
+type Preview={ready:boolean;previewToken:string;requiresDuplicateConfirmation:boolean;items:{assetId:string;title:string;level:string;status:string;duplicates:{assetId:string;title:string;level:string;source:string}[]}[];totals:{selected:number;create:number;existing:number;conflicts:number}};
 const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];imported:[]}>();
 const mode=ref<'package'|'ai'>('package'),raw=ref(''),plans=ref<Plan[]>([]),planId=ref(''),candidates=ref<Selected[]>([]);
 const pending=ref(false),error=ref(''),preview=ref<Preview|null>(null),prepared=ref<Item[]>([]),receipt=ref<{created:number;unchanged:number}|null>(null);
+const duplicateConfirmed=ref(false);
 const selected=computed(()=>candidates.value.filter(x=>x.selected&&x.candidate));
 const focusOptions=[['detail','细节'],['main-idea','主旨'],['sequence','顺序'],['purpose','目的'],['cause','因果'],['thesis','论点'],['evidence','证据'],['concession','让步'],['counterargument','反论'],['inference','推断'],['implication','含义']];
 const statusLabels:Record<string,string>={create:'待新建','existing-draft':'已有相同草稿','existing-publication':'已有相同出版','conflict':'身份冲突'};
 const canPreview=computed(()=>mode.value==='package'?!!raw.value.trim():selected.value.length>0&&selected.value.every(s=>s.annotations.every(a=>a.focus&&a.quote.trim())));
-function invalidate(){preview.value=null;prepared.value=[];receipt.value=null;error.value=''}
+function invalidate(){duplicateConfirmed.value=false;preview.value=null;prepared.value=[];receipt.value=null;error.value=''}
 watch(()=>pending.value,v=>emit('busy',v),{flush:'sync'});
 watch(()=>!receipt.value&&(!!raw.value.trim()||selected.value.length>0),v=>emit('dirty',v),{immediate:true,flush:'sync'});
 watch(raw,invalidate,{flush:'sync'});
@@ -45,15 +46,15 @@ function packageItems():Item[]{
 async function previewBatch(){
  if(!canPreview.value)return;
  await run(async()=>{
-  preview.value=null;receipt.value=null;prepared.value=[];
+  duplicateConfirmed.value=false;preview.value=null;receipt.value=null;prepared.value=[];
   const items=mode.value==='package'?packageItems():(await request<{items:Item[]}>(root+'/prepare',{planId:planId.value,items:selected.value.map(s=>({taskId:s.taskId,sourceDigest:s.sourceDigest,zh:s.zh,annotations:s.annotations}))})).items;
   const result=await request<Preview>(root+'/preview',{items});prepared.value=items;preview.value=result;
  });
 }
 async function commit(){
- const p=preview.value;if(!p?.ready||pending.value||!prepared.value.length)return;
+ const p=preview.value;if(!p?.ready||pending.value||!prepared.value.length||(p.requiresDuplicateConfirmation&&!duplicateConfirmed.value))return;
  if(!window.confirm('确认导入本批草稿？所有新教材仍需逐篇审核发布。'))return;
- await run(async()=>{receipt.value=await request<{created:number;unchanged:number}>(root+'/commit',{items:prepared.value,previewToken:p.previewToken,confirmed:true});emit('imported')});
+ await run(async()=>{receipt.value=await request<{created:number;unchanged:number}>(root+'/commit',{items:prepared.value,previewToken:p.previewToken,confirmed:true,duplicateConfirmed:duplicateConfirmed.value});emit('imported')});
 }
 function fileSelected(event:Event){const file=(event.target as HTMLInputElement).files?.[0];if(!file)return;if(file.size>1500000){error.value='文件超过 1.5 MB';return}void run(async()=>{raw.value=await file.text()})}
 </script>
@@ -85,8 +86,9 @@ function fileSelected(event:Event){const file=(event.target as HTMLInputElement)
   <div class="row"><button type="button" :disabled="pending||!canPreview" @click="previewBatch">预演批量导入</button></div>
   <div v-if="preview" class="batch-result">
    <h4>预演结果</h4><p>{{preview.totals.selected}} 篇 · 新建 {{preview.totals.create}} · 已存在 {{preview.totals.existing}} · 冲突 {{preview.totals.conflicts}}</p>
-   <div class="batch-table"><table><thead><tr><th>教材</th><th>等级</th><th>状态</th></tr></thead><tbody><tr v-for="r in preview.items" :key="r.assetId"><td>{{r.title}}</td><td>{{r.level}}</td><td>{{statusLabels[r.status]||r.status}}</td></tr></tbody></table></div>
-   <button type="button" :disabled="pending||!preview.ready" @click="commit">确认导入草稿</button>
+   <div class="batch-table"><table><thead><tr><th>教材</th><th>等级</th><th>状态</th></tr></thead><tbody><tr v-for="r in preview.items" :key="r.assetId"><td>{{r.title}}</td><td>{{r.level}}</td><td>{{statusLabels[r.status]||r.status}}<details v-if="r.duplicates?.length"><summary>正文重复 · {{r.duplicates.length}} 处</summary><p v-for="d in r.duplicates" :key="d.assetId+':'+d.source">{{d.title}} · {{d.level}} · {{({static:'固定教材',published:'已发布',draft:'草稿',batch:'本批次'} as Record<string,string>)[d.source]||d.source}}</p></details></td></tr></tbody></table></div>
+   <label v-if="preview.requiresDuplicateConfirmation" class="candidate-title"><input v-model="duplicateConfirmed" type="checkbox" :disabled="pending">已核对重复正文，确认保留独立教材</label>
+   <button type="button" :disabled="pending||!preview.ready||(preview.requiresDuplicateConfirmation&&!duplicateConfirmed)" @click="commit">确认导入草稿</button>
   </div>
   <p v-if="receipt" role="status" class="studio-feedback">导入完成：新增 {{receipt.created}} 篇，复用 {{receipt.unchanged}} 篇。请返回教材列表逐篇审核。</p>
  </section>
