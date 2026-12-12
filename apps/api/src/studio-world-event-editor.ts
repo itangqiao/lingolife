@@ -55,9 +55,8 @@ function mapRevision(r:{id:string;version:number;content:Prisma.JsonValue;digest
  return {...r,status:revisionStatus(r.status),content:r.content};
 }
 function verifiedContent(row:{content:Prisma.JsonValue;digest:string}){
- const content=parseWorldEventContent(row.content);
- if(interactiveContentDigest(content)!==row.digest)throw new ConflictException('世界事件修订内容指纹校验失败');
- return content;
+ if(interactiveContentDigest(row.content)!==row.digest)throw new ConflictException('世界事件修订内容指纹校验失败');
+ return parseWorldEventContent(row.content);
 }
 export async function listWorldEventWorkspace(db:PrismaClient){
  const [events,revisions,decisions]=await db.$transaction([
