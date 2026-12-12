@@ -35,7 +35,7 @@ await page.route('**/api/**',async route=>{
  }
  if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{
   asOf:date,
-  registrySummary:{total:14,byStatus:{'code-managed':5,'database-unmanaged':1},byPriority:{P0:5,P1:6,P2:3}},
+  registrySummary:{total:2,byStatus:{'code-managed':2},byPriority:{P0:2,P1:0,P2:0}},
   registry:[
    {id:'reading-lab-fixed',label:'固定分级阅读训练',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',sourceFiles:['apps/api/src/reading-lab-content.ts'],databaseModels:[],relatedHistoryModels:['ReadingLabSession'],countSources:[{collection:'fixedContent',id:'readingPassages'},{collection:'fixedContent',id:'readingQuestions'}],consumers:['分级阅读目录','历史会话恢复'],currentEntry:'源码维护；只读身份审计',currentCapabilities:['稳定篇章 ID','digest 核验'],gaps:['没有 CMS 编辑和发布入口'],historyPolicy:'保留 passageId + passageDigest + level。'},
    {id:'fixed-training',label:'固定训练题库',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',sourceFiles:['apps/api/src/grammar-path.ts'],databaseModels:[],relatedHistoryModels:['GrammarPathAttempt'],countSources:[{collection:'fixedTraining',id:'grammar'}],consumers:['语法知识树'],currentEntry:'CMS 固定训练只读目录',currentCapabilities:['目录筛选','详情查看'],gaps:['缺少编辑、审核和发布'],historyPolicy:'保留 questionId 和历史答题。'}
@@ -333,6 +333,9 @@ try{
  await registryPanel.getByText('固定分级阅读篇章：15',{exact:true}).waitFor();
  await registryPanel.getByText('固定分级阅读理解题：63',{exact:true}).waitFor();
  await registryPanel.getByText('ReadingLabSession',{exact:true}).waitFor();
+ await registryPanel.getByRole('textbox',{name:'搜索内容资产'}).fill('reading-lab-fixed');
+ assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),1);
+ await registryPanel.getByRole('button',{name:'清除筛选'}).click();
  await shot('18-asset-registry-desktop');
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset registry does not cause page-level mobile overflow');
