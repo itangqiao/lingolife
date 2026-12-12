@@ -481,6 +481,8 @@ try{
  await main.getByRole('heading',{name:'训练内容管理'}).waitFor();
   await main.getByText('固定题库只读目录 · 当前内容直接来自实际训练模块。',{exact:true}).waitFor();
 
+ await main.getByLabel('快速跳转管理页面').selectOption('catalog');
+ await catalog.getByRole('button',{name:'固定阅读',exact:true}).waitFor();
  await catalog.getByRole('button',{name:'固定阅读',exact:true}).click();
  const lab=main.locator('.lab-manager');
  await lab.getByRole('heading',{name:'固定分级阅读'}).waitFor();
