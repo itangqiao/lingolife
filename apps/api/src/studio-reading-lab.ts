@@ -1,5 +1,6 @@
 import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
+import {createHash} from 'node:crypto';
 import {readingPassages} from './reading-lab-content';
 import {parseReadingLabPassageEnvelope,type ReadingLabPassageEnvelope} from './reading-lab-publication-contract';
 
@@ -39,7 +40,7 @@ export async function previewReadingLabImport(db:PrismaClient,raw:unknown){
  ]);
  const items=ids.map(id=>{
   const passage=readingPassages.find(p=>p.id===id)!;
-  const envelope={format:1 as const,passageJson:JSON.stringify(passage),digest:require('node:crypto').createHash('sha256').update(JSON.stringify(passage)).digest('hex')};
+  const envelope={format:1 as const,passageJson:JSON.stringify(passage),digest:createHash('sha256').update(JSON.stringify(passage)).digest('hex')};
   const published=publications.filter(p=>p.assetId===publishedAsset(id));
   const draft=existingDrafts.find(d=>d.g.assetId===id);
   const history=sessions.filter(s=>s.passageId===id);
@@ -91,4 +92,9 @@ export async function publishReadingLabDraft(db:PrismaClient,id:string,raw:unkno
   return {documentId:publication.documentId,assetId,digest:publication.digest,unchanged:false};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:20000})}
  catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('阅读版本或审核状态已变化，请刷新');throw e}
+}
+
+export async function listReadingLabDrafts(db:PrismaClient){
+ const rows=await drafts(db);
+ return {items:rows.map(({row,g})=>({draftId:row.id,assetId:g.assetId,version:g.version,title:row.name,digest:g.envelope.digest,updatedAt:row.updatedAt})),total:rows.length,limited:rows.length===1000};
 }
