@@ -101,3 +101,6 @@ b15eef1 的分级 CI #1339 全部通过；Garage #5 (49022258938, job 1507864422
 
 ## 预检依赖安装顺序修复（#270）
 b93b845 的 Garage #9（49024774746，job 150794610955）完成 Shell 语法、Git、架构、Docker 与磁盘检查，但在 npm ci 前调用素材 inventory，实际报 Cannot find module 'ts-node/register'；清理回归尚未执行。仅调整 CI 顺序，复用同一次 npm ci 后执行预检，保留只读脚本及清理逻辑原样。真实播放专项仍以新树门禁通过为前提。
+
+## 真实编解码与浏览器专项（#270）
+65547f1 的分级 CI #1347 与 Garage #10（49024926067，job 150795108284）全部通过；实际日志确认素材只读预检、全媒体传输/恢复、PostgreSQL fixture 联合恢复和隔离临时目录清理。继续复用 Playwright 1.57.0、已安装 Chrome、1440×960 浅色桌面，FFmpeg 生成隔离 8 秒 MP3/WAV 与 H.264 MP4/VP8 WebM、VTT/SRT；通过真实 Garage、正式媒体 HTTP middleware、保留旧 /media/story URL 的 fixture 页面，验证播放时间推进、视频解码帧、实际滑块拖动、seeked、活动 VTT cue、继续播放、浏览器实际 206 Range、SRT 下载和本地 WAV 回退。截图与 JSON 证据仅保存合成样例，上传 7 天。SRT 原文件通过 HTTP 验证，浏览器原生 track 使用 VTT；本次不是完整学习 UI、实际用户媒体或物理音响验收。Mac 实机仍待执行，默认 local、无正式素材删除或迁移。新增浏览器验收尚待本次新树实际 CI。
