@@ -25,7 +25,7 @@ import {StoryCmsController} from '../story/story-cms';
 import {readingPassages} from '../reading/materials/reading-lab-content';
 import {startReadingLab,resumeReadingLab,finishReadingLab,readReadingCatalog,readReadingGrowth} from '../reading/materials/reading-lab';
 import {createReadingLabPassageEnvelope} from '../reading/materials/reading-lab-publication-contract';
-import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,publishReadingLabDraft,markReadingLabDraftReviewed,listReadingLabSources,readReadingLabSource} from './reading/studio-reading-lab';
+import {previewIndependentLabBatch,importIndependentLabBatch,previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,publishReadingLabDraft,markReadingLabDraftReviewed,listReadingLabSources,readReadingLabSource} from './reading/studio-reading-lab';
 import {saveReview} from './studio-review';
 import {AppController,type Database} from '../../routes';
 import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -420,6 +420,39 @@ async function verify(){
   assert.equal((await reader.readingGet(newDraft.draftId)).generation,null);
   assert.equal((await resumeReadingLab(db,legacyLabSession.id)).session.passage.title,labSource.title);
   console.log('Independent Reading Lab material: draft isolation, approved publication, practice catalog and historical session protection passed.');
+
+  const batchMaterial=(title:string)=>{
+   const id='cms:'+randomUUID();
+   const passage={...independent,id,title,questions:independent.questions.map((q,i)=>({...q,id:id+':q'+i}))};
+   return {assetId:id,envelope:createReadingLabPassageEnvelope(passage)};
+  };
+  const batchA=batchMaterial('Independent import A'),batchB=batchMaterial('Independent import B');
+  const importBody={items:[batchA,batchB]};
+  const beforeBatchDocs=await db.readingDocument.count(),beforeBatchHistory=await db.readingLabSession.count(),beforeBatchPublications=await db.studioReadingPublication.count();
+  const batchPreview=await previewIndependentLabBatch(db,importBody);
+  assert.equal(batchPreview.totals.create,2);
+  assert.equal(await db.readingDocument.count(),beforeBatchDocs,'preview must be read-only');
+  await assert.rejects(()=>importIndependentLabBatch(db,{...importBody,confirmed:true,previewToken:'0'.repeat(64)}),/预演状态/);
+  assert.equal(await db.readingDocument.count(),beforeBatchDocs);
+  const batchReceipt=await importIndependentLabBatch(db,{...importBody,confirmed:true,previewToken:batchPreview.previewToken});
+  assert.equal(batchReceipt.created,2);
+  assert.equal((await importIndependentLabBatch(db,{...importBody,confirmed:true,previewToken:batchPreview.previewToken})).unchanged,2);
+  assert.equal(await db.readingDocument.count(),beforeBatchDocs+2);
+  const staleA={...batchA,envelope:createReadingLabPassageEnvelope({...JSON.parse(batchA.envelope.passageJson),title:'Conflicting import'})};
+  const batchC=batchMaterial('Independent import C');
+  const conflicting={items:[batchC,staleA]};
+  const conflictPreview=await previewIndependentLabBatch(db,conflicting);
+  assert.equal(conflictPreview.ready,false);
+  await assert.rejects(()=>importIndependentLabBatch(db,{...conflicting,confirmed:true,previewToken:conflictPreview.previewToken}),/已有不同内容/);
+  assert.equal(await db.readingDocument.count(),beforeBatchDocs+2,'mixed conflict must not create any draft');
+  assert.ok(!(await readReadingCatalog(db,'all')).items.some(x=>[batchA.assetId,batchB.assetId].includes(x.id)));
+  assert.equal(await db.readingLabSession.count(),beforeBatchHistory);
+  assert.equal(await db.studioReadingPublication.count(),beforeBatchPublications);
+  assert.equal((await resumeReadingLab(db,legacyLabSession.id)).session.passage.title,labSource.title);
+  const publishedPreview=await previewIndependentLabBatch(db,{items:[{assetId:newId,envelope:createReadingLabPassageEnvelope(independent)}]});
+  assert.equal(publishedPreview.items[0].status,'existing-publication');
+  assert.equal((await importIndependentLabBatch(db,{items:[{assetId:newId,envelope:createReadingLabPassageEnvelope(independent)}],confirmed:true,previewToken:publishedPreview.previewToken})).created,0);
+  console.log('Independent Reading Lab batch: preview, idempotence, conflict atomicity, draft isolation and historical preservation passed.');
 
   const batch=(versionA:number,versionB:number)=>({label:'Isolated media fixture',items:[{path:a,version:versionA,tags:['market'],note:'fixture a'},{path:b,version:versionB,tags:['city'],note:'fixture b'}]});
   await assert.rejects(()=>cms.executeMediaOperation(batch(0,1)),/素材已更新/);

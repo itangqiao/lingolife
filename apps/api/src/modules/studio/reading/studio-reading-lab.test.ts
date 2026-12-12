@@ -2,7 +2,7 @@ import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {readingPassages} from '../../reading/materials/reading-lab-content';
 import {createReadingLabPassageEnvelope} from '../../reading/materials/reading-lab-publication-contract';
-import {listReadingLabSources,parseLabDraftInput,readReadingLabSource} from './studio-reading-lab';
+import {listReadingLabSources,parseLabDraftInput,readReadingLabSource,parseIndependentLabBatch} from './studio-reading-lab';
 
 test('Reading Lab draft accepts only a known stable source identity',()=>{
  const passage=readingPassages[0];
@@ -57,4 +57,15 @@ test('Reading Lab CMS source detail returns a digest-checked current envelope',a
  assert.equal(result.assetId,passage.id);
  assert.equal(result.envelope.digest,createReadingLabPassageEnvelope(passage).digest);
  assert.equal(JSON.parse(result.envelope.passageJson).id,passage.id);
+});
+
+test('independent batch validates stable identities, duplicate IDs and creation-only contract',()=>{
+ const id='cms:12345678-1234-4123-8123-123456789abc';
+ const passage={...readingPassages[0],id,paragraphs:['Emma studies English after work.'],questions:[{id:id+':q1',focus:'detail' as const,quote:'Emma studies English after work.',prompt:'When does Emma study?',options:['After work','Before work','At lunch'] as [string,string,string],correct:0 as const,explanation:'The sentence states after work.'}]};
+ const item={assetId:id,envelope:createReadingLabPassageEnvelope(passage)};
+ assert.equal(parseIndependentLabBatch({items:[item]})[0].assetId,id);
+ assert.throws(()=>parseIndependentLabBatch({items:[item,item]}),/重复/);
+ assert.throws(()=>parseIndependentLabBatch({items:[{...item,draftId:'overwrite'}]}),/只接受/);
+ assert.throws(()=>parseIndependentLabBatch({items:[{assetId:readingPassages[0].id,envelope:createReadingLabPassageEnvelope(readingPassages[0])}]}),/仅支持独立/);
+ assert.throws(()=>parseIndependentLabBatch({items:[{...item,envelope:{...item.envelope,digest:'0'.repeat(64)}}]}),/digest mismatch/);
 });

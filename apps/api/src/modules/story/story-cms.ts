@@ -57,7 +57,7 @@ import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 import {interactiveAssetPage,interactiveAssetDetail} from '../studio/interactive/studio-interactive-assets';
 import {listInteractiveAssetRevisions,readInteractiveAssetRevision} from '../studio/interactive/studio-interactive-revisions';
 import {listWorldEventWorkspace,readWorldEventWorkspace,saveWorldEventDraft,compareWorldEventVersions,restoreWorldEventVersion,publishWorldEventVersion} from '../studio/interactive/studio-world-event-editor';
-import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,listReadingLabDrafts,publishReadingLabDraft,markReadingLabDraftReviewed,listReadingLabSources,readReadingLabSource,readReadingLabDraftReview} from '../studio/reading/studio-reading-lab';
+import {previewIndependentLabBatch,importIndependentLabBatch,previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,listReadingLabDrafts,publishReadingLabDraft,markReadingLabDraftReviewed,listReadingLabSources,readReadingLabSource,readReadingLabDraftReview} from '../studio/reading/studio-reading-lab';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
  if(!expected||expected.length<24||typeof provided!=='string')return false;
@@ -295,6 +295,8 @@ export class StoryCmsController{
  }
  @Get('reading/lab/sources') async readingLabSources(){return listReadingLabSources(this.db)}
  @Get('reading/lab/sources/:id') async readingLabSource(@Param('id') id:string){return readReadingLabSource(this.db,id)}
+ @Post('reading/lab/independent-import/preview') async previewIndependentReadingBatch(@Body() raw:unknown){return previewIndependentLabBatch(this.db,raw)}
+ @Post('reading/lab/independent-import/commit') async importIndependentReadingBatch(@Body() raw:unknown){return importIndependentLabBatch(this.db,raw)}
  @Post('reading/lab/import-preview') async readingLabImportPreview(@Body() raw:unknown){return previewReadingLabImport(this.db,raw)}
  @Get('reading/lab/drafts') async readingLabDrafts(){return listReadingLabDrafts(this.db)}
  @Post('reading/lab/drafts') async saveReadingLabDraft(@Body() raw:unknown){return saveReadingLabDraft(this.db,raw)}

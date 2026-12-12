@@ -605,15 +605,18 @@ try{
  await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
  await main.getByRole('heading',{name:'训练内容管理'}).waitFor();
   await main.getByText('固定题库只读目录 · 当前内容直接来自实际训练模块。',{exact:true}).waitFor();
+ await page.setViewportSize({width:1440,height:960});
  await main.getByLabel('快速跳转管理页面').selectOption('readingLab');
  const lab=main.locator('.lab-workspace');
  await lab.getByRole('heading',{name:'固定分级阅读'}).waitFor();
  await lab.getByRole('button',{name:/A quiet study room/}).click();
  await lab.getByRole('textbox',{name:'英文标题'}).waitFor();
  assert.equal(await lab.getByRole('textbox',{name:'英文标题'}).inputValue(),'A quiet study room');
+ assert.equal(page.viewportSize()?.width,1440,'Reading Lab desktop evidence requires desktop viewport');
  await shot('24-reading-lab-cms-desktop');
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab CMS does not cause page-level mobile overflow');
+ assert.equal(page.viewportSize()?.width,390,'Reading Lab mobile evidence requires mobile viewport');
  await shot('25-reading-lab-cms-mobile');
  await page.setViewportSize({width:1440,height:960});
  await lab.getByRole('button',{name:'导入预演',exact:true}).click();

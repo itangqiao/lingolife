@@ -49,6 +49,10 @@ export async function previewReadingLabImport(db:PrismaClient,raw:unknown){
  });
  return {items,totals:{selected:items.length,historySessions:items.reduce((n,x)=>n+x.historySessions,0),matchingHistory:items.reduce((n,x)=>n+x.matchingHistory,0),alreadyPublished:items.filter(x=>x.alreadyPublished).length,withDraft:items.filter(x=>x.draftId).length},notice:'只读取文章目录、发布元数据及训练身份计数；不读取答案、查词内容或个人学习数据。预演不会写入数据库。'};
 }
+async function createParsedLabDraft(tx:Prisma.TransactionClient,input:ReturnType<typeof parseLabDraftInput>){
+ const saved=await tx.readingDocument.create({data:{name:input.passage.title,text:input.passage.paragraphs.join('\n\n'),generation:{kind,assetId:input.assetId,version:1,envelope:input.envelope} as unknown as Prisma.InputJsonValue}});
+ return {draftId:saved.id,assetId:input.assetId,version:1,digest:input.envelope.digest,updatedAt:saved.updatedAt};
+}
 export async function saveReadingLabDraft(db:PrismaClient,raw:unknown){
  const input=parseLabDraftInput(raw),text=input.passage.paragraphs.join('\n\n');
  return db.$transaction(async tx=>{
@@ -64,8 +68,7 @@ export async function saveReadingLabDraft(db:PrismaClient,raw:unknown){
   if(input.expectedVersion!==undefined)throw new BadRequestException('新建草稿不能携带已有版本号');
   const existing=await tx.readingDocument.findFirst({where:{studioContent:{is:null},AND:[{generation:{path:['kind'],equals:kind}},{generation:{path:['assetId'],equals:input.assetId}}]},select:{id:true}});
   if(existing)throw new ConflictException('该材料已有草稿，请打开现有草稿继续编辑');
-  const saved=await tx.readingDocument.create({data:{name:input.passage.title,text,generation:{kind,assetId:input.assetId,version:1,envelope:input.envelope} as unknown as Prisma.InputJsonValue}});
-  return {draftId:saved.id,assetId:input.assetId,version:1,digest:input.envelope.digest,updatedAt:saved.updatedAt};
+  return createParsedLabDraft(tx,input);
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:20000});
 }
 export async function readReadingLabDraft(db:PrismaClient,id:string){
@@ -161,4 +164,67 @@ export async function readReadingLabDraftReview(db:PrismaClient,id:string){
  if(!row||row.studioContent||!g)throw new NotFoundException('阅读草稿不存在');
  const review=await db.studioContentReview.findUnique({where:{targetKey:'reading:'+id}});
  return {review:review?{status:review.status,priority:review.priority,tags:review.tags,checks:review.checks,note:review.note,version:review.version}:{status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},draftVersion:g.version,reviewedVersion:record(row.generation)?row.generation.reviewedVersion??null:null};
+}
+
+/** Independent imports only create new V1 drafts. Existing identities are never rewritten. */
+export function parseIndependentLabBatch(raw:unknown){
+ if(!record(raw)||!Array.isArray(raw.items)||raw.items.length<1||raw.items.length>25)throw new BadRequestException('每批须包含 1–25 篇独立教材');
+ const items=raw.items.map(item=>{
+  if(!record(item)||Object.keys(item).some(k=>k!=='assetId'&&k!=='envelope'))throw new BadRequestException('批量导入只接受教材身份及快照');
+  const parsed=parseLabDraftInput(item);
+  if(!isIndependentReadingLabId(parsed.assetId))throw new BadRequestException('批量导入仅支持独立教材');
+  return parsed;
+ });
+ if(new Set(items.map(x=>x.assetId)).size!==items.length)throw new BadRequestException('批次内教材身份重复');
+ if(items.reduce((sum,x)=>sum+x.envelope.passageJson.length,0)>500000)throw new BadRequestException('批量教材正文与题目总长度超过限制');
+ return items;
+}
+type LabBatchInput=ReturnType<typeof parseIndependentLabBatch>;
+async function inspectIndependentLabBatch(tx:Prisma.TransactionClient,items:LabBatchInput){
+ const ids=items.map(x=>x.assetId);
+ const [draftRows,publications,history]=await Promise.all([
+  tx.readingDocument.findMany({where:{AND:[{generation:{path:['kind'],equals:kind}},{OR:ids.map(id=>({generation:{path:['assetId'],equals:id}}))}]},select:{id:true,generation:true,studioContent:{select:{documentId:true}}}}),
+  tx.studioReadingPublication.findMany({where:{assetId:{in:ids.map(publishedAsset)}},select:{assetId:true,digest:true,documentId:true},orderBy:[{assetId:'asc'},{digest:'asc'}]}),
+  tx.readingLabSession.groupBy({by:['passageId'],where:{passageId:{in:ids}},_count:{_all:true}})
+ ]);
+ const rows=items.map(input=>{
+  const matching=draftRows.filter(d=>record(d.generation)&&d.generation.assetId===input.assetId);
+  const draft=matching.length===1?matching[0]:null,g=generation(draft?.generation);
+  const published=publications.filter(p=>p.assetId===publishedAsset(input.assetId));
+  const identical=published.find(p=>p.digest===input.envelope.digest);
+  const historySessions=history.find(h=>h.passageId===input.assetId)?._count._all??0;
+  const status=matching.length
+   ?matching.length===1&&draft&&!draft.studioContent&&g&&g.envelope.digest===input.envelope.digest?'existing-draft':'conflict'
+   :identical?'existing-publication':published.length||historySessions?'conflict':'create';
+  return {assetId:input.assetId,title:input.passage.title,level:input.passage.level,digest:input.envelope.digest,status,draftId:draft?.id??null,draftVersion:g?.version??null,draftDigest:g?.envelope.digest??null,publicationDigests:published.map(p=>p.digest),publishedDocumentId:identical?.documentId??null,historySessions};
+ });
+ const previewToken=createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+ return {items:rows,previewToken,ready:rows.every(r=>r.status!=='conflict'),totals:{selected:rows.length,create:rows.filter(r=>r.status==='create').length,existing:rows.filter(r=>r.status.startsWith('existing')).length,conflicts:rows.filter(r=>r.status==='conflict').length}};
+}
+export async function previewIndependentLabBatch(db:PrismaClient,raw:unknown){
+ const items=parseIndependentLabBatch(raw);
+ return db.$transaction(tx=>inspectIndependentLabBatch(tx,items),{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000});
+}
+export async function importIndependentLabBatch(db:PrismaClient,raw:unknown){
+ if(!record(raw)||raw.confirmed!==true||typeof raw.previewToken!=='string'||! /^[a-f0-9]{64}$/.test(raw.previewToken))throw new BadRequestException('需要批次预演摘要和人工确认');
+ const items=parseIndependentLabBatch(raw);
+ try{
+  return await db.$transaction(async tx=>{
+   const preview=await inspectIndependentLabBatch(tx,items);
+   if(!preview.ready)throw new ConflictException('教材身份已有不同内容或历史，请在编辑器中处理');
+   // Replaying an entirely identical import is a no-op even after the original preview changes.
+   if(preview.totals.create&&preview.previewToken!==raw.previewToken)throw new ConflictException('预演状态已变化，请重新预演');
+   const receipts=[];
+   for(const [index,row] of preview.items.entries()){
+    if(row.status==='create'){
+     const saved=await createParsedLabDraft(tx,items[index]);
+     receipts.push({assetId:row.assetId,draftId:saved.draftId,status:'created',digest:saved.digest});
+    }else receipts.push({assetId:row.assetId,draftId:row.draftId,status:row.status,digest:row.digest,publishedDocumentId:row.publishedDocumentId});
+   }
+   return {items:receipts,created:preview.totals.create,unchanged:preview.totals.existing};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:20000});
+ }catch(e){
+  if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('批量导入发生并发修改，请重新预演');
+  throw e;
+ }
 }
