@@ -311,7 +311,7 @@ async function verify(){
   const labInventoryAfterPublish=await listReadingLabSources(db);
   assert.equal(labInventoryAfterPublish.items.find(x=>x.id===labSource.id)?.title,editedPassage.title);
   const latestLabSource=await readReadingLabSource(db,labSource.id);
-  assert.equal(JSON.parse(latestLabSource.envelope.passageJson).title,editedPassage.title);
+  assert.equal(JSON.parse((latestLabSource.envelope as unknown as {passageJson:string}).passageJson).title,editedPassage.title);
   const labPublication=await db.studioReadingPublication.findUniqueOrThrow({where:{documentId:draftOne.draftId}});
   assert.equal(labPublication.assetId,'lab:'+labSource.id);
   assert.equal(labPublication.digest,draftTwo.digest);
