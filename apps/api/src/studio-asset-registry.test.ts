@@ -40,6 +40,8 @@ test('learning history is explicitly separated from editable content',()=>{
  assert.ok(cmsReading?.relatedHistoryModels?.includes('StudioReadingAttempt'));
  assert.deepEqual(cmsReading?.databaseModels,['ReadingDocument','StudioReadingPublication']);
  assert.deepEqual(training?.databaseModels,[]);
+ assert.ok(interactive?.relatedHistoryModels?.includes('StoryLifeAction'));
+ assert.ok(!interactive?.databaseModels.includes('StoryLifeAction'));
 });
 
 test('registry rejects duplicate IDs and incomplete source declarations',()=>{
