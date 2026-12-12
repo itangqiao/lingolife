@@ -28,6 +28,7 @@ const {loaded:banksReady,busy:banksBusy,run:runVocabulary,refresh:refreshVocabul
 const words=ref<Word[]>([]),schedules=ref<{wordId:string;dueAt:string|null}[]>([]);
 const storyLevel=ref<StoryLevel>('A2'),story=ref<HomeStory|null>(null);
 const storyChapter=computed(()=>nextStoryChapter(story.value,storyLevel.value));
+const workspaceKey='lingolife-home-workspace';
 const workspace=ref<'vocabulary'|'story'>('vocabulary');
 const secondaryView=ref<'coverage'|'tools'|'words'>('coverage');
 const secondaryId=useId(),secondaryTabs=['coverage','tools','words'] as const;
@@ -82,9 +83,10 @@ function goNext(){
 }
 const goalReached=computed(()=>Math.max(0,(breadthStatus.value?.recommended.budget??0)-(breadthStatus.value?.recommended.left??0)));
 const storyVisited=ref(false);
-function selectWorkspace(value:'vocabulary'|'story'){
+function selectWorkspace(value:'vocabulary'|'story',remember=true){
  if(workspace.value===value)return;
  workspace.value=value;
+ if(remember){try{sessionStorage.setItem(workspaceKey,value)}catch{/* Storage is optional. */}}
  if(value==='story'&&!storyBusy.value){storyVisited.value=true;void loadStory()}
 }
 function openVocabulary(query:Record<string,string>={}){void router.push({name:'words',query})}
@@ -144,6 +146,8 @@ function openStory(destination:StoryDestination,chapterId?:string){
 }
 onMounted(()=>{
  try{const l=localStorage.getItem('lingolife-story-level');if(l==='A2'||l==='B1'||l==='B2')storyLevel.value=l}catch{}
+ // Restore after the level so the first request targets the selected story.
+ try{if(sessionStorage.getItem(workspaceKey)==='story')selectWorkspace('story',false)}catch{/* Keep the vocabulary default. */}
  window.addEventListener('storage',onLearningStorage);
  void loadOverview();
 });
