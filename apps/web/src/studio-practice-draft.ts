@@ -44,6 +44,7 @@ export function usePracticeDraft(store:()=>Storage=()=>localStorage){
    id=draft.id;stats=draft.stats;answers.value=draft.answers;
    if(draft.locked)pending.value=payload();
    saved.value=true;note.value=draft.locked?'已恢复待重试答案，请手动重试保存。':'已恢复本机答案，可继续作答。';
+   return stats?{...stats}:undefined;
   }catch{note.value='本机草稿无效，已忽略。重新作答将替换它。'}
  }
  function write(next:string|null){

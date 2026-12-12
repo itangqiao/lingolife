@@ -787,7 +787,13 @@ export class AppController {
       for(let i=0;i<missions.length;i+=1000)missionCount+=(await tx.missionAnswer.createMany({data:missions.slice(i,i+1000),skipDuplicates:true})).count;
       const journey=evidence.journey?await tx.learningJourney.createMany({data:[{id:1,...history.journey}],skipDuplicates:true}):{count:0};
       // A newer record may already occupy every target. Do not consume the one restore in that case.
-      if(!hasSummary&&!scheduleCount&&!missionCount&&!journey.count)throw new BadRequestException(emptyMessage);
+      if(!hasSummary&&!scheduleCount&&!missionCount&&!journey.count){
+        // A concurrent restore may have committed while skipDuplicates waited on the same records.
+        const winner=await tx.legacyLearningHistory.findUnique({where:{id:1},select:{backupId:true}});
+        if(!winner)throw new BadRequestException(emptyMessage);
+        if(winner.backupId===id)return {alreadyRestored:true,schedules:0,missions:0,journey:0};
+        throw new BadRequestException('历史恢复状态已变化，请刷新后查看');
+      }
       // The singleton prevents counting overlapping backup snapshots twice.
       await tx.legacyLearningHistory.create({data:{id:1,backupId:id,practiceCompleted:history.completed,practiceCorrect:history.correct,chatCount:history.chats,mistakes,daily:history.daily}});
       return {alreadyRestored:false,schedules:scheduleCount,missions:missionCount,journey:journey.count};
