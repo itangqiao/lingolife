@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import {computed,onMounted,ref} from 'vue';
+import StudioWorldEventEditor from './StudioWorldEventEditor.vue';
 type Type='role-scenario'|'world-character'|'world-event'|'life-place'|'life-activity'|'listening-lesson';
 type Item={id:string;type:Type;typeLabel:string;title:string;level:string|null;chapterId:string|null;chapterIndex:number|null;parentId:string|null;parentLabel:string|null;content:unknown;relationCount:number;historyCount:number;historyExtraCount:number;relationHealthy:boolean;lifecycle:'legacy-live';updatedAt:null};
 type Page={items:Item[];total:number;page:number;pages:number;pageSize:number;summary:{type:Type;label:string;total:number}[];readOnly:boolean;notice:string};
 type Detail=Item&{related:{id:string;label:string}[];relationshipAudit:{healthy:boolean;relatedRecords:number;learningHistoryRecords:number;learningHistoryBreakdown:{sessionsOrDecisionsOrActionsOrAttempts:number;intensiveDictations:number};policy:string}};
 const types:[Type,string][]=[['role-scenario','角色对话情景'],['world-character','世界角色'],['world-event','世界事件'],['life-place','生活地点'],['life-activity','生活活动'],['listening-lesson','故事听力']];
-const type=ref<Type|'all'>('all'),level=ref(''),chapterId=ref(''),query=ref(''),page=ref(1),result=ref<Page|null>(null),selected=ref<Detail|null>(null),busy=ref(false),error=ref('');
+const type=ref<Type|'all'>('all'),level=ref(''),chapterId=ref(''),query=ref(''),page=ref(1),result=ref<Page|null>(null),selected=ref<Detail|null>(null),busy=ref(false),error=ref(''),worldEditor=ref(false);
 const totalPages=computed(()=>result.value?.pages??1);
 async function request<T>(path:string):Promise<T>{
  const response=await fetch('/api/cms/story'+path,{headers:{'X-Lingo-Local-Studio':'1'}});
@@ -31,10 +32,10 @@ function contentText(value:unknown){return JSON.stringify(value,null,2)}
 onMounted(()=>{void load()});
 </script>
 <template>
-<section class="interactive-assets" aria-label="互动学习内容资产">
- <header class="interactive-heading"><div><h3>互动内容资产</h3><p>六类 PostgreSQL 内容实体 · 只读盘点</p></div><button type="button" class="quiet" :disabled="busy" @click="search">刷新</button></header>
+<StudioWorldEventEditor v-if="worldEditor" @close="worldEditor=false" />\n<section v-else class="interactive-assets" aria-label="互动学习内容资产">
+ <header class="interactive-heading"><div><h3>互动内容资产</h3><p>六类 PostgreSQL 内容实体 · 世界事件已接入版本工作台</p></div><div class="interactive-heading-actions"><button type="button" class="quiet" :disabled="busy" @click="worldEditor=true">世界事件版本管理</button><button type="button" class="quiet" :disabled="busy" @click="search">刷新</button></div></header>
  <p v-if="error" class="interactive-error" role="alert">{{error}}</p>
- <p class="interactive-notice">当前内容仍由学习端读取，目录仅用于盘点和关系审计。草稿、审核、发布与版本管理将在下一阶段接入。</p>
+ <p class="interactive-notice">目录用于统一盘点与关系审计。世界事件已支持独立版本编辑、审核、发布和恢复；其他五类内容继续保持只读。</p>
  <div v-if="result" class="interactive-summary" aria-label="互动内容数量">
   <button v-for="entry in result.summary" :key="entry.type" type="button" :aria-pressed="type===entry.type" @click="type=type===entry.type?'all':entry.type;search()"><strong>{{entry.total.toLocaleString('zh-CN')}}</strong><span>{{entry.label}}</span></button>
  </div>
