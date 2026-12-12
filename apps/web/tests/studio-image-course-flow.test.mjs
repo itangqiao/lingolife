@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeSeriesCanon,auditSeriesCanon,seriesImageTasks,summarizeSeriesImages} from '../src/features/studio/reading/studio-series-canon-rules.ts';
-import {applySeriesImageBatch} from '../src/features/studio/media/studio-series-image-apply.ts';
-import {reviewStudioCandidate,readingCandidateIssues} from '../src/features/studio/studio-candidate.ts';
-import {syncSeriesCandidateImages} from '../src/features/studio/media/studio-series-image-sync.ts';
+import {normalizeSeriesCanon,auditSeriesCanon,seriesImageTasks,summarizeSeriesImages} from '../src/features/studio/reading/model/studio-series-canon-rules.ts';
+import {applySeriesImageBatch} from '../src/features/studio/media/model/studio-series-image-apply.ts';
+import {reviewStudioCandidate,readingCandidateIssues} from '../src/features/studio/model/studio-candidate.ts';
+import {syncSeriesCandidateImages} from '../src/features/studio/media/model/studio-series-image-sync.ts';
 const canon=normalizeSeriesCanon({characters:[{name:'Mia',role:'Traveler',facts:'Visiting a friend',wardrobe:'Blue coat',referenceImage:'/media/story/mia.png'}],scenes:[{name:'Central Station',description:'Red brick building',aliases:['the station'],referenceImage:'/media/story/station.png'}],setting:'A short train journey',rules:'Maintain character continuity',visual:{style:'Watercolor',palette:'Soft blues',setting:'Everyday life',referenceImage:'/media/story/style.png'}});
 const chapters=[
  {id:'a',title:'The Station',paragraphs:['Mia arrived at Central Station early in the morning. She checked the departure board and found that her train had been delayed by twenty minutes.','She bought a cup of tea and sat near the window. Although she was worried about arriving late, she sent a message to her friend and decided to enjoy the quiet moment.']},

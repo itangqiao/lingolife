@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {measureLibraryCoverage,coverageSummary,prioritizeCoverageGaps} from '../src/features/studio/catalog/studio-library-coverage-rules.ts';
+import {measureLibraryCoverage,coverageSummary,prioritizeCoverageGaps} from '../src/features/studio/catalog/model/studio-library-coverage-rules.ts';
 const word=(id,text,extra={})=>({id,text,meaning:'释义',mastery:'NEW',...extra});
 const words=[word('a','apply'),word('b','take part'),word('c','part'),word('d','unseen'),word('e','C++'),word('f','later',{mastery:'PASSIVE'})];
 const doc=(assetId,documentId,paragraphs,vocabulary=[])=>({assetId,documentId,paragraphs,vocabulary:vocabulary.map(text=>({text}))});

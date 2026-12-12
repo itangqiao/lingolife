@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {stageStudioCards,updateCurrentDraft,planDraftPaste,mergePasteTargets,pasteHeadwords} from '../src/features/curation/curation-drafts.ts';
+import {stageStudioCards,updateCurrentDraft,planDraftPaste,mergePasteTargets,pasteHeadwords} from '../src/features/curation/model/curation-drafts.ts';
 const targets=[{wordId:'w',text:'book',existing:[{part:'v.',meaning:'预订'}]}];
 const raw='book\tn.\t书\tRead a book.\nbook\tv.\t预订\nBook\tn.\t书';
 test('exact match and dedupe include archived or existing senses',()=>{

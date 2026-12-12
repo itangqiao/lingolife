@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sameLearningDay,resumeJointReview,sameSnapshotRaw} from '../src/features/learning/joint-resume.ts';
+import {sameLearningDay,resumeJointReview,sameSnapshotRaw} from '../src/features/learning/model/joint-resume.ts';
 const plan={since:'2026-12-10T08:00:00.000Z',ids:['a','b','c','d']};
 const progress={since:plan.since,asOf:'2026-12-10T09:00:00.000Z',closed:false,reviews:[{wordId:'a'}]};
 const latest={asOf:'2026-12-10T09:01:00.000Z',jointReview:{reinforcement:['c','a','other'],regular:['b','c']}};

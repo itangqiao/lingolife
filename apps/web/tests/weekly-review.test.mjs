@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {weeklyReview} from '../src/features/home/weekly-review.ts';
+import {weeklyReview} from '../src/features/home/model/weekly-review.ts';
 const plan={date:'2026-12-10',budget:50,left:30,reviewTarget:10,newTarget:20,due:10,fresh:100,missing:3,adaptive:true,priorDays:5};
 const activity=Array.from({length:15},(_,i)=>{const date=new Date(Date.UTC(2026,11,10-i)).toISOString().slice(0,10);return {date,words:i===0?1000:i<=7?20:10,promoted:i===0?1000:i<=7?5:2,later:1,known:2,actions:30}});
 test('two complete weeks exclude today and retain distinct day-based counts',()=>{

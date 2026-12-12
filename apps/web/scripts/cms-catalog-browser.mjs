@@ -20,7 +20,7 @@ let worldReview=null,worldPublishes=0,worldDraftRequests=0,worldPublishRequests=
 const worldDetail=()=>({asset:{id:'fixture-event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,characterId:'fixture-character',character:'CMS Fixture Character',sourceContent:worldContent,historyCount:1},versions:[...worldVersions].sort((a,b)=>b.version-a.version),history:[{id:'world-decision-1',day:2,choice:0,revisionId:'fixture-revision-v1',snapshot:{title:'A cup of tea',reply:'Yes, please.'},createdAt:date}],historyLimited:false,runtime:'学习端仍读取原始内容。编辑、审核及发布只写入 CMS 修订表。'});
 
 const labPassage={id:'a2:fixture-reading:v1',level:'A2',title:'A quiet study room',zh:'安静的自习室',paragraphs:['Emma studies English after work.','The library stays open until eight on Tuesdays.'],questions:[{id:'a2:fixture-reading:v1:q1',focus:'detail',quote:'The library stays open until eight on Tuesdays.',prompt:'When does the library stay open?',options:['On Tuesdays','On Sundays','Every morning'],correct:0,explanation:'The text says Tuesday evenings.'}],source:'Fixture source',theme:'Community'};
-let independentDraft=null;let labEnvelope={format:1,passageJson:JSON.stringify(labPassage),digest:'fixture-digest'},labDraft=null,labReview={status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},labReviewedVersion=null,labPublished=false;
+let independentDraft=null;let labBatchWrites=0;let labBatchConflict=false;const labBatchFixtureId='cms:12345678-1234-4123-8123-123456789abc';const labBatchFixture={assetId:labBatchFixtureId,envelope:{format:1,passageJson:JSON.stringify({...labPassage,id:labBatchFixtureId,title:'Batch lesson fixture'}),digest:'batch-fixture-digest'}};let labEnvelope={format:1,passageJson:JSON.stringify(labPassage),digest:'fixture-digest'},labDraft=null,labReview={status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},labReviewedVersion=null,labPublished=false;
 await page.route('**/api/**',async route=>{
  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
  if(method==='GET'&&path==='/api/banks')return route.fulfill({json:{banks:[{id:'fixture-bank',name:'测试词库'}],currentBankId:'fixture-bank'}});
@@ -34,6 +34,24 @@ await page.route('**/api/**',async route=>{
  }
  if(method==='GET'&&path==='/api/words')return route.fulfill({json:[]});
  if(method==='GET'&&path==='/api/cms/story')return route.fulfill({json:{seasons:seed.seasons,assets:seed.assets,chapters}});
+ if(method==='GET'&&path==='/api/cms/story/batch-plans')return route.fulfill({json:[{id:'lab-ai-plan',title:'Reading plan fixture',mode:'reading'}]});
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/independent-import/candidates'){
+  assert.equal(req.postDataJSON().planId,'lab-ai-plan');
+  return route.fulfill({json:{items:[{taskId:'lab-ai-task',taskTitle:'Reading task',level:'A2',sourceDigest:'candidate-digest',candidate:{title:'AI lesson fixture',paragraphs:labPassage.paragraphs,questions:[{prompt:'When does Emma study?',options:['After work','Before work','At lunch'],answer:0,explanation:'The text says after work.'}]},coverage:{rows:[{id:'word-english',text:'English',role:'repeat',count:1,listed:true}]},issues:[]}]}});
+ }
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/independent-import/prepare'){
+  const body=req.postDataJSON();assert.equal(body.planId,'lab-ai-plan');assert.deepEqual(body.items[0],{taskId:'lab-ai-task',sourceDigest:'candidate-digest',zh:'',annotations:[{focus:'detail',quote:labPassage.paragraphs[0]}]});
+  return route.fulfill({json:{items:[labBatchFixture]}});
+ }
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/independent-import/preview'){
+  const body=req.postDataJSON();assert.deepEqual(body.items,[labBatchFixture]);
+  const status=labBatchConflict?'conflict':labBatchWrites?'existing-draft':'create';
+  return route.fulfill({json:{ready:!labBatchConflict,previewToken:'batch-token',items:[{assetId:labBatchFixtureId,title:'Batch lesson fixture',level:'A2',status}],totals:{selected:1,create:status==='create'?1:0,existing:status==='existing-draft'?1:0,conflicts:labBatchConflict?1:0}}});
+ }
+ if(method==='POST'&&path==='/api/cms/story/reading/lab/independent-import/commit'){
+  const body=req.postDataJSON();assert.deepEqual(body.items,[labBatchFixture]);assert.equal(body.previewToken,'batch-token');assert.equal(body.confirmed,true);assert.equal(labBatchConflict,false);
+  const created=labBatchWrites?0:1;labBatchWrites++;return route.fulfill({json:{created,unchanged:1-created}});
+ }
  if(method==='GET'&&path==='/api/cms/story/reading/lab/sources')return route.fulfill({json:{total:independentDraft?2:1,items:[{id:labPassage.id,level:'A2',title:labPublished?JSON.parse(labEnvelope.passageJson).title:labPassage.title,digest:labEnvelope.digest,paragraphs:2,questions:labPassage.questions.length,words:12,historySessions:3,publishedVersions:labPublished?2:1,alreadyPublished:true,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null},...(independentDraft?[{id:independentDraft.assetId,level:'B1',title:independentDraft.name,digest:independentDraft.envelope.digest,paragraphs:1,questions:1,words:7,historySessions:0,publishedVersions:0,alreadyPublished:false,draftId:independentDraft.draftId,draftVersion:1}]:[])]}});
  if(method==='GET'&&path==='/api/cms/story/reading/lab/sources/'+encodeURIComponent(labPassage.id))return route.fulfill({json:{assetId:labPassage.id,envelope:labEnvelope,isPublished:true,title:JSON.parse(labEnvelope.passageJson).title,level:'A2'}});
  if(method==='POST'&&path==='/api/cms/story/reading/lab/import-preview')return route.fulfill({json:{items:[{id:labPassage.id,level:'A2',title:labPassage.title,digest:labEnvelope.digest,historySessions:3,matchingHistory:2,otherHistoricalVersions:1,publishedVersions:1,alreadyPublished:true,draftId:labDraft?.draftId??null,draftVersion:labDraft?.version??null,ready:true}],totals:{selected:1,historySessions:3,matchingHistory:2,alreadyPublished:1,withDraft:0},notice:'预演只读。'}});
@@ -688,6 +706,43 @@ try{
  await lab.getByRole('button',{name:/A new independent lesson/}).click();
  await lab.getByLabel('英文标题').waitFor();
  assert.equal(await lab.getByLabel('英文标题').inputValue(),'A new independent lesson');
+ await lab.getByRole('button',{name:'批量导入',exact:true}).click();
+ const labBatch=lab.getByRole('region',{name:'独立教材批量导入'});
+ await labBatch.getByRole('textbox',{name:'教材 JSON'}).fill(JSON.stringify([labBatchFixture]));
+ await labBatch.getByRole('button',{name:'预演批量导入'}).click();
+ await labBatch.getByRole('cell',{name:'待新建'}).waitFor();
+ assert.equal(labBatchWrites,0);
+ await shot('31-reading-lab-batch-preview-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+ await shot('32-reading-lab-batch-preview-mobile');
+ await page.setViewportSize({width:1440,height:960});
+ page.once('dialog',d=>d.accept());
+ await labBatch.getByRole('button',{name:'确认导入草稿'}).click();
+ await labBatch.getByRole('status').filter({hasText:'新增 1 篇'}).waitFor();
+ await labBatch.getByRole('button',{name:'预演批量导入'}).click();
+ await labBatch.getByRole('cell',{name:'已有相同草稿'}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await labBatch.getByRole('button',{name:'确认导入草稿'}).click();
+ await labBatch.getByRole('status').filter({hasText:'复用 1 篇'}).waitFor();
+ labBatchConflict=true;
+ await labBatch.getByRole('button',{name:'预演批量导入'}).click();
+ await labBatch.getByRole('cell',{name:'身份冲突'}).waitFor();
+ assert.ok(await labBatch.getByRole('button',{name:'确认导入草稿'}).isDisabled());
+ assert.equal(labBatchWrites,2);
+ page.once('dialog',d=>d.accept());
+ await labBatch.getByRole('button',{name:'AI 生产计划'}).click();
+ await labBatch.getByLabel('阅读生产计划').selectOption('lab-ai-plan');
+ await labBatch.getByLabel('AI lesson fixture · A2').check();
+ assert.ok(await labBatch.getByRole('button',{name:'预演批量导入'}).isDisabled());
+ await labBatch.getByLabel('考查维度').selectOption('detail');
+ await labBatch.getByLabel('原文引用').fill(labPassage.paragraphs[0]);
+ await labBatch.getByText('目标词及跨篇复现证据').click();
+ await labBatch.getByText('复现 · 正文 1 次 · 已列词').waitFor();
+ await shot('33-reading-lab-ai-handoff-desktop');
+ labBatchConflict=false;
+ await labBatch.getByRole('button',{name:'预演批量导入'}).click();
+ await labBatch.getByRole('cell',{name:'已有相同草稿'}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}

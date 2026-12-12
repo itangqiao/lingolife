@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canSendChat,shouldSendOnEnter,needsChatLeaveConfirmation,chatRequestId} from '../src/features/immersion/chat-compose.ts';
-import {studioGroups,studioSection,studioManagementLinks,recentStudioDrafts,studioGroupFor,studioPageLabel,isActionableStudioDraft} from '../src/features/studio/content-studio.ts';
+import {canSendChat,shouldSendOnEnter,needsChatLeaveConfirmation,chatRequestId} from '../src/features/immersion/model/chat-compose.ts';
+import {studioGroups,studioSection,studioManagementLinks,recentStudioDrafts,studioGroupFor,studioPageLabel,isActionableStudioDraft} from '../src/features/studio/model/content-studio.ts';
 const event={key:'Enter',shiftKey:false,altKey:false,ctrlKey:false,metaKey:false,isComposing:false,keyCode:13,repeat:false};
 test('enter submits only when ordinary unmodified key outside composition',()=>{
  assert.equal(shouldSendOnEnter(event),true);

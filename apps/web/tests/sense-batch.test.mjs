@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupSenseBatch,orderSenseBatch,senseReadingSelection} from '../src/features/vocabulary/sense-batch.ts';
+import {groupSenseBatch,orderSenseBatch,senseReadingSelection} from '../src/features/vocabulary/model/sense-batch.ts';
 const row=(id,wordId,headword='address',kind='sense')=>({id,wordId,headword,kind});
 test('same word IDs group in first queue occurrence order with independent sense order',()=>{
  const rows=[row('a','w1'),row('b','w2'),row('c','w1'),row('d','w3','run'),row('e','w1','address','collocation')];

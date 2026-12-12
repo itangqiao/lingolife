@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {buildMediaSearchIndex,filterMediaSearchIndex,mediaSourceCounts} from '../src/features/studio/media/studio-media-search.ts';
+import {buildMediaSearchIndex,filterMediaSearchIndex,mediaSourceCounts} from '../src/features/studio/media/model/studio-media-search.ts';
 const roles={art:'场景插画','reading-illustration':'阅读配图'};
 const ref=(role,level,title)=>({role,level,title,issues:[]});
 const row=(id,refs=[],metadata)=>({id,locator:'/media/story/city/'+id+'.webp',kind:'image',status:'present',references:refs,metadata});

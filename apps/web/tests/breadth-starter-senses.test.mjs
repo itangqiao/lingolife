@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {starterSenses,starterSuggestions,starterPhraseSuggestions} from '../src/features/breadth/breadth-starter-senses.ts';
+import {starterSenses,starterSuggestions,starterPhraseSuggestions} from '../src/features/breadth/model/breadth-starter-senses.ts';
 test('starter collection contains 440 distinct, usable original drafts for 212 words',()=>{
  assert.equal(starterSenses.length,440);
  assert.equal(new Set(starterSenses.map(s=>s.word)).size,212);

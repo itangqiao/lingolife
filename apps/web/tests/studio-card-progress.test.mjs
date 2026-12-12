@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cardPlanProgress,missingCardBrief} from '../src/features/studio/production/studio-card-progress.ts';
+import {cardPlanProgress,missingCardBrief} from '../src/features/studio/production/model/studio-card-progress.ts';
 test('card plan progress separates checked, usable, missing, ambiguous and ungenerated targets',()=>{
  const targets=['a','b','c'].map(id=>({id,text:id,part:'n.',meaning:id}));
  const done={status:'succeeded',targets,coverage:{kind:'cards',rows:[{id:'a',count:1},{id:'b',count:0},{id:'c',count:2}],extra:1,invalid:2}};

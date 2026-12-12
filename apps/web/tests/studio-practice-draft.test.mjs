@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {usePracticeDraft,practiceKey,decodePractice} from '../src/features/studio/interactive/studio-practice-draft.ts';
+import {usePracticeDraft,practiceKey,decodePractice} from '../src/features/studio/interactive/composables/usePracticeDraft.ts';
 
 const questions=[{options:['a','b']},{options:['x','y','z']}];
 const exercise={id:'lesson-1',kind:'exercise',version:3,questions};

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {blankExerciseQuestion,removeExerciseOption,moveExerciseQuestion} from '../src/features/studio/interactive/studio-exercise-edit.ts';
+import {blankExerciseQuestion,removeExerciseOption,moveExerciseQuestion} from '../src/features/studio/interactive/model/studio-exercise-edit.ts';
 test('new questions require explicit answer; removing earlier options preserves chosen answer',()=>{
  const q={...blankExerciseQuestion(),options:['A','B','C'],answer:2};
  assert.equal(blankExerciseQuestion().answer,-1);

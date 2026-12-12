@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {allocateReadingTargets,countTargetOccurrences,coverageReport} from '../src/features/studio/reading/studio-reading-sequence.ts';
+import {allocateReadingTargets,countTargetOccurrences,coverageReport} from '../src/features/studio/reading/model/studio-reading-sequence.ts';
 const pool=Array.from({length:24},(_,i)=>({id:'w'+i,text:'word'+String.fromCharCode(97+i),meaning:'释义',part:'n.',role:'new',level:'B1',score:24-i}));
 const tasks=Array.from({length:4},(_,ordinal)=>({ordinal,level:'B1',prompt:'Write a coherent article'}));
 test('assign unique new targets, reserve recurrence, and prefer spaced reuse',()=>{

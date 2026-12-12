@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ref } from 'vue';
-import { useCurationQueue } from '../src/features/curation/useCurationQueue.ts';
+import { useCurationQueue } from '../src/features/curation/composables/useCurationQueue.ts';
 
 const draft = (meaning, selected = false) => ({ part: 'n.', meaning, example: '', selected });
 const item = id => ({ word: { id }, existingSenses: [] });

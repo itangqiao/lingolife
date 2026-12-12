@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { effectScope, nextTick, ref, toRefs } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { readBankFilters } from '../src/features/wordbooks/bank-filter-route.ts';
-import { useBankFilterRoute } from '../src/features/wordbooks/useBankFilterRoute.ts';
+import { readBankFilters } from '../src/features/wordbooks/model/bank-filter-route.ts';
+import { useBankFilterRoute } from '../src/features/wordbooks/composables/useBankFilterRoute.ts';
 
 const settle = async () => {
   await nextTick();

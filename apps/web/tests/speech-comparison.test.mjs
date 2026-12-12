@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareSpeech, speechTokens } from '../src/shared/lib/speech-comparison.ts';
+import { compareSpeech, speechTokens } from '../src/utils/speech-comparison.ts';
 
 test('ignore capitalization, punctuation and apostrophe typography',()=>{
   assert.deepEqual(speechTokens("I’M looking, for a place!"),["i'm","looking","for","a","place"]);

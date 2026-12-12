@@ -1,0 +1,25 @@
+import {strict as assert} from 'node:assert';
+import {test} from 'node:test';
+import {describeLabTask,labTaskAssetId,prepareLabCandidate} from './studio-reading-lab-handoff';
+import {parseReadingLabPassageEnvelope,isIndependentReadingLabId} from '../../reading/materials/reading-lab-publication-contract';
+const raw={format:1,mode:'reading',level:'A2',title:'The library',paragraphs:['Emma visits the library every Tuesday after work. She reads a book there and writes several new words in her notebook.','The library is quiet, and Emma returns there with a friend every week.'],vocabulary:[{text:'library',meaning:'图书馆'}],mainIdea:'A reading routine',questions:[{prompt:'When does Emma visit?',options:['Tuesday','Monday','Friday'],answer:0,explanation:'Tuesday is in the text.'},{prompt:'Where does Emma read?',options:['The library','At home','At school'],answer:0,explanation:'The text names the library.'}]};
+const task={id:'fixture-task',title:'A2 · Reading',level:'A2',status:'succeeded',result:JSON.stringify(raw),targets:[{id:'w-library',text:'library',role:'repeat',meaning:'图书馆',part:'n.',previousOrdinal:0}]};
+test('handoff reuses candidate and scheduled recurrence, stable identity, explicit evidence',()=>{
+ const source=describeLabTask(task);
+ assert.ok(source.candidate);
+ assert.equal(source.coverage?.rows[0].role,'repeat');
+ assert.equal(source.coverage?.rows[0].count,2);
+ assert.ok(isIndependentReadingLabId(labTaskAssetId(task.id)));
+ const input={taskId:task.id,sourceDigest:source.sourceDigest,zh:'图书馆',annotations:[{focus:'detail',quote:'Emma visits the library every Tuesday after work.'},{focus:'detail',quote:'The library is quiet'}]};
+ const item=prepareLabCandidate(source,input);
+ assert.deepEqual(prepareLabCandidate(source,input),item);
+ const p=parseReadingLabPassageEnvelope(item.envelope);
+ assert.equal(p.id,labTaskAssetId(task.id));
+ assert.deepEqual(p.paragraphs,raw.paragraphs);
+ assert.equal(p.questions[0].correct,0);
+ assert.throws(()=>prepareLabCandidate(source,{...input,sourceDigest:'stale'}),/内容已变化/);
+ assert.throws(()=>prepareLabCandidate(source,{...input,annotations:[]}),/每道题/);
+ assert.throws(()=>prepareLabCandidate(source,{...input,annotations:[{focus:'detail',quote:'not in text'},input.annotations[1]]}),/原文引用/);
+ assert.equal(describeLabTask({...task,status:'pending'}).candidate,null);
+ assert.equal(describeLabTask({...task,result:JSON.stringify({...raw,questions:raw.questions.map(q=>({...q,options:q.options.slice(0,2)}))})}).candidate,null);
+});

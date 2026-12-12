@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave } from '../src/features/curation/curation-drafts.ts';
+import { decodeDraftCache, upsertDraft, restoreDraft, remainingAfterSave } from '../src/features/curation/model/curation-drafts.ts';
 const draft=(meaning,selected=false)=>({part:'n.',meaning,example:'',selected});
 const entry=(bankId,wordId,drafts,text='record')=>({bankId,wordId,text,drafts});
 test('draft cache isolates banks and words, replaces a single entry and supports deletion',()=>{
@@ -26,7 +26,7 @@ test('successful partial saves remove only selected drafts',()=>{
   assert.deepEqual(remainingAfterSave([draft('记录',true)]),[]);
 });
 
-import { selectedBankDrafts,countInvalidSelection } from '../src/features/curation/curation-drafts.ts';
+import { selectedBankDrafts,countInvalidSelection } from '../src/features/curation/model/curation-drafts.ts';
 test('cross-page selection includes only the current bank and preserves cached word identity',()=>{
  const d={part:' n. ',meaning:' 书 ',example:' example ',selected:true};
  const rows=[{bankId:'a',wordId:'w1',text:'book',drafts:[d,{...d,selected:false}]},{bankId:'a',wordId:'w2',text:'record',drafts:[d]},{bankId:'b',wordId:'w1',text:'book',drafts:[d]}];
@@ -36,7 +36,7 @@ test('cross-page selection includes only the current bank and preserves cached w
  assert.equal(countInvalidSelection([...selected,selected[0],{...selected[1],meaning:''}]),2);
 });
 
-import { selectedDraftRows, deselectDraftAt } from '../src/features/curation/curation-drafts.ts';
+import { selectedDraftRows, deselectDraftAt } from '../src/features/curation/model/curation-drafts.ts';
 test('selection manager lists individual selected rows across pages without mixing banks',()=>{
   const rows=[entry('a','w1',[draft('书',true),draft('记录'),draft('档案',true)],'book'),entry('b','w1',[draft('其他',true)]),entry('a','w2',[draft('唱片',true)])];
   assert.deepEqual(selectedDraftRows(rows,'a').map(row=>[row.entry.wordId,row.index,row.draft.meaning]),[['w1',0,'书'],['w1',2,'档案'],['w2',0,'唱片']]);
@@ -52,7 +52,7 @@ test('individual deselection preserves other drafts and refuses stale rows',()=>
   assert.equal(deselectDraftAt(rows,99,rows[0]),null);
 });
 
-import {planDraftPaste,stageStudioCards} from '../src/features/curation/curation-drafts.ts';
+import {planDraftPaste,stageStudioCards} from '../src/features/curation/model/curation-drafts.ts';
 test('card handoff filters normalized duplicates while retaining distinct senses',()=>{
  const targets=[{wordId:'w',text:'plan',existing:[{part:'n.',meaning:'计划'}],drafts:[{part:'v.',meaning:'安排  时间',example:'',selected:false}]}];
  const raw=['plan\tＮ．\t计划','plan\tV.\t安排 时间','plan\tn.\t方案','plan\tN.\t方案','plan\tv.\t计划','Plan\tn.\t方案'].join('\n');

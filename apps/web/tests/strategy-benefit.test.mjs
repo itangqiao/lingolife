@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assessStrategy,overlappingMarkers} from '../src/features/learning/strategy-benefit.ts';
+import {assessStrategy,overlappingMarkers} from '../src/features/learning/model/strategy-benefit.ts';
 const timing=(rate,coverage=90)=>({events:30,timed:27,coverage,activeMinutes:5,successesPerHour:rate});
 const window=(promoted=50,recallRate=75,breadth=100,review=80)=>({start:'2026-12-01',end:'2026-12-07',activeDays:5,processed:100,promoted,reviewed:40,recallRate,timing:{breadth:timing(breadth),review:timing(review)}});
 const assess=(a,b,overlaps=0)=>assessStrategy({version:1,baseline:a,followup:b},overlaps);

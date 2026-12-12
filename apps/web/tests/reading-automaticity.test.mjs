@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingAutomaticity} from '../src/features/reading/reading-automaticity.ts';
+import {readingAutomaticity} from '../src/features/reading/model/reading-automaticity.ts';
 const row=(i,extra={})=>({id:String(i),level:'B1',strategy:'full',startedAt:new Date(Date.UTC(2026,0,i)).toISOString(),correct:4,total:5,wpm:i<=3?100:120,exactCoverage:90,skills:[],...extra});
 const sample=()=>Array.from({length:6},(_,i)=>row(i+1));
 test('same level adjacent independent cohorts compare speed and question weighted understanding',()=>{

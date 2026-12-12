@@ -214,7 +214,7 @@ jobs:
           export PROGRESS_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
           export PROGRESS_SCREENSHOT_DIR="$RUNNER_TEMP/progress-browser-artifacts"
           verify_args=(ci)
-          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/features/story/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/modules/story/story-import.ts apps/api/src/modules/story/story-cms.ts .github/workflows/ci.yml; then
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/features/studio/pages/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/modules/story/story-import.ts apps/api/src/modules/story/story-cms.ts .github/workflows/ci.yml; then
             verify_args+=(--content-import)
           fi
           node apps/web/scripts/verify-browser.mjs "${verify_args[@]}"

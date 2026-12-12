@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createVocabularyGoal,readVocabularyGoal,goalProgress} from '../src/features/vocabulary/vocabulary-goal.ts';
+import {createVocabularyGoal,readVocabularyGoal,goalProgress} from '../src/features/vocabulary/model/vocabulary-goal.ts';
 test('fixed deadline and baseline survive refresh and elapsed days',()=>{
  const plan=createVocabularyGoal('2026-12-10',2000,180);
  assert.deepEqual(readVocabularyGoal(JSON.stringify(plan)),plan);

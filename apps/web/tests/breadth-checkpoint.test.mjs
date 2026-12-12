@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCheckpoint,restoreRows,appendUnique} from '../src/features/breadth/breadth-checkpoint.ts';
+import {parseCheckpoint,restoreRows,appendUnique} from '../src/features/breadth/model/breadth-checkpoint.ts';
 const base={version:1,ids:['a','b','c','d','e'],skipped:[],decisions:{a:'known'},pending:{b:{id:'12345678-1234-1234-1234-123456789012',action:'known'}},ranks:{},size:50,scope:'all',snapshotId:'',band:1,crossBand:true,mode:'continuous',revealMode:'visible'};
 test('断点格式校验及损坏记录拒绝',()=>{
  assert.deepEqual(parseCheckpoint(JSON.stringify(base)),base);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {storyDestinations,storyNavigationGroups,storyNavigationGroup,storyGroupDestinations,nextReadyStep} from '../src/features/story/story-dashboard.ts';
+import {storyDestinations,storyNavigationGroups,storyNavigationGroup,storyGroupDestinations,nextReadyStep} from '../src/features/story/model/story-dashboard.ts';
 
 test('every story destination belongs to exactly one group',()=>{
  const ids=storyNavigationGroups.flatMap(group=>group.items);

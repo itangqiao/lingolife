@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formLookup,resolveForm,formCandidates} from '../src/features/training/media-forms.ts';
-import {assessMediaCues} from '../src/features/training/media-adaptive.ts';
+import {formLookup,resolveForm,formCandidates} from '../src/features/training/model/media-forms.ts';
+import {assessMediaCues} from '../src/features/training/model/media-adaptive.ts';
 const go={id:'go',text:'go',forms:['went','gone','going'],mastery:'PASSIVE',meaning:'去',bankIds:['exam']};
 const see={id:'see',text:'see',forms:['saw','seen'],mastery:'PASSIVE',meaning:'看',bankIds:[]};
 test('recorded variants and exact precedence; ambiguity stays explicit',()=>{

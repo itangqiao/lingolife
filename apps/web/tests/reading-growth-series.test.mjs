@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingTimeline,metricGeometry} from '../src/features/progress/reading-growth-series.ts';
+import {readingTimeline,metricGeometry} from '../src/features/progress/model/reading-growth-series.ts';
 const sample=(id,day,extra={})=>({id,level:'B1',strategy:'full',startedAt:`2026-12-${day}T00:00:00Z`,headwordsAtStart:2000,vocabularyMethod:'lexical-v1',exactCoverage:80,wpm:100,correct:2,total:4,...extra});
 test('actual dates, missing snapshots and negative changes remain visible',()=>{
  const rows=readingTimeline([sample('c','10',{headwordsAtStart:1900}),sample('a','01'),sample('b','02',{headwordsAtStart:null}),sample('d','03',{level:'B2'}),sample('e','04',{strategy:'skim'})],[],'B1','full');

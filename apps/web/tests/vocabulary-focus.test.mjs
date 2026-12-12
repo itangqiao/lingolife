@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {focusQueue,focusShortcut,masteryDistribution} from '../src/features/vocabulary/vocabulary-focus.ts';
+import {focusQueue,focusShortcut,masteryDistribution} from '../src/features/vocabulary/model/vocabulary-focus.ts';
 const base={key:'1',repeat:false,modified:false,composing:false,blocked:false,visible:true,audio:true,canRecognize:true,busy:false};
 test('专注浏览保持进入时顺序、去重且限制当前批次',()=>{
  const words=[{id:'b'},{id:'a'},{id:'b'},{id:'c'}];

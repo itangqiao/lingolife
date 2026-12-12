@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {makeMediaBackup,readMediaBackup} from '../src/features/studio/media/studio-media-backup.ts';
+import test from 'node:test';import assert from 'node:assert/strict';import {makeMediaBackup,readMediaBackup} from '../src/features/studio/media/model/studio-media-backup.ts';
 const row=i=>({path:'/media/story/'+i+'.png',tags:['city'],note:'note'});
 test('round trip splits large backups into bounded batches',()=>{const rows=Array.from({length:81},(_,i)=>row(i));assert.deepEqual(readMediaBackup(makeMediaBackup(rows)).map(x=>x.items.length),[40,40,1]);assert.deepEqual(readMediaBackup(makeMediaBackup(rows)).flatMap(x=>x.items),rows)});
 test('full database export extracts only metadata',()=>assert.deepEqual(readMediaBackup({format:'lingolife-database-backup',version:1,data:{studioMediaMetadata:[{...row(1),version:99}],studioMediaOperations:[{}]}})[0].items,[row(1)]));
