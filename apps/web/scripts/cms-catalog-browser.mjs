@@ -33,6 +33,27 @@ await page.route('**/api/**',async route=>{
   const matches=all.filter(x=>x.title.includes(p.get('q')||'')&&(!p.get('kind')||p.get('kind')==='all'||p.get('kind')===x.kind)),pages=Math.max(1,Math.ceil(matches.length/25)),n=Math.min(Number(p.get('page')||1),pages);
   return route.fulfill({json:{items:matches.slice((n-1)*25,n*25),total:matches.length,page:n,pages}});
  }
+ if(method==='GET'&&path==='/api/cms/story/interactive-assets'){
+  const items=[
+   {id:'fixture-role',type:'role-scenario',typeLabel:'角色对话情景',title:'CMS Fixture Role',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,parentId:'fixture-chapter',parentLabel:'章节 1',content:{title:'CMS Fixture Role',turns:[]},relationCount:1,historyCount:2,historyExtraCount:0,relationHealthy:true,lifecycle:'legacy-live',updatedAt:null},
+   {id:'fixture-character',type:'world-character',typeLabel:'世界角色',title:'CMS Fixture Character',level:'B1',chapterId:null,chapterIndex:null,parentId:null,parentLabel:null,content:{bio:'Fixture'},relationCount:1,historyCount:0,historyExtraCount:0,relationHealthy:true,lifecycle:'legacy-live',updatedAt:null},
+   {id:'fixture-event',type:'world-event',typeLabel:'世界事件',title:'CMS Fixture Event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,parentId:'fixture-character',parentLabel:'CMS Fixture Character',content:{title:'CMS Fixture Event',choices:[]},relationCount:2,historyCount:1,historyExtraCount:0,relationHealthy:true,lifecycle:'legacy-live',updatedAt:null},
+   {id:'fixture-place',type:'life-place',typeLabel:'生活地点',title:'CMS Fixture Place',level:'B1',chapterId:null,chapterIndex:null,parentId:null,parentLabel:null,content:{title:'CMS Fixture Place'},relationCount:1,historyCount:0,historyExtraCount:0,relationHealthy:true,lifecycle:'legacy-live',updatedAt:null},
+   {id:'fixture-activity',type:'life-activity',typeLabel:'生活活动',title:'CMS Fixture Activity',level:'B1',chapterId:null,chapterIndex:null,parentId:'fixture-place',parentLabel:'CMS Fixture Place',content:{title:'CMS Fixture Activity'},relationCount:1,historyCount:3,historyExtraCount:0,relationHealthy:true,lifecycle:'legacy-live',updatedAt:null},
+   {id:'fixture-listening',type:'listening-lesson',typeLabel:'故事听力',title:'CMS Fixture Listening',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,parentId:'fixture-revision',parentLabel:'Fixture revision · V1',content:{title:'CMS Fixture Listening',turns:[],questions:[]},relationCount:1,historyCount:4,historyExtraCount:2,relationHealthy:true,lifecycle:'legacy-live',updatedAt:null}
+  ];
+  const p=new URL(req.url()).searchParams,type=p.get('type')||'',q=(p.get('q')||'').toLowerCase(),level=p.get('level')||'',chapter=p.get('chapterId')||'';
+  const matches=items.filter(x=>(!type||x.type===type)&&(!level||x.level===level)&&(!chapter||x.chapterId===chapter)&&(!q||(x.title+' '+x.id+' '+JSON.stringify(x.content)).toLowerCase().includes(q)));
+  const page=Number(p.get('page')||1),pageSize=Number(p.get('pageSize')||25),pages=Math.max(1,Math.ceil(matches.length/pageSize));
+  return route.fulfill({json:{items:matches.slice((page-1)*pageSize,page*pageSize),total:matches.length,page,pages,pageSize,summary:[
+   {type:'role-scenario',label:'角色对话情景',total:1},{type:'world-character',label:'世界角色',total:1},{type:'world-event',label:'世界事件',total:1},{type:'life-place',label:'生活地点',total:1},{type:'life-activity',label:'生活活动',total:1},{type:'listening-lesson',label:'故事听力',total:1}
+  ],readOnly:true,notice:'只读测试数据'}});
+ }
+ if(method==='GET'&&/^\\/api\\/cms\\/story\\/interactive-assets\\//.test(path)){
+  const id=path.split('/').at(-1),item={id:'fixture-event',type:'world-event',typeLabel:'世界事件',title:'CMS Fixture Event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,parentId:'fixture-character',parentLabel:'CMS Fixture Character',content:{title:'CMS Fixture Event',choices:[{reply:'Continue'}]},relationCount:2,historyCount:1,historyExtraCount:0,relationHealthy:true,lifecycle:'legacy-live',updatedAt:null};
+  if(id!=='fixture-event')return route.fulfill({status:404,json:{message:'内容资产不存在'}});
+  return route.fulfill({json:{...item,related:[{id:'fixture-character',label:'CMS Fixture Character'}],relationshipAudit:{healthy:true,relatedRecords:1,learningHistoryRecords:1,learningHistoryBreakdown:{sessionsOrDecisionsOrActionsOrAttempts:1,intensiveDictations:0},policy:'只读显示学习历史。'}}});
+ }
  if(method==='GET'&&path==='/api/cms/story/training')return route.fulfill({json:{modules:[{id:'grammar',label:'语法知识树',source:'grammar-path.ts',total:120,flagged:0}],items:[]}});
  if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{
   asOf:date,
@@ -393,6 +414,25 @@ try{
   await registryPanel.getByRole('button',{name,exact:true}).click();
   await registryPanel.getByRole('complementary',{name:'资产族详情'}).getByRole('heading',{name,exact:true}).waitFor();
  }
+ await registryPanel.getByRole('button',{name:'互动内容'}).click();
+ await registryPanel.getByRole('heading',{name:'互动内容资产'}).waitFor();
+ const interactive=registryPanel.locator('.interactive-assets');
+ assert.equal(await interactive.locator('.interactive-summary button').count(),6,'Six database-backed interactive content families are visible');
+ assert.equal(await interactive.locator('.interactive-table tbody tr').count(),6);
+ await interactive.getByRole('row',{name:/CMS Fixture Event/}).getByRole('button',{name:'CMS Fixture Event'}).click();
+ const interactiveDetail=interactive.getByRole('complementary',{name:'互动内容详情'});
+ await interactiveDetail.getByRole('heading',{name:'CMS Fixture Event'}).waitFor();
+ await interactiveDetail.getByText('学习历史记录',{exact:true}).waitFor();
+ await shot('22-interactive-assets-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Interactive asset directory does not cause page-level mobile overflow');
+ await shot('23-interactive-assets-mobile');
+ await page.setViewportSize({width:1440,height:960});
+ await interactive.getByRole('combobox',{name:'内容类型'}).selectOption('listening-lesson');
+ await interactive.getByRole('button',{name:'搜索',exact:true}).click();
+ assert.equal(await interactive.locator('.interactive-table tbody tr').count(),1,'Type filter returns the listening family');
+ await interactive.getByRole('button',{name:'清除',exact:true}).click();
+ assert.equal(await interactive.locator('.interactive-table tbody tr').count(),6);
  await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
  await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
  await main.getByRole('heading',{name:'训练内容管理'}).waitFor();
