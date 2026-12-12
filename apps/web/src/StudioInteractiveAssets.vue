@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,ref} from 'vue';
 import StudioWorldEventEditor from './StudioWorldEventEditor.vue';
+const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean]}>();
 type Type='role-scenario'|'world-character'|'world-event'|'life-place'|'life-activity'|'listening-lesson';
 type Item={id:string;type:Type;typeLabel:string;title:string;level:string|null;chapterId:string|null;chapterIndex:number|null;parentId:string|null;parentLabel:string|null;content:unknown;relationCount:number;historyCount:number;historyExtraCount:number;relationHealthy:boolean;lifecycle:'legacy-live';updatedAt:null};
 type Page={items:Item[];total:number;page:number;pages:number;pageSize:number;summary:{type:Type;label:string;total:number}[];readOnly:boolean;notice:string};
@@ -29,10 +30,11 @@ async function open(item:Item){
 function search(){selected.value=null;void load(1)}
 function changePage(next:number){if(next<1||next>totalPages.value||busy.value)return;selected.value=null;void load(next)}
 function contentText(value:unknown){return JSON.stringify(value,null,2)}
+function closeWorldEditor(){worldEditor.value=false;emit('dirty',false);emit('busy',false)}
 onMounted(()=>{void load()});
 </script>
 <template>
-<StudioWorldEventEditor v-if="worldEditor" @close="worldEditor=false" />
+<StudioWorldEventEditor v-if="worldEditor" @close="closeWorldEditor" @busy="emit('busy',$event)" @dirty="emit('dirty',$event)" />
 <section v-else class="interactive-assets" aria-label="互动学习内容资产">
  <header class="interactive-heading"><div><h3>互动内容资产</h3><p>六类 PostgreSQL 内容实体 · 世界事件已接入版本工作台</p></div><div class="interactive-heading-actions"><button type="button" class="quiet" :disabled="busy" @click="worldEditor=true">世界事件版本管理</button><button type="button" class="quiet" :disabled="busy" @click="search">刷新</button></div></header>
  <p v-if="error" class="interactive-error" role="alert">{{error}}</p>

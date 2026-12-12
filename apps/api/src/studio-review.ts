@@ -4,7 +4,12 @@ import {createHash} from 'node:crypto';
 import type {Database} from './routes';
 import {initialReview,parseReview,reviewKey,reviewUpdate,sameReview,priorities,type Priority,type Review} from './studio-review-rules';
 function validate<T>(fn:()=>T):T{try{return fn()}catch(e){throw new BadRequestException(e instanceof Error?e.message:'审核参数无效')}}
-async function assertTarget(tx:Prisma.TransactionClient,key:string){
+function writeConflict(e:unknown){
+ return e instanceof Prisma.PrismaClientKnownRequestError&&(
+  ['P2002','P2034'].includes(e.code)||(e.code==='P2010'&&['40001','40P01'].includes(String(e.meta?.code)))
+ );
+}
+async function assertTarget(tx:Prisma.TransactionClient,key:string,lock=true){
  const i=key.indexOf(':'),kind=key.slice(0,i),id=key.slice(i+1);
  let found:{id?:string;documentId?:string}|null=null;
  if(kind==='story')found=await tx.storyRevision.findUnique({where:{id},select:{id:true}});
@@ -19,7 +24,22 @@ async function assertTarget(tx:Prisma.TransactionClient,key:string){
  }else if(kind==='interactive'){
   const match=key.match(/^interactive:world-event:(.+):(\d+)$/);
   if(!match)throw new NotFoundException('互动内容审核对象无效');
-  found=await tx.studioInteractiveAssetRevision.findUnique({where:{assetType_assetId_version:{assetType:'world-event',assetId:match[1],version:Number(match[2])}},select:{id:true}});
+  const assetId=match[1],version=Number(match[2]);
+  if(!Number.isSafeInteger(version)||version<1||version>2147483647||String(version)!==match[2])throw new BadRequestException('世界事件审核版本无效');
+  // Lock the actual row publication updates. Serializable races abort as P2034;
+  // a priority-only batch also needs this lock because it never updates the revision.
+  if(lock)await tx.$queryRaw`SELECT id FROM "StudioInteractiveAssetRevision"
+   WHERE "assetType"='world-event' AND "assetId"=${assetId} AND version=${version} FOR UPDATE`;
+  const revision=await tx.studioInteractiveAssetRevision.findUnique({
+   where:{assetType_assetId_version:{assetType:'world-event',assetId,version}},
+   select:{id:true,isBaseline:true,status:true,publishedAt:true}
+  });
+  if(!revision)throw new NotFoundException('审核对象不存在，请刷新目录');
+  if(revision.isBaseline||revision.status==='published'||revision.publishedAt!==null)
+   throw new ConflictException('基线和已发布版本不可修改审核，请创建新草稿');
+  const latest=await tx.studioInteractiveAssetRevision.findFirst({where:{assetType:'world-event',assetId},orderBy:{version:'desc'},select:{version:true}});
+  if(latest?.version!==version)throw new ConflictException('只能审核最新世界事件草稿，请刷新');
+  found=revision;
  }else found=await tx.senseCurationBatch.findUnique({where:{id},select:{id:true}});
  if(!found)throw new NotFoundException('审核对象不存在，请刷新目录');
 }
@@ -50,16 +70,12 @@ export async function saveReview(db:Database,raw:unknown){
   const interactive=input.key.match(/^interactive:world-event:(.+):(\d+)$/);
   if(interactive){
    const revisionVersion=Number(interactive[2]);
-   if(next.status==='approved'){
-    const latest=await tx.studioInteractiveAssetRevision.findFirst({where:{assetType:'world-event',assetId:interactive[1]},orderBy:{version:'desc'},select:{version:true}});
-    if(latest?.version!==revisionVersion)throw new ConflictException('只能批准最新世界事件草稿，请刷新');
-   }
    const status=next.status==='approved'?'approved':next.status==='in_review'?'in-review':next.status==='changes_requested'?'revision-requested':'draft';
    await tx.studioInteractiveAssetRevision.update({where:{assetType_assetId_version:{assetType:'world-event',assetId:interactive[1],version:revisionVersion}},data:{status}});
   }
   return saved;
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}
- catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('审核记录已更新，请重新读取');throw e}
+ catch(e){if(writeConflict(e))throw new ConflictException('审核记录已更新，请重新读取');throw e}
 }
 
 type BatchTarget={key:string;expectedVersion:number};
@@ -73,10 +89,10 @@ function parsePriorityBatch(raw:unknown){
  targets.sort((a,b)=>a.key.localeCompare(b.key));
  return {targets,priority:x.priority as Priority,token:x.token,confirmed:x.confirmed};
 }
-async function preparePriorityBatch(tx:Prisma.TransactionClient,input:ReturnType<typeof parsePriorityBatch>){
+async function preparePriorityBatch(tx:Prisma.TransactionClient,input:ReturnType<typeof parsePriorityBatch>,lock:boolean){
  const items=[];
  for(const target of input.targets){
-  await assertTarget(tx,target.key);
+  await assertTarget(tx,target.key,lock);
   const prior=await tx.studioContentReview.findUnique({where:{targetKey:target.key}});
   if((prior?.version??0)!==target.expectedVersion)throw new ConflictException('批量审核版本已变化，请刷新后重新选择');
   const base:Review=prior?{status:prior.status as Review['status'],priority:prior.priority as Review['priority'],tags:prior.tags,checks:prior.checks as Review['checks'],note:prior.note}:initialReview();
@@ -89,7 +105,7 @@ async function preparePriorityBatch(tx:Prisma.TransactionClient,input:ReturnType
 export async function previewPriorityBatch(db:PrismaClient,raw:unknown){
  const input=validate(()=>parsePriorityBatch(raw));
  return db.$transaction(async tx=>{
-  const plan=await preparePriorityBatch(tx,input);
+  const plan=await preparePriorityBatch(tx,input,false);
   return {token:plan.token,items:plan.items.map(x=>({key:x.key,expectedVersion:x.expectedVersion,from:x.base.priority,to:x.next.priority,changed:x.changed})),changed:plan.items.filter(x=>x.changed).length};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000});
 }
@@ -97,7 +113,7 @@ export async function executePriorityBatch(db:PrismaClient,raw:unknown){
  const input=validate(()=>parsePriorityBatch(raw));
  if(input.confirmed!==true||typeof input.token!=='string'||!/^[a-f0-9]{64}$/.test(input.token))throw new BadRequestException('请先预览并确认批量修改');
  try{return await db.$transaction(async tx=>{
-  const plan=await preparePriorityBatch(tx,input);
+  const plan=await preparePriorityBatch(tx,input,true);
   if(plan.token!==input.token)throw new ConflictException('批量预览已变化，请重新预览');
   const saved=[];
   for(const x of plan.items){
@@ -108,5 +124,5 @@ export async function executePriorityBatch(db:PrismaClient,raw:unknown){
   }
   return {changed:saved.length,items:saved};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:20000})}
- catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('批量审核版本已变化，请刷新后重新选择');throw e}
+ catch(e){if(writeConflict(e))throw new ConflictException('批量审核版本已变化，请刷新后重新选择');throw e}
 }
