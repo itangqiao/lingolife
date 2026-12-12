@@ -667,9 +667,9 @@ try{
  await lab.locator('.lab-paragraph textarea').first().fill('A reader visits the library every morning.');
  await lab.getByLabel('原文引用').fill('A reader visits the library every morning.');
  await lab.getByLabel('题干').fill('Where does the reader go?');
- await lab.getByLabel('选项 1').fill('The library');
- await lab.getByLabel('选项 2').fill('The market');
- await lab.getByLabel('选项 3').fill('The beach');
+ await lab.getByRole('textbox',{name:'选项 1',exact:true}).fill('The library');
+ await lab.getByRole('textbox',{name:'选项 2',exact:true}).fill('The market');
+ await lab.getByRole('textbox',{name:'选项 3',exact:true}).fill('The beach');
  await lab.getByLabel('解析').fill('The text says library.');
  await lab.getByRole('button',{name:'保存草稿',exact:true}).click();
  await lab.getByText(/草稿已保存为 V1/).waitFor();

@@ -27,7 +27,7 @@ export async function readPublishedReadingLabVersions(db:Pick<PrismaClient,'stud
  }
  return versions;
 }
-export async function readCurrentReadingLabPassages(db:PrismaClient){
+export async function readCurrentReadingLabPassages(db:Pick<PrismaClient,'studioReadingPublication'>){
  const versions=await readPublishedReadingLabVersions(db);
  const latest=new Map<string,Passage>();
  for(const [key,passage] of versions){
@@ -36,7 +36,7 @@ export async function readCurrentReadingLabPassages(db:PrismaClient){
  }
  return [...readingPassages.map(p=>latest.get(p.id)??p),...[...latest.values()].filter(p=>isIndependentReadingLabId(p.id)&&!readingPassages.some(original=>original.id===p.id))];
 }
-export async function resolveReadingLabPassage(db:PrismaClient,id:string,digest?:string){
+export async function resolveReadingLabPassage(db:Pick<PrismaClient,'studioReadingPublication'>,id:string,digest?:string){
  const original=readingPassages.find(p=>p.id===id);
  if(digest&&original&&readingLabPassageDigest(original)===digest)return original;
  const versions=await readPublishedReadingLabVersions(db);
