@@ -14,6 +14,7 @@ import {studioUsage} from './studio-usage';
 import {studioQuality} from './studio-quality';
 import {studioSearch} from './studio-search';
 import {studioRelations} from './studio-relations';
+import {interactiveAssetPage,interactiveAssetDetail} from './studio-interactive-assets';
 import {studioEfficiency} from './studio-efficiency';
 import {previewGovernance,executeGovernance,governanceHistory} from './studio-governance';
 import {lifecycleCatalog,lifecycleDetail,transitionStoryReview} from './studio-lifecycle';
@@ -138,6 +139,43 @@ async function verify(){
   await assert.rejects(()=>executeGovernance(db,{...stale,token:stalePreview.token,confirmed:true}),/状态已变化/);
   assert.equal(await db.bankWord.count({where:{bankId:bank.id,wordId:third.id}}),0,'stale batch must not partly apply');
 
+  const interactiveChapter=await db.storyChapter.findFirstOrThrow({where:{level:'B1'}});
+  const interactiveRevision=await db.storyRevision.findFirstOrThrow({where:{chapterId:interactiveChapter.id,publishedAt:{not:null}}});
+  const interactivePrefix=prefix+'-interactive';
+  const interactiveIds={scenario:interactivePrefix+'-scenario',character:interactivePrefix+'-character',event:interactivePrefix+'-event',place:interactivePrefix+'-place',activity:interactivePrefix+'-activity',lesson:interactivePrefix+'-lesson',attempt:interactivePrefix+'-attempt'};
+  await db.storyRoleScenario.create({data:{id:interactiveIds.scenario,chapterId:interactiveChapter.id,content:{title:interactivePrefix+' role scenario',turns:[]}}});
+  await db.storyWorldCharacter.create({data:{id:interactiveIds.character,level:'B1',name:interactivePrefix+' character',profile:{bio:'isolated fixture'}}});
+  await db.storyWorldEvent.create({data:{id:interactiveIds.event,chapterId:interactiveChapter.id,characterId:interactiveIds.character,content:{title:interactivePrefix+' world event',choices:[]}}});
+  await db.storyLifePlace.create({data:{id:interactiveIds.place,level:'B1',content:{title:interactivePrefix+' life place'}}});
+  await db.storyLifeActivity.create({data:{id:interactiveIds.activity,placeId:interactiveIds.place,content:{title:interactivePrefix+' life activity'}}});
+  await db.storyListeningLesson.create({data:{id:interactiveIds.lesson,revisionId:interactiveRevision.id,content:{title:interactivePrefix+' listening lesson',topic:'fixture',turns:[],questions:[]}}});
+  await db.storyListeningAttempt.create({data:{id:interactiveIds.attempt,lessonId:interactiveIds.lesson,level:'B1',answers:[],correct:0,total:0}});
+  try{
+   const interactivePage=await interactiveAssetPage(db,{q:interactivePrefix,pageSize:'2'});
+   assert.equal(interactivePage.total,6,'all six interactive content families are searchable');
+   assert.equal(interactivePage.items.length,2);assert.equal(interactivePage.pages,3);
+   const eventPage=await interactiveAssetPage(db,{type:'world-event',chapterId:interactiveChapter.id,q:interactivePrefix});
+   assert.equal(eventPage.total,1);assert.equal(eventPage.items[0].id,interactiveIds.event);
+   const characterDetail=await interactiveAssetDetail(db,'world-character',interactiveIds.character);
+   assert.equal(characterDetail.relationCount,1);assert.equal(characterDetail.related[0].id,interactiveIds.event);
+   const listeningDetail=await interactiveAssetDetail(db,'listening-lesson',interactiveIds.lesson);
+   assert.equal(listeningDetail.historyCount,1);assert.equal(listeningDetail.relationshipAudit.learningHistoryRecords,1);
+   assert.equal(await db.storyListeningAttempt.count({where:{lessonId:interactiveIds.lesson}}),1,'read-only detail leaves learner history unchanged');
+   await assert.rejects(()=>interactiveAssetPage(db,{type:'unknown'}),/内容类型无效/);
+   await assert.rejects(()=>interactiveAssetDetail(db,'world-character','missing-'+interactivePrefix),/内容资产不存在/);
+   console.log('Interactive CMS asset directory: six-family PostgreSQL pagination, filters, relations and read-only history checks passed');
+  }finally{
+   await db.storyListeningAttempt.deleteMany({where:{id:interactiveIds.attempt}});
+   await db.storyListeningLesson.deleteMany({where:{id:interactiveIds.lesson}});
+   await db.storyLifeAction.deleteMany({where:{activityId:interactiveIds.activity}});
+   await db.storyLifeActivity.deleteMany({where:{id:interactiveIds.activity}});
+   await db.storyLifePlace.deleteMany({where:{id:interactiveIds.place}});
+   await db.storyWorldDecision.deleteMany({where:{eventId:interactiveIds.event}});
+   await db.storyWorldEvent.deleteMany({where:{id:interactiveIds.event}});
+   await db.storyWorldCharacter.deleteMany({where:{id:interactiveIds.character}});
+   await db.storyRoleSession.deleteMany({where:{scenarioId:interactiveIds.scenario}});
+   await db.storyRoleScenario.deleteMany({where:{id:interactiveIds.scenario}});
+  }
   const seed=await db.storyRevision.findFirstOrThrow({where:{publishedAt:{not:null}},orderBy:{id:'asc'}});
   const newest=await db.storyRevision.findFirstOrThrow({where:{chapterId:seed.chapterId},orderBy:{version:'desc'}});
   const data={chapterId:seed.chapterId,zh:seed.zh,topic:seed.topic,words:seed.words,payload:seed.payload as Prisma.InputJsonValue};
