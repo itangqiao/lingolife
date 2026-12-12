@@ -59,7 +59,7 @@ import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, norm
 import { senseReference } from './personal-sense-reference';
 import { parseCurationFilter, curationWordWhere } from './curation-filter';
 import { parseLegacy } from './legacy';
-import { makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
+import { legacyHistoryEvidence, makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
 import { createHash } from 'node:crypto';
 import type { Response } from 'express';
 import { encounterId, matchVocabulary, rankVocabulary, sampleReading } from './recurrence';
@@ -779,12 +779,24 @@ export class AppController {
       const schedules=history.reviews.flatMap(({normalized,...rest})=>{const wordId=wordIds.get(normalized);return wordId?[{wordId,...rest}]:[];});
       const missions=history.missions.flatMap(({normalized,answer})=>{const wordId=wordIds.get(normalized);return wordId?[{wordId,answer}]:[];});
       const mistakes=[...new Set(history.mistakes.flatMap(key=>{const id=wordIds.get(key);return id?[id]:[];}))];
-      // The singleton prevents counting overlapping backup snapshots twice.
-      await tx.legacyLearningHistory.create({data:{id:1,backupId:id,practiceCompleted:history.completed,practiceCorrect:history.correct,chatCount:history.chats,mistakes,daily:history.daily}});
+      const evidence=legacyHistoryEvidence(history);
+      const hasSummary=evidence.summary||mistakes.length>0;
+      const emptyMessage='这份备份没有可补入的学习历史，词汇和原始备份已保留。请换一份包含学习记录的备份。';
+      if(!hasSummary&&!schedules.length&&!missions.length&&!evidence.journey)throw new BadRequestException(emptyMessage);
       let scheduleCount=0,missionCount=0;
       for(let i=0;i<schedules.length;i+=1000)scheduleCount+=(await tx.reviewSchedule.createMany({data:schedules.slice(i,i+1000),skipDuplicates:true})).count;
       for(let i=0;i<missions.length;i+=1000)missionCount+=(await tx.missionAnswer.createMany({data:missions.slice(i,i+1000),skipDuplicates:true})).count;
-      const journey=await tx.learningJourney.createMany({data:[{id:1,...history.journey}],skipDuplicates:true});
+      const journey=evidence.journey?await tx.learningJourney.createMany({data:[{id:1,...history.journey}],skipDuplicates:true}):{count:0};
+      // A newer record may already occupy every target. Do not consume the one restore in that case.
+      if(!hasSummary&&!scheduleCount&&!missionCount&&!journey.count){
+        // A concurrent restore may have committed while skipDuplicates waited on the same records.
+        const winner=await tx.legacyLearningHistory.findUnique({where:{id:1},select:{backupId:true}});
+        if(!winner)throw new BadRequestException(emptyMessage);
+        if(winner.backupId===id)return {alreadyRestored:true,schedules:0,missions:0,journey:0};
+        throw new BadRequestException('历史恢复状态已变化，请刷新后查看');
+      }
+      // The singleton prevents counting overlapping backup snapshots twice.
+      await tx.legacyLearningHistory.create({data:{id:1,backupId:id,practiceCompleted:history.completed,practiceCorrect:history.correct,chatCount:history.chats,mistakes,daily:history.daily}});
       return {alreadyRestored:false,schedules:scheduleCount,missions:missionCount,journey:journey.count};
     },{timeout:120000});}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('历史恢复状态已变化，请刷新后查看');throw e;}
   }

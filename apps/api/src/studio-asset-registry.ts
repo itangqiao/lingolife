@@ -60,17 +60,17 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
   consumers:['阅读材料库','阅读器','阅读成绩历史'],
   currentEntry:'CMS 阅读候选编辑、质量预检与发布',
   currentCapabilities:['候选编辑','结构校验','媒体检查','人工发布','发布版本保留','答题历史'],
-  gaps:['普通阅读发布与固定阅读训练 Lab 的 schema/消费者尚未统一'],
+  gaps:['普通阅读与分级阅读共享发布表但采用不同内容契约和消费者；普通阅读候选不能直接作为 Lab 测评题目'],
   historyPolicy:'发布内容按 assetId/digest 版本化；阅读尝试绑定已发布版本。'
  },
  {
-  id:'reading-lab-fixed',label:'固定分级阅读训练',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
-  sourceFiles:['apps/api/src/reading-lab-content.ts','apps/api/src/reading-lab.ts','apps/api/src/reading-content-audit.ts','docs/graded-reading-content-migration.md'],
-  databaseModels:[],relatedHistoryModels:['ReadingLabSession'],countSources:[{collection:'fixedContent',id:'readingPassages'},{collection:'fixedContent',id:'readingQuestions'}],
+  id:'reading-lab-fixed',label:'固定分级阅读训练',scope:'curriculum',storage:'mixed',status:'partially-managed',priority:'P0',
+  sourceFiles:['apps/api/src/reading-lab-content.ts','apps/api/src/reading-lab.ts','apps/api/src/reading-lab-publications.ts','apps/api/src/studio-reading-lab.ts','apps/web/src/ContentStudioReadingLab.vue','apps/api/src/reading-content-audit.ts','docs/graded-reading-content-migration.md'],
+  databaseModels:['ReadingDocument','StudioReadingPublication','StudioContentReview','StudioContentReviewEvent'],relatedHistoryModels:['ReadingLabSession'],countSources:[{collection:'fixedContent',id:'readingPassages'},{collection:'fixedContent',id:'readingQuestions'}],
   consumers:['分级阅读目录','开始/恢复阅读','查词','评分','首次测评','阅读成长统计'],
-  currentEntry:'源码维护；reading:audit 只读快照与身份检查',
-  currentCapabilities:['稳定篇章 ID','内容 digest','题目 ID','历史会话身份审计','CI 结构校验'],
-  gaps:['没有 CMS 内容编辑/审核/发布入口','运行时仍依赖固定 TypeScript 内容'],
+  currentEntry:'CMS 分级阅读工作台；reading:audit 只读快照与身份检查',
+  currentCapabilities:['固定篇章目录与草稿编辑','独立新增教材及等级选择','导入预演','版本绑定审核与发布','独立教材发布后进入普通训练目录','学习端读取有效发布版本并兼容静态原版','历史会话按 ID 与 digest 精确解析'],
+  gaps:['独立教材尚缺批量内容导入及生产交接，首次独立测评暂保留既有资格','静态教材仍作兼容源，尚未完成用户库全部基线导入与实例覆盖核验','缺少区分 Lab 已发布资产与普通阅读文档的精确覆盖计数'],
   historyPolicy:'必须保留 passageId + passageDigest + level、精确 JSON 序列化、题目 ID 和评分语义；旧会话继续解析旧版本。'
  },
  {
@@ -115,13 +115,13 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
   historyPolicy:'LifeEventAttempt 与构词/表达答题是学习历史；内容版本切换不得覆盖历史快照。'
  },
  {
-  id:'story-interactive',label:'故事角色、世界、生活与听力扩展',scope:'curriculum',storage:'postgres',status:'database-unmanaged',priority:'P0',
-  sourceFiles:['apps/api/src/story-role.ts','apps/api/src/story-world.ts','apps/api/src/story-life.ts','apps/api/src/story-listening.ts','apps/api/src/story.ts'],
-  databaseModels:['StoryRoleScenario','StoryWorldCharacter','StoryWorldEvent','StoryLifePlace','StoryLifeActivity','StoryListeningLesson'],relatedHistoryModels:['StoryRoleSession','StoryWorldDecision','StoryLifeAction','StoryListeningAttempt','IntensiveDictationAttempt'],countSources:[{collection:'database',id:'roleScenarios'},{collection:'database',id:'characters'},{collection:'database',id:'worldEvents'},{collection:'database',id:'places'},{collection:'database',id:'activities'},{collection:'database',id:'listening'}],
+  id:'story-interactive',label:'故事角色、世界、生活与听力扩展',scope:'curriculum',storage:'postgres',status:'partially-managed',priority:'P0',
+  sourceFiles:['apps/api/src/story-role.ts','apps/api/src/story-world.ts','apps/api/src/story-life.ts','apps/api/src/story-listening.ts','apps/api/src/story.ts','apps/api/src/studio-interactive-assets.ts','apps/api/src/studio-interactive-revisions.ts','apps/api/src/studio-world-event-editor.ts','apps/web/src/StudioInteractiveAssets.vue'],
+  databaseModels:['StoryRoleScenario','StoryWorldCharacter','StoryWorldEvent','StoryLifePlace','StoryLifeActivity','StoryListeningLesson','StudioInteractiveAssetRevision'],relatedHistoryModels:['StoryRoleSession','StoryWorldDecision','StoryLifeAction','StoryListeningAttempt','IntensiveDictationAttempt'],countSources:[{collection:'database',id:'roleScenarios'},{collection:'database',id:'characters'},{collection:'database',id:'worldEvents'},{collection:'database',id:'places'},{collection:'database',id:'activities'},{collection:'database',id:'listening'}],
   consumers:['角色对话','世界事件','生活行动','故事听力'],
-  currentEntry:'学习端只读读取；内容数据由既有数据库初始化/历史迁移提供',
-  currentCapabilities:['学习端读取','用户对话/选择/行动记录','部分内容与故事章节关联'],
-  gaps:['CMS 没有对应内容 CRUD','缺少内容审核、发布版本、导出与恢复入口'],
+  currentEntry:'CMS 资产与审核 → 互动内容；世界事件编辑及版本管理',
+  currentCapabilities:['六类内容分页、筛选、详情及关系查看','六类基线修订与历史读取','世界事件草稿、审核、版本发布、比较和恢复为新草稿','历史学习快照独立保留'],
+  gaps:['世界事件发布修订尚未切换至学习端消费者，运行时仍读取原始业务内容','其他五类尚缺完整结构化编辑、审核发布及消费者接入','缺少新增互动资产、批量内容导入导出与实际实例覆盖核验'],
   historyPolicy:'StoryRoleSession、StoryWorldDecision、StoryLifeAction 和听力尝试属于学习历史，必须与内容修订分离。'
  },
  {

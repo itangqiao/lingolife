@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nextHomeTask,parseHomeMinutes} from '../src/home-learning.ts';
+import {nextHomeTask,parseHomeMinutes,nextStoryChapter} from '../src/home-learning.ts';
 const batch={target:24,due:8,fresh:16,estimatedMinutes:8,reason:'measured'};
 const base={checkpointRemaining:0,checkpointPending:0,busy:false,ready:true,wordCount:100,batch,missing:0,cooling:0};
 test('unfinished checkpoint has priority over new tasks and budget exhaustion',()=>{
@@ -40,4 +40,18 @@ test('resume and loading take precedence; stale, failed, exhausted and fresh-onl
  assert.equal(nextHomeTask({...input,personalPlan:null}).kind,'batch');
  assert.equal(nextHomeTask({...input,personalPlan:{bankId:'bank-a',review:{due:8,remaining:0}}}).kind,'batch');
  assert.equal(nextHomeTask({...input,personalPlan:{bankId:'bank-a',review:{due:0,remaining:3}}}).kind,'batch');
+});
+
+test('story continues the first ready chapter at the selected level without changing the vocabulary checkpoint',()=>{
+ const chapters=[{id:'first',status:'completed'},{id:'second',status:'ready'},{id:'third',status:'locked'}];
+ const story={level:'B1',chapters};
+ assert.equal(nextStoryChapter(story,'B1'),chapters[1]);
+ assert.equal(nextStoryChapter(story,'A2'),null);
+ assert.equal(nextHomeTask({...base,checkpointRemaining:3}).kind,'resume');
+});
+test('empty, completed, locked and unusable story targets never deep-link to a chapter',()=>{
+ assert.equal(nextStoryChapter(null,'B2'),null);
+ for(const chapters of [[],[{id:'last',status:'completed'}],[{id:'later',status:'locked'}],[{id:' ',status:'ready'}]]){
+  assert.equal(nextStoryChapter({level:'B2',chapters},'B2'),null);
+ }
 });

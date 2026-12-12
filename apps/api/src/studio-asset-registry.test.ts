@@ -15,11 +15,15 @@ test('asset registry covers each audited content family with a stable unique ide
  }
 });
 
-test('fixed reading and training remain explicitly marked as code-managed P0 gaps',()=>{
+test('registry distinguishes partial Reading Lab lifecycle from code-managed training gaps',()=>{
  const reading=studioAssetRegistry.find(row=>row.id==='reading-lab-fixed');
  const training=studioAssetRegistry.find(row=>row.id==='fixed-training');
  const cmsReading=studioAssetRegistry.find(row=>row.id==='cms-reading');
- assert.equal(reading?.status,'code-managed');
+ assert.equal(reading?.status,'partially-managed');
+ assert.equal(reading?.storage,'mixed');
+ assert.ok(reading?.sourceFiles.includes('apps/api/src/studio-reading-lab.ts'));
+ assert.ok(reading?.currentCapabilities.some(c=>c.includes('独立新增教材')));
+ assert.ok(reading?.gaps.some(g=>g.includes('批量内容导入')));
  assert.equal(reading?.priority,'P0');
  assert.ok(reading?.sourceFiles.includes('apps/api/src/reading-lab-content.ts'));
  assert.equal(training?.status,'code-managed');
@@ -35,7 +39,8 @@ test('learning history is explicitly separated from editable content',()=>{
  assert.match(reading?.historyPolicy??'',/旧会话/);
  assert.match(interactive?.historyPolicy??'',/学习历史/);
  assert.ok(reading?.relatedHistoryModels?.includes('ReadingLabSession'));
- assert.deepEqual(reading?.databaseModels,[]);
+ assert.ok(reading?.databaseModels.includes('StudioReadingPublication'));
+ assert.ok(!reading?.databaseModels.includes('ReadingLabSession'));
  assert.ok(training?.relatedHistoryModels?.includes('GrammarPathAttempt'));
  assert.ok(cmsReading?.relatedHistoryModels?.includes('StudioReadingAttempt'));
  assert.deepEqual(cmsReading?.databaseModels,['ReadingDocument','StudioReadingPublication']);
@@ -76,4 +81,14 @@ test('media registry count source resolves to filesystem inventory and AI candid
  assert.ok(media?.countSources?.some(source=>source.collection==='media'&&source.id==='storyMediaFiles'));
  assert.equal(ai?.status,'local-only');
  assert.ok(ai?.sourceFiles.includes('apps/web/src/studio-library.ts'));
+});
+
+test('interactive directory and world event editor are partial management, not runtime publication completion',()=>{
+ const interactive=studioAssetRegistry.find(row=>row.id==='story-interactive');
+ assert.equal(interactive?.status,'partially-managed');
+ assert.equal(interactive?.priority,'P0');
+ assert.ok(interactive?.databaseModels.includes('StudioInteractiveAssetRevision'));
+ assert.ok(interactive?.currentCapabilities.some(c=>c.includes('六类内容分页')));
+ assert.ok(interactive?.gaps.some(g=>g.includes('学习端消费者')));
+ assert.ok(interactive?.gaps.some(g=>g.includes('其他五类')));
 });

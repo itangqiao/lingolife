@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { makeActivityWeek, parseLearningHistory } from './learning-history';
+import { legacyHistoryEvidence, makeActivityWeek, parseLearningHistory } from './learning-history';
 test('seven local calendar days, including empty days and distinct practice and review totals',()=>{
   const now=new Date('2026-12-06T17:00:00Z');
   const days=makeActivityWeek(now,'Asia/Singapore',[
@@ -22,4 +22,18 @@ test('legacy summaries preserve real schedules and reject invalid dates without 
 test('week stays seven calendar days at a daylight saving transition',()=>{
   const days=makeActivityWeek(new Date('2026-11-01T16:00:00Z'),'America/New_York',[]);
   assert.equal(days[0].date,'2026-10-26');assert.equal(days[6].date,'2026-11-01');
+});
+
+test('empty legacy defaults do not count as history, while independent summaries and journey progress do',()=>{
+  const evidence=(state:unknown)=>legacyHistoryEvidence(parseLearningHistory({state}));
+  const empty={summary:false,journey:false};
+  assert.deepEqual(evidence({words:[{word:'run'}]}),empty);
+  assert.deepEqual(evidence({chapter:1,spatialIndex:0,alex:45,mia:30,choices:0,activity:{'2026-12-11':{practice:0}}}),empty);
+  assert.deepEqual(evidence({alex:-1,mia:1.5,practice:{correct:3},activity:{invalid:{practice:1}}}),empty);
+  for(const state of [{practice:{completed:1}},{chats:1},{activity:{'2026-12-11':{review:1}}}]){
+    assert.deepEqual(evidence(state),{summary:true,journey:false});
+  }
+  for(const state of [{chapter:2},{spatialIndex:1},{choices:1},{alex:0},{mia:40}]){
+    assert.deepEqual(evidence(state),{summary:false,journey:true});
+  }
 });

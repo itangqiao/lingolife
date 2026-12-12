@@ -35,8 +35,16 @@ export function parseLearningHistory(payload:unknown) {
   const daily=readDaily(Object.entries(record(state.activity)).map(([date,value])=>({...record(value),date})));
   const completed=integer(practice.completed),correct=integer(practice.correct,completed);
   const chapter=integer(state.chapter,5)||1;
-  const journey={spatialIndex:integer(state.spatialIndex,6),sceneIndex:chapter-1,alex:typeof state.alex==='number'?integer(state.alex,100):45,mia:typeof state.mia==='number'?integer(state.mia,100):30,choices:integer(state.choices)};
+  const score=(value:unknown,fallback:number)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=100?value:fallback;
+  const journey={spatialIndex:integer(state.spatialIndex,6),sceneIndex:chapter-1,alex:score(state.alex,45),mia:score(state.mia,30),choices:integer(state.choices)};
   return {reviews,missions,mistakes,daily,completed,correct,chats:integer(state.chats),journey};
+}
+
+export function legacyHistoryEvidence(history:ReturnType<typeof parseLearningHistory>){
+  const {spatialIndex,sceneIndex,alex,mia,choices}=history.journey;
+  const journey=spatialIndex>0||sceneIndex>0||choices>0||alex!==45||mia!==30;
+  const summary=history.completed>0||history.chats>0||history.daily.some(day=>day.practice>0||day.review>0);
+  return {journey,summary};
 }
 
 export function makeActivityWeek(now:Date,timeZone:string,attempts:{createdAt:Date;kind:string}[],historical:DayActivity[]=[]):DayActivity[] {

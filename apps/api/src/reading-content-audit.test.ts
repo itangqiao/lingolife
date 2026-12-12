@@ -39,3 +39,25 @@ test('reports equivalent bodies and question identity conflicts rather than sile
  assert.deepEqual(report.duplicatePassageIds,[]);
  assert.equal(readingContentInventory([p,p]).report.duplicatePassageIds[0],p.id);
 });
+
+test('matches valid historical published revisions alongside original static content',()=>{
+ const p=readingPassages[0],original=passageDigest(p);
+ const older={...p,title:p.title+' · Published one'},newer={...p,title:p.title+' · Published two'};
+ const oldDigest=passageDigest(older),newDigest=passageDigest(newer);
+ const published=new Map([[p.id+'\u0000'+newDigest,newer],[p.id+'\u0000'+oldDigest,older]]);
+ const {entries,report}=readingContentInventory([p],[
+  {passageId:p.id,passageDigest:original,level:p.level,count:2},
+  {passageId:p.id,passageDigest:oldDigest,level:p.level,count:3},
+  {passageId:p.id,passageDigest:newDigest,level:p.level,count:1},
+  {passageId:p.id,passageDigest:'missing-version',level:p.level,count:1},
+  {passageId:p.id,passageDigest:oldDigest,level:'invalid',count:2},
+ ],published);
+ assert.equal(report.staticMatchedSessions,2);
+ assert.equal(report.publishedMatchedSessions,4);
+ assert.equal(report.publishedVersions,2);
+ assert.equal(report.unresolvedSessions,3);
+ assert.equal(report.sessions,report.staticMatchedSessions+report.publishedMatchedSessions+report.unresolvedSessions);
+ assert.deepEqual(report.unresolved.map(s=>s.reason),['digest-mismatch','level-mismatch']);
+ assert.equal(entries.length,1);
+ assert.equal(entries[0].serialized,JSON.stringify(p));
+});

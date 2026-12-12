@@ -38,7 +38,17 @@ export async function resolveScroll<T>(intent:ScrollIntent,env:ScrollEnvironment
 // The story reader uses its own paragraph checkpoint for ordinary chapter entry.
 // Explicit anchors and browser-history restoration take precedence.
 let explicitPath:string|null=null;
-export function setExplicitScroll(path:string|null){explicitPath=path}
+let cancelStoryHistory:(()=>void)|undefined;
+export function setExplicitScroll(path:string|null,cancelHistory?:(()=>void)){
+ explicitPath=path;
+ cancelStoryHistory=cancelHistory;
+}
+// A late chapter response may reveal that saved pixels belong to a superseded edition.
+export function discardStoryHistory(path:string){
+ if(explicitPath!==path||!cancelStoryHistory)return;
+ cancelStoryHistory();
+ cancelStoryHistory=undefined;
+}
 export function hasExplicitScroll(path:string){return explicitPath===path}
 
 export function createNavigationScrollRequest(){

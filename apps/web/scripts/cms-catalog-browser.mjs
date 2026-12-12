@@ -120,18 +120,18 @@ await page.route('**/api/**',async route=>{
  if(method==='GET'&&path==='/api/cms/story/training')return route.fulfill({json:{modules:[{id:'grammar',label:'语法知识树',source:'grammar-path.ts',total:120,flagged:0}],items:[]}});
  if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{
   asOf:date,
-  registrySummary:{total:15,byStatus:{'partially-managed':3,'cms-managed':2,'code-managed':6,'database-unmanaged':1,'metadata-only':1,'local-only':1,'managed-outside-cms':1},byPriority:{P0:6,P1:6,P2:3}},
+  registrySummary:{total:15,byStatus:{'partially-managed':5,'cms-managed':2,'code-managed':5,'metadata-only':1,'local-only':1,'managed-outside-cms':1},byPriority:{P0:6,P1:6,P2:3}},
   registry:[
    ['personal-vocabulary','个人词汇与目标词库','learner-authored','postgres','partially-managed','P1'],
    ['shared-lexicon','共享词典与 CEFR 参考义项','reference','postgres','partially-managed','P1'],
    ['story-chapters','主线故事章节与版本','curriculum','postgres','cms-managed','P2'],
    ['cms-reading','CMS 生产的阅读文档','curriculum','postgres','cms-managed','P2'],
-   ['reading-lab-fixed','固定分级阅读训练','curriculum','typescript','code-managed','P0'],
+   ['reading-lab-fixed','固定分级阅读训练','curriculum','mixed','partially-managed','P0'],
    ['topic-courses','主题词汇、主题阅读与螺旋咖啡课程','curriculum','typescript','code-managed','P0'],
    ['reading-extensions','核心阅读、自适应阅读与拓展等级课程','curriculum','typescript','code-managed','P0'],
    ['fixed-training','固定训练题库','curriculum','typescript','code-managed','P0'],
    ['fixed-life-expression','人生事件、构词与固定表达训练','curriculum','mixed','code-managed','P0'],
-   ['story-interactive','故事角色、世界、生活与听力扩展','curriculum','postgres','database-unmanaged','P0'],
+   ['story-interactive','故事角色、世界、生活与听力扩展','curriculum','postgres','partially-managed','P0'],
    ['scenario-games','情境探索、方位与互动游戏','curriculum','mixed','code-managed','P1'],
    ['media-files','媒体文件与素材元数据','media','mixed','metadata-only','P1'],
    ['ai-candidate-library','AI 创作会话与候选资产','curriculum','mixed','local-only','P1'],
@@ -141,7 +141,7 @@ await page.route('**/api/**',async route=>{
    id,label,scope,storage,status,priority,sourceFiles:['fixture/'+id+'.ts'],databaseModels:[],
    relatedHistoryModels:id==='reading-lab-fixed'?['ReadingLabSession']:[],
    countSources:id==='reading-lab-fixed'?[{collection:'fixedContent',id:'readingPassages'},{collection:'fixedContent',id:'readingQuestions'}]:id==='fixed-training'?[{collection:'fixedTraining',id:'grammar'}]:[],
-   consumers:[label],currentEntry:id==='reading-lab-fixed'?'源码维护；只读身份审计':label+' 管理入口',
+   consumers:[label],currentEntry:id==='reading-lab-fixed'?'CMS 分级阅读工作台；只读身份审计':label+' 管理入口',
    currentCapabilities:['目录检索','详情查看'],gaps:priority==='P0'?['没有完整 CMS 编辑和发布入口']:[],
    historyPolicy:id==='reading-lab-fixed'?'保留 passageId + passageDigest + level。':'保留既有稳定身份与学习历史。'
   })),
@@ -479,7 +479,7 @@ try{
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),3,'All P2 asset families are filterable');
  await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('all');
  await registryPanel.getByRole('combobox',{name:'按管理状态筛选'}).selectOption('code-managed');
- assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),6,'Management status filter covers code-managed assets');
+ assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),5,'Management status filter covers code-managed assets');
  await registryPanel.getByRole('combobox',{name:'按管理状态筛选'}).selectOption('all');
  const assetNames=['个人词汇与目标词库','共享词典与 CEFR 参考义项','主线故事章节与版本','CMS 生产的阅读文档','固定分级阅读训练','主题词汇、主题阅读与螺旋咖啡课程','核心阅读、自适应阅读与拓展等级课程','固定训练题库','人生事件、构词与固定表达训练','故事角色、世界、生活与听力扩展','情境探索、方位与互动游戏','媒体文件与素材元数据','AI 创作会话与候选资产','个人造句与词族关系','词频、语料与外部词表'];
  for(const name of assetNames){

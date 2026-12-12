@@ -157,7 +157,9 @@ jobs:
         run: npm run studio:verify-db -w @lingolife/api
 
       - name: Inventory graded reading content and isolated historical identities
-        run: npm run reading:audit -w @lingolife/api -- "$RUNNER_TEMP/reading-inventory.json" --check-db
+        run: |
+          npm run reading:audit -w @lingolife/api -- "$RUNNER_TEMP/reading-inventory.json" --check-db
+          node -e 'const r=require(process.argv[1]).report; if(r.databaseChecked!==true||r.unresolvedSessions!==0||r.sessions!==r.staticMatchedSessions+r.publishedMatchedSessions) throw Error("Isolated Reading Lab historical identity audit failed");' "$RUNNER_TEMP/reading-inventory.json"
       - name: Rehearse full PostgreSQL recovery in an isolated database
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -168,11 +170,11 @@ jobs:
           docker exec "$PG_CONTAINER" pg_dump -U lingolife -d lingolife -Fc > "$dump"
           docker exec "$PG_CONTAINER" createdb -U lingolife lingolife_restore_verify
           docker exec -i "$PG_CONTAINER" pg_restore -U lingolife -d lingolife_restore_verify --single-transaction --exit-on-error < "$dump"
-          query='SELECT count(*) FROM "StoryRevision"; SELECT count(*) FROM "StoryChapterCompletion"; SELECT count(*) FROM "StoryChapterCompletion" c JOIN "StoryRevision" r ON c."revisionId"=r.id; SELECT count(*) FROM "ReadingDocument"; SELECT count(*) FROM "Word";'
+          query='SELECT count(*) FROM "StoryRevision"; SELECT count(*) FROM "StoryChapterCompletion"; SELECT count(*) FROM "StoryChapterCompletion" c JOIN "StoryRevision" r ON c."revisionId"=r.id; SELECT count(*) FROM "ReadingDocument"; SELECT count(*) FROM "Word"; SELECT count(*) FROM "ReadingLabSession"; SELECT count(*) FROM "StudioReadingPublication"; SELECT "passageId","passageDigest",level,count(*) FROM "ReadingLabSession" GROUP BY 1,2,3 ORDER BY 1,2,3; SELECT "assetId",digest,level FROM "StudioReadingPublication" ORDER BY 1,2,3;'
           original=$(docker exec "$PG_CONTAINER" psql -U lingolife -d lingolife -At -v ON_ERROR_STOP=1 -c "$query")
           restored=$(docker exec "$PG_CONTAINER" psql -U lingolife -d lingolife_restore_verify -At -v ON_ERROR_STOP=1 -c "$query")
           test "$original" = "$restored"
-          echo "Restored story revisions, linked learning history, reading and vocabulary counts match."
+          echo "Restored story revisions, linked learning history, reading sessions/publication identities and vocabulary counts match."
 
   web-build-and-test:
     needs: check-merge
@@ -224,7 +226,9 @@ jobs:
           export VOCABULARY_SCREENSHOT_DIR="$RUNNER_TEMP/vocabulary-browser-artifacts"
           node apps/web/scripts/vocabulary-center-browser.mjs
           # Exercise the CMS asset registry against all registered asset families.
-          node apps/web/scripts/cms-catalog-browser.mjs
+          PROGRESS_SCREENSHOT_DIR="$RUNNER_TEMP/cms-browser-artifacts" node apps/web/scripts/cms-catalog-browser.mjs
+          test -n "$(find "$RUNNER_TEMP/cms-browser-artifacts/cms-catalog" -type f -name '*desktop.png' -size +0c -print -quit)"
+          test -n "$(find "$RUNNER_TEMP/cms-browser-artifacts/cms-catalog" -type f -name '*mobile.png' -size +0c -print -quit)"
           if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/story-import.ts apps/api/src/story-cms.ts .github/workflows/ci.yml; then
             node apps/web/scripts/content-import-browser.mjs
           fi
@@ -244,6 +248,15 @@ jobs:
           name: vocabulary-center-browser-screenshots
           path: ${{ runner.temp }}/vocabulary-browser-artifacts
           if-no-files-found: warn
+          retention-days: 7
+
+      - name: Publish CMS browser screenshots
+        if: always() && steps.progress-browser.outputs.ran == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cms-browser-screenshots
+          path: ${{ runner.temp }}/cms-browser-artifacts
+          if-no-files-found: error
           retention-days: 7
 
   build-and-test:
