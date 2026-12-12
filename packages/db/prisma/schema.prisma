@@ -513,6 +513,7 @@ model StudioInteractiveAssetRevision {
   digest String
   status String @default("published")
   isBaseline Boolean @default(false)
+  restoredFromVersion Int?
   createdAt DateTime @default(now())
   publishedAt DateTime?
   @@unique([assetType,assetId,version])

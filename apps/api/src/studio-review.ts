@@ -16,6 +16,10 @@ async function assertTarget(tx:Prisma.TransactionClient,key:string){
    const generation=draft?.generation;
    if(draft?.studioContent===null&&generation&&typeof generation==='object'&&!Array.isArray(generation)&&(generation as Record<string,unknown>).kind==='reading-lab-draft')found={documentId:draft.id};
   }
+ }else if(kind==='interactive'){
+  const match=key.match(/^interactive:world-event:(.+):(\d+)$/);
+  if(!match)throw new NotFoundException('互动内容审核对象无效');
+  found=await tx.studioInteractiveAssetRevision.findUnique({where:{assetType_assetId_version:{assetType:'world-event',assetId:match[1],version:Number(match[2])}},select:{id:true}});
  }else found=await tx.senseCurationBatch.findUnique({where:{id},select:{id:true}});
  if(!found)throw new NotFoundException('审核对象不存在，请刷新目录');
 }
@@ -43,6 +47,16 @@ export async function saveReview(db:Database,raw:unknown){
   const version=input.expectedVersion+1;
   const saved=await tx.studioContentReview.upsert({where:{targetKey:input.key},create:{targetKey:input.key,version,...next},update:{version,...next}});
   await tx.studioContentReviewEvent.create({data:{targetKey:input.key,version,...next}});
+  const interactive=input.key.match(/^interactive:world-event:(.+):(\d+)$/);
+  if(interactive){
+   const revisionVersion=Number(interactive[2]);
+   if(next.status==='approved'){
+    const latest=await tx.studioInteractiveAssetRevision.findFirst({where:{assetType:'world-event',assetId:interactive[1]},orderBy:{version:'desc'},select:{version:true}});
+    if(latest?.version!==revisionVersion)throw new ConflictException('只能批准最新世界事件草稿，请刷新');
+   }
+   const status=next.status==='approved'?'approved':next.status==='in_review'?'in-review':next.status==='changes_requested'?'revision-requested':'draft';
+   await tx.studioInteractiveAssetRevision.update({where:{assetType_assetId_version:{assetType:'world-event',assetId:interactive[1],version:revisionVersion}},data:{status}});
+  }
   return saved;
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable})}
  catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('审核记录已更新，请重新读取');throw e}

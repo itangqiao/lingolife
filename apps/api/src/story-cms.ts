@@ -56,6 +56,7 @@ import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './st
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 import {interactiveAssetPage,interactiveAssetDetail} from './studio-interactive-assets';
 import {listInteractiveAssetRevisions,readInteractiveAssetRevision} from './studio-interactive-revisions';
+import {listWorldEventWorkspace,readWorldEventWorkspace,saveWorldEventDraft,compareWorldEventVersions,restoreWorldEventVersion,publishWorldEventVersion} from './studio-world-event-editor';
 import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,listReadingLabDrafts,publishReadingLabDraft,markReadingLabDraftReviewed,listReadingLabSources,readReadingLabSource,readReadingLabDraftReview} from './studio-reading-lab';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
@@ -103,6 +104,12 @@ export class StoryCmsController{
  }
  @Get('content-catalog/page') catalogPage(@Query() query:Parameters<typeof catalogPage>[1]){return catalogPage(this.db,query)}
  @Get('content-inventory') inventory(){return studioInventory(this.db)}
+ @Get('world-events/workspace') worldEventWorkspace(){return listWorldEventWorkspace(this.db)}
+ @Get('world-events/:id/workspace') worldEventDetail(@Param('id') id:string){return readWorldEventWorkspace(this.db,id)}
+ @Post('world-events/:id/drafts') saveWorldEvent(@Param('id') id:string,@Body() raw:unknown){return saveWorldEventDraft(this.db,id,raw)}
+ @Get('world-events/:id/compare') compareWorldEvent(@Param('id') id:string,@Query('from') from:string,@Query('to') to:string){return compareWorldEventVersions(this.db,id,from,to)}
+ @Post('world-events/:id/revisions/:version/publish') publishWorldEvent(@Param('id') id:string,@Param('version') version:string,@Body() raw:unknown){return publishWorldEventVersion(this.db,id,version,raw)}
+ @Post('world-events/:id/revisions/:version/restore') restoreWorldEvent(@Param('id') id:string,@Param('version') version:string,@Body() raw:unknown){return restoreWorldEventVersion(this.db,id,version,raw)}
  @Get('interactive-assets') interactiveAssets(@Query() query:Record<string,unknown>){return interactiveAssetPage(this.db,query)}
  @Get('interactive-assets/:type/:id') interactiveAsset(@Param('type') type:string,@Param('id') id:string){return interactiveAssetDetail(this.db,type,id)}
  @Get('interactive-assets/:type/:id/revisions') interactiveAssetRevisions(@Param('type') type:string,@Param('id') id:string){return listInteractiveAssetRevisions(this.db,type,id)}
