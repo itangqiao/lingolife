@@ -10,7 +10,7 @@ type DraftGeneration={kind:typeof kind;assetId:string;version:number;envelope:Re
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 function generation(v:unknown):DraftGeneration|null{
  if(!record(v)||v.kind!==kind||typeof v.assetId!=='string'||!Number.isSafeInteger(v.version)||Number(v.version)<1)return null;
- try{parseReadingLabPassageEnvelope(v.envelope)}catch{return null}
+ try{const passage=parseReadingLabPassageEnvelope(v.envelope);if(passage.id!==v.assetId||!readingPassages.some(p=>p.id===v.assetId))return null}catch{return null}
  return v as unknown as DraftGeneration;
 }
 async function drafts(db:PrismaClient){
