@@ -4,8 +4,8 @@ import {
 } from './features/wordbooks/importEntries';
 import VocabularyTabs from './VocabularyTabs.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
-import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
-import { bankFilterKeys, bankFilterQuery, readBankFilters } from './bank-filter-route';
+import { useRoute, useRouter } from 'vue-router';
+import { useBankFilterRoute } from './features/wordbooks/useBankFilterRoute';
 import { api, useVocabulary, type Mastery } from './vocabulary-state';
 import { ProgressIndicator, ProgressRoot } from 'reka-ui';
 import SenseCurationPanel from './SenseCurationPanel.vue';
@@ -43,10 +43,6 @@ const overviewCounts=computed(()=>masteryCounts(overview.value));
 const visible=computed(()=>filterQuality(filterPos(filterOverview(overview.value,masteryFilter.value,search.value),posFilter.value).filter(w=>(!missingPart.value||!w.part.trim())&&w.part.toLowerCase().includes(partFilter.value.trim().toLowerCase())),qualityFilter.value));
 const bankPage=ref(1);
 const bankPageCount=computed(()=>Math.max(1,Math.ceil(visible.value.length/100)));
-let hydratingFilters=false;
-const filterRefs=[browseScope,masteryFilter,search,partFilter,missingPart,qualityFilter,posFilter] as const;
-watch(filterRefs,()=>{if(!hydratingFilters)bankPage.value=1},{flush:'sync'});
-watch(bankPageCount,n=>{if(loaded.value)bankPage.value=Math.min(bankPage.value,n)});
 const counts=computed(()=>{const words=selected.value?.words||[];return {total:words.length,unknown:words.filter(w=>w.mastery==='NEW').length,known:words.filter(w=>w.mastery!=='NEW').length,active:words.filter(w=>w.mastery==='ACTIVE').length}});
 const wordsLocation=computed(()=>({name:'words',query:{reportSearch:'1',source:browseScope.value==='all'?undefined:browseScope.value,mastery:masteryFilter.value==='all'?undefined:masteryFilter.value,q:search.value||undefined,part:partFilter.value||undefined,missing:missingPart.value?'1':undefined,pos:posFilter.value==='all'?undefined:posFilter.value,quality:qualityFilter.value==='all'?undefined:qualityFilter.value}}));
 const legacy=shallowRef<unknown>(null), legacyPreview=ref<{words:number;banks:number;existingWords:number;existingBanks:number;hasReading:boolean;alreadyImported:boolean}|null>(null), legacyFiles=ref<{id:string;importedAt:string}[]>([]);
@@ -104,56 +100,13 @@ async function refreshArchives(){const [files,status]=await Promise.all([api<typ
 function restoreHistory(id:string){if(!window.confirm('恢复这份备份的学习历史？已有新版计划、个人造句和剧情优先保留；历史汇总仅允许选择一份备份，建议选择最新且最完整的一份。'))return;void run(async()=>{const result=await api<{alreadyRestored:boolean;schedules:number;missions:number;journey:number}>('/legacy/backups/'+encodeURIComponent(id)+'/restore-history',{method:'POST'});await refreshArchives();message.value=result.alreadyRestored?'这份历史已经恢复。':`历史恢复完成：新增 ${result.schedules} 份复习计划、${result.missions} 条造句，${result.journey?'已恢复剧情与方位进度':'已有剧情进度保持不变'}；旧练习汇总已计入。`})}
 async function prepareLegacy(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];legacy.value=null;legacyPreview.value=null;if(!file)return;await run(async()=>{if(file.size>12*1024*1024)throw new Error('备份文件超过 12 MB，请先保留原始备份并联系开发者');const payload:unknown=JSON.parse(await file.text());const result=await api<NonNullable<typeof legacyPreview.value>>('/legacy/preview',{method:'POST',body:JSON.stringify(payload)});legacy.value=payload;legacyPreview.value=result});input.value=''}
 function importLegacy(){void run(async()=>{if(!legacy.value||!legacyPreview.value||legacyPreview.value.alreadyImported)throw new Error('请先预览未导入的备份');const result=await api<{createdWords:number;createdBanks:number;addedLinks:number}>('/legacy/import',{method:'POST',body:JSON.stringify(legacy.value)});legacy.value=null;legacyPreview.value=null;await Promise.all([refresh(),refreshArchives()]);message.value=`迁移完成：新增 ${result.createdWords} 词、${result.createdBanks} 个词库，建立 ${result.addedLinks} 条关联；原始备份已保存。`})}
-function managePersonalGaps(){browseScope.value=current.value?'bank:'+current.value:'all';masteryFilter.value='all';search.value='';partFilter.value='';missingPart.value=false;qualityFilter.value='all';posFilter.value='all';bankPage.value=1}
-const pendingFilterPaths=new Set<string>();
 const qualityReportOpen=ref(false);
 const managementView=ref<'banks'|'import'|'history'>('banks');
 function openManagement(){const target=document.getElementById('bank-management');if(target instanceof HTMLDetailsElement)target.open=true}
-function syncFilters(){
-  if(route.name!=='banks'||!loaded.value)return;
-  const query:LocationQueryRaw={...route.query};
-  for(const key of bankFilterKeys)delete query[key];
-  delete query.gaps;
-  Object.assign(query,bankFilterQuery({
-    scope:browseScope.value,mastery:masteryFilter.value,search:search.value,
-    part:partFilter.value,missing:missingPart.value,pos:posFilter.value,
-    quality:qualityFilter.value,page:bankPage.value,
-  }));
-  const target={name:'banks',query,hash:route.hash};
-  const path=router.resolve(target).fullPath;
-  if(path===route.fullPath||pendingFilterPaths.has(path))return;
-  pendingFilterPaths.add(path);
-  void router.replace(target).catch(()=>{}).finally(()=>pendingFilterPaths.delete(path));
-}
-function hydrateFilters(){
-  if(route.name!=='banks')return;
-  if(bankFilterKeys.some(key=>route.query[key]!==undefined)||['#bank-overview','#quality-results'].includes(route.hash))qualityReportOpen.value=true;
-  hydratingFilters=true;
-  try{
-    if(route.query.gaps==='1'&&loaded.value){qualityReportOpen.value=true;managePersonalGaps()}
-    else {
-      const f=readBankFilters(route.query);
-      browseScope.value=f.scope;masteryFilter.value=f.mastery;search.value=f.search;
-      partFilter.value=f.part;missingPart.value=f.missing;posFilter.value=f.pos;qualityFilter.value=f.quality;
-      bankPage.value=f.page;
-    }
-    if(loaded.value){
-      if(browseScope.value.startsWith('bank:')&&!banks.value.some(b=>'bank:'+b.id===browseScope.value))browseScope.value='all';
-      bankPage.value=Math.min(bankPage.value,bankPageCount.value);
-    }
-  }finally{hydratingFilters=false}
-  void nextTick(syncFilters);
-}
-watch(()=>[route.name,route.query],()=>{
-  // A replace initiated by the local filters must not overwrite newer input.
-  if(route.name==='banks'&&pendingFilterPaths.has(route.fullPath)){void nextTick(syncFilters);return}
-  hydrateFilters();
-},{immediate:true,flush:'sync'});
-watch(loaded,()=>{if(!loaded.value||route.name!=='banks')return;if(route.query.gaps==='1')hydrateFilters();else{
-  if(browseScope.value.startsWith('bank:')&&!banks.value.some(b=>'bank:'+b.id===browseScope.value))browseScope.value='all';
-  bankPage.value=Math.min(bankPage.value,bankPageCount.value);void nextTick(syncFilters);
-}});
-watch([...filterRefs,bankPage],syncFilters,{flush:'post'});
+useBankFilterRoute({
+  scope: browseScope, mastery: masteryFilter, search, part: partFilter,
+  missing: missingPart, pos: posFilter, quality: qualityFilter, page: bankPage,
+}, { route, router, loaded, banks, current, pageCount: bankPageCount, reportOpen: qualityReportOpen });
 watch(()=>[route.name,route.hash],()=>{if(route.name==='banks'&&route.hash==='#bank-management')void nextTick(openManagement)},{immediate:true,flush:'post'});
 onMounted(()=>void run(refreshArchives));
 const curationPanel=ref<{allowLeave:()=>boolean;hasUnsavedWork:()=>boolean}|null>(null);
