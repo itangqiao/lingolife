@@ -31,7 +31,7 @@ import BreadthPool from './BreadthPool.vue';
 import BreadthSchedule from './BreadthSchedule.vue';
 import BreadthNextStep from './BreadthNextStep.vue';
 import BreadthFill from './BreadthFill.vue';
-import { buildVocabularyTags, bankLabel, collectionPriority, hasMeaning, type VocabularyBank } from './vocabulary-tags';
+import { buildVocabularyTags, examBankInfo, collectionPriority, hasMeaning, type VocabularyBank } from './vocabulary-tags';
 const props=defineProps<{banks:VocabularyBank[]}>();
 const {supported:audioSupported,locale,voiceLabel,playing,error:audioError,spokenText,play,stop}=useWordSpeech();
 function speakWord(text:string){if(playing.value&&spokenText.value===text)stop();else play(text)}
@@ -197,7 +197,7 @@ function addMembership(){
  void refreshEditorMembership(async()=>{await api('/banks/'+encodeURIComponent(bank)+'/members',{method:'POST',body:JSON.stringify({wordId:id})});memberBankId.value='';});
 }
 function removeMembership(bank:VocabularyBank,word:Word){
- if(snapshotBank(bank)||!window.confirm('从「'+bankLabel(bank.name)+'」移出 '+word.text+'？词条及学习历史将保留。'))return;
+ if(snapshotBank(bank)||!window.confirm('从「'+examBankInfo(bank.name).label+'」移出 '+word.text+'？词条及学习历史将保留。'))return;
  void refreshEditorMembership(()=>api('/banks/'+encodeURIComponent(bank.id)+'/members/'+encodeURIComponent(word.id),{method:'DELETE'}));
 }
 function deletePersonalWord(word:Word){
@@ -499,7 +499,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
 <label>每批 <select v-model.number="size" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option v-for="n in [30,50,75,100]" :key="n" :value="n">{{n}} 词</option></select></label>
 <label>推荐来源 <select v-model="snapshotId" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option value="">个人词库 / 考试收录</option><option v-for="s in snapshots" :key="s.id" :value="s.id">{{s.unit==='lemma'?'OANC 书面词头':'OANC 口语词形'}} · {{s._count.entries}} · {{s.id.slice(-8)}}</option></select></label>
 <label v-if="snapshotId">频率梯度 <select v-model.number="band" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option v-for="n in bandsCount" :key="n" :value="n">{{(n-1)*1000+1}}–{{Math.min(n*1000,currentSnapshot?._count.entries||10000)}}</option></select></label>
-<label v-if="snapshotId"><input type="checkbox" v-model="crossBand" :disabled="batchBusy||initializingBreadth||!!remaining.length"> 跨梯度补满批次</label><label v-else>范围 <select aria-label="范围" v-model="scope" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option value="all">全部个人词汇</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select></label>
+<label v-if="snapshotId"><input type="checkbox" v-model="crossBand" :disabled="batchBusy||initializingBreadth||!!remaining.length"> 跨梯度补满批次</label><label v-else>范围 <select aria-label="范围" v-model="scope" :disabled="batchBusy||initializingBreadth||!!remaining.length"><option value="all">全部个人词汇</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{examBankInfo(bank.name).label}}</option></select></label>
 <button :disabled="initializingBreadth||initFailed||batchBusy||expansionActive||!!remaining.length||hasPending||(!snapshotId&&!ready.length)" @click="startBatch()">{{batchIds.length?'开始新批次':'开始学习'}}</button></div>
 <p v-if="snapshotId" class="sub">按所选语料真实排名推荐具备释义的待学词。{{frequencyStats?'批次开始时的梯度 '+frequencyStats.bandTotal+' 词 · 待学 '+frequencyStats.pending+' · 可学 '+frequencyStats.ready+' · 暂缓中 '+frequencyStats.cooling+' · 到期 '+frequencyStats.due+' · 待补 '+frequencyStats.missingMeaning:'开始批次后读取统计。'}} 书面词头和口语词形分开计算。{{crossBand?' 从所选梯度向更低频梯度补足；每个梯度到期词优先。':''}}</p>
 <p v-else class="sub">当前范围 {{candidates.length}} 个生词 · {{ready.length}} 个可学 · {{candidates.filter(w=>hasMeaning(w)&&priorityOf(w.id)===2).length}} 个暂缓中 · {{candidates.filter(w=>!hasMeaning(w)).length}} 个待补释义。按考研/雅思多源收录排序。</p>
@@ -524,7 +524,7 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
   <section class="panel vocabulary-tools" aria-label="词汇筛选">
     <div class="vocabulary-search-row">
       <input ref="focusSearchInput" v-model="query" type="search" aria-label="搜索词汇"  :placeholder="reportSearch?'搜索单词、释义':'搜索单词、释义、词性、音标…'" :disabled="busy">
-      <select v-model="tagFilter" aria-label="筛选词库来源" :disabled="busy"><option value="all">全部来源</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option value="exam:both">雅思 + 考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{bankLabel(bank.name)}}</option></select>
+      <select v-model="tagFilter" aria-label="筛选词库来源" :disabled="busy"><option value="all">全部来源</option><option value="exam:雅思">雅思</option><option value="exam:考研">考研</option><option value="exam:both">雅思 + 考研</option><option v-for="bank in banks" :key="bank.id" :value="'bank:'+bank.id">{{examBankInfo(bank.name).label}}</option></select>
       <button type="button" class="quiet filter-toggle" :aria-expanded="moreFilters" @click="moreFilters=!moreFilters">筛选与显示<span v-if="extraFilterLabels.length">（{{extraFilterLabels.length}}）</span> {{moreFilters?'⌃':'⌄'}}</button>
       <button v-if="hasFilters" type="button" class="quiet" :disabled="busy" @click="resetFilters">重置筛选</button>
     </div>
@@ -544,14 +544,14 @@ onMounted(()=>{if(breadth.value)void initializeBreadth();else{applyLinkFilters()
     <p v-if="error" class="notice error" role="alert">{{error}}</p>
     <form v-show="adding||editorView==='basic'" @submit.prevent="save">
       <div class="vocabulary-editor-grid"><label>单词或短语 <input v-model="(editing||form).text" maxlength="200" required :disabled="busy" :readonly="editingBanks.some(snapshotBank)"></label><label>释义 <input v-model="(editing||form).meaning" maxlength="2000" :disabled="busy"></label><label>词性 <input v-model="(editing||form).part" maxlength="100" placeholder="n.、v. 等" :disabled="busy"></label><label>音标 <input v-model="(editing||form).phonetic" maxlength="200" :disabled="busy"></label></div>
-      <PronunciationReference v-if="editing" :key="editing.id+'-pronunciation'" :word-id="editing.id" :word-text="editing.text" :current-value="editing.phonetic" @fill="value=>{if(editing)editing.phonetic=value}"/><label>例句 <textarea v-model="(editing||form).example" maxlength="4000" rows="3" :disabled="busy"></textarea></label><label v-if="adding">加入词库 <select v-model="addBankId" :disabled="busy"><option value="">个人词汇（暂不加入词库）</option><option v-for="bank in customBanks" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select></label>
+      <PronunciationReference v-if="editing" :key="editing.id+'-pronunciation'" :word-id="editing.id" :word-text="editing.text" :current-value="editing.phonetic" @fill="value=>{if(editing)editing.phonetic=value}"/><label>例句 <textarea v-model="(editing||form).example" maxlength="4000" rows="3" :disabled="busy"></textarea></label><label v-if="adding">加入词库 <select v-model="addBankId" :disabled="busy"><option value="">个人词汇（暂不加入词库）</option><option v-for="bank in customBanks" :key="bank.id" :value="bank.id">{{examBankInfo(bank.name).label}}</option></select></label>
       <div class="row"><button :disabled="busy">{{busy?'保存中…':'保存'}}</button><button type="button" class="quiet" :disabled="busy" @click="closeEditor">取消</button></div>
     </form>
     <template v-if="editing&&editing.id">
       <div v-show="editorView==='senses'"><WordSensesPanel ref="sensesPanel" :key="editing.id+'-senses'" :word-id="editing.id" :word-text="editing.text"/></div>
       <section v-show="editorView==='banks'" class="panel"><h3>词库关联</h3><p v-if="!editingBanks.length" class="sub">尚未加入词库</p>
-        <div v-for="bank in editingBanks" :key="bank.id" class="row"><span>{{bankLabel(bank.name)}}</span><button v-if="!snapshotBank(bank)" type="button" class="quiet" :disabled="busy" @click="removeMembership(bank,editing)">移出</button><span v-else class="sub">来源快照</span></div>
-        <div class="row"><select v-model="memberBankId" aria-label="选择自定义词库" :disabled="busy"><option value="">选择自定义词库</option><option v-for="bank in customBanks.filter(b=>!editingBanks.some(e=>e.id===b.id))" :key="bank.id" :value="bank.id">{{bankLabel(bank.name)}}</option></select><button type="button" :disabled="busy||!memberBankId" @click="addMembership">加入词库</button></div>
+        <div v-for="bank in editingBanks" :key="bank.id" class="row"><span>{{examBankInfo(bank.name).label}}</span><button v-if="!snapshotBank(bank)" type="button" class="quiet" :disabled="busy" @click="removeMembership(bank,editing)">移出</button><span v-else class="sub">来源快照</span></div>
+        <div class="row"><select v-model="memberBankId" aria-label="选择自定义词库" :disabled="busy"><option value="">选择自定义词库</option><option v-for="bank in customBanks.filter(b=>!editingBanks.some(e=>e.id===b.id))" :key="bank.id" :value="bank.id">{{examBankInfo(bank.name).label}}</option></select><button type="button" :disabled="busy||!memberBankId" @click="addMembership">加入词库</button></div>
         <button v-if="!editingBanks.length&&editing.mastery==='NEW'" type="button" class="quiet" :disabled="busy" @click="deletePersonalWord(editing)">删除个人词条</button>
       </section>
       <div v-show="editorView==='context'"><WordFamilyPanel ref="familyPanel" :key="editing.id+'-family'" :word="editing.text" @saved="familySaved"/><MediaCaptureHistory :key="editing.id" :word-id="editing.id"/></div>
