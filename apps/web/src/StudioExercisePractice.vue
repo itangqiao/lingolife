@@ -3,6 +3,8 @@ import {computed,onMounted,onBeforeUnmount,ref} from 'vue';
 import {onBeforeRouteLeave} from 'vue-router';
 import {usePracticeDraft} from './studio-practice-draft';
 import {api} from './vocabulary-state';
+import type { ExerciseRef } from './exercise-resume';
+const props = defineProps<{ resume?: ExerciseRef | null }>();
 defineEmits<{back:[]}>();
 type Entry={id:string;title:string;level:string;version:number;publishedAt:string};
 type Detail={id:string;title:string;level:string;version:number;questions:{prompt:string;options:string[]}[]};
@@ -21,9 +23,28 @@ const {answers,pending,note,saved}=draft;
 const complete=computed(()=>!!detail.value&&detail.value.questions.every((_,i)=>answers.value[i]!==undefined));
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'练习请求失败'}finally{busy.value=false}}
 function load(){void run(async()=>{entries.value=await api<Entry[]>('/studio-exercises');loaded.value=true})}
-onMounted(load);
+onMounted(() => {
+  if (props.resume) open(props.resume.id, props.resume.version);
+  else load();
+});
 async function loadHistory(id:string){historyError.value='';try{history.value=await api<History>('/studio-exercises/'+encodeURIComponent(id)+'/attempts')}catch(e){historyError.value=e instanceof Error?e.message:'历史读取失败'}}
-function open(id:string){void run(async()=>{detail.value=await api<Detail>('/studio-exercises/'+encodeURIComponent(id));result.value=null;draft.restore({kind:'exercise',id:detail.value.id,version:detail.value.version,questions:detail.value.questions});history.value=null;await loadHistory(id)})}
+function open(id: string, expectedVersion?: number) {
+  void run(async () => {
+    const current = await api<Detail>('/studio-exercises/' + encodeURIComponent(id));
+    if (current.id !== id || (expectedVersion !== undefined && current.version !== expectedVersion)) {
+      throw Error('题组版本已变化，未载入原答案。请返回练习中心刷新。');
+    }
+    draft.restore({ kind: 'exercise', id, version: current.version, questions: current.questions });
+    if (expectedVersion !== undefined && !saved.value) {
+      draft.reset();
+      throw Error('无法恢复本机草稿，请返回练习中心重新核对。');
+    }
+    detail.value = current;
+    result.value = null;
+    history.value = null;
+    await loadHistory(id);
+  });
+}
 function submit(){
  if(busy.value||!detail.value||!complete.value||result.value)return;
  const d=detail.value;
@@ -40,7 +61,7 @@ function discard(){
  }
 }
 function retry(){if(busy.value&&!detail.value)return;draft.reset();result.value=null}
-function back(){if(!guard())return;detail.value=null;history.value=null;historyError.value='';retry()}
+function back(){if(!guard())return;detail.value=null;history.value=null;historyError.value='';retry();if(!loaded.value)load()}
 </script>
 <template>
 <section class="panel studio-exercises">
