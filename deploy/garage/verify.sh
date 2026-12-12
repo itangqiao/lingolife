@@ -45,5 +45,6 @@ if [[ "${LINGO_VERIFY_RUNTIME:-0}" == 1 ]]; then
   export LINGO_RECOVERY_RECEIPT="$tmp/recovery-receipt.json"
   (cd "$repo/apps/api" && node --test -r ts-node/register src/modules/studio/media/studio-media-recovery.test.ts)
   (cd "$repo/apps/api" && bash "$repo/deploy/garage/verify-joint-recovery.sh" "$LINGO_RECOVERY_RECEIPT" "$tmp")
+  (cd "$repo/apps/api" && node --test -r ts-node/register src/modules/studio/media/studio-all-media.test.ts)
 fi
 du -sh "$GARAGE_STATE_DIR/meta" "$GARAGE_STATE_DIR/data"
