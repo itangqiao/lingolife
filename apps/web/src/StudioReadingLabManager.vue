@@ -15,7 +15,6 @@ const busy=ref(false),saving=ref(false),error=ref(''),notice=ref('');
 const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];refresh:[];close:[]}>();
 const dirty=ref(false),reviewDirty=ref(false);
 const visible=computed(()=>sources.value.filter(x=>(level.value==='all'||x.level===level.value)&&(!query.value.trim()||[x.id,x.title,x.level].some(v=>v.toLowerCase().includes(query.value.trim().toLowerCase())))));
-const selectedSource= computed(()=>selected.value);
 const wordCount=computed(()=>passage.value?.paragraphs.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0);
 const canPublish=computed(()=>!!draftId.value&&!!draftVersion.value&&reviewState.value==='approved'&&!dirty.value&&!reviewDirty.value&&!busy.value&&!saving.value);
 function changed(){dirty.value=true;emit('dirty',true);confirmed.value=false}
@@ -46,7 +45,7 @@ async function digestEnvelope(value:Passage):Promise<Envelope>{
  return {format:1,passageJson,digest};
 }
 async function openSource(row:Source){
- if(busy.value||dirty.value&&!window.confirm('放弃尚未保存的修改？'))return;
+ if(busy.value||(dirty.value||reviewDirty.value)&&!window.confirm('放弃尚未保存的修改？'))return;
  await run(async()=>{
   const data=row.draftId?await request<Draft>('/reading/lab/drafts/'+encodeURIComponent(row.draftId)):await request<{assetId:string;envelope:Envelope;source:'static'|'published'}>('/reading/lab/sources/'+encodeURIComponent(row.id));
   const env=data.envelope;
@@ -58,7 +57,7 @@ async function openSource(row:Source){
  });
 }
 async function saveDraft(){
- if(!passage.value||!selected.value||saving.value)return;
+ if(!passage.value||!selected.value||saving.value||reviewDirty.value)return;
  saving.value=true;emit('busy',true);error.value='';notice.value='';
  try{
   const envelope=await digestEnvelope(passage.value);
@@ -123,7 +122,7 @@ onMounted(()=>{void run(load)});
     <table><thead><tr><th>材料</th><th>等级</th><th>历史训练</th><th>已发布版本</th><th>状态</th><th></th></tr></thead><tbody><tr v-for="row in preview" :key="row.id"><td>{{row.title}}<small>{{row.id}}</small></td><td>{{row.level}}</td><td>{{row.historySessions}}</td><td>{{row.publishedVersions}}</td><td>{{row.alreadyPublished?'当前内容已发布':row.draftId?'已有草稿':'待导入'}}</td><td><button type="button" class="quiet" @click="openSource(row)">打开</button></td></tr></tbody></table>
    </div>
    <div v-else-if="passage" class="lab-edit">
-    <header class="lab-edit-heading"><div><button type="button" class="quiet" @click="back">← 返回目录</button><h4>{{passage.title}}</h4><p>{{passage.id}} · {{sourceKind==='draft'?'数据库草稿 V'+draftVersion:sourceKind==='published'?'基于最新发布版本':'原始固定内容'}}</p></div><div class="lab-edit-actions"><button type="button" class="quiet" :disabled="busy||saving||!dirty" @click="saveDraft">{{saving?'保存中…':'保存草稿'}}</button><button type="button" :disabled="!canPublish||!confirmed" @click="publish">发布版本</button></div></header>
+    <header class="lab-edit-heading"><div><button type="button" class="quiet" @click="back">← 返回目录</button><h4>{{passage.title}}</h4><p>{{passage.id}} · {{sourceKind==='draft'?'数据库草稿 V'+draftVersion:sourceKind==='published'?'基于最新发布版本':'原始固定内容'}}</p></div><div class="lab-edit-actions"><button type="button" class="quiet" :disabled="busy||saving||!dirty||reviewDirty" @click="saveDraft">{{saving?'保存中…':'保存草稿'}}</button><button type="button" :disabled="!canPublish||!confirmed" @click="publish">发布版本</button></div></header>
     <div class="lab-metadata"><label>标题<input v-model="passage.title" maxlength="240" @input="changed"></label><label>中文标题<input v-model="passage.zh" maxlength="500" @input="changed"></label><label>等级<select v-model="passage.level" @change="changed"><option v-for="x in ['A1','A2','B1','B2','C1','C2']" :key="x" :value="x">{{x}}</option></select></label><label>主题<input v-model="passage.theme" maxlength="160" @input="changed"></label><label class="wide">来源<input v-model="passage.source" maxlength="500" @input="changed"></label></div>
     <section class="lab-content-section"><div class="lab-section-heading"><h5>阅读正文</h5><span>{{wordCount}} 词 · {{passage.paragraphs.length}} 段</span></div><StudioParagraphEditor :model-value="passage.paragraphs" :disabled="busy||saving" @update:model-value="value=>{passage!.paragraphs=value;changed()}"/></section>
     <section class="lab-content-section"><div class="lab-section-heading"><h5>理解题</h5><span>{{passage.questions.length}} 题</span><button type="button" class="quiet" :disabled="busy||saving" @click="addQuestion">新增题目</button></div>
