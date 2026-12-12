@@ -4,7 +4,8 @@ import { StoryController } from './modules/story/story';
 import { StoryCmsController, StoryCmsGuard } from './modules/story/story-cms';
 import { LifeEventsController } from './modules/immersion/life-events';
 import { AppController } from './routes';
-import { Database } from './infrastructure/database';
+import { DatabaseModule } from './infrastructure/database.module';
+import { BreadthModule } from './modules/breadth/breadth.module';
 import { ChatController } from './modules/immersion/chat';
 import { PronunciationController } from './modules/practice/pronunciation-controller';
 import { PhoneticsController } from './modules/practice/phonetics-controller';
@@ -27,5 +28,5 @@ import { PersonalSentenceController } from './modules/practice/personal-sentence
 import { ReadingObstacleController } from './modules/reading/assessment/reading-obstacle-controller';
 import { ChatSessions, ChatSessionsController } from './modules/immersion/chat-sessions';
 import { StudioExerciseController } from './modules/studio/interactive/studio-exercise-controller';
-@Module({ controllers: [AppController, GradedReadersController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, WordFormationController, FormationTransferController, VocabularyGraphController, SemanticContrastController, RegisterRewriteController, RewriteDiagnosticController, ErrorDrillController, ErrorKnowledgeController, GrammarPathController, SentenceStructureController, PersonalSentenceController, ReadingObstacleController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController, StudioExerciseController], providers: [Database, ChatSessions, StoryCmsGuard] })
+@Module({ imports: [DatabaseModule, BreadthModule], controllers: [AppController, GradedReadersController, PronunciationController, PhoneticsController, ShadowingController, ConnectedSpeechController, IntensiveListeningController, MediaVocabularyController, WordFamilyController, WordFormationController, FormationTransferController, VocabularyGraphController, SemanticContrastController, RegisterRewriteController, RewriteDiagnosticController, ErrorDrillController, ErrorKnowledgeController, GrammarPathController, SentenceStructureController, PersonalSentenceController, ReadingObstacleController, ChatController, ChatSessionsController, LifeEventsController, StoryController, StoryCmsController, StudioExerciseController], providers: [ChatSessions, StoryCmsGuard] })
 export class AppModule {}

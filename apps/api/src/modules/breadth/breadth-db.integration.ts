@@ -4,6 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import 'reflect-metadata';
 import type {Prisma} from '@prisma/client';
 import { AppController, Database } from '../../routes';
+import { verifyBreadthHttp } from './breadth-http.integration';
 import { planSpoken } from '../vocabulary/imports/oanc-spoken-import';
 import { parseOancWritten, importOancBanks, oancSource } from '../vocabulary/imports/oanc-frequency-import';
 import { planCollocations, importCorpusCollocations } from '../collocations/oanc-collocation-import';
@@ -374,6 +375,7 @@ async function verify(){
   assert.equal(await db.word.count({where:{normalized:{in:keys}}}),0,'Fixture already exists; use a fresh isolated database');
   assert.equal(await db.wordBreadthDecision.count(),0,'Breadth verification requires a fresh learning history');
   assert.equal(await db.knownVocabularyImport.count(),0,'Breadth verification requires a fresh import history');
+  await verifyBreadthHttp();
   await verifyRetentionTimeZones(db);
   await verifyLearningTrendTimeZones(db);
   // The production parser accepts a reduced explicit limit for fixture tests.
