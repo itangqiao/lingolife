@@ -36,11 +36,31 @@ await page.route('**/api/**',async route=>{
  if(method==='GET'&&path==='/api/cms/story/training')return route.fulfill({json:{modules:[{id:'grammar',label:'语法知识树',source:'grammar-path.ts',total:120,flagged:0}],items:[]}});
  if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{
   asOf:date,
-  registrySummary:{total:2,byStatus:{'code-managed':2},byPriority:{P0:2,P1:0,P2:0}},
+  registrySummary:{total:15,byStatus:{'partially-managed':3,'cms-managed':2,'code-managed':6,'database-unmanaged':1,'metadata-only':1,'local-only':1,'managed-outside-cms':1},byPriority:{P0:6,P1:6,P2:3}},
   registry:[
-   {id:'reading-lab-fixed',label:'固定分级阅读训练',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',sourceFiles:['apps/api/src/reading-lab-content.ts'],databaseModels:[],relatedHistoryModels:['ReadingLabSession'],countSources:[{collection:'fixedContent',id:'readingPassages'},{collection:'fixedContent',id:'readingQuestions'}],consumers:['分级阅读目录','历史会话恢复'],currentEntry:'源码维护；只读身份审计',currentCapabilities:['稳定篇章 ID','digest 核验'],gaps:['没有 CMS 编辑和发布入口'],historyPolicy:'保留 passageId + passageDigest + level。'},
-   {id:'fixed-training',label:'固定训练题库',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',sourceFiles:['apps/api/src/grammar-path.ts'],databaseModels:[],relatedHistoryModels:['GrammarPathAttempt'],countSources:[{collection:'fixedTraining',id:'grammar'}],consumers:['语法知识树'],currentEntry:'CMS 固定训练只读目录',currentCapabilities:['目录筛选','详情查看'],gaps:['缺少编辑、审核和发布'],historyPolicy:'保留 questionId 和历史答题。'}
-  ],
+   ['personal-vocabulary','个人词汇与目标词库','learner-authored','postgres','partially-managed','P1'],
+   ['shared-lexicon','共享词典与 CEFR 参考义项','reference','postgres','partially-managed','P1'],
+   ['story-chapters','主线故事章节与版本','curriculum','postgres','cms-managed','P2'],
+   ['cms-reading','CMS 生产的阅读文档','curriculum','postgres','cms-managed','P2'],
+   ['reading-lab-fixed','固定分级阅读训练','curriculum','typescript','code-managed','P0'],
+   ['topic-courses','主题词汇、主题阅读与螺旋咖啡课程','curriculum','typescript','code-managed','P0'],
+   ['reading-extensions','核心阅读、自适应阅读与拓展等级课程','curriculum','typescript','code-managed','P0'],
+   ['fixed-training','固定训练题库','curriculum','typescript','code-managed','P0'],
+   ['fixed-life-expression','人生事件、构词与固定表达训练','curriculum','mixed','code-managed','P0'],
+   ['story-interactive','故事角色、世界、生活与听力扩展','curriculum','postgres','database-unmanaged','P0'],
+   ['scenario-games','情境探索、方位与互动游戏','curriculum','mixed','code-managed','P1'],
+   ['media-files','媒体文件与素材元数据','media','mixed','metadata-only','P1'],
+   ['ai-candidate-library','AI 创作会话与候选资产','curriculum','mixed','local-only','P1'],
+   ['learner-authored-content','个人造句与词族关系','learner-authored','postgres','managed-outside-cms','P2'],
+   ['reference-corpora','词频、语料与外部词表','reference','mixed','partially-managed','P1']
+  ].map(([id,label,scope,storage,status,priority])=>({
+   id,label,scope,storage,status,priority,sourceFiles:['fixture/'+id+'.ts'],databaseModels:[],
+   relatedHistoryModels:id==='reading-lab-fixed'?['ReadingLabSession']:[],
+   countSources:id==='reading-lab-fixed'?[{collection:'fixedContent',id:'readingPassages'},{collection:'fixedContent',id:'readingQuestions'}]:id==='fixed-training'?[{collection:'fixedTraining',id:'grammar'}]:[],
+   consumers:[label],currentEntry:id==='reading-lab-fixed'?'源码维护；只读身份审计':label+' 管理入口',
+   currentCapabilities:['目录检索','详情查看'],gaps:priority==='P0'?['没有完整 CMS 编辑和发布入口']:[],
+   historyPolicy:id==='reading-lab-fixed'?'保留 passageId + passageDigest + level。':'保留既有稳定身份与学习历史。'
+  })),
   database:[{id:'readingDocuments',label:'阅读文档',total:350},{id:'studioReadings',label:'CMS 发布阅读（文档子集）',total:280}],
   fixedContent:[{id:'readingPassages',label:'固定分级阅读篇章',total:15,note:'与主题单元存在重叠。'},{id:'readingQuestions',label:'固定分级阅读理解题',total:63}],
   fixedTraining:[{id:'grammar',label:'语法知识树',total:120}]
@@ -357,8 +377,17 @@ try{
  await page.setViewportSize({width:1440,height:960});
  await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
  await registryPanel.getByRole('heading',{name:'内容资产注册表'}).waitFor();
+ assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),15,'All 15 registered asset families are visible');
  await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('P0');
- assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),2);
+ assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),6,'All P0 asset families are filterable');
+ await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('P1');
+ assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),6,'All P1 asset families are filterable');
+ await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('P2');
+ assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),3,'All P2 asset families are filterable');
+ await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('all');
+ await registryPanel.getByRole('combobox',{name:'按管理状态筛选'}).selectOption('code-managed');
+ assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),6,'Management status filter covers code-managed assets');
+ await registryPanel.getByRole('combobox',{name:'按管理状态筛选'}).selectOption('all');
  await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
  await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
  await main.getByRole('heading',{name:'训练内容管理'}).waitFor();
