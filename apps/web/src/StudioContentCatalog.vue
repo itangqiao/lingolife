@@ -32,10 +32,11 @@ async function loadDatabase(target=1,params=databaseParams()){
 function searchDatabase(){if(locked.value||!closeReview())return;closeDetail();void run(()=>loadDatabase())}
 function changePage(target:number){if(databaseView.value){if(locked.value||!closeReview())return;closeDetail();void run(()=>loadDatabase(target,appliedQuery.value))}else page.value=target}
 function openDatabase(){if(locked.value||databaseView.value||!closeReview())return;closeDetail();registryView.value=false;databaseView.value=true;queue.value=false;resetFilters();databaseResult.value=null;void run(()=>loadDatabase())}
-type InventoryRow={id:string;label:string;total:number|null;note?:string};
+type InventoryRow={id:string;label:string;total:number;note?:string};
+type ClientInventoryRow={id:string;label:string;total:number|null;note?:string};
 type CountSource={collection:'database'|'fixedContent'|'fixedTraining'|'filesystem'|'frontendStatic'|'browserLocal';id:string};
 type RegistryRow={id:string;label:string;scope:string;storage:string;status:string;priority:'P0'|'P1'|'P2';sourceFiles:string[];databaseModels:string[];relatedHistoryModels?:string[];countSources?:CountSource[];consumers:string[];currentEntry:string;currentCapabilities:string[];gaps:string[];historyPolicy:string};
-type Inventory={asOf:string;registrySummary:{total:number;byStatus:Record<string,number>;byPriority:Record<string,number>};registry:RegistryRow[];database:InventoryRow[];fixedContent:InventoryRow[];fixedTraining:InventoryRow[];filesystem:InventoryRow[];frontendStatic?:InventoryRow[];browserLocal?:InventoryRow[]};
+type Inventory={asOf:string;registrySummary:{total:number;byStatus:Record<string,number>;byPriority:Record<string,number>};registry:RegistryRow[];database:InventoryRow[];fixedContent:InventoryRow[];fixedTraining:InventoryRow[];filesystem:InventoryRow[];frontendStatic?:ClientInventoryRow[];browserLocal?:ClientInventoryRow[]};
 const inventory=ref<Inventory|null>(null),inventoryBusy=ref(false),inventoryError=ref('');
 async function readInventory(){
  if(inventoryBusy.value)return;
