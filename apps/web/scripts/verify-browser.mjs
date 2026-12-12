@@ -60,7 +60,7 @@ if (mode === 'doctor') {
   function run(file,output){
     return new Promise((ok,reject)=>{
       const child=spawn(process.execPath,[join(web,'scripts',file)],{cwd:root,stdio:'inherit',
-        env:{...process.env,PROGRESS_WEB_URL:base,VOCABULARY_WEB_URL:base,
+        env:{...process.env,LINGOLIFE_PROGRESS_ONLY:'1',PROGRESS_WEB_URL:base,VOCABULARY_WEB_URL:base,
           PROGRESS_SCREENSHOT_DIR:output,VOCABULARY_SCREENSHOT_DIR:output,
           VOCABULARY_PLAYWRIGHT_MODULE:playwright,VOCABULARY_CHROME_PATH:chrome}});
       child.once('error',reject);
@@ -124,6 +124,11 @@ if (mode === 'doctor') {
       const [,out]=jobs[check.feature];
       const sub=check.feature==='cms'?join(out,'cms-catalog'):check.feature==='content-import'?join(out,'content-import'):out;
       check.screenshots=check.feature==='world-handoff'?[]:await pngs(sub);
+      if(check.feature==='progress'){
+        // Progress is a standalone journey. Nested import/CMS images are never its proof.
+        if(check.screenshots.some(n=>n.startsWith('cms-catalog/')))throw Error('CMS screenshots duplicated in progress evidence');
+        check.screenshots=check.screenshots.filter(n=>!n.includes('/'));
+      }
       if(check.feature!=='world-handoff'&&!check.screenshots.length)throw Error('Missing screenshot evidence: '+check.feature);
       if(check.feature==='cms'&&(!check.screenshots.some(n=>n.endsWith('desktop.png'))||!check.screenshots.some(n=>n.endsWith('mobile.png'))))throw Error('Missing CMS desktop/mobile evidence');
     }
