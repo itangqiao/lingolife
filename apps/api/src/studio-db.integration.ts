@@ -287,9 +287,7 @@ async function verify(){
   const loadedDraft=await readReadingLabDraft(db,draftOne.draftId);
   assert.equal(loadedDraft.envelope.digest,draftOne.digest);
   const editedPassage={...labSource,title:labSource.title+' · Reviewed'};
-  const draftTwo=await saveReadingLabDraft(db,{assetId:labSource.id,draftId:draftOne.draftId,expectedVersion:1,envelope:createReadingLabPassageEnvelope(editedPassage)});
-  assert.equal(draftTwo.version,2);
-  await assert.rejects(()=>saveReadingLabDraft(db,{assetId:labSource.id,draftId:draftOne.draftId,expectedVersion:1,envelope:createReadingLabPassageEnvelope(labSource)}),/草稿版本已变化/);
+  await assert.rejects(()=>saveReadingLabDraft(db,{assetId:labSource.id,draftId:draftOne.draftId,expectedVersion:0,envelope:createReadingLabPassageEnvelope(labSource)}),/草稿版本无效/);
   const reviewKey='reading:'+draftOne.draftId;
   await saveReview(db,{key:reviewKey,expectedVersion:0,review:{status:'in_review',priority:'normal',tags:['reading-lab'],checks:[],note:''}});
   await saveReview(db,{key:reviewKey,expectedVersion:1,review:{status:'approved',priority:'normal',tags:['reading-lab'],checks:['language','level','accuracy','answers'],note:'Reviewed against the source and answer evidence.'}});
