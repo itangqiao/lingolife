@@ -339,8 +339,9 @@ try{
  await registryPanel.getByRole('button',{name:'清除筛选'}).click();
  await shot('18-asset-registry-desktop');
  await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset inventory does not cause page-level mobile overflow');
- await shot('21-asset-inventory-mobile');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset registry does not cause page-level mobile overflow');
+ assert.equal(await registryDetail.getByText('ReadingLabSession',{exact:true}).isVisible(),true,'Related learning history remains visible on mobile');
+ await shot('19-asset-registry-mobile');
  await page.setViewportSize({width:1440,height:960});
  await registryPanel.getByRole('button',{name:'全部资产'}).click();
  const inventoryDetails=main.locator('details.catalog-scope').first();
@@ -350,9 +351,8 @@ try{
  await fixedInventory.getByRole('row').filter({hasText:'固定分级阅读篇章'}).getByText('15',{exact:true}).waitFor();
  await fixedInventory.getByRole('row').filter({hasText:'固定分级阅读理解题'}).getByText('63',{exact:true}).waitFor();
  await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset registry does not cause page-level mobile overflow');
- assert.equal(await registryDetail.getByText('ReadingLabSession',{exact:true}).isVisible(),true,'Related learning history remains visible on mobile');
- await shot('19-asset-registry-mobile');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset inventory does not cause page-level mobile overflow');
+ await shot('21-asset-inventory-mobile');
  await page.setViewportSize({width:1440,height:960});
  await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('P0');
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),2);
