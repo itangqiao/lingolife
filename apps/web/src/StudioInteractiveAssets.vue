@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,ref} from 'vue';
+import {computed,nextTick,onMounted,ref} from 'vue';
 import StudioWorldEventEditor from './StudioWorldEventEditor.vue';
 const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean]}>();
 type Type='role-scenario'|'world-character'|'world-event'|'life-place'|'life-activity'|'listening-lesson';
@@ -30,13 +30,28 @@ async function open(item:Item){
 function search(){selected.value=null;void load(1)}
 function changePage(next:number){if(next<1||next>totalPages.value||busy.value)return;selected.value=null;void load(next)}
 function contentText(value:unknown){return JSON.stringify(value,null,2)}
-function closeWorldEditor(){worldEditor.value=false;emit('dirty',false);emit('busy',false)}
+const initialEventId=ref<string>(),directory=ref<HTMLElement|null>(null),globalEntry=ref<HTMLButtonElement|null>(null);
+function openWorldEditor(id?:string){
+ if(busy.value)return;
+ initialEventId.value=id;
+ worldEditor.value=true;
+}
+async function closeWorldEditor(){
+ const returnToRow=!!initialEventId.value;
+ worldEditor.value=false;
+ initialEventId.value=undefined;
+ emit('dirty',false);
+ emit('busy',false);
+ await nextTick();
+ const row=returnToRow?directory.value?.querySelector<HTMLButtonElement>('tr.chosen .interactive-name'):null;
+ (row??globalEntry.value)?.focus();
+}
 onMounted(()=>{void load()});
 </script>
 <template>
-<StudioWorldEventEditor v-if="worldEditor" @close="closeWorldEditor" @busy="emit('busy',$event)" @dirty="emit('dirty',$event)" />
-<section v-else class="interactive-assets" aria-label="互动学习内容资产">
- <header class="interactive-heading"><div><h3>互动内容资产</h3><p>六类 PostgreSQL 内容实体 · 世界事件已接入版本工作台</p></div><div class="interactive-heading-actions"><button type="button" class="quiet" :disabled="busy" @click="worldEditor=true">世界事件版本管理</button><button type="button" class="quiet" :disabled="busy" @click="search">刷新</button></div></header>
+<StudioWorldEventEditor v-if="worldEditor" :initial-event-id="initialEventId" @close="closeWorldEditor" @busy="emit('busy',$event)" @dirty="emit('dirty',$event)" />
+<section v-show="!worldEditor" ref="directory" class="interactive-assets" aria-label="互动学习内容资产">
+ <header class="interactive-heading"><div><h3>互动内容资产</h3><p>六类 PostgreSQL 内容实体 · 世界事件已接入版本工作台</p></div><div class="interactive-heading-actions"><button type="button" class="quiet" :disabled="busy" ref="globalEntry" @click="openWorldEditor()">世界事件版本管理</button><button type="button" class="quiet" :disabled="busy" @click="search">刷新</button></div></header>
  <p v-if="error" class="interactive-error" role="alert">{{error}}</p>
  <p class="interactive-notice">目录用于统一盘点与关系审计。世界事件已支持独立版本编辑、审核、发布和恢复；其他五类内容继续保持只读。</p>
  <div v-if="result" class="interactive-summary" aria-label="互动内容数量">
@@ -61,6 +76,7 @@ onMounted(()=>{void load()});
   </div>
   <aside v-if="selected" class="interactive-detail" aria-label="互动内容详情">
    <header><div><h4>{{selected.title}}</h4><small>{{selected.typeLabel}} · {{selected.id}}</small></div><button type="button" class="quiet" @click="selected=null">关闭</button></header>
+   <button v-if="selected.type==='world-event'" type="button" :disabled="busy" @click="openWorldEditor(selected.id)">编辑此事件</button>
    <dl><dt>等级</dt><dd>{{selected.level||'—'}}</dd><dt>章节 ID</dt><dd>{{selected.chapterId||'—'}}</dd><dt>关联对象</dt><dd>{{selected.parentLabel||'—'}} <small v-if="selected.parentId">{{selected.parentId}}</small></dd><dt>关联记录</dt><dd>{{selected.relationCount}}</dd><dt>学习历史记录</dt><dd>{{selected.relationshipAudit.learningHistoryRecords}} <small>角色会话/决策/行动/答题 {{selected.relationshipAudit.learningHistoryBreakdown.sessionsOrDecisionsOrActionsOrAttempts}} · 听写 {{selected.relationshipAudit.learningHistoryBreakdown.intensiveDictations}}</small></dd><dt>关系完整性</dt><dd>{{selected.relationshipAudit.healthy?'通过':'存在关联缺口'}}</dd></dl>
    <section><h5>原始内容数据（只读）</h5><pre>{{contentText(selected.content)}}</pre></section>
    <section><h5>关联对象</h5><p v-for="item in selected.related" :key="item.id">{{item.label}} · {{item.id}}</p><p v-if="!selected.related.length">此类型没有独立父级关联记录。</p></section>
