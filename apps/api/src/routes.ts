@@ -2,6 +2,7 @@ import {saveReadingAttempt,readingAttemptHistory} from './studio-reading-attempt
 import {readStudioSeriesForDocument} from './studio-reading-series';
 import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
+import {isReadingLabDraft,isReadingLabPublication} from './reading-lab-publication-contract';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { normalizeName, normalizeWord } from './normalize';
@@ -209,11 +210,11 @@ export class AppController {
   @Post('reading/:id/radar') async saveRadar(@Param('id') id:string,@Body() dto:RadarPlanDto){return saveReadingRadar(this.db,id,dto);}
   @Post('reading/:id/radar/:planId/meaning') async radarMeaning(@Param('id') id:string,@Param('planId') planId:string,@Body() dto:RadarMeaningDto){return fillRadarMeaning(this.db,id,planId,dto);}
   @Get('reading/:id/coverage') async documentCoverage(@Param('id') id:string){return readDocumentCoverage(this.db,id);}
-  @Get('reading') async readingList() { return this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true,generation:true,seriesKey:true,chapterIndex:true,completedAt:true},orderBy:{updatedAt:'desc'}}); }
+  @Get('reading') async readingList() { return (await this.db.readingDocument.findMany({select:{id:true,name:true,position:true,updatedAt:true,generation:true,seriesKey:true,chapterIndex:true,completedAt:true},orderBy:{updatedAt:'desc'}})).filter(d=>!isReadingLabDraft(d.generation)&&!isReadingLabPublication(d.generation)); }
   @Get('reading/:id/studio-series') async studioReadingSeries(@Param('id') id:string){return readStudioSeriesForDocument(this.db,id)}
   @Get('reading/:id/studio-attempts') async studioReadingHistory(@Param('id') id:string){return readingAttemptHistory(this.db,id)}
   @Post('reading/:id/studio-attempts') async studioReadingAttempt(@Param('id') id:string,@Body() raw:unknown){return saveReadingAttempt(this.db,id,raw)}
-  @Get('reading/:id') async readingGet(@Param('id') id:string) { const document=await this.db.readingDocument.findUnique({where:{id},include:{studioContent:{select:{level:true,candidate:true}}}}); if(!document)throw new NotFoundException('阅读材料不存在'); return document; }
+  @Get('reading/:id') async readingGet(@Param('id') id:string) { const document=await this.db.readingDocument.findUnique({where:{id},include:{studioContent:{select:{level:true,candidate:true}}}}); if(!document||isReadingLabDraft(document.generation))throw new NotFoundException('阅读材料不存在'); return isReadingLabPublication(document.generation)?{...document,generation:null,studioContent:null}:document; }
   @Post('reading') async readingCreate(@Body() dto:ReadingDto) { if(!dto.name.trim()||!dto.text.trim())throw new BadRequestException('材料名称和正文不能为空'); return this.db.readingDocument.create({data:{name:dto.name.trim(),text:dto.text.trim()}}); }
   @Post('reading/from-backup/:id') async readingFromBackup(@Param('id') id:string) {
     const existing=await this.db.readingDocument.findUnique({where:{sourceBackupId:id}});if(existing)return existing;
@@ -224,7 +225,7 @@ export class AppController {
     let offset=0;for(let i=0;i<reading.index&&offset<text.length;i++){let remaining=text.slice(offset);if(remaining.length<=4000)break;let cut=remaining.lastIndexOf('\n',4000);if(cut<1000)cut=remaining.lastIndexOf(' ',4000);if(cut<1000)cut=4000;offset+=cut;while(offset<text.length&&/\s/u.test(text[offset]))offset++;}
     return this.db.readingDocument.upsert({where:{sourceBackupId:id},create:{sourceBackupId:id,name:reading.doc.name,text,position:offset},update:{}});
   }
-  @Patch('reading/:id/position') async readingPosition(@Param('id') id:string,@Body() dto:PositionDto) { const document=await this.db.readingDocument.findUnique({where:{id}});if(!document)throw new NotFoundException('阅读材料不存在');if(dto.position>document.text.length)throw new BadRequestException('阅读位置超出正文');return this.db.readingDocument.update({where:{id},data:{position:dto.position},select:{id:true,position:true}}); }
+  @Patch('reading/:id/position') async readingPosition(@Param('id') id:string,@Body() dto:PositionDto) { const document=await this.db.readingDocument.findUnique({where:{id}});if(!document||isReadingLabDraft(document.generation))throw new NotFoundException('阅读材料不存在');if(dto.position>document.text.length)throw new BadRequestException('阅读位置超出正文');return this.db.readingDocument.update({where:{id},data:{position:dto.position},select:{id:true,position:true}}); }
   @Get('recurrence') async recurrence() {
     const settings=await this.db.appSetting.findUnique({where:{id:1}});
     const bankId=settings?.currentBankId;
@@ -245,7 +246,7 @@ export class AppController {
     const word=await this.db.word.findUnique({where:{id:dto.wordId}});
     if(!word)throw new NotFoundException('词汇不存在');
     const document=dto.documentId?await this.db.readingDocument.findUnique({where:{id:dto.documentId}}):null;
-    if(dto.documentId&&!document)throw new NotFoundException('阅读材料不存在');
+    if(dto.documentId&&(!document||isReadingLabDraft(document.generation)))throw new NotFoundException('阅读材料不存在');
     const text=document?.text||sampleReading;
     if(dto.offset>=text.length||!matchVocabulary(text.slice(dto.offset,dto.offset+4000),word.text))throw new BadRequestException('当前阅读段落未匹配此词');
     const now=new Date(),day=now.toISOString().slice(0,10);

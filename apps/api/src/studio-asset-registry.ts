@@ -69,8 +69,8 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
   databaseModels:['ReadingDocument','StudioReadingPublication','StudioContentReview','StudioContentReviewEvent'],relatedHistoryModels:['ReadingLabSession'],countSources:[{collection:'fixedContent',id:'readingPassages'},{collection:'fixedContent',id:'readingQuestions'}],
   consumers:['分级阅读目录','开始/恢复阅读','查词','评分','首次测评','阅读成长统计'],
   currentEntry:'CMS 分级阅读工作台；reading:audit 只读快照与身份检查',
-  currentCapabilities:['固定篇章目录与草稿编辑','导入预演','版本绑定审核与发布','学习端读取有效发布版本并兼容静态原版','历史会话按 ID 与 digest 精确解析'],
-  gaps:['当前草稿、发布与目录限定于已有固定篇章 ID，缺少独立新增教材入口','静态教材仍作兼容源，尚未完成用户库全部基线导入与实例覆盖核验','缺少区分 Lab 已发布资产与普通阅读文档的精确覆盖计数'],
+  currentCapabilities:['固定篇章目录与草稿编辑','独立新增教材及等级选择','导入预演','版本绑定审核与发布','独立教材发布后进入普通训练目录','学习端读取有效发布版本并兼容静态原版','历史会话按 ID 与 digest 精确解析'],
+  gaps:['独立教材尚缺批量内容导入及生产交接，首次独立测评暂保留既有资格','静态教材仍作兼容源，尚未完成用户库全部基线导入与实例覆盖核验','缺少区分 Lab 已发布资产与普通阅读文档的精确覆盖计数'],
   historyPolicy:'必须保留 passageId + passageDigest + level、精确 JSON 序列化、题目 ID 和评分语义；旧会话继续解析旧版本。'
  },
  {

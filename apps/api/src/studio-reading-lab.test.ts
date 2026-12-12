@@ -16,7 +16,7 @@ test('Reading Lab draft accepts only a known stable source identity',()=>{
 test('Reading Lab draft rejects a mismatched identity and unknown source',()=>{
  const passage=readingPassages[0];
  const envelope=createReadingLabPassageEnvelope(passage);
- assert.throws(()=>parseLabDraftInput({assetId:'unknown-reading',envelope}),/固定阅读材料不存在/);
+ assert.throws(()=>parseLabDraftInput({assetId:'unknown-reading',envelope}),/阅读材料 ID 不属于固定教材或独立教材命名空间/);
  assert.throws(()=>parseLabDraftInput({assetId:readingPassages[1].id,envelope}),/身份与原始目录不匹配/);
 });
 
@@ -36,10 +36,10 @@ test('all static Reading Lab items fit the persistent publication envelope limit
 });
 
 test('Reading Lab CMS source directory reports history and publication metadata only',async()=>{
- const passage=readingPassages[0];
+ const passage=readingPassages[0],envelope=createReadingLabPassageEnvelope(passage);
  const db={
   readingLabSession:{groupBy:async()=>[{passageId:passage.id,passageDigest:'legacy',level:passage.level,_count:{_all:4}}]},
-  studioReadingPublication:{findMany:async()=>[{assetId:'lab:'+passage.id,digest:'published',createdAt:new Date()}]},
+  studioReadingPublication:{findMany:async()=>[{assetId:'lab:'+passage.id,digest:envelope.digest,level:passage.level,candidate:envelope,createdAt:new Date(),documentId:'published'}]},
   readingDocument:{findMany:async()=>[]}
  } as unknown as Parameters<typeof listReadingLabSources>[0];
  const result=await listReadingLabSources(db);

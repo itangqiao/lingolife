@@ -1,6 +1,6 @@
 import type {PrismaClient} from '@prisma/client';
 import {readingPassages,type Passage} from './reading-lab-content';
-import {parseReadingLabPassageEnvelope} from './reading-lab-publication-contract';
+import {parseReadingLabPassageEnvelope,isIndependentReadingLabId} from './reading-lab-publication-contract';
 import {createHash} from 'node:crypto';
 
 export function readingLabPassageDigest(passage:Passage){
@@ -14,7 +14,7 @@ function decodePublication(row:{assetId:string;digest:string;level:string;candid
   return passage;
  }catch{return null}
 }
-export async function readPublishedReadingLabVersions(db:PrismaClient){
+export async function readPublishedReadingLabVersions(db:Pick<PrismaClient,'studioReadingPublication'>){
  const rows=await db.studioReadingPublication.findMany({
   where:{assetId:{startsWith:'lab:'}},
   orderBy:[{createdAt:'desc'},{documentId:'desc'}],
@@ -27,20 +27,20 @@ export async function readPublishedReadingLabVersions(db:PrismaClient){
  }
  return versions;
 }
-export async function readCurrentReadingLabPassages(db:PrismaClient){
+export async function readCurrentReadingLabPassages(db:Pick<PrismaClient,'studioReadingPublication'>){
  const versions=await readPublishedReadingLabVersions(db);
  const latest=new Map<string,Passage>();
  for(const [key,passage] of versions){
   const id=key.slice(0,key.indexOf('\u0000'));
   if(!latest.has(id))latest.set(id,passage);
  }
- return readingPassages.map(p=>latest.get(p.id)??p);
+ return [...readingPassages.map(p=>latest.get(p.id)??p),...[...latest.values()].filter(p=>isIndependentReadingLabId(p.id)&&!readingPassages.some(original=>original.id===p.id))];
 }
-export async function resolveReadingLabPassage(db:PrismaClient,id:string,digest?:string){
+export async function resolveReadingLabPassage(db:Pick<PrismaClient,'studioReadingPublication'>,id:string,digest?:string){
  const original=readingPassages.find(p=>p.id===id);
  if(digest&&original&&readingLabPassageDigest(original)===digest)return original;
  const versions=await readPublishedReadingLabVersions(db);
  if(digest)return versions.get(id+'\u0000'+digest)??null;
- for(const passage of versions.values())if(passage.id===id)return passage;
+ if(original||isIndependentReadingLabId(id))for(const passage of versions.values())if(passage.id===id)return passage;
  return original??null;
 }

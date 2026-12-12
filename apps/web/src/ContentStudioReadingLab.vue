@@ -14,6 +14,7 @@ const checks=[{id:'language',label:'语言自然与表达正确'},{id:'level',la
 const dirty=ref(false),reviewDirty=ref(false);
 watch(()=>dirty.value||reviewDirty.value,value=>emit('dirty',value),{immediate:true,flush:'sync'});
 const locked=computed(()=>busy.value);
+const independent=computed(()=>selected.value.startsWith('cms:'));
 async function request<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story/reading/lab'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await r.json().catch(()=>null);if(!r.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'阅读内容请求失败');return data as T;
@@ -34,8 +35,13 @@ async function open(id:string){
   }else{envelope.value=source.envelope;setPassage(JSON.parse(source.envelope.passageJson))}
  });
 }
+function createMaterial(){
+ if(busy.value||((dirty.value||reviewDirty.value)&&!window.confirm('放弃尚未保存的编辑或审核意见？')))return;
+ const id='cms:'+crypto.randomUUID();selected.value=id;draftId.value='';draftVersion.value=0;review.value=null;reviewedVersion.value=null;reviewDirty.value=false;confirmed.value=false;importPreview.value=null;envelope.value=null;error.value='';notice.value='';
+ passage.value={id,level:'A2',title:'',zh:'',paragraphs:[''],questions:[{id:id+':q:'+crypto.randomUUID(),focus:'detail',quote:'',prompt:'',options:['','',''],correct:0,explanation:''}],source:'LingoLife 自制教材',theme:''};dirty.value=true;
+}
 async function previewSelected(){
- if(!selected.value)return;
+ if(!selected.value||independent.value)return;
  await run(async()=>{
   const result=await request<{items:ImportPreview[]}>('/import-preview',{ids:[selected.value]});
   importPreview.value=result.items[0]??null;
@@ -97,16 +103,16 @@ onMounted(()=>void run(refresh));
 </script>
 <template>
 <section class="panel lab-workspace">
- <header class="section-title"><div><h2>固定分级阅读</h2><p class="sub">原始材料 → 导入预演 → 草稿 → 四项审核 → 发布。学习历史按文章 ID 与 Digest 固定版本。</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||!selected" @click="previewSelected">导入预演</button><button type="button" class="quiet" :disabled="locked" @click="run(refresh)">刷新</button></div></header>
+ <header class="section-title"><div><h2>固定分级阅读</h2><p class="sub">原始材料 → 导入预演 → 草稿 → 四项审核 → 发布。学习历史按文章 ID 与 Digest 固定版本。</p></div><div class="row"><button type="button" :disabled="locked" @click="createMaterial">新建教材</button><button type="button" class="quiet" :disabled="locked||!selected||independent" @click="previewSelected">导入预演</button><button type="button" class="quiet" :disabled="locked" @click="run(refresh)">刷新</button></div></header>
  <p v-if="error" class="studio-feedback studio-feedback-error" role="alert">{{error}}</p><p v-if="notice" class="studio-feedback" role="status">{{notice}}</p>
  <div class="lab-layout">
   <aside class="lab-index"><div class="row"><input v-model="search" placeholder="搜索文章" aria-label="搜索固定阅读文章" :disabled="locked"><select v-model="level" aria-label="阅读等级" :disabled="locked"><option value="">全部等级</option><option v-for="x in ['A1','A2','B1','B2','C1','C2']" :key="x">{{x}}</option></select></div><p class="sub">{{filtered.length}} / {{sources.length}} 篇</p>
    <button v-for="item in filtered" :key="item.id" type="button" class="quiet lab-source" :class="{selected:selected===item.id}" :disabled="locked" @click="open(item.id)"><strong>{{item.title}}</strong><span>{{item.level}} · {{item.words}} 词 · {{item.questions}} 题</span><small>{{item.draftId?'草稿 V'+item.draftVersion:'无草稿'}} · {{item.publishedVersions}} 个发布版本 · {{item.historySessions}} 次历史训练</small></button>
   </aside>
-  <article v-if="passage&&envelope" class="lab-editor">
+  <article v-if="passage" class="lab-editor">
    <section v-if="importPreview" class="lab-preflight"><div class="row"><strong>导入预演 · {{importPreview.id}}</strong><button type="button" class="quiet" @click="importPreview=null">关闭</button></div><div class="lab-preflight-grid"><span>历史训练 <b>{{importPreview.historySessions}}</b></span><span>匹配当前版本 <b>{{importPreview.matchingHistory}}</b></span><span>其他历史版本 <b>{{importPreview.otherHistoricalVersions}}</b></span><span>已发布版本 <b>{{importPreview.publishedVersions}}</b></span></div><p>{{importPreview.alreadyPublished?'当前源版本已发布。':importPreview.draftId?'已有草稿 V'+importPreview.draftVersion+'，可继续编辑。':'当前源版本尚未发布，可建立草稿。'}} 预演仅读取文章身份与聚合计数，不读取答案、查词或个人学习数据。</p></section>
    <div class="lab-toolbar"><div><strong>{{passage.title}}</strong><p class="sub">{{passage.id}} · {{passage.level}} · {{draftId?'草稿 V'+draftVersion:'来源内容'}} · {{dirty?'未保存修改':'已保存'}}</p></div><div class="row"><button type="button" :disabled="locked||!dirty" @click="save">{{draftId?'保存修订':'保存草稿'}}</button></div></div>
-   <label>英文标题<input v-model="passage.title" maxlength="240" :disabled="locked" @input="dirty=true"></label>
+   <label>英文标题<input v-model="passage.title" maxlength="240" :disabled="locked" @input="dirty=true"></label><label v-if="independent">教材等级<select v-model="passage.level" :disabled="locked" @change="dirty=true"><option v-for="x in ['A1','A2','B1','B2','C1','C2']" :key="x">{{x}}</option></select></label>
    <div class="fields"><label>中文标题<input v-model="passage.zh" maxlength="500" :disabled="locked" @input="dirty=true"></label><label>主题<input v-model="passage.theme" maxlength="160" :disabled="locked" @input="dirty=true"></label><label class="wide">内容来源<input v-model="passage.source" maxlength="500" :disabled="locked" @input="dirty=true"></label></div>
    <label>正文</label><div v-for="(p,i) in passage.paragraphs" :key="i" class="lab-paragraph"><span>{{i+1}}</span><textarea :value="p" rows="4" maxlength="20000" :disabled="locked" @input="updateParagraph(i,($event.target as HTMLTextAreaElement).value)"/><button class="quiet" type="button" :disabled="locked||passage.paragraphs.length<=1" @click="removeParagraph(i)">移除</button></div>
    <button type="button" class="quiet" :disabled="locked||passage.paragraphs.length>=30" @click="addParagraph">＋ 添加段落</button>
@@ -119,7 +125,7 @@ onMounted(()=>void run(refresh));
     <label class="confirm-publish"><input v-model="confirmed" type="checkbox" :disabled="locked||dirty||reviewDirty||review?.status!=='approved'||reviewedVersion!==draftVersion">确认发布此版本</label><button type="button" :disabled="locked||dirty||reviewDirty||!confirmed||review?.status!=='approved'||reviewedVersion!==draftVersion" @click="publish">发布到学习目录</button>
    </section>
   </article>
-  <p v-else class="sub lab-empty">选择一篇固定阅读文章，查看历史使用情况并建立 CMS 草稿。</p>
+  <p v-else class="sub lab-empty">选择现有文章或新建教材。独立教材审核发布后进入普通分级阅读训练。</p>
  </div>
 </section>
 </template>

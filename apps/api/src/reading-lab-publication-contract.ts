@@ -96,3 +96,22 @@ export function parseReadingLabPassageEnvelope(value: unknown): Passage {
   }
   return parsed as unknown as Passage;
 }
+
+/** New independent materials use UUIDs, separated from stable legacy curriculum IDs. */
+export function isIndependentReadingLabId(id:string){
+ return /^cms:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id);
+}
+export function isReadingLabDraft(value:unknown){return record(value)&&value.kind==='reading-lab-draft'}
+export function isReadingLabPublication(value:unknown){return record(value)&&value.kind==='reading-lab-published'}
+const focusTypes=new Set(['detail','sequence','purpose','main-idea','cause','thesis','evidence','concession','counterargument','inference','implication']);
+const normalized=(s:string)=>s.normalize('NFKC').replace(/\s+/gu,' ').trim().toLowerCase();
+/** Stronger creation checks do not retroactively invalidate immutable legacy snapshots. */
+export function validateIndependentReadingLabContent(passage:Passage){
+ if(!isIndependentReadingLabId(passage.id))return;
+ const body=normalized(passage.paragraphs.join('\n\n'));
+ for(const question of passage.questions){
+  if(!focusTypes.has(question.focus))throw Error('理解题考查维度无效');
+  if(!body.includes(normalized(question.quote)))throw Error('理解题原文引用必须出现在正文中');
+  if(new Set(question.options.map(normalized)).size!==3)throw Error('理解题选项不能重复');
+ }
+}

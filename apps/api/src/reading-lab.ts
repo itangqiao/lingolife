@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {readCurrentReadingLabPassages,readPublishedReadingLabVersions,resolveReadingLabPassage} from './reading-lab-publications';
+import {isIndependentReadingLabId} from './reading-lab-publication-contract';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { readingPassages, type Passage } from './reading-lab-content';
@@ -35,7 +36,7 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
  const [passages,versions]=await Promise.all([readCurrentReadingLabPassages(db),readPublishedReadingLabVersions(db)]);
  if(assessment){
   const [starts,completed]=await Promise.all([db.readingLabSession.findMany({distinct:['passageId'],select:{passageId:true}}),db.readingLabSession.findMany({where:{assessment:true,finishedAt:{not:null},level},orderBy:[{finishedAt:'desc'},{id:'asc'}],take:200})]);
-  const seen=seenAssessmentBodies(assessmentPassages(passages),starts.map(s=>s.passageId)),available=passages.filter(p=>assessmentAvailable({id:p.id,body:passageText(p)},seen));
+  const seen=seenAssessmentBodies(assessmentPassages([...readingPassages,...versions.values()]),starts.map(s=>s.passageId)),available=passages.filter(p=>!isIndependentReadingLabId(p.id)&&assessmentAvailable({id:p.id,body:passageText(p)},seen));
   const history:AssessmentEvidence[]=completed.flatMap(s=>{const p=passageFromVersionMap(s.passageId,s.passageDigest,versions);if(!p||p.level!==s.level||passageDigest(p)!==s.passageDigest||!s.finishedAt||s.finishedAt<s.startedAt||!s.readingSeconds||s.lookups.length||!Array.isArray(s.answers))return [];
    try{const g=gradeReading(p,s.answers as number[]);if(g.correct!==s.correct||g.total!==s.total)return [];const gist=assessmentSkillGroups(g.items).find(x=>x.key==='gist')!,scan=scanResult(g.items,s.scanMillis,s.readingSeconds,s.assessment,s.strategy);return [{id:s.id,body:passageText(p),level:s.level,strategy:s.strategy,finishedAt:s.finishedAt,correct:g.correct,total:g.total,gistCorrect:gist.correct,gistTotal:gist.total,scanCorrect:scan?.correct??null,scanTotal:scan?.total??null}]}catch{return []}});
   const inventory=available.map(p=>({level:p.level,body:passageText(p),locateQuestions:p.questions.filter(q=>isLocationQuestion(q.focus)).length}));
@@ -109,8 +110,9 @@ export async function resumeReadingLab(db:PrismaClient,id:string){
 }
 export async function startReadingLab(db:PrismaClient,id:string,passageId:string,strategy:ReadingStrategy,assessment=false){
  if(!['full','skim','scan'].includes(strategy))throw new BadRequestException('无效训练方式');
- const passages=await readCurrentReadingLabPassages(db);
- const p=await resolveReadingLabPassage(db,passageId);if(!p)throw new NotFoundException('文章不存在');const digest=passageDigest(p);
+ const p=await resolveReadingLabPassage(db,passageId);if(!p)throw new NotFoundException('文章不存在');
+ if(assessment&&isIndependentReadingLabId(p.id))throw new ConflictException('独立教材暂仅用于普通阅读训练');
+ const digest=passageDigest(p);
  const session=await db.$transaction(async tx=>{
   // Both practice and assessment starts share a transaction lock for the same current body.
   const bodyHash=createHash('sha256').update(passageText(p).trim()).digest();
@@ -121,7 +123,8 @@ export async function startReadingLab(db:PrismaClient,id:string,passageId:string
    return old;
   }
   if(assessment){
-   const equivalent=assessmentPassages(passages).filter(x=>x.body.trim()===passageText(p).trim()).map(x=>x.id);
+   const versions=await readPublishedReadingLabVersions(tx);
+   const equivalent=[...new Set(assessmentPassages([...readingPassages,...versions.values(),p]).filter(x=>x.body.trim()===passageText(p).trim()).map(x=>x.id))];
    if(await tx.readingLabSession.count({where:{passageId:{in:equivalent}}}))throw new ConflictException('材料已有开始记录，请选择其他测评材料');
   }
   const lex=await loadLexicalEvidence(tx),coverage=analyzeCoverage(passageText(p),lex.evidence,lex.aliases);

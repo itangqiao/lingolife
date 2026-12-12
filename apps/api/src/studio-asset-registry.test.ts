@@ -22,7 +22,8 @@ test('registry distinguishes partial Reading Lab lifecycle from code-managed tra
  assert.equal(reading?.status,'partially-managed');
  assert.equal(reading?.storage,'mixed');
  assert.ok(reading?.sourceFiles.includes('apps/api/src/studio-reading-lab.ts'));
- assert.ok(reading?.gaps.some(g=>g.includes('新增教材')));
+ assert.ok(reading?.currentCapabilities.some(c=>c.includes('独立新增教材')));
+ assert.ok(reading?.gaps.some(g=>g.includes('批量内容导入')));
  assert.equal(reading?.priority,'P0');
  assert.ok(reading?.sourceFiles.includes('apps/api/src/reading-lab-content.ts'));
  assert.equal(training?.status,'code-managed');
