@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
+import { sourceSnapshot, referencePart, canChangeWordIdentity, canDeleteWord } from './vocabulary-management';
 
 test('only checksum-suffixed source snapshots are protected',()=>{
   assert.equal(sourceSnapshot('考研 ['+'a'.repeat(40)+']'),true);
@@ -26,4 +26,18 @@ test('global removal requires default mastery and no protected references',()=>{
   assert.equal(canDeleteWord({...word,reviewSchedule:{}},false),false);
   assert.equal(canDeleteWord({...word,missionAnswer:{}},false),false);
   assert.equal(canDeleteWord(word,true),false);
+});
+
+test('custom membership alone allows correction; every learning reference protects identity',()=>{
+  const base={mastery:'NEW',_count:{banks:2},reviewSchedule:null,missionAnswer:null};
+  assert.equal(canChangeWordIdentity(base,false),true);
+  assert.equal(canDeleteWord(base,false),false);
+  for(const relation of ['attempts','encounters','readingCaptures','personalSenses','mediaCaptures','breadthDecisions','knownImportEntries']){
+    assert.equal(canChangeWordIdentity({...base,_count:{banks:2,[relation]:1}},false),false,relation);
+  }
+  for(const change of [{mastery:'PASSIVE'},{reviewSchedule:{}},{missionAnswer:{}},{breadthState:{}}]){
+    assert.equal(canChangeWordIdentity({...base,...change},false),false);
+    assert.equal(canDeleteWord({...base,...change,_count:{banks:0}},false),false);
+  }
+  assert.equal(canChangeWordIdentity(base,true),false);
 });

@@ -53,7 +53,7 @@ import { reviewComposition, readCompositionFeedback } from './collocation-compos
 import { compositionModes, type CompositionMode } from './collocation-exam-composition-content';
 import { collocationReviewQueue, rateCollocation } from './collocation-srs';
 import {readRecognitionRounds,saveRecognitionRound} from './collocation-recognition';
-import { sourceSnapshot, referencePart, canDeleteWord } from './vocabulary-management';
+import { sourceSnapshot, referencePart, canChangeWordIdentity, canDeleteWord } from './vocabulary-management';
 import { referenceBackfill, type BackfillField } from './reference-backfill';
 import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, normalizeCurationItems, newCurationItems, dictionaryCurationCandidates } from './sense-curation';
 import { senseReference } from './personal-sense-reference';
@@ -803,6 +803,13 @@ export class AppController {
   @Get('legacy/backups/:id') async downloadLegacy(@Param('id') id:string,@Res({passthrough:true}) response:Response){const backup=await this.db.legacyBackup.findUnique({where:{id}});if(!backup)throw new NotFoundException('备份不存在');response.setHeader('Content-Disposition','attachment; filename="lingolife-original-backup.json"');return backup.payload}
   @Get('words/:id/mission') async missionGet(@Param('id') id:string) { return await this.db.missionAnswer.findUnique({where:{wordId:id}}) || {wordId:id,answer:''}; }
   @Post('words/:id/mission') async missionSave(@Param('id') id:string,@Body() dto:MissionDto) { return this.db.$transaction(async tx=>{const word=await tx.word.findUnique({where:{id}});if(!word)throw new NotFoundException('词汇不存在');await tx.missionAnswer.upsert({where:{wordId:id},create:{wordId:id,answer:dto.answer},update:{answer:dto.answer}});await tx.word.update({where:{id},data:{mastery:dto.mastery}});return {ok:true};}); }
+  // Called after locking Word FOR UPDATE. Only deletion is blocked by ordinary bank membership.
+  private async checkWordHistory(tx:Prisma.TransactionClient,id:string){
+    const word=await tx.word.findUnique({where:{id},include:{_count:{select:{banks:true,attempts:true,encounters:true,readingCaptures:true,personalSenses:true,mediaCaptures:true,breadthDecisions:true,knownImportEntries:true}},reviewSchedule:true,missionAnswer:true,breadthState:true}});
+    if(!word)throw new NotFoundException('词汇不存在');
+    const legacy=await tx.legacyLearningHistory.findUnique({where:{id:1},select:{mistakes:true}});
+    return {word,legacyMistake:Array.isArray(legacy?.mistakes)&&legacy.mistakes.includes(id)};
+  }
   @Patch('words/:id') async editWord(@Param('id') id:string,@Body() dto:EditWordDto) {
     try{return await this.db.$transaction(async tx=>{
       await tx.$queryRaw`SELECT id FROM "Word" WHERE id = ${id} FOR UPDATE`;
@@ -810,7 +817,11 @@ export class AppController {
       const text=dto.spelling===undefined?word.text:dto.spelling.trim().replace(/\s+/gu,' '),normalized=normalizeWord(text);
       if(!normalized)throw new BadRequestException('词汇不能为空');
       if(normalized!==word.normalized&&word.banks.some(b=>sourceSnapshot(b.bank.name)))throw new BadRequestException('来源快照的原始词形受保护，可编辑词性和释义');
-      if(normalized!==word.normalized&&await tx.wordSense.count({where:{wordId:id}}))throw new BadRequestException('该词已有个人义项，请保留原词形并另建词条');
+      if(normalized!==word.normalized){
+        const {word:linked,legacyMistake}=await this.checkWordHistory(tx,id);
+        if(linked._count.personalSenses)throw new BadRequestException('该词已有个人义项，请保留原词形并另建词条');
+        if(!canChangeWordIdentity(linked,legacyMistake))throw new BadRequestException('该词已有星级或学习记录，不能改成另一个词。请保留原词条并新增词汇。');
+      }
       if(text!==word.text){await registerLexemes(tx,[{text}]);}
       return tx.word.update({where:{id},data:{text,normalized,...(text!==word.text?{lexemeKey:normalizeStoryTerm(text)||null}:{}),meaning:dto.meaning.trim(),part:dto.part.trim(),phonetic:dto.phonetic.trim(),example:dto.example.trim()}});
     })}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new BadRequestException('同名词汇已存在');if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2025')throw new NotFoundException('词汇不存在');throw e;}
@@ -819,10 +830,8 @@ export class AppController {
     // Lock the parent before checking dependent records; concurrent FK inserts cannot race a cascade.
     return this.db.$transaction(async tx=>{
       await tx.$queryRaw`SELECT id FROM "Word" WHERE id = ${id} FOR UPDATE`;
-      const word=await tx.word.findUnique({where:{id},include:{_count:{select:{banks:true,attempts:true,encounters:true,readingCaptures:true,personalSenses:true,mediaCaptures:true,breadthDecisions:true,knownImportEntries:true}},reviewSchedule:true,missionAnswer:true,breadthState:true}});
-      if(!word)throw new NotFoundException('词汇不存在');
-      const legacy=await tx.legacyLearningHistory.findUnique({where:{id:1},select:{mistakes:true}});
-      if(word.breadthState||word._count.breadthDecisions||word._count.knownImportEntries||!canDeleteWord(word,Array.isArray(legacy?.mistakes)&&legacy.mistakes.includes(id)))throw new BadRequestException('该词仍关联词库、个人义项或学习历史，暂不可全局删除；可先移出自定义词库');
+      const {word,legacyMistake}=await this.checkWordHistory(tx,id);
+      if(!canDeleteWord(word,legacyMistake))throw new BadRequestException('该词仍关联词库、个人义项或学习历史，暂不可全局删除；可先移出自定义词库');
       await tx.word.delete({where:{id}});return {ok:true};
     });
   }

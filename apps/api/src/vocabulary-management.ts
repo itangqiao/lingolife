@@ -10,6 +10,11 @@ export function referencePart(word:{normalized:string;part:string},profiles:{hea
   return value.length<=100?value:'';
 }
 
-export function canDeleteWord(word:{mastery:string;_count:Record<string,number>;reviewSchedule:unknown;missionAnswer:unknown},legacyMistake:boolean){
-  return word.mastery==='NEW'&&Object.values(word._count).every(n=>n===0)&&!word.reviewSchedule&&!word.missionAnswer&&!legacyMistake;
+type WordReferences={mastery:string;_count:Record<string,number>;reviewSchedule:unknown;missionAnswer:unknown;breadthState?:unknown};
+export function canChangeWordIdentity(word:WordReferences,legacyMistake:boolean){
+  return word.mastery==='NEW'&&!word.reviewSchedule&&!word.missionAnswer&&!word.breadthState&&!legacyMistake
+    &&Object.entries(word._count).every(([key,n])=>key==='banks'||n===0);
+}
+export function canDeleteWord(word:WordReferences,legacyMistake:boolean){
+  return word._count.banks===0&&canChangeWordIdentity(word,legacyMistake);
 }
