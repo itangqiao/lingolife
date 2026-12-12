@@ -20,9 +20,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: bash -n deploy/garage/up.sh deploy/garage/verify.sh
+      - run: |
+          for script in deploy/garage/up.sh deploy/garage/verify.sh deploy/garage/verify-joint-recovery.sh deploy/garage/preflight.sh; do bash -n "$script"; done
       - run: docker buildx imagetools inspect dxflrs/garage:v2.6.0
       - run: npm ci
+      - run: bash deploy/garage/preflight.sh
+      - name: Prepare existing Chromium tooling and codec fixtures
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo -n apt-get update
+            sudo -n apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          npm install --prefix "$RUNNER_TEMP/garage-browser-tools" --no-save --package-lock=false playwright@1.57.0
+          echo "PROGRESS_PLAYWRIGHT_MODULE=$RUNNER_TEMP/garage-browser-tools/node_modules/playwright" >> "$GITHUB_ENV"
+          echo "PROGRESS_CHROME_PATH=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+          echo "GARAGE_BROWSER_EVIDENCE=$RUNNER_TEMP/garage-media-browser-artifacts" >> "$GITHUB_ENV"
       - run: bash deploy/garage/verify.sh
         env:
           LINGO_VERIFY_RUNTIME: '1'
+          LINGO_VERIFY_BROWSER: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: garage-media-browser-evidence
+          path: ${{ runner.temp }}/garage-media-browser-artifacts
+          if-no-files-found: warn
+          retention-days: 7

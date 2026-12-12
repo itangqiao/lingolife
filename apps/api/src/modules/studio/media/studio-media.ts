@@ -5,7 +5,8 @@ import {constants} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve,join} from 'node:path';
 import {isValidStoryMediaPath,isValidStorySceneMedia} from '../../story/story-content';
-import {configuredGeneratedS3,generatedObjectKey,storageUnavailable} from './studio-generated-s3';
+import {configuredGeneratedS3,storageUnavailable} from './studio-generated-s3';
+import {storyObjectKey} from './studio-media-path';
 const defaultMediaRoot=resolve(__dirname,'../../../../../web/public/media/story');
 export type Kind='builtin-svg'|'image'|'gif'|'video'|'audio'|'subtitle'|'unknown';
 export type Reference={chapterId:string|null;revisionId:string|null;version:number|null;title:string;level:string;published:boolean;scene:number|null;role:'cover'|'art'|'media'|'poster'|'reading-illustration'|'series-character'|'series-scene'|'series-style';documentId?:string;paragraph?:number;planId?:string;subject?:string;issues:string[]};
@@ -38,14 +39,15 @@ export async function verifyLocalStoryMediaFile(path:string,expected:Kind,root=d
 }
 export async function verifyStoryMediaFile(path:string,expected:Kind,root=defaultMediaRoot):Promise<boolean>{
  if(!safeMediaPath(path)||mediaKind(path)!==expected)return false;
- const key=generatedObjectKey(path),remote=root===defaultMediaRoot&&key?configuredGeneratedS3():null;
+ const key=storyObjectKey(path),remote=root===defaultMediaRoot&&key?configuredGeneratedS3():null;
  if(remote&&key&&await storageUnavailable(()=>remote.head(key)))return true;
  return verifyLocalStoryMediaFile(path,expected,root);
 }
 /** Hash a bounded static image, rejecting symlinks and files changed during reading. */
 export async function fingerprintStoryImage(path:string,root=defaultMediaRoot):Promise<string|null>{
- const key=generatedObjectKey(path),remote=root===defaultMediaRoot&&key?configuredGeneratedS3():null;
- if(remote&&key){const bytes=await storageUnavailable(()=>remote.get(key,12*1024*1024));if(bytes)return createHash('sha256').update(bytes).digest('hex')}
+ if(!safeMediaPath(path)||mediaKind(path)!=='image')return null;
+ const key=storyObjectKey(path),remote=root===defaultMediaRoot&&key?configuredGeneratedS3():null;
+ if(remote&&key){const bytes=await storageUnavailable(()=>remote.get(key,32*1024*1024));if(bytes)return createHash('sha256').update(bytes).digest('hex')}
  if(!await verifyLocalStoryMediaFile(path,'image',root))return null;
  const absolute=join(root,path.slice('/media/story/'.length));
  try{const handle=await open(absolute,constants.O_RDONLY|constants.O_NOFOLLOW);
@@ -80,8 +82,8 @@ export async function scanStoryMedia(root=defaultMediaRoot):Promise<Scan>{
  if(remote){
   try{
    const result=await remote.list(),byPath=new Map(files.map(file=>[file.path,file]));
-   for(const file of result.files)byPath.set(file.path,{...file,kind:'image'});
-   return {files:[...byPath.values()],complete:complete&&result.complete,notice:complete&&result.complete?'已扫描历史目录与 S3 生成素材。':'素材扫描不完整；缺失状态暂无法确认。'};
+   for(const file of result.files)byPath.set(file.path,{...file,kind:mediaKind(file.path)});
+   return {files:[...byPath.values()],complete:complete&&result.complete,notice:complete&&result.complete?'已扫描历史目录与 S3 素材。':'素材扫描不完整；缺失状态暂无法确认。'};
   }catch{return {files,complete:false,notice:'对象存储不可用；缺失状态暂无法确认。'}}
  }
  return {files,complete,notice:complete?'已扫描 API 可见的项目素材目录。':'素材目录不可用或扫描受限；缺失状态暂无法确认。'};
