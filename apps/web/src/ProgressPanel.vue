@@ -10,7 +10,11 @@ const vocabulary=useVocabulary();
 import { useRoute, useRouter } from 'vue-router';
 import PersonalSenseDiagnostics from './PersonalSenseDiagnostics.vue';
 import VocabularyTransferPanel from './VocabularyTransferPanel.vue';
-import { getRecurrence, encounterLabels, type RecurrenceSummary } from './recurrence';
+import { encounterLabels } from './recurrence';
+import { useProgressSources } from './features/progress/useProgressSources';
+import { useOverviewMetrics, dayLabel } from './features/progress/overviewMetrics';
+import type { PersonalTask } from './personal-daily';
+import type { StoryLevel } from './story-dashboard';
 const route=useRoute(),router=useRouter();
 const activeTab=computed(()=>progressTabFor(route.query,route.hash));
 const growthSection=computed(()=>growthSectionFor(route.query,route.hash));
@@ -28,41 +32,14 @@ function selectGrowthSection(section:GrowthSection){
  void router.replace({name:'progress',query:{...route.query,tab:'growth',section:section==='overview'?undefined:section},hash:''}).catch(()=>{});
 }
 function refreshGrowthWords(){void vocabulary.run(vocabulary.refresh)}
-const recurrence=ref<RecurrenceSummary|null>(null),recurrenceError=ref(''),lifeStats=ref<{completed:number;correct:number}|null>(null);
-async function refreshLife(){try{lifeStats.value=await get<{completed:number;correct:number}>('/life-events/stats')}catch{lifeStats.value=null}}
-async function refreshRecurrence(){try{recurrence.value=await getRecurrence();recurrenceError.value=''}catch(e){recurrenceError.value=(e as Error).message}}
 const props=defineProps<{banks:{id:string;name:string;words:{id:string}[]}[];current:string|null}>();
-import type { PersonalTask } from './personal-daily';
-import type { StoryLevel } from './story-dashboard';
 const emit=defineEmits<{go:[page:'banks'|'practice'];task:[task:PersonalTask];story:[target:{chapterId:string;level:StoryLevel;destination:'reading'|'role';senseId?:string}]}>();
-type Word={id:string;mastery:string;part:string;meaning:string};
-type Stats={completed:number;correct:number;schedules:{reviews:number}[]};
-type Day={date:string;practice:number;review:number};
-type Activity={days:Day[];chats:number;legacyChats:number;historyRestored:boolean};
-const words=ref<Word[]>([]),stats=ref<Stats>({completed:0,correct:0,schedules:[]}),activity=ref<Activity|null>(null),choices=ref(0),error=ref(''),busy=ref(false);
-const groups=computed(()=>[{key:'NEW',label:'生词',stars:'0 星',color:'#aeb9c9'},{key:'PASSIVE',label:'认识',stars:'1 星',color:'#8397dc'},{key:'LEARNING',label:'正在运用',stars:'2 星',color:'#5268d8'},{key:'ACTIVE',label:'主动使用',stars:'3 星',color:'#28856e'}].map(g=>({...g,count:words.value.filter(w=>w.mastery===g.key).length})));
-const wordsReady=ref(false);
-const known=computed(()=>words.value.filter(w=>w.mastery!=='NEW').length);
-const knownPercent=computed(()=>words.value.length?Math.round(100*known.value/words.value.length):0);
-const days=computed(()=>activity.value?.days??[]);
-const max=computed(()=>Math.max(1,...days.value.map(d=>d.practice+d.review)));
-const weeklyTotal=computed(()=>days.value.reduce((n,d)=>n+d.practice+d.review,0));
-function dayLabel(date:string){return date.slice(5).replace('-', '/')}
-async function get<T>(path:string):Promise<T>{const r=await fetch('/api'+path);if(!r.ok)throw Error('服务暂不可用，请确认数据库已升级');return r.json()}
-async function refresh(){
- if(busy.value)return;
- void refreshRecurrence();void refreshLife();busy.value=true;error.value='';
- try{
-  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
-  const [w,s,a,j]=await Promise.allSettled([get<Word[]>('/words'),get<Stats>('/practice'),get<Activity>('/activity?timeZone='+encodeURIComponent(zone)),get<{choices:number}>('/journey')]);
-  if(w.status==='fulfilled'){wordsReady.value=true;words.value=w.value}
-  if(s.status==='fulfilled')stats.value=s.value;
-  if(a.status==='fulfilled')activity.value=a.value;
-  if(j.status==='fulfilled')choices.value=j.value.choices;
-  const failed=[w.status==='rejected'?'词汇':'',s.status==='rejected'?'练习统计':'',a.status==='rejected'?'学习活动':'',j.status==='rejected'?'剧情记录':''].filter(Boolean);
-  if(failed.length)error.value=failed.join('、')+'暂时无法读取，可重试。';
- }finally{busy.value=false}
-}
+
+const {
+  words, wordsReady, stats, activity, choices, error, busy,
+  recurrence, recurrenceError, lifeStats, refresh,
+} = useProgressSources();
+const { groups, known, knownPercent, days, max, weeklyTotal } = useOverviewMetrics(words, activity);
 onMounted(refresh);
 </script>
 <template>
