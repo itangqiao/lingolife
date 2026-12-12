@@ -38,7 +38,7 @@ export async function readCurrentReadingLabPassages(db:PrismaClient){
 }
 export async function resolveReadingLabPassage(db:PrismaClient,id:string,digest?:string){
  const original=readingPassages.find(p=>p.id===id);
- if(original&&(!digest||readingLabPassageDigest(original)===digest))return original;
+ if(digest&&original&&readingLabPassageDigest(original)===digest)return original;
  const versions=await readPublishedReadingLabVersions(db);
  if(digest)return versions.get(id+'\u0000'+digest)??null;
  for(const passage of versions.values())if(passage.id===id)return passage;
