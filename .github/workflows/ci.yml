@@ -223,6 +223,8 @@ jobs:
           export VOCABULARY_CHROME_PATH="$PROGRESS_CHROME_PATH"
           export VOCABULARY_SCREENSHOT_DIR="$RUNNER_TEMP/vocabulary-browser-artifacts"
           node apps/web/scripts/vocabulary-center-browser.mjs
+          # Exercise the CMS asset registry against all registered asset families.
+          node apps/web/scripts/cms-catalog-browser.mjs
           if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/story-import.ts apps/api/src/story-cms.ts .github/workflows/ci.yml; then
             node apps/web/scripts/content-import-browser.mjs
           fi
