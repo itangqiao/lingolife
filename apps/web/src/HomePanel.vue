@@ -8,7 +8,7 @@ import { storyLocation } from './route-state';
 import { useVocabulary } from './vocabulary-state';
 import { bankLabel, hasMeaning } from './vocabulary-tags';
 import { masteryDistribution } from './vocabulary-focus';
-import { HOME_MINUTES,nextHomeTask } from './home-learning';
+import { HOME_MINUTES,nextHomeTask,nextStoryChapter,type HomeStory } from './home-learning';
 import { strategyInventory,strategyEvidence,selectStrategyEvidence,recommendBatch,type StrategyStatus } from './breadth-strategy';
 import { BREADTH_CHECKPOINT_KEY,parseCheckpoint,restoreRows,type Checkpoint } from './breadth-checkpoint';
 import { readTiming,TIMING_PREFIX,type TimingSample } from './breadth-timing';
@@ -26,7 +26,9 @@ const emit=defineEmits<{go:[page:'banks'|'words'|'sprint'|'practice'|'reading'|'
 const router=useRouter();
 const {loaded:banksReady,busy:banksBusy,run:runVocabulary,refresh:refreshVocabulary}=useVocabulary();
 const words=ref<Word[]>([]),schedules=ref<{wordId:string;dueAt:string|null}[]>([]);
-const storyProgress=ref('—'),storyLevel=ref<StoryLevel>('A2'),storyTitle=ref(''),storySummary=ref('');
+const storyLevel=ref<StoryLevel>('A2'),story=ref<HomeStory|null>(null);
+const storyChapter=computed(()=>nextStoryChapter(story.value,storyLevel.value));
+const workspaceKey='lingolife-home-workspace';
 const workspace=ref<'vocabulary'|'story'>('vocabulary');
 const secondaryView=ref<'coverage'|'tools'|'words'>('coverage');
 const secondaryId=useId(),secondaryTabs=['coverage','tools','words'] as const;
@@ -81,9 +83,11 @@ function goNext(){
 }
 const goalReached=computed(()=>Math.max(0,(breadthStatus.value?.recommended.budget??0)-(breadthStatus.value?.recommended.left??0)));
 const storyVisited=ref(false);
-function selectWorkspace(value:'vocabulary'|'story'){
+function selectWorkspace(value:'vocabulary'|'story',remember=true){
+ if(workspace.value===value)return;
  workspace.value=value;
- if(value==='story'&&!storyVisited.value){storyVisited.value=true;void loadStory()}
+ if(remember){try{sessionStorage.setItem(workspaceKey,value)}catch{/* Storage is optional. */}}
+ if(value==='story'&&!storyBusy.value){storyVisited.value=true;void loadStory()}
 }
 function openVocabulary(query:Record<string,string>={}){void router.push({name:'words',query})}
 let dataEpoch=0,storyEpoch=0;
@@ -122,13 +126,14 @@ async function loadOverview(){
  error.value=failed.length?failed.join('、')+'暂时无法读取，可重新加载。':'';
  busy.value=false;
 }
-function refreshOverview(){void loadOverview();void dailyPanel.value?.refresh();if(!banksReady.value&&!banksBusy.value)void runVocabulary(refreshVocabulary)}
+function refreshOverview(){if(workspace.value==='story')void loadStory();void loadOverview();void dailyPanel.value?.refresh();if(!banksReady.value&&!banksBusy.value)void runVocabulary(refreshVocabulary)}
 async function loadStory(){
- const epoch=++storyEpoch,l=storyLevel.value;storyBusy.value=true;storyError.value='';storyProgress.value='—';storyTitle.value='';storySummary.value='';
+ const epoch=++storyEpoch,l=storyLevel.value;storyBusy.value=true;storyError.value='';story.value=null;
  try{
-  const story=await request<{completed:number;chapters:unknown[];title:string;summary:string}>('/story?level='+l);
+  const result=await request<HomeStory>('/story?level='+l);
   if(epoch!==storyEpoch)return;
-  storyProgress.value=story.completed+' / '+story.chapters.length;storyTitle.value=story.title;storySummary.value=story.summary;
+  if(result.level!==l||!Array.isArray(result.chapters))throw Error('故事等级或章节不匹配');
+  story.value=result;
  }catch{if(epoch===storyEpoch)storyError.value='主线故事暂时无法加载。'}
  finally{if(epoch===storyEpoch)storyBusy.value=false}
 }
@@ -141,6 +146,8 @@ function openStory(destination:StoryDestination,chapterId?:string){
 }
 onMounted(()=>{
  try{const l=localStorage.getItem('lingolife-story-level');if(l==='A2'||l==='B1'||l==='B2')storyLevel.value=l}catch{}
+ // Restore after the level so the first request targets the selected story.
+ try{if(sessionStorage.getItem(workspaceKey)==='story')selectWorkspace('story',false)}catch{/* Keep the vocabulary default. */}
  window.addEventListener('storage',onLearningStorage);
  void loadOverview();
 });
@@ -154,7 +161,38 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
    <button type="button" class="quiet" :disabled="busy" @click="refreshOverview">{{busy?'刷新中…':'刷新概览'}}</button>
   </header>
   <p v-if="error" class="notice error" role="alert">{{error}}</p>
-  <section class="home-hero panel" aria-label="开始学习">
+  <div class="home-section-heading">
+   <h2>今日学习</h2>
+   <div class="workspace-switch" role="group" aria-label="切换学习计划">
+    <button :class="{selected:workspace==='vocabulary'}" :aria-pressed="workspace==='vocabulary'" @click="selectWorkspace('vocabulary')">词汇计划</button>
+    <button :class="{selected:workspace==='story'}" :aria-pressed="workspace==='story'" @click="selectWorkspace('story')">故事旅程</button>
+   </div>
+  </div>
+  <section v-if="workspace==='story'" class="home-hero panel" aria-label="开始学习">
+   <section class="home-next" aria-label="当前推荐任务">
+    <div class="home-next-heading"><span class="sub">下一步学习 · 主线故事</span><div class="workspace-switch" role="group" aria-label="选择故事英语等级"><button v-for="l in (['A2','B1','B2'] as const)" :key="l" :class="{selected:storyLevel===l}" :aria-pressed="storyLevel===l" @click="chooseLevel(l)">{{l}}</button></div></div>
+    <LoadingSkeleton v-if="storyBusy" layout="lines" :rows="3" label="正在读取故事"/>
+    <template v-else-if="storyError">
+     <p role="alert">{{storyError}}</p>
+     <button type="button" @click="loadStory">重试</button>
+    </template>
+    <template v-else-if="storyChapter">
+     <h2>{{storyChapter.title}}</h2>
+     <p>{{storyChapter.zh}}</p>
+     <button type="button" @click="openStory('reading',storyChapter.id)">继续主线故事 →</button>
+    </template>
+    <template v-else>
+     <h2>{{story?.chapters.length&&story.completed===story.chapters.length?'已读完当前主线':'暂无可继续的章节'}}</h2>
+     <button type="button" @click="openStory('reading')">查看章节目录 →</button>
+    </template>
+   </section>
+   <div v-if="story" class="hero-progress">
+    <p class="sub">{{storyLevel}} · 已读 {{story.completed}} / {{story.chapters.length}} 章</p>
+    <h2>{{story.title}}</h2>
+    <p>{{story.summary}}</p>
+   </div>
+  </section>
+  <section v-else class="home-hero panel" aria-label="开始学习">
    <div class="hero-copy">
     <section class="home-next" aria-label="当前推荐任务"><div class="home-next-heading"><div><span class="sub">下一步学习</span><LoadingSkeleton v-if="homeTask.kind==='loading'" layout="lines" :rows="2" label="正在读取学习计划"/><h2 v-else>{{taskTitle}}</h2></div><label v-if="homeTask.kind!=='resume'&&homeTask.kind!=='personal-review'">可用时间 <select v-model.number="homeMinutes" :disabled="busy"><option v-for="m in HOME_MINUTES" :key="m" :value="m">{{m}} 分钟</option></select></label></div>
     <template v-if="homeTask.kind==='resume'"><p>本地断点还有 {{homeTask.count}} 个待处理词条<span v-if="homeTask.pending">（{{homeTask.pending}} 个待确认提交）</span>。进入后会重新校验数据库状态。</p></template>
@@ -181,18 +219,11 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
     <div class="row hero-links"><button class="text-link" @click="openVocabulary()">查看词汇 →</button><RouterLink class="text-link" :to="{name:'progress'}">学习进度 →</RouterLink></div>
    </div>
   </section>
-  <section class="home-stats" aria-label="学习概况" :aria-busy="busy">
+  <section v-if="workspace==='vocabulary'" class="home-stats" aria-label="学习概况" :aria-busy="busy">
    <button class="metric-card" type="button" @click="emit('go','banks')"><span>当前学习范围</span><strong class="metric-bank">{{banksReady?(bank?bankLabel(bank.name):'全部个人词汇'):'—'}}</strong><small>{{banksReady&&bank?bank.words.length+' 词 · ':''}}切换词库 →</small></button>
    <button class="metric-card" type="button" @click="emit('go','practice')"><span>单词级待复习</span><strong>{{wordsReady&&practiceReady&&banksReady?due.toLocaleString():'—'}}</strong><small>当前范围 →</small></button>
   </section>
 
-  <div class="home-section-heading">
-   <h2>今日学习</h2>
-   <div class="workspace-switch" role="group" aria-label="切换学习计划">
-    <button :class="{selected:workspace==='vocabulary'}" :aria-pressed="workspace==='vocabulary'" @click="selectWorkspace('vocabulary')">词汇计划</button>
-    <button :class="{selected:workspace==='story'}" :aria-pressed="workspace==='story'" @click="selectWorkspace('story')">故事旅程</button>
-   </div>
-  </div>
   <div class="home-content-grid">
    <div class="home-primary">
     <div v-show="workspace==='vocabulary'">
@@ -201,11 +232,6 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
      <p v-if="wordsReady&&missingMeaning" class="home-gap sub">{{missingMeaning}} 个词待补释义 <button class="text-link" @click="openVocabulary({readiness:'missing',...(bank?{source:'bank:'+bank.id}:{})})">直接补充释义 →</button></p>
     </div>
     <div v-if="storyVisited" v-show="workspace==='story'" class="story-workspace">
-     <section class="panel story-intro">
-      <div class="section-title"><div><p class="sub">连续剧情 · 主线故事</p><h2>{{storyTitle||'英语故事世界'}}</h2></div><div class="workspace-switch" role="group" aria-label="选择故事英语等级"><button v-for="l in (['A2','B1','B2'] as const)" :key="l" :class="{selected:storyLevel===l}" :aria-pressed="storyLevel===l" @click="chooseLevel(l)">{{l}}</button></div></div>
-      <LoadingSkeleton v-if="storyBusy" layout="lines" :rows="3" label="正在读取故事"/><p v-else-if="storyError" class="sub" role="alert">{{storyError}} <button class="text-link" @click="loadStory">重试</button></p><p v-else class="sub">{{storySummary}}</p>
-      <div class="row story-actions"><button @click="openStory('reading')">继续主线故事 →</button><span class="sub">主线章节 {{storyProgress}}</span></div>
-     </section>
      <DailyRoutePanel :level="storyLevel" @go="openStory($event)" @resume="openStory('reading',$event)"/>
     </div>
    </div>
@@ -234,6 +260,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
 </template>
 
 <style scoped>
+.home-hero{overflow-wrap:anywhere}.home-next-heading{flex-wrap:wrap}
 .learning-home{align-self:flex-start;container-type:inline-size;min-width:0}.home-heading{display:flex;align-items:center;justify-content:space-between}.home-heading .home-date{margin:0 0 4px;font-size:13px}.home-heading>button{white-space:nowrap}
 .home-hero{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:22px;align-items:center;padding:20px 22px;background:#f0f2fc;border-color:#dce2f5;margin-bottom:12px}.hero-copy{min-width:0}.home-next{display:grid;gap:8px;padding:0;margin:0 0 8px}.home-next-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.home-next-heading h2{font-size:21px;letter-spacing:-.02em;margin:3px 0 0;color:#27366a}.home-next-heading label{display:flex;gap:6px;align-items:center;font-size:12px;margin:0}.home-next p{margin:0;color:#59677a;font-size:14px;line-height:1.5}.home-next-metrics{display:flex;gap:12px;flex-wrap:wrap}.home-next-metrics span{font-size:12px;color:#59677a}.home-next-metrics b{font-size:18px;color:#27366a;font-variant-numeric:tabular-nums}.home-next>button{justify-self:start}.hero-actions{gap:12px;flex-wrap:wrap}.hero-actions button{min-height:32px;background:transparent;border:0;padding:4px 0;color:#344dbb;font-size:12px;font-weight:500}.hero-actions button:hover{text-decoration:underline}.hero-progress{display:grid;gap:7px;min-width:0;border-left:1px solid #dce2f5;padding-left:22px}.hero-progress strong{font-size:28px;font-variant-numeric:tabular-nums;line-height:1.2;color:#27366a}.hero-progress strong small{font-size:14px;font-weight:500;color:#59677a}.hero-progress progress{width:100%;height:8px;accent-color:#5268d8}.text-link{background:transparent;padding:4px 0;color:#344dbb;font-size:13px;font-weight:600;justify-self:start;text-align:left}.text-link:hover{text-decoration:underline}
 .home-stats{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0;margin-bottom:18px;border:1px solid #e3e7ee;background:white;border-radius:10px}.metric-card{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;min-width:0;text-align:left;background:transparent;color:#27344a;border:0;padding:10px 12px;border-radius:8px}.metric-card+.metric-card{border-left:1px solid #e3e7ee;border-radius:0 8px 8px 0}.metric-card:hover{background:#f4f5fc}.metric-card:focus-visible,.hero-actions button:focus-visible{outline:2px solid #344dbb;outline-offset:-2px}.metric-card>span,.metric-card>small{font-size:12px;color:#59677a;line-height:1.4}.metric-card strong{font-size:16px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0}.metric-card .metric-bank{font-size:14px;line-height:1.5}.metric-card small{margin-left:auto}

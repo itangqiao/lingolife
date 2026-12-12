@@ -18,3 +18,10 @@ export function nextHomeTask(input:HomeTaskInput){
  if(input.missing>0)return {kind:'fill' as const,count:input.missing};
  return {kind:'reading' as const,reason:input.cooling>0?'cooling' as const:'inventory' as const};
 }
+
+type HomeChapter={id:string;title:string;zh:string;status:'ready'|'completed'|'locked'};
+export type HomeStory={level:string;title:string;summary:string;completed:number;chapters:HomeChapter[]};
+export function nextStoryChapter(story:HomeStory|null,level:string){
+ if(!story||story.level!==level)return null;
+ return story.chapters.find(chapter=>chapter.status==='ready'&&chapter.id.trim())??null;
+}

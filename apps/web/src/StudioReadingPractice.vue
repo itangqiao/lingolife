@@ -6,7 +6,7 @@ import {usePracticeDraft} from './studio-practice-draft';
 import {api} from './vocabulary-state';
 import type {ReadingAttemptInput} from './studio-reading-attempt-rules';
 const props=defineProps<{documentId:string;level:CreationLevel;candidate:unknown;readingStats:()=>Pick<ReadingAttemptInput,'activeSeconds'|'lookupClicks'>}>();
-const emit=defineEmits<{busy:[value:boolean];resetTimer:[];beginQuiz:[]}>();
+const emit=defineEmits<{busy:[value:boolean];resetTimer:[];restoreTimer:[stats:ReturnType<typeof props.readingStats>]}>();
 const report=computed(()=>reviewStudioCandidate(JSON.stringify(props.candidate),'reading',props.level));
 type Result={id:string;createdAt:string;correct:number;total:number;mainIdea:string;activeSeconds:number|null;lookupClicks:number|null;wordCount:number;wpm:number|null;results:{correct:boolean;answer:number;explanation:string}[]};
 type History={count:number;best:number|null;correct:number;total:number;activeSeconds:number|null;lookupClicks:number|null;recent:Omit<Result,'results'|'mainIdea'>[]};
@@ -32,8 +32,8 @@ async function loadHistory(){historyError.value='';try{history.value=await api<H
 onMounted(()=>{
  const candidate=report.value.candidate;
  if(candidate){
-  draft.restore({kind:'reading',id:props.documentId,candidate,questions:candidate.questions});
-  if(saved.value)emit('beginQuiz');
+  const snapshot=draft.restore({kind:'reading',id:props.documentId,candidate,questions:candidate.questions});
+  if(snapshot)emit('restoreTimer',snapshot);
  }
  void loadHistory();
 });

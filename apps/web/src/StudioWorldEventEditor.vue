@@ -8,6 +8,7 @@ type Item={id:string;title:string;level:string;chapterIndex:number;character:str
 type Revision={id:string;version:number;content:Content;digest:string;status:string;isBaseline:boolean;restoredFromVersion:number|null;createdAt:string;publishedAt:string|null};
 type Detail={asset:{id:string;level:string;chapterId:string;chapterIndex:number;characterId:string;character:string;sourceContent:Content;historyCount:number};versions:Revision[];history:{id:string;day:number;choice:number;revisionId:string;snapshot:unknown;createdAt:string}[];runtime:string};
 type Compare={from:{version:number;digest:string};to:{version:number;digest:string};changed:boolean;changes:{field:string;before:unknown;after:unknown}[];before:Content;after:Content};
+const props=defineProps<{initialEventId?:string}>();
 const emit=defineEmits<{close:[];busy:[value:boolean];dirty:[value:boolean]}>();
 const items=ref<Item[]>([]),selectedId=ref(''),detail=ref<Detail|null>(null),content=ref<Content|null>(null),activeVersion=ref(0),filter=ref(''),level=ref(''),busy=ref(false),saving=ref(false),reviewBusy=ref(false),reviewDirty=ref(false),confirmed=ref(false),formDirty=ref(false),error=ref(''),notice=ref(''),compareFrom=ref(''),compareTo=ref(''),comparison=ref<Compare|null>(null);
 const {receipt,committed:recordWrite,syncReceipt}=useWorldEventReceipt(loadDetail,loadIndex,notice,error);
@@ -85,7 +86,13 @@ function reviewSaved(saved:{status:string}|null){
  current.value.status=saved.status==='approved'?'approved':saved.status==='in_review'?'in-review':saved.status==='changes_requested'?'revision-requested':'draft';
  void loadIndex().catch(()=>{});
 }
-onMounted(()=>void run(loadIndex));
+onMounted(()=>void run(async()=>{
+ await loadIndex();
+ const id=props.initialEventId;
+ if(!id)return;
+ if(!items.value.some(item=>item.id===id))throw Error('所选事件已不在当前目录，请返回资产目录刷新。');
+ await loadDetail(id);
+}));
 </script>
 <template>
 <section class="world-editor">

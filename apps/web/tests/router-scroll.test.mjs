@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrollIntent, resolveScroll, setExplicitScroll, hasExplicitScroll, createNavigationScrollRequest } from '../src/router-scroll.ts';
+import { scrollIntent, resolveScroll, setExplicitScroll, discardStoryHistory, hasExplicitScroll, createNavigationScrollRequest } from '../src/router-scroll.ts';
 
 const route=(path,name='story',hash='',query='')=>({path,name,hash,fullPath:path+query+hash});
 const from=route('/dashboard','home');
@@ -70,4 +70,23 @@ test('story navigation scroll request is one-shot, target scoped and safely canc
  const token=request.request('/story/reading',{top:80,left:0});
  request.clear(token);
  assert.equal(request.take('/story/reading'),null);
+});
+
+test('a changed chapter cancels only the matching story history once',async()=>{
+ const path='/story/reading?chapter=a',f=fixture();
+ let calls=0;
+ setExplicitScroll(path,()=>{calls++;f.cancel()});
+ discardStoryHistory('/story/reading?chapter=b');
+ assert.equal(calls,0);
+ const pending=resolveScroll({kind:'history',point},f.env);
+ discardStoryHistory(path);
+ discardStoryHistory(path);
+ assert.equal(await pending,false);
+ assert.equal(calls,1);
+ setExplicitScroll(path,()=>calls++);
+ setExplicitScroll('/dashboard');
+ discardStoryHistory(path);
+ discardStoryHistory('/dashboard');
+ assert.equal(calls,1);
+ setExplicitScroll(null);
 });
