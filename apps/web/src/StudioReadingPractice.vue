@@ -13,6 +13,15 @@ type History={count:number;best:number|null;correct:number;total:number;activeSe
 const result=ref<Result|null>(null),busy=ref(false),error=ref(''),history=ref<History|null>(null),historyError=ref('');
 const draft=usePracticeDraft();
 const {answers,pending,note,saved}=draft;
+const quiz=ref<HTMLElement|null>(null);
+const unanswered=computed(()=>report.value.candidate?.questions.flatMap((_,i)=>answers.value[i]===undefined?[i]:[])??[]);
+function focusUnanswered(){
+ const index=unanswered.value[0];
+ if(index===undefined||busy.value||pending.value||result.value)return;
+ const target=quiz.value?.querySelector<HTMLElement>('[data-question-index="'+index+'"]');
+ target?.scrollIntoView({block:'start',behavior:'auto'});
+ target?.focus({preventScroll:true});
+}
 const complete=computed(()=>!!report.value.candidate&&report.value.candidate.questions.every((_,i)=>answers.value[i]!==undefined));
 function allowLeave(){return !busy.value&&(!!result.value||!Object.keys(answers.value).length||saved.value||window.confirm('放弃未提交或待重试的答案？已保存成绩仍会保留。'))}
 function hasUnsaved(){return busy.value||!result.value&&!saved.value&&Object.keys(answers.value).length>0}
@@ -44,11 +53,15 @@ function retry(){if(busy.value)return;draft.reset();result.value=null;error.valu
 function time(seconds:number|null){return seconds===null?'未计时':Math.floor(seconds/60)+'分'+seconds%60+'秒'}
 </script>
 <template>
-<section v-if="report.candidate" class="panel studio-reading-practice">
+<section v-if="report.candidate" ref="quiz" class="panel studio-reading-practice">
  <h2>阅读理解 · {{level}}</h2><p class="sub">文章版本绑定 · 服务端判分 · 成绩保存至数据库。建议阅读前使用正文上方的计时工具，进入答题前结束计时。</p>
  <p v-if="note" class="sub" role="status">{{note}} <button v-if="!busy&&!pending&&!result&&Object.keys(answers).length" type="button" class="quiet" @click="discard">清除本机草稿</button></p>
  <details><summary>目标词汇</summary><p v-for="v in report.candidate.vocabulary" :key="v.text"><strong>{{v.text}}</strong> · {{v.meaning}}</p></details>
- <article v-for="(q,i) in report.candidate.questions" :key="i"><h3>{{i+1}}. {{q.prompt}}</h3><label v-for="(option,j) in q.options" :key="j" class="answer-option"><input :checked="answers[i]===j" type="radio" :name="'studio-q-'+i" :value="j" @change="draft.choose(i,j,props.readingStats)" :disabled="busy||!!pending||!!result" >{{option}}</label><p v-if="result" class="sub">{{result.results[i].correct?'正确':'答错'}} · 正确答案：{{q.options[result.results[i].answer]}} · {{result.results[i].explanation}}</p></article>
+ <article v-for="(q,i) in report.candidate.questions" :key="i"><h3 tabindex="-1" :data-question-index="i">{{i+1}}. {{q.prompt}}</h3><label v-for="(option,j) in q.options" :key="j" class="answer-option"><input :checked="answers[i]===j" type="radio" :name="'studio-q-'+i" :value="j" @change="draft.choose(i,j,props.readingStats)" :disabled="busy||!!pending||!!result" >{{option}}</label><p v-if="result" class="sub">{{result.results[i].correct?'正确':'答错'}} · 正确答案：{{q.options[result.results[i].answer]}} · {{result.results[i].explanation}}</p></article>
+ <div v-if="!result" class="answer-progress">
+  <span role="status" aria-atomic="true">已答 {{report.candidate.questions.length-unanswered.length}} / {{report.candidate.questions.length}} · {{unanswered.length?'第 '+(unanswered[0]+1)+' 题未答':'全部答完'}}</span>
+  <button v-if="unanswered.length" type="button" class="quiet" :disabled="busy||!!pending" @click="focusUnanswered">定位第 {{unanswered[0]+1}} 题</button>
+ </div>
  <button v-if="!result" type="button" :disabled="busy||!complete" @click="submit">{{pending?'重试保存答案':'提交答案'}}</button>
  <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="pending&&!busy" class="sub">答案和计时快照已锁定，重试使用同一标识。</p>
  <template v-if="result"><p role="status">正确 {{result.correct}} / {{result.total}} · {{Math.round(100*result.correct/result.total)}}%</p><p class="sub">计时 {{time(result.activeSeconds)}} · 全文估算速度 {{result.wpm??'—'}} 词/分钟 · 查词点击 {{result.lookupClicks??'—'}}</p><p>主旨：{{result.mainIdea}}</p><button type="button" class="quiet" :disabled="busy" @click="retry">重新练习</button></template>
@@ -56,4 +69,7 @@ function time(seconds:number|null){return seconds===null?'未计时':Math.floor(
  <p class="sub">计时与查词点击来自本轮页面操作，全文词数/计时仅为估算速度；未计时的答题不会产生速度或查词数据。</p>
 </section>
 </template>
-<style scoped>.studio-reading-practice article{border-top:1px solid #9994;padding:12px 0}.answer-option{display:flex;gap:8px;align-items:center;margin:8px 0}.answer-option input{width:auto;flex:none}</style>
+<style scoped>
+.answer-progress{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 12px}
+.answer-progress button{white-space:normal}
+.studio-reading-practice article{border-top:1px solid #9994;padding:12px 0}.answer-option{display:flex;gap:8px;align-items:center;margin:8px 0}.answer-option input{width:auto;flex:none}</style>
