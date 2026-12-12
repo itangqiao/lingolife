@@ -655,8 +655,21 @@ try{
  page.once('dialog',dialog=>dialog.accept());
  await lab.locator('.lab-question').last().getByRole('button',{name:'删除题目'}).click();
  assert.equal(await lab.locator('.lab-question').count(),1,'Reading Lab supports removing a question');
+ const editorDialog=lab.getByRole('dialog',{name:'教材编辑'});
+ const editorBody=editorDialog.locator('.studio-dialog-body');
+ const editorSave=editorDialog.getByRole('button',{name:'保存草稿',exact:true});
+ await editorBody.evaluate(el=>{el.scrollTop=el.scrollHeight});
+ assert.ok(await editorBody.evaluate(el=>el.scrollTop>0),'Long editor scrolls internally');
+ async function assertEditorSaveVisible(){
+  const d=await editorDialog.boundingBox(),s=await editorSave.boundingBox();
+  assert.ok(d&&s&&s.y>=d.y&&s.y+s.height<=d.y+d.height,'Save remains within visible modal after internal scrolling');
+  assert.ok(await editorSave.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),'Save remains directly clickable');
+ }
+ await assertEditorSaveVisible();
  await shot('25-reading-lab-editor-desktop');
  await page.setViewportSize({width:390,height:844});
+ await editorBody.evaluate(el=>{el.scrollTop=el.scrollHeight});
+ await assertEditorSaveVisible();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab editor avoids page-level mobile overflow');
  await shot('26-reading-lab-editor-mobile');
  await page.setViewportSize({width:1440,height:960});
@@ -683,6 +696,7 @@ try{
  page.once('dialog',dialog=>dialog.accept());
  await lab.getByRole('button',{name:'发布到学习目录',exact:true}).click();
  await lab.getByText('发布成功，学习端将读取新版本。',{exact:true}).waitFor();
+ await assertEditorSaveVisible();
  await shot('27-reading-lab-published-desktop');
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Published Reading Lab view avoids page-level mobile overflow');
