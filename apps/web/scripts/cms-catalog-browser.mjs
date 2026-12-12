@@ -8,7 +8,8 @@ const out=resolve(process.env.PROGRESS_SCREENSHOT_DIR||'progress-browser-artifac
 await mkdir(out,{recursive:true});
 const seed=JSON.parse(await readFile(new URL('../../../packages/db/content/story-v1.json',import.meta.url),'utf8'));
 const browser=await chromium.launch({executablePath:process.env.PROGRESS_CHROME_PATH,headless:true,args:['--no-sandbox']});
-const page=await browser.newPage({viewport:{width:1440,height:960}});
+const mobile=process.env.LINGOLIFE_BROWSER_MOBILE==='1';
+const page=await browser.newPage({viewport:{width:1440,height:960},colorScheme:'light'});
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const date='2026-12-09T00:00:00Z';
 const chapters=seed.chapters.slice(0,1).map(c=>({id:c.id,level:c.level,index:c.index,volume:c.volume,latest:{id:'story-v2',version:2,title:'故事草稿',zh:c.zh,words:300,createdAt:date,publishedAt:null},published:{id:'story-v1',version:1,title:'故事旧版',zh:c.zh,words:300,createdAt:date,publishedAt:date},revisionCount:2}));
@@ -226,16 +227,20 @@ try{
  await catalog.getByLabel('搜索资产').fill('阅读材料 27');
  assert.equal(await catalog.getByRole('row').count(),2);
  await catalog.getByRole('button',{name:'清除筛选'}).click();
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'No global horizontal overflow; table scrolls internally');
- await shot('03-assets-mobile');
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'No global horizontal overflow; table scrolls internally');
+  await shot('03-assets-mobile');
+ }
  await catalog.getByRole('button',{name:/审核队列/}).click();
  await catalog.getByRole('button',{name:/审核记录：故事草稿/}).click();
  const mobilePriority=drawer.getByRole('combobox',{name:'优先级',exact:true});
  await mobilePriority.waitFor();
  assert.equal(await mobilePriority.inputValue(),'high','Saved priority remains after reopening');
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Mobile review does not overflow the viewport');
- await shot('04-review-mobile');
+ if(mobile){
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Mobile review does not overflow the viewport');
+  await shot('04-review-mobile');
+ }
  await drawer.getByRole('button',{name:'关闭审核记录'}).click();
  await drawer.waitFor({state:'hidden'});
  await page.setViewportSize({width:1440,height:960});
@@ -253,16 +258,18 @@ try{
  await catalog.getByText('已保存优先级：故事草稿',{exact:true}).waitFor();
  assert.equal(saves,3);assert.equal(current.note,'其他会话已编辑');
  await shot('05-inline-priority-desktop');
- await page.setViewportSize({width:390,height:844});
- const scroll=catalog.getByRole('region',{name:'资产表格，可横向滚动'});
- const action=catalog.getByRole('columnheader',{name:'操作',exact:true});
- await scroll.evaluate(el=>{el.scrollLeft=0});
- const left=await action.boundingBox();
- await scroll.evaluate(el=>{el.scrollLeft=el.scrollWidth});
- const right=await action.boundingBox();
- assert.ok(left&&right&&Math.abs(left.x-right.x)<2,'Action column stays reachable during horizontal scroll');
- await shot('06-fixed-action-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  const scroll=catalog.getByRole('region',{name:'资产表格，可横向滚动'});
+  const action=catalog.getByRole('columnheader',{name:'操作',exact:true});
+  await scroll.evaluate(el=>{el.scrollLeft=0});
+  const left=await action.boundingBox();
+  await scroll.evaluate(el=>{el.scrollLeft=el.scrollWidth});
+  const right=await action.boundingBox();
+  assert.ok(left&&right&&Math.abs(left.x-right.x)<2,'Action column stays reachable during horizontal scroll');
+  await shot('06-fixed-action-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await catalog.getByText('全库资产数量',{exact:true}).click();
  await catalog.getByRole('button',{name:'读取全库数量'}).click();
  const inventory=catalog.getByRole('table',{name:'数据库资产数量'});
@@ -356,12 +363,14 @@ try{
  await grid.getByRole('textbox',{name:'具体释义 2',exact:true}).fill('笔记本');
  await grid.getByRole('textbox',{name:'例句 2',exact:true}).fill('I carry a notebook.');
  await shot('15-card-grid-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Card grid does not cause page-level mobile overflow');
- const mobileGrid=grid.getByRole('region',{name:'词卡表格，可横向滚动'});
- assert.ok(await mobileGrid.evaluate(el=>el.scrollWidth>el.clientWidth),'Wide card grid scrolls within its own region');
- await shot('16-card-grid-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Card grid does not cause page-level mobile overflow');
+  const mobileGrid=grid.getByRole('region',{name:'词卡表格，可横向滚动'});
+  assert.ok(await mobileGrid.evaluate(el=>el.scrollWidth>el.clientWidth),'Wide card grid scrolls within its own region');
+  await shot('16-card-grid-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await editor.getByLabel('标题',{exact:true}).fill('词卡候选 A 修订');
  page.once('dialog',d=>d.dismiss());
  await editor.getByRole('button',{name:'下一份候选',exact:true}).click();
@@ -447,9 +456,11 @@ try{
  assert.deepEqual(persisted.questions,reading.questions);
  assert.deepEqual(persisted.vocabulary,reading.vocabulary);
  await shot('13-reading-canvas-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading editor avoids global horizontal overflow');
- await shot('14-reading-canvas-mobile');
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading editor avoids global horizontal overflow');
+  await shot('14-reading-canvas-mobile');
+ }
  assert.ok(await focus.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Focused workspace does not overflow horizontally');
  await focus.getByRole('button',{name:'返回资料库'}).click();
  await focus.waitFor({state:'hidden'});
@@ -470,11 +481,13 @@ try{
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),1);
  await registryPanel.getByRole('button',{name:'清除筛选'}).click();
  await shot('18-asset-registry-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset registry does not cause page-level mobile overflow');
- assert.equal(await registryDetail.getByText('ReadingLabSession',{exact:true}).isVisible(),true,'Related learning history remains visible on mobile');
- await shot('19-asset-registry-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset registry does not cause page-level mobile overflow');
+  assert.equal(await registryDetail.getByText('ReadingLabSession',{exact:true}).isVisible(),true,'Related learning history remains visible on mobile');
+  await shot('19-asset-registry-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await registryPanel.getByRole('button',{name:'全部资产'}).click();
  const inventoryDetails=main.locator('details.catalog-scope').first();
  await inventoryDetails.locator('summary').click();
@@ -482,10 +495,12 @@ try{
  const fixedInventory=inventoryDetails.getByRole('table',{name:'固定内容数量'});
  await fixedInventory.getByRole('row').filter({hasText:'固定分级阅读篇章'}).getByText('15',{exact:true}).waitFor();
  await fixedInventory.getByRole('row').filter({hasText:'固定分级阅读理解题'}).getByText('63',{exact:true}).waitFor();
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset inventory does not cause page-level mobile overflow');
- await shot('21-asset-inventory-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset inventory does not cause page-level mobile overflow');
+  await shot('21-asset-inventory-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
  await registryPanel.getByRole('heading',{name:'内容资产注册表'}).waitFor();
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),15,'All 15 registered asset families are visible');
@@ -515,10 +530,12 @@ try{
  await interactiveDetail.getByRole('heading',{name:'CMS Fixture Event'}).waitFor();
  await interactiveDetail.getByText('学习历史记录',{exact:true}).waitFor();
  await shot('22-interactive-assets-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Interactive asset directory does not cause page-level mobile overflow');
- await shot('23-interactive-assets-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Interactive asset directory does not cause page-level mobile overflow');
+  await shot('23-interactive-assets-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await interactive.getByRole('combobox',{name:'内容类型'}).selectOption('listening-lesson');
  await interactive.getByRole('button',{name:'搜索',exact:true}).click();
  await page.waitForFunction(()=>document.querySelectorAll('.interactive-assets .interactive-table tbody tr').length===1);
@@ -612,9 +629,11 @@ try{
  assert.equal(worldPublishes,2);
  await world.locator('.world-version-strip button.active').filter({hasText:'V3 · published'}).waitFor();
  await shot('24-world-event-cms-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'World event editor does not cause mobile page overflow');
- await shot('25-world-event-cms-mobile');
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'World event editor does not cause mobile page overflow');
+  await shot('25-world-event-cms-mobile');
+ }
  await world.getByRole('button',{name:'返回资产目录'}).click();
  await world.waitFor({state:'hidden'});
  await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
@@ -635,11 +654,13 @@ try{
  assert.equal(await lab.getByRole('textbox',{name:'英文标题'}).inputValue(),'A quiet study room');
  assert.equal(page.viewportSize()?.width,1440,'Reading Lab desktop evidence requires desktop viewport');
  await shot('24-reading-lab-cms-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab CMS does not cause page-level mobile overflow');
- assert.equal(page.viewportSize()?.width,390,'Reading Lab mobile evidence requires mobile viewport');
- await shot('25-reading-lab-cms-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab CMS does not cause page-level mobile overflow');
+  assert.equal(page.viewportSize()?.width,390,'Reading Lab mobile evidence requires mobile viewport');
+  await shot('25-reading-lab-cms-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await lab.getByRole('button',{name:'导入预演',exact:true}).click();
  await lab.getByText(/导入预演 · a2:fixture-reading:v1/).waitFor();
  await lab.locator('.lab-preflight-grid span').filter({hasText:/^匹配当前版本\s*2$/}).waitFor();
@@ -667,12 +688,14 @@ try{
  }
  await assertEditorSaveVisible();
  await shot('25-reading-lab-editor-desktop');
- await page.setViewportSize({width:390,height:844});
- await editorBody.evaluate(el=>{el.scrollTop=el.scrollHeight});
- await assertEditorSaveVisible();
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab editor avoids page-level mobile overflow');
- await shot('26-reading-lab-editor-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  await editorBody.evaluate(el=>{el.scrollTop=el.scrollHeight});
+  await assertEditorSaveVisible();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab editor avoids page-level mobile overflow');
+  await shot('26-reading-lab-editor-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await lab.getByRole('button',{name:'保存草稿',exact:true}).click();
  await lab.getByRole('heading',{name:'审核与发布'}).waitFor();
  await lab.getByRole('button',{name:'进入审核',exact:true}).click();
@@ -698,10 +721,12 @@ try{
  await lab.getByText('发布成功，学习端将读取新版本。',{exact:true}).waitFor();
  await assertEditorSaveVisible();
  await shot('27-reading-lab-published-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Published Reading Lab view avoids page-level mobile overflow');
- await shot('28-reading-lab-published-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Published Reading Lab view avoids page-level mobile overflow');
+  await shot('28-reading-lab-published-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await lab.getByRole('dialog',{name:'教材编辑'}).getByRole('button',{name:'关闭弹窗'}).click();
  await lab.getByRole('textbox',{name:'搜索固定阅读文章'}).fill('');
  await lab.getByRole('button',{name:'新建教材',exact:true}).click();
@@ -721,10 +746,12 @@ try{
  await lab.locator('.lab-table .lab-source').filter({hasText:'A new independent lesson'}).waitFor();
  assert.ok(await lab.getByRole('button',{name:'发布到学习目录',exact:true}).isDisabled());
  await shot('29-reading-lab-independent-draft-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
- await shot('30-reading-lab-independent-draft-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+  await shot('30-reading-lab-independent-draft-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  await lab.getByRole('dialog',{name:'教材编辑'}).getByRole('button',{name:'关闭弹窗'}).click();
  await lab.getByRole('button',{name:/A quieter study room/}).click();
  await lab.getByRole('dialog',{name:'教材编辑'}).getByRole('button',{name:'关闭弹窗'}).click();
@@ -745,13 +772,15 @@ try{
  await labBatch.getByText('正文重复 · 1 处').click();
  await labBatch.getByLabel('已核对重复正文，确认保留独立教材').check();
  await shot('31-reading-lab-batch-preview-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
- const batchBounds=await lab.getByRole('dialog',{name:'批量导入教材'}).boundingBox();
- assert.ok(batchBounds&&batchBounds.width<=390&&batchBounds.height<=844,'Mobile batch dialog fits viewport');
- assert.ok(await lab.getByRole('dialog',{name:'批量导入教材'}).locator('.studio-dialog-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Mobile batch body avoids horizontal overflow');
- await shot('32-reading-lab-batch-preview-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+  const batchBounds=await lab.getByRole('dialog',{name:'批量导入教材'}).boundingBox();
+  assert.ok(batchBounds&&batchBounds.width<=390&&batchBounds.height<=844,'Mobile batch dialog fits viewport');
+  assert.ok(await lab.getByRole('dialog',{name:'批量导入教材'}).locator('.studio-dialog-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Mobile batch body avoids horizontal overflow');
+  await shot('32-reading-lab-batch-preview-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  page.once('dialog',d=>d.accept());
  await labBatch.getByRole('button',{name:'确认导入草稿'}).click();
  await labBatch.getByRole('status').filter({hasText:'新增 1 篇'}).waitFor();
@@ -775,10 +804,12 @@ try{
  await labBatch.getByText('目标词及跨篇复现证据').click();
  await labBatch.getByText('复现 · 正文 1 次 · 已列词').waitFor();
  await shot('33-reading-lab-ai-handoff-desktop');
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'AI handoff must fit mobile viewport');
- await shot('34-reading-lab-ai-handoff-mobile');
- await page.setViewportSize({width:1440,height:960});
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'AI handoff must fit mobile viewport');
+  await shot('34-reading-lab-ai-handoff-mobile');
+  await page.setViewportSize({width:1440,height:960});
+ }
  labBatchConflict=false;
  await labBatch.getByRole('button',{name:'预演批量导入'}).click();
  await labBatch.getByRole('cell',{name:'已有相同草稿'}).waitFor();

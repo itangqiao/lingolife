@@ -8,7 +8,8 @@ const {chromium}=require(process.env.VOCABULARY_PLAYWRIGHT_MODULE);
 const output=resolve(process.env.VOCABULARY_SCREENSHOT_DIR||'vocabulary-browser-artifacts');
 await mkdir(output,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.VOCABULARY_CHROME_PATH,headless:true,args:['--no-sandbox']});
-const page=await browser.newPage({viewport:{width:1440,height:960}});
+const mobile=process.env.LINGOLIFE_BROWSER_MOBILE==='1';
+const page=await browser.newPage({viewport:{width:1440,height:960},colorScheme:'light'});
 const base=process.env.VOCABULARY_WEB_URL||'http://127.0.0.1:4173';
 const key='lingolife.breadth.checkpoint.v1';
 const errors=[],writes=[],imports=[];
@@ -237,7 +238,7 @@ try{
  await dailyDetails.locator('summary').click();
  assert.equal(await batch.locator('.breadth-manual').getAttribute('open'),null);
  await noOverflow();await shot('09-sprint-recommendation-desktop');
- await page.setViewportSize({width:390,height:844});await noOverflow();await shot('10-sprint-recommendation-mobile');
+ if(mobile){await page.setViewportSize({width:390,height:844});await noOverflow();await shot('10-sprint-recommendation-mobile');}
  await page.setViewportSize({width:1440,height:960});
  await tab('目标词库').click();await active('目标词库');
  await page.locator('.bank-row').filter({hasText:'雅思测试词库'}).getByRole('link',{name:'速览',exact:true}).click();
@@ -262,12 +263,14 @@ try{
  assert.deepEqual(after.decisions,{a1:'known'});assert.equal(words.find(w=>w.id==='a3').mastery,'ACTIVE');
  assert.equal(writes.filter(w=>w.path.endsWith('/breadth-decision')).length,1,'No duplicate decision during restoration');
  await shot('05-sprint-restored');
- await page.setViewportSize({width:390,height:844});
- await tab('词汇总表').click();await row('a1').waitFor();await noOverflow();await shot('06-word-list-mobile');
- await row('a1').getByRole('button',{name:'编辑',exact:true}).click();
- const mobileDrawer=await editor.boundingBox();assert(mobileDrawer&&mobileDrawer.width<=390&&mobileDrawer.height<=844,'Mobile drawer fits viewport');
- await shot('08-editor-mobile');accept();await editor.getByRole('button',{name:'关闭',exact:true}).click();await editor.waitFor({state:'detached'});
- await tab('目标词库').click();await page.locator('.bank-row').first().waitFor();await noOverflow();await shot('07-target-banks-mobile');
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  await tab('词汇总表').click();await row('a1').waitFor();await noOverflow();await shot('06-word-list-mobile');
+  await row('a1').getByRole('button',{name:'编辑',exact:true}).click();
+  const mobileDrawer=await editor.boundingBox();assert(mobileDrawer&&mobileDrawer.width<=390&&mobileDrawer.height<=844,'Mobile drawer fits viewport');
+  await shot('08-editor-mobile');accept();await editor.getByRole('button',{name:'关闭',exact:true}).click();await editor.waitFor({state:'detached'});
+  await tab('目标词库').click();await page.locator('.bank-row').first().waitFor();await noOverflow();await shot('07-target-banks-mobile');
+ }
  // Reading center P0 uses the same real browser and strict isolated fixtures.
  await page.setViewportSize({width:1440,height:960});
  await page.goto(base+'/stories');
@@ -303,7 +306,7 @@ try{
  assert.equal(new URL(page.url()).pathname,'/stories/lab');
  assert.equal(await page.locator('#reading-lab').count(),1);
  await noOverflow();await shot('12-reading-center-training-desktop');
- await page.setViewportSize({width:390,height:844});await noOverflow();await shot('13-reading-center-training-mobile');
+ if(mobile){await page.setViewportSize({width:390,height:844});await noOverflow();await shot('13-reading-center-training-mobile');}
  await readingTab('分级阅读').click();await readingActive('分级阅读');
  await main.getByRole('heading',{name:/^我的书架/}).waitFor();
  assert.equal(await page.locator('#reading-lab').count(),0);
@@ -355,7 +358,7 @@ try{
  await main.getByRole('button',{name:/基础语音训练/}).click();await phonetics.waitFor();
  await main.getByRole('button',{name:'返回听力与口语'}).click();
  assert.equal(await phonetics.count(),0);
- await page.setViewportSize({width:390,height:844});await noOverflow();await shot('16-practice-listening-mobile');
+ if(mobile){await page.setViewportSize({width:390,height:844});await noOverflow();await shot('16-practice-listening-mobile');}
  await practiceTab('专项训练').click();await main.getByRole('button',{name:/语法知识树/}).waitFor();
  assert.equal(await phonetics.count(),0);
  await page.goto(base+'/practice?reviewWords=a1');
@@ -378,7 +381,7 @@ try{
  await legacy.locator('summary').click();
  await legacy.getByRole('link',{name:/经典人生模拟/}).waitFor();
  assert.equal(await legacy.getByRole('link',{name:/经典人生模拟/}).getAttribute('href'),'/simulation');
- await page.setViewportSize({width:390,height:844});await noOverflow();await shot('18-immersion-hub-mobile');
+ if(mobile){await page.setViewportSize({width:390,height:844});await noOverflow();await shot('18-immersion-hub-mobile');}
  await page.setViewportSize({width:1440,height:960});
  await page.goto(base+'/events');
  assert.equal(await page.evaluate(()=>window.innerWidth),1440);
@@ -394,7 +397,7 @@ try{
  await main.getByRole('heading',{name:'练习记录',exact:true}).waitFor();
  await main.getByRole('button',{name:'开始练习 →',exact:true}).waitFor();
  await noOverflow();await shot('23-situation-practice-desktop');
- await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>window.innerWidth),390);await noOverflow();await shot('24-situation-practice-mobile');
+ if(mobile){await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>window.innerWidth),390);await noOverflow();await shot('24-situation-practice-mobile');}
  await page.setViewportSize({width:1440,height:960});
  assert.equal(await immersionLink.getAttribute('aria-current'),'location');
  assert.equal(await main.getByRole('navigation',{name:'当前位置'}).getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
@@ -428,7 +431,7 @@ try{
  assert.equal(await spatialCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  assert.equal(await spatialCrumbs.getByText('闯关挑战',{exact:true}).count(),1);
  await noOverflow();await shot('19-spatial-challenge-breadcrumbs-desktop');
- await page.setViewportSize({width:390,height:844});await noOverflow();await shot('21-spatial-challenge-breadcrumbs-mobile');
+ if(mobile){await page.setViewportSize({width:390,height:844});await noOverflow();await shot('21-spatial-challenge-breadcrumbs-mobile');}
  assert.equal(await spatialCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  await page.setViewportSize({width:1440,height:960});
  await main.getByRole('button',{name:'桌子下面',exact:true}).click();
@@ -450,7 +453,7 @@ try{
  assert.equal(await caseCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  assert.equal(await caseCrumbs.getByText('闯关挑战',{exact:true}).count(),1);
  await noOverflow();await shot('20-case-investigation-breadcrumbs-desktop');
- await page.setViewportSize({width:390,height:844});await noOverflow();await shot('22-case-investigation-breadcrumbs-mobile');
+ if(mobile){await page.setViewportSize({width:390,height:844});await noOverflow();await shot('22-case-investigation-breadcrumbs-mobile');}
  assert.equal(await caseCrumbs.getByRole('link',{name:'沉浸学习'}).getAttribute('href'),'/immersion');
  await page.setViewportSize({width:1440,height:960});
  await main.getByRole('button',{name:/Mia’s message/}).click();
