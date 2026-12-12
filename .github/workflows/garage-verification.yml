@@ -4,6 +4,11 @@ on:
     paths:
       - 'deploy/garage/**'
       - '.github/workflows/garage-verification.yml'
+      - 'apps/api/src/modules/studio/media/**'
+      - 'apps/api/src/main.ts'
+      - 'apps/web/vite.config.ts'
+      - 'apps/api/package.json'
+      - 'package-lock.json'
 permissions:
   contents: read
 jobs:
@@ -17,4 +22,7 @@ jobs:
           node-version: '22'
       - run: bash -n deploy/garage/up.sh deploy/garage/verify.sh
       - run: docker buildx imagetools inspect dxflrs/garage:v2.6.0
+      - run: npm ci
       - run: bash deploy/garage/verify.sh
+        env:
+          LINGO_VERIFY_RUNTIME: '1'

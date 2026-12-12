@@ -54,3 +54,10 @@ Garage verification #1（49020101907，job 150779418006，b5f02c1）真实通过
 本次提取 StudioImageStorage，生成与参考图链路使用同一接口，默认本地实现保持路径、权限检查、费用确认和写入语义。对象组合接口仅在明确注入时生效，历史本地文件仅在对象确认为缺失时回退；错误传播，避免掩盖服务故障。测试使用内存 transport 与真实临时本地文件，不冒充 S3 集成验收。
  
 当前执行环境实际 npm view 返回 EAI_AGAIN，Docker 缺失；新增一次性只读权限锁文件候选 workflow，联网 npm 生成 workspace package-lock 并 npm ci 验证，输出 artifact 和公开依赖 delta，待核对并提交真实 lock 后删除该临时 workflow。正式 S3 transport、HTTP 历史 URL、CMS 目录扫描与校验必须作为同一启用门禁，暂不打开对象写入，避免历史图片消失。无 schema、数据迁移或原文件删除。
+
+## 第四阶段：正式依赖与生成图片纵向切片
+#1330、Garage #2、Lock candidate #1 均通过；锁候选 artifact 16635374431，job 150780765329。根据 CI 输出的完整 103 项增量恢复 419 个 lock packages，现有依赖版本未升级；新 SDK 固定 3.926.0。删除临时锁生成 workflow，后续以正式 npm ci 验证。
+ 
+新增可选 LINGO_MEDIA_PROVIDER=s3，默认 local。此切片仅对 /media/story/generated/<uuid>.png 启用对象存储，保留所有其他本地素材以及原 URL。新对象强制 PNG、SHA256 和条件写入；读取校验大小和哈希，明确不存在才回退历史文件，权限/连接/完整性故障返回错误。CMS 扫描合并两处目录；对象扫描失败标为不完整。Vite dev/preview 在 S3 模式将 generated 路径代理到 API，生产 OpenResty 须配置同路径路由到 API。Bucket 仍私有。正式启用前确认现有本地 generated 文件无冲突、专用权限及备份恢复；本次无迁移、无删除历史文件。尚未进行大文件、Mac 资源与实际迁移恢复验收。
+ 
+新增独立真实 Garage 应用测试（仅使用测试 PNG 和模拟 AI 响应，无实际模型费用），覆盖生成、参考图、条件写入、HTTP 访问、CMS 列表与指纹、旧本地文件和缺失对象。运行结果以新提交实际 CI 为准。其他媒体类型的独立存储仍待后续切片。

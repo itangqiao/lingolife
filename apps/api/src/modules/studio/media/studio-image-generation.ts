@@ -2,7 +2,7 @@ import {BadRequestException,BadGatewayException,ServiceUnavailableException,Conf
 import {randomUUID} from 'node:crypto';
 import {resolve} from 'node:path';
 import {safeIllustrationPath} from '../reading/studio-reading-illustrations';
-import {createLocalStudioImageStorage,type StudioImageStorage} from './studio-image-storage';
+import {createConfiguredStudioImageStorage,type StudioImageStorage} from './studio-image-storage';
 type Config={base:string;model:string;key:string};
 const limit=12*1024*1024;
 const config=():Config=>({base:process.env.LINGO_IMAGE_BASE_URL||'',model:process.env.LINGO_IMAGE_MODEL||'',key:process.env.LINGO_IMAGE_API_KEY||''});
@@ -26,7 +26,7 @@ export function parseImageReferences(raw:unknown):string[]{
  if(paths.length&&x.referenceConfirmed!==true)throw new BadRequestException('请确认向图片服务发送参考图');
  return paths;
 }
-export async function readStudioImage(path:string,root:string,maxBytes=4*1024*1024,storage:StudioImageStorage=createLocalStudioImageStorage(root)){
+export async function readStudioImage(path:string,root:string,maxBytes=4*1024*1024,storage:StudioImageStorage=createConfiguredStudioImageStorage(root)){
  if(!safeIllustrationPath(path))throw new BadRequestException('图片不可用：'+path);
  const bytes=await storage.read(path,maxBytes);
  if(!bytes.length||bytes.length>maxBytes)throw new BadRequestException('图片大小超限');
@@ -58,7 +58,7 @@ export function decodeGeneratedPng(raw:unknown){
  return bytes;
 }
 let running=false;
-export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof fetch=fetch,root=resolve(__dirname,'../../../../../web/public/media/story'),reserve:()=>Promise<void>=async()=>{},storage:StudioImageStorage=createLocalStudioImageStorage(root)){
+export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof fetch=fetch,root=resolve(__dirname,'../../../../../web/public/media/story'),reserve:()=>Promise<void>=async()=>{},storage:StudioImageStorage=createConfiguredStudioImageStorage(root)){
  const prompt=parseImageRequest(raw),references=parseImageReferences(raw),url=imageEndpoint(c,references.length>0);
  if(running)throw new ConflictException('已有图片生成任务，请等待当前请求结束');
  running=true;

@@ -38,4 +38,9 @@ compose stats --no-stream
 compose up -d --force-recreate
 ready
 node "$tmp/s3-smoke.mjs" recreated
+if [[ "${LINGO_VERIFY_RUNTIME:-0}" == 1 ]]; then
+  export LINGO_MEDIA_PROVIDER=s3 LINGO_S3_ENDPOINT=http://127.0.0.1:3900 LINGO_S3_REGION=garage LINGO_S3_BUCKET=lingolife
+  export LINGO_S3_ACCESS_KEY="$GARAGE_DEFAULT_ACCESS_KEY" LINGO_S3_SECRET_KEY="$GARAGE_DEFAULT_SECRET_KEY" LINGO_S3_INTEGRATION=1
+  (cd "$repo/apps/api" && node --test -r ts-node/register src/modules/studio/media/studio-generated-s3.test.ts)
+fi
 du -sh "$GARAGE_STATE_DIR/meta" "$GARAGE_STATE_DIR/data"

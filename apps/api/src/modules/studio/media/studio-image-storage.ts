@@ -1,8 +1,9 @@
 import {BadRequestException,ServiceUnavailableException} from '@nestjs/common';
 import {lstat,mkdir,readFile,writeFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
 import {safeIllustrationPath} from '../reading/studio-reading-illustrations';
 import {verifyStoryMediaFile} from './studio-media';
+import {configuredGeneratedS3,generatedObjectKey,storageUnavailable} from './studio-generated-s3';
 
 export interface StudioImageStorage {
  prepare():Promise<void>;
@@ -58,4 +59,16 @@ export function createObjectStudioImageStorage(transport:StudioImageObjectTransp
   },
   writeGenerated:(path,bytes)=>transport.putGenerated(generatedKey(path),bytes),
  };
+}
+
+/** Only newly generated immutable PNG keys use S3 in this first runtime slice. */
+export function createConfiguredStudioImageStorage(root:string):StudioImageStorage{
+ const legacy=createLocalStudioImageStorage(root);
+ if(root!==resolve(__dirname,'../../../../../web/public/media/story'))return legacy;
+ const remote=configuredGeneratedS3();if(!remote)return legacy;
+ return createObjectStudioImageStorage({
+  ready:()=>storageUnavailable(()=>remote.ready()),
+  get:(key,maxBytes)=>generatedObjectKey('/media/story/'+key)?storageUnavailable(()=>remote.get(key,maxBytes)):Promise.resolve(null),
+  putGenerated:(key,bytes)=>storageUnavailable(()=>remote.putGenerated(key,bytes))
+ },legacy);
 }
