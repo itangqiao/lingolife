@@ -27,6 +27,7 @@ import {readReadingPlanRetention,readGlobalReadingReinforcement} from './reading
 import {readJointLearningProgress} from './joint-learning-progress';
 import {readServerJointPlan,mutateServerJointPlan,readStoredJointPlanProgress,listJointPlanArchive,readJointPlanComparison} from './joint-plan-store';
 import {readLearningTrend} from './learning-trend';
+import {verifyLearningTrendTimeZones} from './learning-trend-db.integration';
 import {readStrategyObservations,saveStrategyObservation,freezeStrategyObservation,readStrategyRepeatEvidence,readDailyStrategyObservations,saveStrategyExecution} from './strategy-observation';
 import {readBreadthRetention} from './breadth-retention-observation';
 import {syncActiveSamples} from './vocabulary-active-timing';
@@ -374,6 +375,7 @@ async function verify(){
   assert.equal(await db.wordBreadthDecision.count(),0,'Breadth verification requires a fresh learning history');
   assert.equal(await db.knownVocabularyImport.count(),0,'Breadth verification requires a fresh import history');
   await verifyRetentionTimeZones(db);
+  await verifyLearningTrendTimeZones(db);
   // The production parser accepts a reduced explicit limit for fixture tests.
   const writtenCsv=['lemma,pos,count,per_million,genres_present,n_magazine,n_academic,n_travel,n_government,n_fiction,n_letters',
     // Real-source aggregate reproduced with synthetic words: JS sums to 22216.850000000002.
