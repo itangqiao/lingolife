@@ -2,15 +2,16 @@
 import {computed,onMounted,ref} from 'vue';
 import StudioParagraphEditor from './StudioParagraphEditor.vue';
 import StudioReviewEditor from './StudioReviewEditor.vue';
+import type {Review as ReviewFields} from './studio-review-rules';
 type Question={id:string;focus:string;quote:string;prompt:string;options:[string,string,string];correct:0|1|2;explanation:string};
 type Passage={id:string;level:string;title:string;zh:string;paragraphs:string[];questions:Question[];source:string;theme:string};
 type Envelope={format:1;passageJson:string;digest:string};
 type Source={id:string;level:string;title:string;digest:string;wordCount:number;paragraphs:number;questions:number;historySessions:number;publishedVersions:number;alreadyPublished:boolean;draftId:string|null;draftVersion:number|null};
 type Draft={draftId:string;assetId:string;version:number;envelope:Envelope;name:string;updatedAt:string};
-type Review={targetKey:string;version:number;status:'pending'|'in_review'|'revision_requested'|'approved'|'archived';priority:string;tags:string[];checks:string[];note:string;updatedAt:string};
+type ReviewRecord=ReviewFields&{targetKey:string;version:number;updatedAt:string};
 const sources=ref<Source[]>([]),selectedIds=ref<string[]>([]),level=ref('all'),query=ref('');
 const selected=ref<Source|null>(null),passage=ref<Passage|null>(null),draftId=ref<string|null>(null),draftVersion=ref<number|null>(null),sourceKind=ref<'static'|'published'|'draft'>('static');
-const reviewState=ref<Review['status']>('pending'),reviewEpoch=ref(0),preview=ref<Source[]|null>(null),confirmed=ref(false);
+const reviewState=ref<ReviewFields['status']>('pending'),reviewEpoch=ref(0),preview=ref<Source[]|null>(null),confirmed=ref(false);
 const busy=ref(false),saving=ref(false),error=ref(''),notice=ref('');
 const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];refresh:[];close:[]}>();
 const dirty=ref(false),reviewDirty=ref(false);
@@ -83,7 +84,7 @@ function removeQuestion(index:number){
  if(!window.confirm('删除这道理解题？'))return;
  passage.value.questions.splice(index,1);changed();
 }
-function reviewSaved(value:Review|null){if(value)reviewState.value=value.status}
+function reviewSaved(value:ReviewRecord|null){if(value)reviewState.value=value.status}
 function reviewChanged(value:boolean){reviewDirty.value=value;emit('dirty',dirty.value||reviewDirty.value)}
 async function publish(){
  if(!canPublish.value||!confirmed.value||!draftId.value||!draftVersion.value)return;
