@@ -8,12 +8,13 @@ type Revision={id:string;version:number;content:Content;digest:string;status:str
 type Detail={asset:{id:string;level:string;chapterId:string;chapterIndex:number;characterId:string;character:string;sourceContent:Content;historyCount:number};versions:Revision[];history:{id:string;day:number;choice:number;revisionId:string;snapshot:unknown;createdAt:string}[];runtime:string};
 type Compare={from:{version:number;digest:string};to:{version:number;digest:string};changed:boolean;before:Content;after:Content};
 const emit=defineEmits<{close:[];busy:[value:boolean];dirty:[value:boolean]}>();
-const items=ref<Item[]>([]),selectedId=ref(''),detail=ref<Detail|null>(null),content=ref<Content|null>(null),activeVersion=ref(0),filter=ref(''),level=ref(''),busy=ref(false),saving=ref(false),reviewBusy=ref(false),reviewDirty=ref(false),confirmed=ref(false),error=ref(''),notice=ref(''),compareFrom=ref(''),compareTo=ref(''),comparison=ref<Compare|null>(null);
+const items=ref<Item[]>([]),selectedId=ref(''),detail=ref<Detail|null>(null),content=ref<Content|null>(null),activeVersion=ref(0),filter=ref(''),level=ref(''),busy=ref(false),saving=ref(false),reviewBusy=ref(false),reviewDirty=ref(false),confirmed=ref(false),formDirty=ref(false),error=ref(''),notice=ref(''),compareFrom=ref(''),compareTo=ref(''),comparison=ref<Compare|null>(null);
 const selected=computed(()=>items.value.find(x=>x.id===selectedId.value));
 const latest=computed(()=>detail.value?.versions[0]??null);
 const current=computed(()=>detail.value?.versions.find(x=>x.version===activeVersion.value)??null);
 const editable=computed(()=>!!detail.value&&activeVersion.value===(latest.value?.version??0));
 const reviewKey=computed(()=>detail.value&&activeVersion.value>1?'interactive:world-event:'+detail.value.asset.id+':'+activeVersion.value:'');
+const canLeave=computed(()=>!formDirty.value&&!reviewDirty.value);
 const canPublish=computed(()=>editable.value&&current.value?.status==='approved'&&confirmed.value&&!busy.value&&!reviewDirty.value);
 const visible=computed(()=>items.value.filter(x=>(!level.value||x.level===level.value)&&[x.id,x.title,x.character].join(' ').toLowerCase().includes(filter.value.trim().toLowerCase())));
 async function request<T>(path:string,body?:unknown):Promise<T>{
@@ -25,7 +26,7 @@ function clone<T>(v:T):T{return JSON.parse(JSON.stringify(v)) as T}
 async function loadIndex(){const result=await request<{items:Item[]}>('/world-events/workspace');items.value=result.items}
 async function loadDetail(id:string){
  const d=await request<Detail>('/world-events/'+encodeURIComponent(id)+'/workspace');detail.value=d;selectedId.value=id;
- activeVersion.value=d.versions[0]?.version??0;
+ activeVersion.value=d.versions[0]?.version??0;formDirty.value=false;
  content.value=clone((d.versions[0]?.content??d.asset.sourceContent) as Content);
  compareFrom.value=d.versions.at(-1)?.version.toString()??'';compareTo.value=d.versions[0]?.version.toString()??'';
  comparison.value=null;confirmed.value=false;reviewDirty.value=false;
@@ -33,11 +34,13 @@ async function loadDetail(id:string){
 async function refresh(){await loadIndex();if(selectedId.value&&items.value.some(x=>x.id===selectedId.value))await loadDetail(selectedId.value)}
 function open(id:string){void run(async()=>loadDetail(id))}
 function viewVersion(version:number){const row=detail.value?.versions.find(x=>x.version===version);if(!row)return;activeVersion.value=version;content.value=clone(row.content);confirmed.value=false;comparison.value=null}
-function changed(){confirmed.value=false;emit('dirty',true)}
+function changed(){confirmed.value=false;formDirty.value=true;emit('dirty',true)}
+function toggleAfter(enabled:boolean){if(!content.value)return;if(enabled)content.value.after={eventId:'',choices:[0],delayDays:1};else delete content.value.after;changed()}
+function close(){if(!canLeave.value&&!window.confirm('当前存在未保存修改，确认离开？'))return;emit('close')}
 function addChoice(){if(!content.value||content.value.choices.length>=4)return;content.value.choices.push({reply:'',outcome:'',trust:0,closeness:0,cooperation:0});changed()}
 function removeChoice(index:number){if(!content.value||content.value.choices.length<=2)return;content.value.choices.splice(index,1);changed()}
 async function saveDraft(){
- if(!detail.value||!content.value||!editable.value||reviewDirty.value)return;
+ if(!detail.value||!content.value||!editable.value||reviewDirty.value||!formDirty.value)return;
  saving.value=true;await run(async()=>{
   const expectedVersion=latest.value?.version??1;
   const saved=await request<{version:number}>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/drafts',{expectedVersion,content:content.value});
@@ -60,7 +63,7 @@ onMounted(()=>void run(loadIndex));
 </script>
 <template>
 <section class="world-editor">
- <header class="world-editor-head"><div><h3>世界事件 · 版本工作台</h3><p>结构化编辑 · 草稿 · 审核 · 发布 · 恢复</p></div><div><button type="button" class="quiet" :disabled="busy" @click="run(refresh)">刷新</button><button type="button" class="quiet" :disabled="busy||reviewDirty" @click="emit('close')">返回资产目录</button></div></header>
+ <header class="world-editor-head"><div><h3>世界事件 · 版本工作台</h3><p>结构化编辑 · 草稿 · 审核 · 发布 · 恢复</p></div><div><button type="button" class="quiet" :disabled="busy" @click="run(refresh)">刷新</button><button type="button" class="quiet" :disabled="busy" @click="close">返回资产目录</button></div></header>
  <p v-if="error" class="world-feedback error" role="alert">{{error}}</p><p v-if="notice" class="world-feedback" role="status">{{notice}}</p>
  <p class="world-runtime">{{detail?.runtime||'编辑与审核只写入 CMS 修订表；学习端继续读取现有世界事件内容。发布版本将在后续消费者迁移阶段生效。'}}</p>
  <div class="world-layout">
@@ -72,7 +75,7 @@ onMounted(()=>void run(loadIndex));
   <main v-if="detail&&content" class="world-detail">
    <div class="world-detail-title"><div><h4>{{content.title}}</h4><p>{{detail.asset.level}} · {{detail.asset.chapterId}} · {{detail.asset.character}} · {{detail.asset.historyCount}} 条学习历史</p></div><span>V{{activeVersion||'源内容'}}</span></div>
    <div class="world-version-strip"><button v-for="v in detail.versions" :key="v.id" type="button" :class="{active:activeVersion===v.version}" @click="viewVersion(v.version)">V{{v.version}} · {{v.status}}<small>{{v.isBaseline?'基线':v.restoredFromVersion?'恢复自 V'+v.restoredFromVersion:v.publishedAt?'已发布':''}}</small></button><span v-if="!detail.versions.length">当前数据库尚无版本基线；首次保存会在同一事务中固化 V1，再创建 V2 草稿。</span></div>
-   <div class="world-editor-toolbar"><span v-if="current">Digest {{current.digest.slice(0,12)}}…</span><span v-else>原始内容只读快照</span><button type="button" class="quiet" :disabled="busy||!editable" @click="content=clone((current?.content??detail!.asset.sourceContent) as Content);changed()">重载当前版本</button><button type="button" :disabled="busy||saving||!editable||reviewDirty" @click="saveDraft">保存为新草稿</button></div>
+   <div class="world-editor-toolbar"><span v-if="current">Digest {{current.digest.slice(0,12)}}…</span><span v-else>原始内容只读快照</span><button type="button" class="quiet" :disabled="busy||!editable" @click="content=clone((current?.content??detail!.asset.sourceContent) as Content);changed()">重载当前版本</button><button type="button" :disabled="busy||saving||!editable||reviewDirty||!formDirty" @click="saveDraft">保存为新草稿</button></div>
    <fieldset class="world-fields" :disabled="busy||saving||!editable">
     <label>事件标题<input v-model="content.title" maxlength="160" @input="changed"></label>
     <label>事件分类<select v-model="content.category" @change="changed"><option v-for="c in ['friendship','work','home','education','daily','community']" :key="c" :value="c">{{c}}</option></select></label>
@@ -80,7 +83,7 @@ onMounted(()=>void run(loadIndex));
     <section class="world-choice-section"><header><strong>学习者选择</strong><span>{{content.choices.length}} / 4</span><button type="button" class="quiet" :disabled="busy||!editable||content.choices.length>=4" @click="addChoice">新增选项</button></header>
      <article v-for="(choice,index) in content.choices" :key="index" class="world-choice"><header><strong>选项 {{index+1}}</strong><button type="button" class="quiet" :disabled="busy||!editable||content.choices.length<=2" @click="removeChoice(index)">删除</button></header><div class="world-choice-grid"><label class="wide">英文回复<input v-model="choice.reply" maxlength="600" @input="changed"></label><label class="wide">选择结果<textarea v-model="choice.outcome" rows="2" maxlength="1000" @input="changed"/></label><label>信任<input v-model.number="choice.trust" type="number" min="0" max="5" @input="changed"></label><label>亲密<input v-model.number="choice.closeness" type="number" min="0" max="5" @input="changed"></label><label>合作<input v-model.number="choice.cooperation" type="number" min="0" max="5" @input="changed"></label><label>关系结果<select v-model="choice.relationship" @change="changed"><option :value="undefined">保持当前关系</option><option value="friends">朋友</option><option value="dating">约会</option><option value="study-partners">学习伙伴</option></select></label></div></article>
     </section>
-    <section class="world-branch-section"><header><strong>后续事件条件</strong><label><input type="checkbox" :checked="!!content.after" @change="($event.target as HTMLInputElement).checked?(content.after={eventId:'',choices:[0],delayDays:1}):(delete content.after,changed())">启用前置事件</label></header><template v-if="content.after"><label>前置事件 ID<input v-model="content.after.eventId" maxlength="160" @input="changed"></label><label>允许前置选项（逗号分隔）<input :value="content.after.choices.join(',')" @change="content.after.choices=($event.target as HTMLInputElement).value.split(',').map(v=>Number(v.trim()));changed()"></label><label>等待天数<input v-model.number="content.after.delayDays" type="number" min="1" max="365" @input="changed"></label></template><label>最低信任值<input v-model.number="content.minTrust" type="number" min="0" max="100" @input="changed"></label><label><input v-model="content.optionalRomance" type="checkbox" @change="changed">可选关系支线</label></section>
+    <section class="world-branch-section"><header><strong>后续事件条件</strong><label><input type="checkbox" :checked="!!content.after" @change="toggleAfter(($event.target as HTMLInputElement).checked)">启用前置事件</label></header><template v-if="content.after"><label>前置事件 ID<input v-model="content.after.eventId" maxlength="160" @input="changed"></label><label>允许前置选项（逗号分隔）<input :value="content.after.choices.join(',')" @change="content.after.choices=($event.target as HTMLInputElement).value.split(',').map(v=>Number(v.trim()));changed()"></label><label>等待天数<input v-model.number="content.after.delayDays" type="number" min="1" max="365" @input="changed"></label></template><label>最低信任值<input v-model.number="content.minTrust" type="number" min="0" max="100" @input="changed"></label><label><input v-model="content.optionalRomance" type="checkbox" @change="changed">可选关系支线</label></section>
    </fieldset>
    <section v-if="current&&activeVersion>1&&current.status!=='published'" class="world-review">
     <header><strong>版本审核</strong><span>V{{current.version}} · {{current.status}}</span></header>
@@ -88,7 +91,7 @@ onMounted(()=>void run(loadIndex));
     <label class="world-confirm"><input v-model="confirmed" type="checkbox" :disabled="current.status!=='approved'||reviewDirty">我已检查场景语境、语言等级、关系条件和全部选项。</label>
     <button type="button" :disabled="!canPublish" @click="publish">发布 V{{current.version}}</button>
    </section>
-   <section class="world-versions"><header><strong>版本比较与恢复</strong><span>{{detail.versions.length}} 个版本</span></header><div class="world-compare-tools"><select v-model="compareFrom" aria-label="比较起始版本"><option v-for="v in detail.versions" :key="v.version" :value="String(v.version)">V{{v.version}}</option></select><span>对比</span><select v-model="compareTo" aria-label="比较目标版本"><option v-for="v in detail.versions" :key="v.version" :value="String(v.version)">V{{v.version}}</option></select><button type="button" class="quiet" :disabled="busy||detail.versions.length<2" @click="compare">比较</button></div><div v-if="comparison" class="world-diff"><div><h5>V{{comparison.from.version}}</h5><pre>{{JSON.stringify(comparison.before,null,2)}}</pre></div><div><h5>V{{comparison.to.version}}</h5><pre>{{JSON.stringify(comparison.after,null,2)}}</pre></div></div><div class="world-restore-list"><button v-for="v in detail.versions.filter(x=>x.status==='published'&&x.version!==latest?.version)" :key="v.id" type="button" class="quiet" :disabled="busy||!editable" @click="restore(v.version)">恢复 V{{v.version}为新草稿</button></div></section>
+   <section class="world-versions"><header><strong>版本比较与恢复</strong><span>{{detail.versions.length}} 个版本</span></header><div class="world-compare-tools"><select v-model="compareFrom" aria-label="比较起始版本"><option v-for="v in detail.versions" :key="v.version" :value="String(v.version)">V{{v.version}}</option></select><span>对比</span><select v-model="compareTo" aria-label="比较目标版本"><option v-for="v in detail.versions" :key="v.version" :value="String(v.version)">V{{v.version}}</option></select><button type="button" class="quiet" :disabled="busy||detail.versions.length<2" @click="compare">比较</button></div><div v-if="comparison" class="world-diff"><div><h5>V{{comparison.from.version}}</h5><pre>{{JSON.stringify(comparison.before,null,2)}}</pre></div><div><h5>V{{comparison.to.version}}</h5><pre>{{JSON.stringify(comparison.after,null,2)}}</pre></div></div><div class="world-restore-list"><button v-for="v in detail.versions.filter(x=>x.status==='published'&&x.version!==latest?.version)" :key="v.id" type="button" class="quiet" :disabled="busy||!editable" @click="restore(v.version)">恢复 V{{v.version}} 为新草稿</button></div></section>
    <section class="world-history"><header><strong>学习历史审计</strong><span>{{detail.history.length}} / {{detail.asset.historyCount}}</span></header><p>历史决策只读展示。发布与恢复均保留原始 eventId、revisionId、choice 和 snapshot。</p><table><thead><tr><th>模拟日</th><th>选择</th><th>历史版本</th><th>结果快照</th></tr></thead><tbody><tr v-for="h in detail.history" :key="h.id"><td>{{h.day}}</td><td>{{h.choice+1}}</td><td>{{h.revisionId}}</td><td><pre>{{JSON.stringify(h.snapshot)}}</pre></td></tr><tr v-if="!detail.history.length"><td colspan="4">当前事件暂无学习决策记录</td></tr></tbody></table></section>
   </main>
   <main v-else class="world-empty-detail">选择一条世界事件开始管理。</main>
