@@ -62,7 +62,7 @@ export async function listWorldEventWorkspace(db:PrismaClient){
  const [events,revisions,decisions]=await db.$transaction([
   db.storyWorldEvent.findMany({orderBy:[{chapter:{level:'asc'}},{chapter:{chapterIndex:'asc'}},{id:'asc'}],include:{chapter:{select:{level:true,chapterIndex:true}},character:{select:{name:true}}}}),
   db.studioInteractiveAssetRevision.findMany({where:{assetType:'world-event'},orderBy:[{assetId:'asc'},{version:'desc'}]}),
-  tx.$queryRaw<{eventId:string;count:bigint}[]>`SELECT "eventId", COUNT(*) AS count FROM "StoryWorldDecision" GROUP BY "eventId"`
+  db.$queryRaw<{eventId:string;count:bigint}[]>`SELECT "eventId", COUNT(*) AS count FROM "StoryWorldDecision" GROUP BY "eventId"`
  ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
  const byId=new Map<string,typeof revisions>();
  for(const r of revisions){const rows=byId.get(r.assetId)||[];rows.push(r);byId.set(r.assetId,rows)}
