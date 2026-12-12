@@ -68,11 +68,12 @@ export async function listWorldEventWorkspace(db:PrismaClient){
 export async function readWorldEventWorkspace(db:PrismaClient,id:string){
  return db.$transaction(async tx=>{
   const event=await sourceEvent(tx,id);
-  const [versions,history]=await Promise.all([
+  const [versions,history,historyCount]=await Promise.all([
    tx.studioInteractiveAssetRevision.findMany({where:{assetType:'world-event',assetId:id},orderBy:{version:'desc'}}),
-   tx.storyWorldDecision.findMany({where:{eventId:id},orderBy:[{createdAt:'desc'},{id:'desc'}],take:50,select:{id:true,day:true,choice:true,revisionId:true,snapshot:true,createdAt:true}})
+   tx.storyWorldDecision.findMany({where:{eventId:id},orderBy:[{createdAt:'desc'},{id:'desc'}],take:50,select:{id:true,day:true,choice:true,revisionId:true,snapshot:true,createdAt:true}}),
+   tx.storyWorldDecision.count({where:{eventId:id}})
   ]);
-  return {asset:{id:event.id,level:event.chapter.level,chapterId:event.chapterId,chapterIndex:event.chapter.chapterIndex,characterId:event.characterId,character:event.character.name,sourceContent:event.content,historyCount:history.length},versions:versions.map(mapRevision),history:history.map(h=>({id:h.id,day:h.day,choice:h.choice,revisionId:h.revisionId,snapshot:h.snapshot,createdAt:h.createdAt})),runtime:'学习端仍读取原始内容。编辑、审核及发布只写入 CMS 修订表。'};
+  return {asset:{id:event.id,level:event.chapter.level,chapterId:event.chapterId,chapterIndex:event.chapter.chapterIndex,characterId:event.characterId,character:event.character.name,sourceContent:event.content,historyCount},versions:versions.map(mapRevision),history:history.map(h=>({id:h.id,day:h.day,choice:h.choice,revisionId:h.revisionId,snapshot:h.snapshot,createdAt:h.createdAt})),historyLimited:historyCount>history.length,runtime:'学习端仍读取原始内容。编辑、审核及发布只写入 CMS 修订表。'};
  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }
 export async function saveWorldEventDraft(db:PrismaClient,id:string,raw:unknown){
