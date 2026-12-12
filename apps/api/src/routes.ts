@@ -1,6 +1,6 @@
 import {saveReadingAttempt,readingAttemptHistory} from './studio-reading-attempt';
 import {readStudioSeriesForDocument} from './studio-reading-series';
-import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, HttpException, HttpStatus, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { Mastery, Prisma, PrismaClient } from '@prisma/client';
 import {isReadingLabDraft,isReadingLabPublication} from './reading-lab-publication-contract';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
@@ -46,7 +46,8 @@ import { readContextReport } from './sense-context-diagnostics';
 import { issuePersonalQuiz, answerPersonalQuiz, type QuizMode } from './personal-sense-quiz';
 import { issueCollocationQuiz, answerCollocationQuiz, type CollocationQuizMode } from './collocation-quiz';
 import { readProductionFeedback, reviewProduction, recheckProductionRevision, type FeedbackProvider } from './collocation-production-feedback';
-import { saveProductionRevision, readProductionRevision, readProductionHistory, productionCategories, type ProductionCategory } from './collocation-production-history';
+import { assertCollocationScope, assertFeedbackRequest, productionHistoryQuery } from './modules/collocations/request-validation';
+import { saveProductionRevision, readProductionRevision, readProductionHistory } from './collocation-production-history';
 import { issueErrorTransfer, answerErrorTransfer, readErrorTransferReport } from './collocation-error-transfer';
 import { issueComposition, answerComposition, readCompositions, readCompositionRecommendation, compositionSupports, type CompositionSupport } from './collocation-composition';
 import { reviewComposition, readCompositionFeedback } from './collocation-composition-feedback';
@@ -289,26 +290,18 @@ export class AppController {
     return readProductionRevision(this.db,id);
   }
   @Post('practice/collocation-quiz/:id/revision/recheck') async recheckCollocationRevision(@Param('id') id:string,@Body() dto:ProductionFeedbackDto,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
-    if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new HttpException('不允许此来源访问模型服务',HttpStatus.FORBIDDEN);
-    if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+    assertFeedbackRequest(origin, contentType);
     return recheckProductionRevision(this.db,id,dto.provider,dto.consent);
   }
   @Post('practice/collocation-quiz/:id/revision') async reviseCollocationProduction(@Param('id') id:string,@Body() dto:ProductionRevisionDto){
     return saveProductionRevision(this.db,id,dto.response);
   }
-  private productionHistoryQuery(rawPage?:string,category?:string,pending?:string){
-    const page=rawPage===undefined?1:Number(rawPage);
-    if(rawPage!==undefined&&(typeof rawPage!=='string'||!Number.isInteger(page)||page<1||page>100000))throw new BadRequestException('无效页码');
-    if(category!==undefined&&!productionCategories.includes(category as ProductionCategory))throw new BadRequestException('无效问题类别');
-    if(pending!==undefined&&pending!=='true'&&pending!=='false')throw new BadRequestException('无效改写筛选');
-    return {page,filter:{category:category as ProductionCategory|undefined,pending:pending==='true'}};
-  }
   @Get('words/:id/senses/:senseId/collocations/production-history') async collocationProductionHistory(@Param('id') id:string,@Param('senseId') senseId:string,@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string){
-    const query=this.productionHistoryQuery(rawPage,category,pending);
+    const query=productionHistoryQuery(rawPage,category,pending);
     return readProductionHistory(this.db,id,senseId,query.page,query.filter);
   }
   @Get('practice/collocation-composition/recommendation') async compositionRecommendation(@Query('bankId') bankId?:string,@Query('level') level?:string,@Query('mode') mode:CompositionMode='general',@Query('support') support:CompositionSupport='full'){
-    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    assertCollocationScope(bankId);
     return readCompositionRecommendation(this.db,bankId,level,mode,support);
   }
   @Post('practice/collocation-composition') async composition(@Body() dto:CompositionDto){
@@ -318,8 +311,7 @@ export class AppController {
     return readCompositionFeedback(this.db,id);
   }
   @Post('practice/collocation-composition/:id/feedback') async reviewCompositionFeedback(@Param('id') id:string,@Body() dto:ProductionFeedbackDto,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
-    if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new HttpException('不允许此来源访问模型服务',HttpStatus.FORBIDDEN);
-    if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+    assertFeedbackRequest(origin, contentType);
     return reviewComposition(this.db,id,dto.provider,dto.consent);
   }
   @Post('practice/collocation-composition/:id/answer') async compositionAnswer(@Param('id') id:string,@Body() dto:CompositionAnswerDto){
@@ -328,12 +320,11 @@ export class AppController {
   @Get('practice/collocation-composition/history') async compositionHistory(@Query('bankId') bankId?:string,@Query('mode') mode?:CompositionMode,@Query('support') support?:CompositionSupport){
     if(support!==undefined&&!compositionSupports.includes(support))throw new BadRequestException('无效表达提示等级');
     if(mode!==undefined&&!compositionModes.includes(mode))throw new BadRequestException('无效表达任务类型');
-    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
+    assertCollocationScope(bankId);
     return {items:await readCompositions(this.db,bankId,mode,support)};
   }
   @Get('practice/collocation-error-transfer/report') async errorTransferReport(@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
-    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
-    if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
+    assertCollocationScope(bankId, senseId);
     return readErrorTransferReport(this.db,bankId,senseId);
   }
   @Post('practice/collocation-error-transfer') async errorTransfer(@Body() dto:ErrorTransferDto){
@@ -343,17 +334,15 @@ export class AppController {
     return answerErrorTransfer(this.db,id,dto.selected);
   }
   @Get('practice/collocation-production-history') async productionHistoryWorkbench(@Query('page') rawPage?:string,@Query('category') category?:string,@Query('pending') pending?:string,@Query('bankId') bankId?:string,@Query('senseId') senseId?:string){
-    if(bankId!==undefined&&(typeof bankId!=='string'||!bankId||bankId.length>100))throw new BadRequestException('无效词库');
-    if(senseId!==undefined&&(typeof senseId!=='string'||!senseId||senseId.length>100))throw new BadRequestException('无效义项');
-    const query=this.productionHistoryQuery(rawPage,category,pending);
+    assertCollocationScope(bankId, senseId);
+    const query=productionHistoryQuery(rawPage,category,pending);
     return readProductionHistory(this.db,undefined,senseId,query.page,query.filter,bankId);
   }
   @Get('practice/collocation-quiz/:id/feedback') async collocationFeedback(@Param('id') id:string){
     return readProductionFeedback(this.db,id);
   }
   @Post('practice/collocation-quiz/:id/feedback') async reviewCollocationProduction(@Param('id') id:string,@Body() dto:ProductionFeedbackDto,@Headers('origin') origin?:string,@Headers('content-type') contentType?:string){
-    if(origin&&!/^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))throw new HttpException('不允许此来源访问模型服务',HttpStatus.FORBIDDEN);
-    if(!contentType?.toLowerCase().startsWith('application/json'))throw new BadRequestException('请使用 JSON 请求');
+    assertFeedbackRequest(origin, contentType);
     return reviewProduction(this.db,id,dto.provider,dto.consent);
   }
   @Post('practice/collocation-quiz/:id/answer') async collocationAnswer(@Param('id') id:string,@Body() dto:CollocationAnswerDto){
