@@ -1,9 +1,8 @@
 import {BadRequestException,BadGatewayException,ServiceUnavailableException,ConflictException} from '@nestjs/common';
 import {randomUUID} from 'node:crypto';
-import {lstat,mkdir,writeFile,readFile} from 'node:fs/promises';
-import {resolve,join} from 'node:path';
+import {resolve} from 'node:path';
 import {safeIllustrationPath} from '../reading/studio-reading-illustrations';
-import {verifyStoryMediaFile} from './studio-media';
+import {createLocalStudioImageStorage,type StudioImageStorage} from './studio-image-storage';
 type Config={base:string;model:string;key:string};
 const limit=12*1024*1024;
 const config=():Config=>({base:process.env.LINGO_IMAGE_BASE_URL||'',model:process.env.LINGO_IMAGE_MODEL||'',key:process.env.LINGO_IMAGE_API_KEY||''});
@@ -27,11 +26,10 @@ export function parseImageReferences(raw:unknown):string[]{
  if(paths.length&&x.referenceConfirmed!==true)throw new BadRequestException('请确认向图片服务发送参考图');
  return paths;
 }
-export async function readStudioImage(path:string,root:string,maxBytes=4*1024*1024){
- if(!safeIllustrationPath(path)||!await verifyStoryMediaFile(path,'image',root))throw new BadRequestException('图片不可用：'+path);
- const file=join(root,path.slice('/media/story/'.length)),stat=await lstat(file);
- if(!stat.size||stat.size>maxBytes)throw new BadRequestException('图片大小超限');
- const bytes=await readFile(file);if(bytes.length>maxBytes)throw new BadRequestException('图片大小超限');
+export async function readStudioImage(path:string,root:string,maxBytes=4*1024*1024,storage:StudioImageStorage=createLocalStudioImageStorage(root)){
+ if(!safeIllustrationPath(path))throw new BadRequestException('图片不可用：'+path);
+ const bytes=await storage.read(path,maxBytes);
+ if(!bytes.length||bytes.length>maxBytes)throw new BadRequestException('图片大小超限');
  const ext=path.split('.').pop()!.toLowerCase();
  const mime=ext==='jpg'||ext==='jpeg'?'image/jpeg':ext==='png'?'image/png':ext==='webp'?'image/webp':'';
  if(!mime)throw new BadRequestException('仅支持 PNG、JPEG、WebP');
@@ -39,11 +37,11 @@ export async function readStudioImage(path:string,root:string,maxBytes=4*1024*10
  if(!valid)throw new BadRequestException('图片文件头无效');
  return {bytes,mime,ext};
 }
-async function imageForm(c:Config,prompt:string,paths:string[],root:string){
+async function imageForm(c:Config,prompt:string,paths:string[],root:string,storage:StudioImageStorage){
  const form=new FormData();form.set('model',c.model);form.set('prompt',prompt);form.set('n','1');form.set('size','1024x1024');
  let total=0;
  for(const path of paths){
-  const {bytes,mime,ext}=await readStudioImage(path,root);total+=bytes.length;if(total>12*1024*1024)throw new BadRequestException('参考图大小超限');
+  const {bytes,mime,ext}=await readStudioImage(path,root,4*1024*1024,storage);total+=bytes.length;if(total>12*1024*1024)throw new BadRequestException('参考图大小超限');
   form.append('image[]',new Blob([Uint8Array.from(bytes)],{type:mime}),'reference.'+ext);
  }
  return form;
@@ -60,18 +58,13 @@ export function decodeGeneratedPng(raw:unknown){
  return bytes;
 }
 let running=false;
-export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof fetch=fetch,root=resolve(__dirname,'../../../../../web/public/media/story'),reserve:()=>Promise<void>=async()=>{}){
+export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof fetch=fetch,root=resolve(__dirname,'../../../../../web/public/media/story'),reserve:()=>Promise<void>=async()=>{},storage:StudioImageStorage=createLocalStudioImageStorage(root)){
  const prompt=parseImageRequest(raw),references=parseImageReferences(raw),url=imageEndpoint(c,references.length>0);
  if(running)throw new ConflictException('已有图片生成任务，请等待当前请求结束');
  running=true;
  try{
-  const stat=await lstat(root).catch(()=>null);
-  if(!stat?.isDirectory()||stat.isSymbolicLink())throw new ServiceUnavailableException('本地素材目录不可用');
-  const dir=join(root,'generated');
-  await mkdir(dir).catch((e:NodeJS.ErrnoException)=>{if(e.code!=='EEXIST')throw e});
-  const folder=await lstat(dir);
-  if(!folder.isDirectory()||folder.isSymbolicLink())throw new ServiceUnavailableException('生成素材目录不可用');
-  const body=references.length?await imageForm(c,prompt,references,root):JSON.stringify({model:c.model,prompt,n:1,size:'1024x1024'});
+  await storage.prepare();
+  const body=references.length?await imageForm(c,prompt,references,root,storage):JSON.stringify({model:c.model,prompt,n:1,size:'1024x1024'});
   const headers:Record<string,string>={authorization:'Bearer '+c.key};if(!references.length)headers['content-type']='application/json';
   await reserve();
   let response:Response;try{response=await fetcher(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(120000),headers,body})}catch{throw new BadGatewayException('图片生成请求失败，服务可能已经计费，请核查后重试')}
@@ -80,7 +73,7 @@ export async function generateStudioImage(raw:unknown,c=config(),fetcher:typeof 
   try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>18*1024*1024){await reader.cancel();throw new BadGatewayException('图片响应过大')}chunks.push(value)}}finally{reader.releaseLock()}
   let data:unknown;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{throw new BadGatewayException('图片响应格式无效')}
   const bytes=decodeGeneratedPng(data),name=randomUUID()+'.png';
-  await writeFile(join(dir,name),bytes,{flag:'wx'});
+  await storage.writeGenerated('/media/story/generated/'+name,bytes);
   return {path:'/media/story/generated/'+name,bytes:bytes.length,model:c.model,references};
  }finally{running=false}
 }

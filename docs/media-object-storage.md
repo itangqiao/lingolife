@@ -46,3 +46,11 @@ P0：先在隔离 bucket 做 Put/Get/Head/List/Delete、Range、SHA-256、拒绝
 在独立 Linux Runner 执行 `bash deploy/garage/verify.sh`；专属临时 Compose project、随机对象前缀、临时数据及临时 npm 安装，清理仅针对该次试点。需空闲 3900/3903 端口。真实验收覆盖生成 PNG 样例的 Put/Get/Head/List/Range/哈希/无效密钥/容器重建/Delete。AWS SDK v3 顶层版本固定为 3.926.0，仅用于试点，间接依赖尚未锁定。此脚本不会调用付费图片服务，也不会修改 LingoLife 正式素材目录。
  
 当前环境没有 Docker、无法访问 Mac，npm registry 无可用连接，无法生成可靠的应用 workspace lockfile。正式依赖、AI 图片生成写入及参考图读取、历史 URL HTTP 服务和数据库引用仍待实现，需在可联网环境生成并审查 package-lock 后同步接入。禁止在旧静态媒体 URL 尚不能读 S3 时切换生产写入。
+
+## 第三阶段：真实验证与图片存储接口（#266）
+ 
+Garage verification #1（49020101907，job 150779418006，b5f02c1）真实通过：arm64/amd64 manifest、Put/Get/Head/List、Range、SHA256、错误凭据、重建持久化及 Delete。小样本 docker stats 8.324 MiB / 0.01% CPU；清理后 meta 1.7M、data 8.0K。非 Mac 实测，不代表峰值或恢复验收。无需重跑该已通过树。
+ 
+本次提取 StudioImageStorage，生成与参考图链路使用同一接口，默认本地实现保持路径、权限检查、费用确认和写入语义。对象组合接口仅在明确注入时生效，历史本地文件仅在对象确认为缺失时回退；错误传播，避免掩盖服务故障。测试使用内存 transport 与真实临时本地文件，不冒充 S3 集成验收。
+ 
+当前执行环境实际 npm view 返回 EAI_AGAIN，Docker 缺失；新增一次性只读权限锁文件候选 workflow，联网 npm 生成 workspace package-lock 并 npm ci 验证，输出 artifact 和公开依赖 delta，待核对并提交真实 lock 后删除该临时 workflow。正式 S3 transport、HTTP 历史 URL、CMS 目录扫描与校验必须作为同一启用门禁，暂不打开对象写入，避免历史图片消失。无 schema、数据迁移或原文件删除。

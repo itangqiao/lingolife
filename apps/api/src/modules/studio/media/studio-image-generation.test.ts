@@ -18,3 +18,29 @@ test('generated metadata is bounded and excludes raw prompt and credentials',()=
 });
 
 test('reference edits require explicit transfer consent and use multipart',async()=>{const root=await mkdtemp(join(tmpdir(),'studio-image-ref-'));try{const path='/media/story/ref.png';await writeFile(join(root,'ref.png'),png);assert.throws(()=>parseImageReferences({references:[path]}));assert.throws(()=>parseImageReferences({references:['/media/story/../a.png'],referenceConfirmed:true}));const result=await generateStudioImage({prompt:'scene',confirmed:true,references:[path],referenceConfirmed:true},c,async(url,init)=>{assert.equal(url,'https://example.com/v1/images/edits');assert.ok(init?.body instanceof FormData);assert.equal(init.body.getAll('image[]').length,1);assert.equal(init.body.get('n'),'1');return new Response(JSON.stringify({data:[{b64_json:png.toString('base64')}]}))},root);assert.deepEqual(result.references,[path]);}finally{await rm(root,{recursive:true,force:true})}});
+
+import {createLocalStudioImageStorage,createObjectStudioImageStorage} from './studio-image-storage';
+test('object storage preserves legacy URL, reference consent and local fallback',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'studio-image-object-'));
+ try{
+  await writeFile(join(root,'ref.png'),png);
+  const stored=new Map<string,Buffer>();
+  const legacy=createLocalStudioImageStorage(root);
+  const transport={ready:async()=>{},get:async(key:string)=>stored.get(key)??null,putGenerated:async(key:string,bytes:Buffer)=>{stored.set(key,bytes)}};
+  const storage=createObjectStudioImageStorage(transport,legacy);
+  const run=(reference:string)=>generateStudioImage({prompt:'scene',confirmed:true,references:[reference],referenceConfirmed:true},c,async(_url,init)=>{
+   assert.ok(init?.body instanceof FormData);
+   const ref=init.body.getAll('image[]')[0];assert.ok(ref instanceof Blob);assert.deepEqual(Buffer.from(await ref.arrayBuffer()),png);
+   return new Response(JSON.stringify({data:[{b64_json:png.toString('base64')}]}));
+  },root,async()=>{},storage);
+  const first=await run('/media/story/ref.png');
+  assert.match(first.path,/^\/media\/story\/generated\/[a-f0-9-]+\.png$/);
+  assert.deepEqual(stored.get(first.path.slice('/media/story/'.length)),png);
+  await assert.rejects(()=>readFile(join(root,first.path.slice('/media/story/'.length))),{code:'ENOENT'});
+  const second=await run(first.path);
+  assert.notEqual(second.path,first.path);
+  assert.equal(stored.size,2);
+  const broken=createObjectStudioImageStorage({...transport,get:async()=>{throw Error('object store unavailable')}},legacy);
+  await assert.rejects(()=>generateStudioImage({prompt:'scene',confirmed:true,references:['/media/story/ref.png'],referenceConfirmed:true},c,async()=>{assert.fail('must not call provider')},root,async()=>{},broken),/object store unavailable/);
+ }finally{await rm(root,{recursive:true,force:true})}
+});
