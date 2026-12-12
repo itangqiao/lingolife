@@ -4,6 +4,7 @@ import './studio-ui.css';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import ContentStudioAssistant from './ContentStudioAssistant.vue';
 import StudioContentCatalog from './StudioContentCatalog.vue';
+import ContentStudioReadingLab from './ContentStudioReadingLab.vue';
 import ContentStudioNav from './ContentStudioNav.vue';
 import ContentStudioOverview from './ContentStudioOverview.vue';
 import ContentStudioBanks from './ContentStudioBanks.vue';
@@ -66,10 +67,10 @@ const assistantPanel=ref<InstanceType<typeof ContentStudioAssistant>|null>(null)
 const vocabulary=useVocabulary();
 const {banks:cardBanks,current:currentCardBank,loaded:cardBanksLoaded}=vocabulary;
 const cardBankId=ref<string|null>(null),cardPanel=ref<InstanceType<typeof SenseCurationPanel>|null>(null);
-const batchBusy=ref(false),lifecycleBusy=ref(false),productionBusy=ref(false),governanceBusy=ref(false);
+const batchBusy=ref(false),lifecycleBusy=ref(false),productionBusy=ref(false),governanceBusy=ref(false),readingLabBusy=ref(false),readingLabDirty=ref(false);
 const contextBankId=ref<string|null>(null),contextPanel=ref<InstanceType<typeof ContentStudioContexts>|null>(null);
 const contextLocked=computed(()=>contextPanel.value?.isStudioLocked()??false);
-const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||catalogBusy.value||contextLocked.value);
+const cardLocked=computed(()=>(cardPanel.value?.isStudioLocked()??false)||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||catalogBusy.value||contextLocked.value||readingLabBusy.value);
 function refreshCardVocabulary(){void vocabulary.run(vocabulary.refresh)}
 const senseDraft=ref<{lexemeKey:string;text:string;meaning:string;cefr:string;evidence:string;source:string;confirmed:boolean}|null>(null);
 function beginSense(w:Dictionary,s?:Dictionary['senses'][number]){
@@ -140,8 +141,8 @@ const draftTasks=computed(()=>recentStudioDrafts(catalog.value?.chapters||[]));
 const metrics=computed(()=>({chapters:catalog.value?.chapters.length??0,published:catalog.value?.chapters.filter(c=>c.published).length??0,drafts:catalog.value?.chapters.filter(c=>isActionableStudioDraft(c.latest)).length??0}));
 const isNew=computed(()=>detail.value?.latestId===null);
 const canPublish=computed(()=>!!detail.value&&!isNew.value&&!dirty.value&&detail.value.selected.id===detail.value.latestId&&!detail.value.selected.publishedAt&&detail.value.selected.reviewState!=='archived');
-function allowLeave(){return !mediaLocked.value&&(mediaPanel.value?.allowStudioLeave()??true)&&!busy.value&&!assistantBusy.value&&!cardLocked.value&&!catalogBusy.value&&(contextPanel.value?.allowStudioLeave()??true)&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value&&!catalogDirty.value)||window.confirm('离开会放弃尚未保存的编辑、创作对话或审核记录，继续？'))}
-function hasUnsavedWork(){return !!mediaPanel.value?.hasUnsavedWork()||!!contextPanel.value?.hasUnsavedWork()||busy.value||assistantBusy.value||catalogBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||dirty.value||!!senseDraft.value||assistantDirty.value||catalogDirty.value||!!cardPanel.value?.hasUnsavedWork()}
+function allowLeave(){return !mediaLocked.value&&(mediaPanel.value?.allowStudioLeave()??true)&&!busy.value&&!assistantBusy.value&&!cardLocked.value&&!catalogBusy.value&&(contextPanel.value?.allowStudioLeave()??true)&&(!cardPanel.value||cardPanel.value.allowStudioLeave())&&((!dirty.value&&!senseDraft.value&&!assistantDirty.value&&!catalogDirty.value&&!readingLabDirty.value)||window.confirm('离开会放弃尚未保存的编辑、创作对话或审核记录，继续？'))}
+function hasUnsavedWork(){return !!mediaPanel.value?.hasUnsavedWork()||!!contextPanel.value?.hasUnsavedWork()||busy.value||assistantBusy.value||catalogBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||dirty.value||!!senseDraft.value||assistantDirty.value||catalogDirty.value||readingLabDirty.value||readingLabBusy.value||!!cardPanel.value?.hasUnsavedWork()}
 defineExpose({allowLeave,hasUnsavedWork});
 function beforeUnload(e:BeforeUnloadEvent){if(hasUnsavedWork()){e.preventDefault();e.returnValue=''}}
 async function api<T>(path:string,body?:unknown):Promise<T>{
@@ -294,6 +295,8 @@ function changeTab(value:typeof tab.value){
  if(assistantBusy.value||busy.value||cardLocked.value||catalogBusy.value)return;
  if(tab.value==='contexts'&&value!=='contexts'&&contextPanel.value&&!contextPanel.value.allowStudioLeave())return;
  if(tab.value==='catalog'&&value!=='catalog'&&catalogDirty.value&&!window.confirm('离开会放弃未保存的审核修改，继续？'))return;
+  if(tab.value==='readingLab'&&value!=='readingLab'&&readingLabDirty.value&&!window.confirm('离开会放弃尚未保存的阅读文章修改，继续？'))return;
+  if(value!=='readingLab')readingLabDirty.value=false;
  if(value!=='catalog')catalogDirty.value=false;
  if(tab.value==='cards'&&value!=='cards'&&cardPanel.value&&!cardPanel.value.allowStudioLeave())return;
  if((value==='cards'||value==='catalog'||value==='assistant')&&!cardBanksLoaded.value)refreshCardVocabulary();
@@ -336,10 +339,11 @@ onUnmounted(()=>window.removeEventListener('beforeunload',beforeUnload));
  <p v-if="error" class="notice error" role="alert">{{error}}</p><p v-if="message" class="notice" role="status">{{message}}</p>
  <section v-if="!connected" class="panel login"><LoadingSkeleton v-if="busy" layout="dashboard" label="正在打开内容工作台"/><template v-else><p class="sub">工作台暂时无法连接，请检查本地服务。</p><button class="quiet" @click="connect">重试</button></template></section>
  <template v-else>
- <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked||catalogBusy||mediaLocked" @navigate="changeTab"/>
+ <ContentStudioNav :active="studioSection" :busy="busy||assistantBusy||cardLocked||catalogBusy||mediaLocked||readingLabBusy" @navigate="changeTab"/>
  <p v-if="(dirty&&studioSection!=='edit')||(senseDraft&&studioSection!=='dictionary')" class="studio-draft-note" role="status">有未保存的编辑，切换管理模块时会保留当前编辑状态。<button v-if="dirty&&studioSection!=='edit'" class="quiet" :disabled="busy" @click="changeTab('edit')">返回章节草稿</button><button v-if="senseDraft&&studioSection!=='dictionary'" class="quiet" :disabled="busy" @click="changeTab('dictionary')">返回义项审核</button></p>
  <section v-if="activeProductionTask&&['assistant','edit','preview'].includes(tab)" class="panel"><div class="section-title"><div><strong>当前生产任务 · {{activeProductionTask.snapshot.title}}</strong><p class="sub">{{activeProductionTask.snapshot.detail}}</p></div><div class="row"><button type="button" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="changeTab('production')">返回生产计划</button><button type="button" class="quiet" :disabled="busy||assistantBusy||cardLocked" @click="activeProductionTask=null;productionNote=''">结束当前任务上下文</button></div></div><template v-if="(tab==='edit'||tab==='preview')&&detail?.selected.id"><p class="sub">关联当前已保存版本：{{detail.selected.id}} · {{detail.selected.publishedAt?'已发布':'草稿'}}；关联为人工记录，保留原版本。</p><textarea v-model="productionNote" maxlength="2000" rows="2" placeholder="说明此版本如何对应生产任务" :disabled="busy||dirty"/><button type="button" :disabled="busy||dirty||!productionNote.trim()||!['planned','in-progress'].includes(activeProductionTask.state)" @click="attachProductionStory">关联故事版本</button></template></section>
  <ContentStudioAssistant ref="assistantPanel" v-show="tab==='assistant'" :production-brief="productionBrief" :disabled="busy" :banks="cardBanks" :current-bank-id="currentCardBank" @busy="assistantBusy=$event" @dirty="assistantDirty=$event" @navigate="changeTab" @cards="openAiCards" @refresh-banks="refreshCardVocabulary"/>
+ <ContentStudioReadingLab v-if="tab==='readingLab'" @busy="readingLabBusy=$event" @dirty="readingLabDirty=$event"/>
  <StudioContentCatalog v-if="tab==='catalog'" :assets="assistantPanel?.catalogAssets||[]" :local-issue="assistantPanel?.catalogIssue||''" :chapters="catalog?.chapters||[]" :banks="cardBanks" :disabled="busy||assistantBusy||cardLocked" @busy="catalogBusy=$event" @dirty="catalogDirty=$event" @candidate="openCatalogCandidate" @bank="openBankCards" @chapter="openCatalogChapter" @refresh="refreshCatalogSources" @navigate="changeTab"/>
  <ContentStudioRelations v-show="tab==='relations'" :report="relationReport" :busy="busy||assistantBusy||cardLocked" @search="findRelations" @open="openRelation"/>
  <ContentStudioSearch v-show="tab==='search'" :result="globalResult" :busy="busy||assistantBusy||cardLocked" @search="executeSearch" @open="openSearchHit"/>

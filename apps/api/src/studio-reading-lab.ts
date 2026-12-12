@@ -2,7 +2,8 @@ import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/c
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {createHash} from 'node:crypto';
 import {readingPassages} from './reading-lab-content';
-import {parseReadingLabPassageEnvelope,type ReadingLabPassageEnvelope} from './reading-lab-publication-contract';
+import {resolveReadingLabPassage} from './reading-lab-publications';
+import {createReadingLabPassageEnvelope,parseReadingLabPassageEnvelope,type ReadingLabPassageEnvelope} from './reading-lab-publication-contract';
 
 const kind='reading-lab-draft';
 const publishedAsset=(id:string)=>'lab:'+id;
@@ -10,7 +11,7 @@ type DraftGeneration={kind:typeof kind;assetId:string;version:number;envelope:Re
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 function generation(v:unknown):DraftGeneration|null{
  if(!record(v)||v.kind!==kind||typeof v.assetId!=='string'||!Number.isSafeInteger(v.version)||Number(v.version)<1)return null;
- try{parseReadingLabPassageEnvelope(v.envelope)}catch{return null}
+ try{const passage=parseReadingLabPassageEnvelope(v.envelope);if(passage.id!==v.assetId||!readingPassages.some(p=>p.id===v.assetId))return null}catch{return null}
  return v as unknown as DraftGeneration;
 }
 async function drafts(db:PrismaClient){
@@ -105,7 +106,7 @@ export async function publishReadingLabDraft(db:PrismaClient,id:string,raw:unkno
   const passage=parseReadingLabPassageEnvelope(g.envelope);
   const assetId=publishedAsset(g.assetId);
   const existing=await tx.studioReadingPublication.findUnique({where:{assetId_digest:{assetId,digest:g.envelope.digest}}});
-  if(existing)return {documentId:existing.documentId,unchanged:true,digest:g.envelope.digest};
+  if(existing){await tx.readingDocument.update({where:{id},data:{generation:{kind:'reading-lab-published',assetId:g.assetId,version:g.version,digest:g.envelope.digest} as Prisma.InputJsonValue}});return {documentId:existing.documentId,assetId,digest:g.envelope.digest,unchanged:true};}
   const publication=await tx.studioReadingPublication.create({data:{documentId:id,assetId,digest:g.envelope.digest,level:passage.level,candidate:g.envelope as unknown as Prisma.InputJsonValue}});
   await tx.readingDocument.update({where:{id},data:{generation:{kind:'reading-lab-published',assetId:g.assetId,version:g.version,digest:g.envelope.digest} as Prisma.InputJsonValue}});
   return {documentId:publication.documentId,assetId,digest:publication.digest,unchanged:false};
@@ -116,4 +117,34 @@ export async function publishReadingLabDraft(db:PrismaClient,id:string,raw:unkno
 export async function listReadingLabDrafts(db:PrismaClient){
  const rows=await drafts(db);
  return {items:rows.map(({row,g})=>({draftId:row.id,assetId:g.assetId,version:g.version,title:row.name,digest:g.envelope.digest,updatedAt:row.updatedAt})),total:rows.length,limited:rows.length===1000};
+}
+
+export async function listReadingLabSources(db:PrismaClient){
+ const ids=readingPassages.map(p=>p.id),assets=ids.map(publishedAsset);
+ const [sessions,publications,existingDrafts]=await Promise.all([
+  db.readingLabSession.groupBy({by:['passageId','passageDigest','level'],where:{passageId:{in:ids}},_count:{_all:true}}),
+  db.studioReadingPublication.findMany({where:{assetId:{in:assets}},select:{assetId:true,digest:true,createdAt:true}}),
+  drafts(db)
+ ]);
+ return {items:readingPassages.map(p=>{
+  const history=sessions.filter(s=>s.passageId===p.id);
+  const versions=publications.filter(x=>x.assetId===publishedAsset(p.id));
+  const draft=existingDrafts.find(x=>x.g.assetId===p.id);
+  return {id:p.id,level:p.level,title:p.title,paragraphs:p.paragraphs.length,questions:p.questions.length,words:p.paragraphs.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0,historySessions:history.reduce((n,x)=>n+x._count._all,0),publishedVersions:versions.length,draftId:draft?.row.id??null,draftVersion:draft?.g.version??null};
+ }).sort((a,b)=>a.level.localeCompare(b.level)||a.id.localeCompare(b.id)),total:readingPassages.length};
+}
+export async function readReadingLabSource(db:PrismaClient,id:string){
+ const original=readingPassages.find(p=>p.id===id);
+ if(!original)throw new NotFoundException('固定阅读材料不存在');
+ const current=await resolveReadingLabPassage(db,id);
+ if(!current)throw new NotFoundException('当前发布版本不存在');
+ return {assetId:id,envelope:createReadingLabPassageEnvelope(current),isPublished:current!==original,title:current.title,level:current.level};
+}
+
+export async function readReadingLabDraftReview(db:PrismaClient,id:string){
+ const row=await db.readingDocument.findUnique({where:{id},select:{id:true,generation:true,studioContent:{select:{documentId:true}}}});
+ const g=generation(row?.generation);
+ if(!row||row.studioContent||!g)throw new NotFoundException('阅读草稿不存在');
+ const review=await db.studioContentReview.findUnique({where:{targetKey:'reading:'+id}});
+ return {review:review?{status:review.status,priority:review.priority,tags:review.tags,checks:review.checks,note:review.note,version:review.version}:{status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},draftVersion:g.version,reviewedVersion:record(row.generation)?row.generation.reviewedVersion??null:null};
 }

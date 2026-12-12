@@ -2,7 +2,7 @@ import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {readingPassages} from './reading-lab-content';
 import {createReadingLabPassageEnvelope} from './reading-lab-publication-contract';
-import {parseLabDraftInput} from './studio-reading-lab';
+import {listReadingLabSources,parseLabDraftInput,readReadingLabSource} from './studio-reading-lab';
 
 test('Reading Lab draft accepts only a known stable source identity',()=>{
  const passage=readingPassages[0];
@@ -33,4 +33,28 @@ test('all static Reading Lab items fit the persistent publication envelope limit
   assert.ok(envelope.passageJson.length<=1_000_000,passage.id);
   assert.equal(JSON.parse(envelope.passageJson).id,passage.id);
  }
+});
+
+test('Reading Lab CMS source directory reports history and publication metadata only',async()=>{
+ const passage=readingPassages[0];
+ const db={
+  readingLabSession:{groupBy:async()=>[{passageId:passage.id,passageDigest:'legacy',level:passage.level,_count:{_all:4}}]},
+  studioReadingPublication:{findMany:async()=>[{assetId:'lab:'+passage.id,digest:'published',createdAt:new Date()}]},
+  readingDocument:{findMany:async()=>[]}
+ } as unknown as Parameters<typeof listReadingLabSources>[0];
+ const result=await listReadingLabSources(db);
+ const item=result.items.find(x=>x.id===passage.id)!;
+ assert.equal(item.historySessions,4);
+ assert.equal(item.publishedVersions,1);
+ assert.equal(item.draftId,null);
+ assert.equal('answers' in item,false);
+});
+
+test('Reading Lab CMS source detail returns a digest-checked current envelope',async()=>{
+ const passage=readingPassages[0];
+ const db={studioReadingPublication:{findMany:async()=>[]}} as unknown as Parameters<typeof readReadingLabSource>[0];
+ const result=await readReadingLabSource(db,passage.id);
+ assert.equal(result.assetId,passage.id);
+ assert.equal(result.envelope.digest,createReadingLabPassageEnvelope(passage).digest);
+ assert.equal(JSON.parse(result.envelope.passageJson).id,passage.id);
 });
