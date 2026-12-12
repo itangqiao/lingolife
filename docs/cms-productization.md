@@ -175,5 +175,5 @@ PR #190 的 Chromium 测试覆盖候选表格桌面/移动布局（390px 页面�
 - PR #211 建立 format + passageJson + digest 稳定快照契约；原始 Passage JSON 作为字符串保存在 JSON 字段内，保留旧 JSON.stringify(Passage) SHA-256 语义。
 - PR #214 复用 ReadingDocument.generation 保存当前 Lab 草稿（显式 reading-lab-draft 类型标记及乐观锁版本），复用 StudioContentReview/Event 执行审核，复用 StudioReadingPublication 创建不可变发布版本；本阶段不增加数据库表或 SQL migration。
 - POST /api/cms/story/reading/lab/import-preview 只读盘点固定文章、历史训练身份数量、Digest 匹配情况、已发布版本与现有草稿，不读取答案及查词明细。
-- CMS 草稿提供列表、读取、创建/更新；审核沿用通用四项检查及版本冲突保护。发布需显式确认、版本一致且审核通过；发布重试幂等。
+- CMS 草稿提供列表、读取、创建/更新；审核沿用通用四项检查及版本冲突保护。发布需显式确认、版本一致且审核通过；审核批准绑定精确草稿版本，后续编辑自动使批准失效；发布重试幂等。
 - 当前阶段仅完成内容管理与发布持久化。学习端仍以静态 readingPassages 为主；下一阶段按 passageId + passageDigest 接入已发布版本，并保留旧静态版本回退及历史训练精确恢复。接入前不可将新出版版本视为已对学习者生效。
