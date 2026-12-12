@@ -98,3 +98,6 @@ b15eef1 的分级 CI #1339 全部通过；Garage #5 (49022258938, job 1507864422
 
 ## 全媒体真实传输通过、隔离清理修复
 提交 e01f104 的 Garage #8（49024489618，job 150793687383）日志确认 AI/参考图/CMS、原生成图迁移、PostgreSQL 联合恢复、13 MiB 视频流、单 Range/HEAD/416、全媒体迁移及独立备份恢复全部通过；最后清理临时 Garage block 文件因权限失败，工作流整体仍为 failure。仅修复临时测试目录清理：独立 mktemp 路径、先停止专属 Compose、普通删除失败时仅在 Linux GitHub Runner 的 RUNNER_TEMP 本轮创建的目录内允许 sudo fallback，开发机保留失败现场，不对正式素材或正式状态目录提权或删除；保留原测试退出状态。Mac 只读预检补充目标磁盘、现有镜像架构/大小及现有 Garage 容器统计、禁用 Git 可选锁、显式 TS 配置。隔离 CI 新增只读脚本的 Linux 执行检查（不代表 Mac 实测）。真实编解码 Chromium 验收待两项门禁整体通过后实施。
+
+## 预检依赖安装顺序修复（#270）
+b93b845 的 Garage #9（49024774746，job 150794610955）完成 Shell 语法、Git、架构、Docker 与磁盘检查，但在 npm ci 前调用素材 inventory，实际报 Cannot find module 'ts-node/register'；清理回归尚未执行。仅调整 CI 顺序，复用同一次 npm ci 后执行预检，保留只读脚本及清理逻辑原样。真实播放专项仍以新树门禁通过为前提。
