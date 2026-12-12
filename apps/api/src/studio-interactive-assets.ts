@@ -78,12 +78,12 @@ export async function interactiveAssetDetail(db:PrismaClient,typeRaw:unknown,idR
   const rows=await tx.$queryRaw<AssetRow[]>(Prisma.sql` ${assets} ${select} ${where} LIMIT 1`);
   const row=rows[0];if(!row)throw new NotFoundException('内容资产不存在');
   let related:{id:string;label:string}[]=[];
-  if(type==='role-scenario'&&row.chapterId)related=await tx.$queryRaw(Prisma.sql`SELECT id,('章节 '||"chapterIndex"||' · '||level) AS label FROM "StoryChapter" WHERE id=${row.chapterId}`);
-  else if(type==='world-event'&&row.parentId)related=await tx.$queryRaw(Prisma.sql`SELECT id,name AS label FROM "StoryWorldCharacter" WHERE id=${row.parentId}`);
-  else if(type==='life-activity'&&row.parentId)related=await tx.$queryRaw(Prisma.sql`SELECT id,coalesce(content->>'title',id) AS label FROM "StoryLifePlace" WHERE id=${row.parentId}`);
-  else if(type==='listening-lesson'&&row.parentId)related=await tx.$queryRaw(Prisma.sql`SELECT id,(title||' · V'||version) AS label FROM "StoryRevision" WHERE id=${row.parentId}`);
-  else if(type==='world-character')related=await tx.$queryRaw(Prisma.sql`SELECT id,coalesce(content->>'title',id) AS label FROM "StoryWorldEvent" WHERE "characterId"=${id} ORDER BY id LIMIT 100`);
-  else if(type==='life-place')related=await tx.$queryRaw(Prisma.sql`SELECT id,coalesce(content->>'title',id) AS label FROM "StoryLifeActivity" WHERE "placeId"=${id} ORDER BY id LIMIT 100`);
+  if(type==='role-scenario'&&row.chapterId)related=await tx.$queryRaw<{id:string;label:string}[]>(Prisma.sql`SELECT id,('章节 '||"chapterIndex"||' · '||level) AS label FROM "StoryChapter" WHERE id=${row.chapterId}`);
+  else if(type==='world-event'&&row.parentId)related=await tx.$queryRaw<{id:string;label:string}[]>(Prisma.sql`SELECT id,name AS label FROM "StoryWorldCharacter" WHERE id=${row.parentId}`);
+  else if(type==='life-activity'&&row.parentId)related=await tx.$queryRaw<{id:string;label:string}[]>(Prisma.sql`SELECT id,coalesce(content->>'title',id) AS label FROM "StoryLifePlace" WHERE id=${row.parentId}`);
+  else if(type==='listening-lesson'&&row.parentId)related=await tx.$queryRaw<{id:string;label:string}[]>(Prisma.sql`SELECT id,(title||' · V'||version) AS label FROM "StoryRevision" WHERE id=${row.parentId}`);
+  else if(type==='world-character')related=await tx.$queryRaw<{id:string;label:string}[]>(Prisma.sql`SELECT id,coalesce(content->>'title',id) AS label FROM "StoryWorldEvent" WHERE "characterId"=${id} ORDER BY id LIMIT 100`);
+  else if(type==='life-place')related=await tx.$queryRaw<{id:string;label:string}[]>(Prisma.sql`SELECT id,coalesce(content->>'title',id) AS label FROM "StoryLifeActivity" WHERE "placeId"=${id} ORDER BY id LIMIT 100`);
   const [health]=await tx.$queryRaw<{relatedHistory:number;secondaryHistory:number;relationHealthy:boolean}[]>(Prisma.sql`
    SELECT ${row.historyCount}::int AS "relatedHistory",${row.historyExtraCount}::int AS "secondaryHistory",${row.relationHealthy}::boolean AS "relationHealthy"
   `);
