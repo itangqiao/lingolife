@@ -14,7 +14,7 @@ function generation(v:unknown):DraftGeneration|null{
  return v as unknown as DraftGeneration;
 }
 async function drafts(db:PrismaClient){
- const rows=await db.readingDocument.findMany({where:{studioContent:null},orderBy:[{updatedAt:'desc'},{id:'desc'}],take:1000,select:{id:true,name:true,text:true,generation:true,updatedAt:true,createdAt:true}});
+ const rows=await db.readingDocument.findMany({where:{studioContent:{is:null}},orderBy:[{updatedAt:'desc'},{id:'desc'}],take:1000,select:{id:true,name:true,text:true,generation:true,updatedAt:true,createdAt:true}});
  return rows.flatMap(row=>{const g=generation(row.generation);return g?[{row,g}]:[]});
 }
 export function parseLabDraftInput(raw:unknown){
@@ -52,7 +52,7 @@ export async function saveReadingLabDraft(db:PrismaClient,raw:unknown){
  const input=parseLabDraftInput(raw),text=input.passage.paragraphs.join('\n\n');
  return db.$transaction(async tx=>{
   if(input.draftId){
-   const row=await tx.readingDocument.findUnique({where:{id:input.draftId}});
+   const row=await tx.readingDocument.findUnique({where:{id:input.draftId},include:{studioContent:true}});
    const g=generation(row?.generation);
    if(!row||row.studioContent||!g||g.assetId!==input.assetId)throw new NotFoundException('可编辑的阅读草稿不存在');
    if(g.version!==input.expectedVersion)throw new ConflictException('草稿版本已变化，请重新读取');
@@ -68,7 +68,7 @@ export async function saveReadingLabDraft(db:PrismaClient,raw:unknown){
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:20000});
 }
 export async function readReadingLabDraft(db:PrismaClient,id:string){
- const row=await db.readingDocument.findUnique({where:{id}});
+ const row=await db.readingDocument.findUnique({where:{id},include:{studioContent:true}});
  const g=generation(row?.generation);
  if(!row||row.studioContent||!g)throw new NotFoundException('阅读草稿不存在');
  return {draftId:row.id,assetId:g.assetId,version:g.version,envelope:g.envelope,name:row.name,updatedAt:row.updatedAt};
@@ -77,7 +77,7 @@ export async function publishReadingLabDraft(db:PrismaClient,id:string,raw:unkno
  if(!record(raw)||!Number.isSafeInteger(raw.expectedVersion)||Number(raw.expectedVersion)<1||raw.confirmed!==true)throw new BadRequestException('需要有效草稿版本及人工发布确认');
  try{return await db.$transaction(async tx=>{
   await tx.$queryRaw`SELECT id FROM "ReadingDocument" WHERE id = ${id} FOR UPDATE`;
-  const row=await tx.readingDocument.findUnique({where:{id}});
+  const row=await tx.readingDocument.findUnique({where:{id},include:{studioContent:true}});
   const g=generation(row?.generation);
   if(!row||row.studioContent||!g)throw new NotFoundException('阅读草稿不存在或已发布');
   if(g.version!==raw.expectedVersion)throw new ConflictException('草稿已更新，请重新审核');
