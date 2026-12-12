@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'package-lock.json'
+      - 'package.json'
+      - 'packages/db/package.json'
       - 'apps/api/package.json'
       - 'apps/web/package.json'
       - '.github/workflows/dependency-security.yml'
@@ -42,17 +44,18 @@ jobs:
           const lock=require('./package-lock.json').packages;
           if(Object.keys(lock).some(k=>k.endsWith('/node_modules/fast-xml-parser')||k==='node_modules/fast-xml-parser'))throw Error('Vulnerable XML parser remains in lockfile');
           if(lock['node_modules/@aws-sdk/client-s3']?.version!=='3.1188.0'||lock['node_modules/xlsx']?.version!=='0.20.3')throw Error('Unexpected target versions');
-          const known=new Set(['prisma','@prisma/config','deepmerge-ts','effect']);
+          for(const [name,version] of [['prisma','6.19.3'],['@prisma/client','6.19.3'],['@prisma/config','6.19.3'],['deepmerge-ts','8.0.2'],['effect','3.22.1']]){
+            const matches=Object.entries(lock).filter(([k])=>k==='node_modules/'+name||k.endsWith('/node_modules/'+name));
+            if(!matches.length||matches.some(([,v])=>v.version!==version))throw Error('Unexpected validated Prisma dependency: '+name);
+          }
           for(const scope of ['all','production']){
             const report=JSON.parse(fs.readFileSync(out+'/'+scope+'.json','utf8'));
             if(report.error||!report.metadata?.vulnerabilities||!report.vulnerabilities)throw Error('Incomplete audit');
             const remaining=Object.keys(report.vulnerabilities);
             console.log(scope,JSON.stringify(report.metadata.vulnerabilities),remaining);
-            if(remaining.some(n=>n==='xlsx'||n==='fast-xml-parser'||n.startsWith('@aws-sdk/'))||report.metadata.vulnerabilities.critical>0)throw Error('Target risk remains');
-            const unexpected=remaining.filter(n=>!known.has(n));
-            if(unexpected.length)throw Error('New or untriaged dependency risk: '+unexpected.join(', '));
+            if(remaining.length||report.metadata.vulnerabilities.total!==0)throw Error('Dependency audit is not zero: '+remaining.join(', '));
           }
-          console.log('PASS: AWS XML chain and SheetJS advisories removed; known Prisma risks explicitly remain pending separate review');
+          console.log('PASS: complete and production dependency audits report zero vulnerabilities');
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
