@@ -22,6 +22,7 @@ import {lifecycleCatalog,lifecycleDetail,transitionStoryReview} from './studio-l
 import {productionSuggestions,adoptProductionTasks,listProductionTasks,changeProductionTask} from './studio-production';
 import {StoryCmsController} from './story-cms';
 import {readingPassages} from './reading-lab-content';
+import {startReadingLab,resumeReadingLab,finishReadingLab,readReadingCatalog,readReadingGrowth} from './reading-lab';
 import {createReadingLabPassageEnvelope} from './reading-lab-publication-contract';
 import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,publishReadingLabDraft,markReadingLabDraftReviewed} from './studio-reading-lab';
 import {saveReview} from './studio-review';
@@ -279,7 +280,9 @@ async function verify(){
   assert.equal(await db.studioMediaOperation.count(),0);
   assert.equal(await db.studioMediaMetadata.count({where:{path:{in:[a,b]}}}),0);
   const cms=new StoryCmsController(db as Database);
-  const labSource=readingPassages[0],labPreview=await previewReadingLabImport(db,{ids:[labSource.id]});
+  const labSource=readingPassages[0];
+  const legacyLabSession=await startReadingLab(db,prefix+'-lab-legacy',labSource.id,'full');
+  const labPreview=await previewReadingLabImport(db,{ids:[labSource.id]});
   assert.equal(labPreview.items[0].ready,true);
   assert.equal(labPreview.items[0].historySessions,0);
   const draftOne=await saveReadingLabDraft(db,{assetId:labSource.id,envelope:createReadingLabPassageEnvelope(labSource)});
@@ -304,6 +307,16 @@ async function verify(){
   assert.equal(labPublication.assetId,'lab:'+labSource.id);
   assert.equal(labPublication.digest,draftTwo.digest);
   assert.equal((labPublication.candidate as {passageJson:string}).passageJson,JSON.stringify(editedPassage));
+  const legacyResumed=await resumeReadingLab(db,legacyLabSession.id);
+  assert.equal(legacyResumed.session.passage.title,labSource.title,'pre-publication sessions must retain the original static passage');
+  const currentLabSession=await startReadingLab(db,prefix+'-lab-current',labSource.id,'full');
+  assert.equal(currentLabSession.passage.title,editedPassage.title,'new sessions must use the latest CMS publication');
+  const currentCatalog=await readReadingCatalog(db,'all');
+  assert.equal(currentCatalog.items.find(x=>x.id===labSource.id)?.title,editedPassage.title);
+  const currentFinished=await finishReadingLab(db,prefix+'-lab-current',{readingSeconds:1,answers:editedPassage.questions.map(q=>q.correct)},new Date(Date.now()+1000));
+  assert.equal(currentFinished.correct,editedPassage.questions.length);
+  const labGrowth=await readReadingGrowth(db);
+  assert.ok(labGrowth.completed>=1,'growth reports must resolve published passage versions');
   const labRetry=await publishReadingLabDraft(db,draftOne.draftId,{expectedVersion:2,confirmed:true});
   assert.equal(labRetry.unchanged,true,'publication retry must be idempotent');
   const labAfter=await previewReadingLabImport(db,{ids:[labSource.id]});
