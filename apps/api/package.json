@@ -25,7 +25,7 @@
     "studio:interactive-baseline": "node -r ts-node/register src/modules/studio/interactive/studio-interactive-baseline.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.926.0",
+    "@aws-sdk/client-s3": "3.1188.0",
     "@nestjs/common": "^11.1.11",
     "@nestjs/core": "^11.1.11",
     "@nestjs/platform-express": "^11.1.11",

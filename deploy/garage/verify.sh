@@ -17,9 +17,8 @@ export PILOT_ID="$(openssl rand -hex 16)"
 compose() { docker compose -f "$repo/deploy/garage/compose.yaml" "$@"; }
 cleanup() { compose down >/dev/null 2>&1 || true; rm -rf -- "$tmp"; }
 trap cleanup EXIT
-# npm dependency stays outside the application workspace until the runtime lockfile is generated.
-npm install --prefix "$tmp" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund @aws-sdk/client-s3@3.926.0
-cp "$repo/deploy/garage/s3-adapter.mjs" "$repo/deploy/garage/s3-smoke.mjs" "$tmp/"
+# Reuse the workspace lockfile's installed SDK; do not install an untracked legacy version.
+(cd "$repo" && node -e "require.resolve('@aws-sdk/client-s3')") || { echo "Run npm ci at the repository root first." >&2; exit 1; }
 bash "$repo/deploy/garage/up.sh"
 set -a
 # shellcheck disable=SC1090
@@ -33,11 +32,11 @@ ready() {
   echo "Garage health check timed out" >&2; return 1
 }
 ready
-node "$tmp/s3-smoke.mjs" write
+node "$repo/deploy/garage/s3-smoke.mjs" write
 compose stats --no-stream
 compose up -d --force-recreate
 ready
-node "$tmp/s3-smoke.mjs" recreated
+node "$repo/deploy/garage/s3-smoke.mjs" recreated
 if [[ "${LINGO_VERIFY_RUNTIME:-0}" == 1 ]]; then
   export LINGO_MEDIA_PROVIDER=s3 LINGO_S3_ENDPOINT=http://127.0.0.1:3900 LINGO_S3_REGION=garage LINGO_S3_BUCKET=lingolife
   export LINGO_S3_ACCESS_KEY="$GARAGE_DEFAULT_ACCESS_KEY" LINGO_S3_SECRET_KEY="$GARAGE_DEFAULT_SECRET_KEY" LINGO_S3_INTEGRATION=1
