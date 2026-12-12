@@ -2,7 +2,7 @@ import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/c
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {createHash} from 'node:crypto';
 import {readingPassages} from './reading-lab-content';
-import {parseReadingLabPassageEnvelope,type ReadingLabPassageEnvelope} from './reading-lab-publication-contract';
+import {createReadingLabPassageEnvelope,parseReadingLabPassageEnvelope,type ReadingLabPassageEnvelope} from './reading-lab-publication-contract';
 
 const kind='reading-lab-draft';
 const publishedAsset=(id:string)=>'lab:'+id;
@@ -105,7 +105,7 @@ export async function publishReadingLabDraft(db:PrismaClient,id:string,raw:unkno
   const passage=parseReadingLabPassageEnvelope(g.envelope);
   const assetId=publishedAsset(g.assetId);
   const existing=await tx.studioReadingPublication.findUnique({where:{assetId_digest:{assetId,digest:g.envelope.digest}}});
-  if(existing)return {documentId:existing.documentId,unchanged:true,digest:g.envelope.digest};
+  if(existing){await tx.readingDocument.update({where:{id},data:{generation:{kind:'reading-lab-published',assetId:g.assetId,version:g.version,digest:g.envelope.digest} as Prisma.InputJsonValue}});return {documentId:existing.documentId,assetId,digest:g.envelope.digest,unchanged:true};}
   const publication=await tx.studioReadingPublication.create({data:{documentId:id,assetId,digest:g.envelope.digest,level:passage.level,candidate:g.envelope as unknown as Prisma.InputJsonValue}});
   await tx.readingDocument.update({where:{id},data:{generation:{kind:'reading-lab-published',assetId:g.assetId,version:g.version,digest:g.envelope.digest} as Prisma.InputJsonValue}});
   return {documentId:publication.documentId,assetId,digest:publication.digest,unchanged:false};
@@ -137,7 +137,6 @@ export async function readReadingLabSource(db:PrismaClient,id:string){
  if(!original)throw new NotFoundException('固定阅读材料不存在');
  const current=await resolveReadingLabPassage(db,id);
  if(!current)throw new NotFoundException('当前发布版本不存在');
- const {createReadingLabPassageEnvelope}=await import('./reading-lab-publication-contract');
  return {assetId:id,envelope:createReadingLabPassageEnvelope(current),isPublished:current!==original,title:current.title,level:current.level};
 }
 
