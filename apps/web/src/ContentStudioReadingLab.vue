@@ -92,6 +92,11 @@ async function publish(){
  if(!window.confirm('确认发布当前已审核版本？新版本会进入学习目录，历史版本及学习记录保持不变。'))return;
  await run(async()=>{const r=await request<{digest:string;unchanged?:boolean}>('/drafts/'+encodeURIComponent(draftId.value)+'/publish',{expectedVersion:draftVersion.value,confirmed:true});notice.value=r.unchanged?'该版本已发布。':'发布成功，学习端将读取新版本。';confirmed.value=false;await refresh();draftId.value='';draftVersion.value=0;review.value=null;reviewedVersion.value=null;const current=await request<{envelope:Envelope}>('/sources/'+encodeURIComponent(selected.value));envelope.value=current.envelope;setPassage(JSON.parse(current.envelope.passageJson))});
 }
+function removeQuestion(index:number){
+ if(!passage.value||passage.value.questions.length<=1)return;
+ if(!window.confirm('删除这道理解题？'))return;
+ passage.value.questions.splice(index,1);dirty.value=true;
+}
 function updateQuestion(index:number,key:keyof Question,value:unknown){if(!passage.value)return;(passage.value.questions[index] as unknown as Record<string,unknown>)[key]=value;dirty.value=true}
 function updateParagraph(index:number,value:string){if(!passage.value)return;passage.value.paragraphs[index]=value;dirty.value=true}
 function addParagraph(){if(!passage.value||passage.value.paragraphs.length>=30)return;passage.value.paragraphs.push('');dirty.value=true}
