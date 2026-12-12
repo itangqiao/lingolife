@@ -354,6 +354,8 @@ try{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset inventory does not cause page-level mobile overflow');
  await shot('21-asset-inventory-mobile');
  await page.setViewportSize({width:1440,height:960});
+ await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
+ await registryPanel.getByRole('heading',{name:'内容资产注册表'}).waitFor();
  await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('P0');
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),2);
  await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
