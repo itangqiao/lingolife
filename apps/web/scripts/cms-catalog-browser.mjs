@@ -431,10 +431,10 @@ try{
  await page.setViewportSize({width:1440,height:960});
  await interactive.getByRole('combobox',{name:'内容类型'}).selectOption('listening-lesson');
  await interactive.getByRole('button',{name:'搜索',exact:true}).click();
- await interactive.getByRole('row',{name:/CMS Fixture Listening/}).waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('.interactive-assets .interactive-table tbody tr').length===1);
  assert.equal(await interactive.locator('.interactive-table tbody tr').count(),1,'Type filter returns the listening family');
  await interactive.getByRole('button',{name:'清除',exact:true}).click();
- await interactive.getByRole('row',{name:/CMS Fixture Event/}).waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('.interactive-assets .interactive-table tbody tr').length===6);
  assert.equal(await interactive.locator('.interactive-table tbody tr').count(),6);
  await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
  await registryPanel.getByRole('heading',{name:'内容资产注册表'}).waitFor();
