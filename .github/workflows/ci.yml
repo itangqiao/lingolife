@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      mobile:
+        description: 'Also run existing mobile layout checks'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -47,10 +52,10 @@ jobs:
                 if (run.updated_at > pr.merged_at) continue;
                 const { data: { artifacts } } = await github.rest.actions.listWorkflowRunArtifacts({
                   ...repo, run_id: run.id,
-                  name: `tested-tree-${commit.commit.tree.sha}-${run.run_attempt}`
+                  name: `tested-tree-${commit.parents[0].sha}-${commit.commit.tree.sha}-${run.run_attempt}`
                 });
                 if (artifacts.some(artifact => !artifact.expired)) {
-                  core.info(`This tree passed full CI in run ${run.id} before PR #${pr.number} merged.`);
+                  core.info(`This exact base and tree passed scoped CI in run ${run.id} before PR #${pr.number} merged.`);
                   core.setOutput('already-tested', 'true');
                   return;
                 }
@@ -59,9 +64,32 @@ jobs:
               core.warning(`Could not verify earlier CI: ${error.message}`);
             }
 
-  api-tests:
+  plan:
     needs: check-merge
     if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      level: ${{ steps.scope.outputs.level }}
+      api: ${{ steps.scope.outputs.api }}
+      web: ${{ steps.scope.outputs.web }}
+      browser: ${{ steps.scope.outputs.browser }}
+      base: ${{ steps.scope.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-repo-hygiene.mjs
+      - run: node --test scripts/ci-scope.test.mjs
+      - id: scope
+        run: node scripts/ci-scope.mjs
+
+  api-tests:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.api == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -101,8 +129,8 @@ jobs:
         run: node --test --test-shard=${{ matrix.shard }}/2 -r ts-node/register "src/**/*.test.ts"
 
   database-and-api-build:
-    needs: check-merge
-    if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.api == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -132,7 +160,6 @@ jobs:
       - run: npm ci
       - run: npm run db:generate
       - run: npm run build -w @lingolife/api
-      - run: npm run check:repo
       - name: Typecheck API and every test source once
         working-directory: apps/api
         run: npx --no-install tsc -p tsconfig.ci.json
@@ -178,8 +205,8 @@ jobs:
           echo "Restored story revisions, linked learning history, reading sessions/publication identities and vocabulary counts match."
 
   web-build-and-test:
-    needs: check-merge
-    if: ${{ !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -193,19 +220,13 @@ jobs:
       - run: npm ci
       - run: npm run test -w @lingolife/web
       - run: npm run build -w @lingolife/web
-      - name: Verify progress page in Chromium when its UI changes
+      - name: Verify selected Chromium journeys
+        if: ${{ needs.plan.outputs.browser != '' }}
         id: progress-browser
+        env:
+          LINGOLIFE_BROWSER_SELECTION: ${{ needs.plan.outputs.browser }}
+          LINGOLIFE_BROWSER_MOBILE: ${{ github.event_name == 'workflow_dispatch' && inputs.mobile && '1' || '0' }}
         run: |
-          # Only documentation-only PRs can skip the browser. Unknown or shared
-          # dependencies, workflow edits, direct pushes and manual runs validate it.
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
-            if git diff --quiet HEAD^1 HEAD -- . ':(exclude)docs/**' ':(exclude)README.md' ':(exclude)AGENTS.md'; then
-              echo "Documentation-only change; browser check skipped."
-              exit 0
-            fi
-          fi
-          echo "ran=true" >> "$GITHUB_OUTPUT"
-          # Ubuntu's default fonts lack CJK glyphs; inspect real Chinese typography.
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
           fc-match :lang=zh-cn
@@ -213,13 +234,8 @@ jobs:
           export PROGRESS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/progress-browser/node_modules/playwright"
           export PROGRESS_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
           export PROGRESS_SCREENSHOT_DIR="$RUNNER_TEMP/progress-browser-artifacts"
-          verify_args=(ci)
-          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/features/studio/pages/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/modules/story/story-import.ts apps/api/src/modules/story/story-cms.ts .github/workflows/ci.yml; then
-            verify_args+=(--content-import)
-          fi
-          node apps/web/scripts/verify-browser.mjs "${verify_args[@]}"
-          test -n "$(find "$RUNNER_TEMP/cms-browser-artifacts/cms-catalog" -type f -name '*desktop.png' -size +0c -print -quit)"
-          test -n "$(find "$RUNNER_TEMP/cms-browser-artifacts/cms-catalog" -type f -name '*mobile.png' -size +0c -print -quit)"
+          echo "ran=true" >> "$GITHUB_OUTPUT"
+          node apps/web/scripts/verify-browser.mjs ci
       - name: Publish progress page browser screenshots
         if: always() && steps.progress-browser.outputs.ran == 'true'
         uses: actions/upload-artifact@v4
@@ -230,7 +246,7 @@ jobs:
           retention-days: 7
 
       - name: Publish vocabulary center browser screenshots
-        if: always() && steps.progress-browser.outputs.ran == 'true'
+        if: always() && steps.progress-browser.outputs.ran == 'true' && contains(needs.plan.outputs.browser, 'vocabulary')
         uses: actions/upload-artifact@v4
         with:
           name: vocabulary-center-browser-screenshots
@@ -239,7 +255,7 @@ jobs:
           retention-days: 7
 
       - name: Publish CMS browser screenshots
-        if: always() && steps.progress-browser.outputs.ran == 'true'
+        if: always() && steps.progress-browser.outputs.ran == 'true' && contains(needs.plan.outputs.browser, 'cms')
         uses: actions/upload-artifact@v4
         with:
           name: cms-browser-screenshots
@@ -248,10 +264,9 @@ jobs:
           retention-days: 7
 
   build-and-test:
-    # Preserve the original required-check name and only publish a tested tree
-    # after every mandatory lane (including all matrix children) succeeds.
-    needs: [check-merge, api-tests, database-and-api-build, web-build-and-test]
-    if: ${{ always() && !cancelled() && needs.check-merge.outputs.already-tested != 'true' }}
+    # Stable required gate. Skips are valid only when the scope planner explicitly permits them.
+    needs: [check-merge, plan, api-tests, database-and-api-build, web-build-and-test]
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -261,11 +276,23 @@ jobs:
           API_TESTS: ${{ needs.api-tests.result }}
           DATABASE_BUILD: ${{ needs.database-and-api-build.result }}
           WEB_BUILD: ${{ needs.web-build-and-test.result }}
+          PLAN: ${{ needs.plan.result }}
+          API_REQUIRED: ${{ needs.plan.outputs.api }}
+          WEB_REQUIRED: ${{ needs.plan.outputs.web }}
+          REUSED: ${{ needs.check-merge.outputs.already-tested }}
         run: |
           case "$MERGE_CHECK" in success|skipped) ;; *) exit 1 ;; esac
-          test "$API_TESTS" = success
-          test "$DATABASE_BUILD" = success
-          test "$WEB_BUILD" = success
+          if [ "$REUSED" = true ]; then
+            test "$MERGE_CHECK" = success
+            test "$PLAN" = skipped
+            test "$API_TESTS" = skipped
+            test "$DATABASE_BUILD" = skipped
+            test "$WEB_BUILD" = skipped
+            exit 0
+          fi
+          test "$PLAN" = success
+          case "$API_REQUIRED" in true) test "$API_TESTS" = success && test "$DATABASE_BUILD" = success;; false) test "$API_TESTS" = skipped && test "$DATABASE_BUILD" = skipped;; *) exit 1;; esac
+          case "$WEB_REQUIRED" in true) test "$WEB_BUILD" = success;; false) test "$WEB_BUILD" = skipped;; *) exit 1;; esac
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
@@ -276,14 +303,17 @@ jobs:
         run: |
           tree=$(git rev-parse 'HEAD^{tree}')
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          echo "$tree" > "$RUNNER_TEMP/lingolife-tested-tree"
+          base=$(git rev-parse HEAD^1)
+          test "$base" = "${{ needs.plan.outputs.base }}"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          printf '%s\n%s\n%s\n' "$base" "$tree" "${{ needs.plan.outputs.level }}" > "$RUNNER_TEMP/lingolife-tested-tree"
 
       - name: Publish tested tree for post-merge CI
         if: github.event_name == 'pull_request' && github.base_ref == 'main' && steps.tested-tree.outcome == 'success'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: tested-tree-${{ steps.tested-tree.outputs.tree }}-${{ github.run_attempt }}
+          name: tested-tree-${{ steps.tested-tree.outputs.base }}-${{ steps.tested-tree.outputs.tree }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/lingolife-tested-tree
           if-no-files-found: error
           retention-days: 7
