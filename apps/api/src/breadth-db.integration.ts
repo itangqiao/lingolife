@@ -869,6 +869,20 @@ async function verify(){
    assert.deepEqual(await saved(),beforeReplay);
    assert.deepEqual([again.create,again.promote,again.unchanged],[replay.created,replay.promoted,replay.unchanged]);
   }
+  // A spelling correction must not transfer an old attempt to a different headword.
+  {
+   const fields={meaning:'测试',part:'n.',example:'',phonetic:''};
+   const {id}=await controller.createWord({...fields,text:'zzspellingtypo',mastery:'NEW'});
+   const bank=await controller.create({name:'Synthetic spelling corrections'});
+   await controller.addMember(bank.id,{wordId:id});
+   const edit=(spelling:string)=>controller.editWord(id,{...fields,spelling});
+   assert.equal((await edit('zzspellingfixed')).normalized,'zzspellingfixed');
+   await controller.practiceAttempt({id:randomUUID(),wordId:id,kind:'choice',correct:false});
+   await assert.rejects(()=>edit('zzotherword'),/学习记录/);
+   assert.equal((await edit('  ZZSpellingFixed ')).normalized,'zzspellingfixed');
+   assert.equal(await db.bankWord.count({where:{bankId:bank.id,wordId:id}}),1);
+   assert.equal(await db.practiceAttempt.count({where:{wordId:id,correct:false}}),1);
+  }
   console.log('Verified synthetic frequency, dictionary protection, corpus, breadth, known words, reading radar, growth snapshots and curation preview/save on isolated PostgreSQL.');
  }finally{await db.$disconnect()}
 }
