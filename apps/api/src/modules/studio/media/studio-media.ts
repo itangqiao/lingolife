@@ -5,6 +5,8 @@ import {constants} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve,join} from 'node:path';
 import {isValidStoryMediaPath,isValidStorySceneMedia} from '../../story/story-content';
+import {configuredGeneratedS3,generatedObjectKey,storageUnavailable} from './studio-generated-s3';
+const defaultMediaRoot=resolve(__dirname,'../../../../../web/public/media/story');
 export type Kind='builtin-svg'|'image'|'gif'|'video'|'audio'|'subtitle'|'unknown';
 export type Reference={chapterId:string|null;revisionId:string|null;version:number|null;title:string;level:string;published:boolean;scene:number|null;role:'cover'|'art'|'media'|'poster'|'reading-illustration'|'series-character'|'series-scene'|'series-style';documentId?:string;paragraph?:number;planId?:string;subject?:string;issues:string[]};
 type Asset={key:string;kind:string;locator:string};
@@ -19,7 +21,7 @@ export function safeMediaPath(path:string){return path.length<=300&&path.startsW
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 /** Validate one selected file, independent of bounded directory traversal.
  * Reject symlinks at the root, intermediate directories and final file. */
-export async function verifyStoryMediaFile(path:string,expected:Kind,root=resolve(__dirname,'../../../../../web/public/media/story')):Promise<boolean>{
+export async function verifyLocalStoryMediaFile(path:string,expected:Kind,root=defaultMediaRoot):Promise<boolean>{
  if(!safeMediaPath(path)||mediaKind(path)!==expected)return false;
  try{
   const rootStat=await lstat(root);if(!rootStat.isDirectory()||rootStat.isSymbolicLink())return false;
@@ -34,21 +36,29 @@ export async function verifyStoryMediaFile(path:string,expected:Kind,root=resolv
   return true;
  }catch{return false}
 }
+export async function verifyStoryMediaFile(path:string,expected:Kind,root=defaultMediaRoot):Promise<boolean>{
+ if(!safeMediaPath(path)||mediaKind(path)!==expected)return false;
+ const key=generatedObjectKey(path),remote=root===defaultMediaRoot&&key?configuredGeneratedS3():null;
+ if(remote&&key&&await storageUnavailable(()=>remote.head(key)))return true;
+ return verifyLocalStoryMediaFile(path,expected,root);
+}
 /** Hash a bounded static image, rejecting symlinks and files changed during reading. */
-export async function fingerprintStoryImage(path:string,root=resolve(__dirname,'../../../../../web/public/media/story')):Promise<string|null>{
- if(!await verifyStoryMediaFile(path,'image',root))return null;
+export async function fingerprintStoryImage(path:string,root=defaultMediaRoot):Promise<string|null>{
+ const key=generatedObjectKey(path),remote=root===defaultMediaRoot&&key?configuredGeneratedS3():null;
+ if(remote&&key){const bytes=await storageUnavailable(()=>remote.get(key,12*1024*1024));if(bytes)return createHash('sha256').update(bytes).digest('hex')}
+ if(!await verifyLocalStoryMediaFile(path,'image',root))return null;
  const absolute=join(root,path.slice('/media/story/'.length));
  try{const handle=await open(absolute,constants.O_RDONLY|constants.O_NOFOLLOW);
   try{const before=await handle.stat();if(!before.isFile()||before.size>32*1024*1024)return null;
    const hash=createHash('sha256'),buffer=Buffer.alloc(64*1024);let position=0;
    while(position<before.size){const {bytesRead}=await handle.read(buffer,0,Math.min(buffer.length,before.size-position),position);if(!bytesRead)return null;hash.update(buffer.subarray(0,bytesRead));position+=bytesRead}
    const after=await handle.stat(),current=await lstat(absolute);
-   if(!current.isFile()||current.isSymbolicLink()||after.size!==before.size||after.mtimeMs!==before.mtimeMs||after.ctimeMs!==before.ctimeMs||current.ino!==after.ino||current.dev!==after.dev||current.size!==after.size||current.mtimeMs!==after.mtimeMs||current.ctimeMs!==after.ctimeMs||!await verifyStoryMediaFile(path,'image',root))return null;
+   if(!current.isFile()||current.isSymbolicLink()||after.size!==before.size||after.mtimeMs!==before.mtimeMs||after.ctimeMs!==before.ctimeMs||current.ino!==after.ino||current.dev!==after.dev||current.size!==after.size||current.mtimeMs!==after.mtimeMs||current.ctimeMs!==after.ctimeMs||!await verifyLocalStoryMediaFile(path,'image',root))return null;
    return hash.digest('hex');
   }finally{await handle.close()}
  }catch{return null}
 }
-export async function scanStoryMedia(root=resolve(__dirname,'../../../../../web/public/media/story')):Promise<Scan>{
+export async function scanStoryMedia(root=defaultMediaRoot):Promise<Scan>{
  const files:FileEntry[]=[];let complete=true,visited=0;
  const walk=async(dir:string,rel:string,depth:number):Promise<void>=>{
   if(depth>12||visited>=10000){complete=false;return}
@@ -66,6 +76,14 @@ export async function scanStoryMedia(root=resolve(__dirname,'../../../../../web/
   }catch{complete=false}
  };
  try{const stat=await lstat(root);if(!stat.isDirectory()||stat.isSymbolicLink())throw Error('invalid root');await walk(root,'',0)}catch{complete=false}
+ const remote=root===defaultMediaRoot?configuredGeneratedS3():null;
+ if(remote){
+  try{
+   const result=await remote.list(),byPath=new Map(files.map(file=>[file.path,file]));
+   for(const file of result.files)byPath.set(file.path,{...file,kind:'image'});
+   return {files:[...byPath.values()],complete:complete&&result.complete,notice:complete&&result.complete?'已扫描历史目录与 S3 生成素材。':'素材扫描不完整；缺失状态暂无法确认。'};
+  }catch{return {files,complete:false,notice:'对象存储不可用；缺失状态暂无法确认。'}}
+ }
  return {files,complete,notice:complete?'已扫描 API 可见的项目素材目录。':'素材目录不可用或扫描受限；缺失状态暂无法确认。'};
 }
 export function buildMediaCatalog(assets:Asset[],seasons:Season[],revisions:Revision[],scan:Scan,revisionComplete=true,readings:{documentId:string;level:string;candidate:unknown;document:{name:string}}[]=[],readingComplete=true,plans:{id:string;title:string;seriesCanon:unknown;tasks:{level:string}[]}[]=[],planComplete=true){
