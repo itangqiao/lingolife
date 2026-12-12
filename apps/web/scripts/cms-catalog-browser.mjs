@@ -496,13 +496,13 @@ try{
  await lab.getByRole('heading',{name:/版本审核/}).waitFor();
  const labReview=lab.locator('.review-editor');
  await labReview.getByLabel('审核状态').selectOption('in_review');
- await labReview.locator('fieldset input[type=checkbox]').evaluateAll(nodes=>nodes.forEach(node=>{node.checked=true;node.dispatchEvent(new Event('change',{bubbles:true}))}));
+ const labChecks=labReview.locator('fieldset input[type=checkbox]');for(let i=0;i<await labChecks.count();i++)await labChecks.nth(i).check();
  await labReview.getByRole('button',{name:'保存审核记录',exact:true}).click();
  await labReview.getByLabel('审核状态').selectOption('approved');
  await labReview.getByRole('button',{name:'保存审核记录',exact:true}).click();
  await lab.getByLabel('我已核对正文、题目、引用和答案，并确认发布此版本。').check();
- await lab.getByRole('button',{name:'发布版本',exact:true}).click();
  page.once('dialog',dialog=>dialog.accept());
+ await lab.getByRole('button',{name:'发布版本',exact:true}).click();
  await lab.getByText('已发布',{exact:true}).waitFor();
  await shot('25-reading-lab-published-desktop');
  await page.setViewportSize({width:390,height:844});
