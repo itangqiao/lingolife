@@ -12,7 +12,7 @@ export const initialReview=():Review=>({status:'pending',priority:'normal',tags:
 const transitions:Record<Status,readonly Status[]>={pending:['pending','in_review'],in_review:['pending','in_review','changes_requested','approved'],changes_requested:['changes_requested','in_review'],approved:['approved','in_review']};
 export const allowedStatuses=(status:Status)=>transitions[status];
 export function reviewKey(raw:unknown):string{
- if(typeof raw!=='string'||raw.length>240||!(/^(story|exercise|reading|batch):[^\\s\\u0000-\\u001f\\u007f]+$|^interactive:world-event:.+:\\d+$/u.test(raw)))throw Error('审核对象无效');
+ if(typeof raw!=='string'||raw.length>240||!(/^(story|exercise|reading|batch):[^\s\u0000-\u001f\u007f]+$|^interactive:world-event:.+:\d+$/u.test(raw)))throw Error('审核对象无效');
  return raw;
 }
 export function parseReview(raw:unknown,prior:Review):Review{
