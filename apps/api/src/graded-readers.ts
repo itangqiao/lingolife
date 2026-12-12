@@ -1,7 +1,7 @@
 import { BadGatewayException, BadRequestException, Body, Controller, Headers, ForbiddenException, Post, Param, ConflictException, NotFoundException } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { randomUUID } from 'node:crypto';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { apiReply, codexReply } from './chat';
 import { matchVocabulary } from './recurrence';
 import { auditLearnerDifficulty } from './learner-difficulty';

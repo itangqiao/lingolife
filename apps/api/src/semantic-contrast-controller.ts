@@ -1,6 +1,6 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,Post,Query} from '@nestjs/common';
 import {IsInt,IsString,IsUUID,Max,MaxLength,Min} from 'class-validator';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {semanticGroups,semanticQuestions,publicSemanticQuestion,rankSemantic,semanticKinds,filterSemanticQuestions} from './semantic-contrast';
 class AnswerDto{
  @IsUUID() id!:string;

@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { IsIn, IsInt, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { getListeningLesson } from './story-listening';
 import { gradeDictation,speechTokens,dictationOrder } from './intensive-dictation';
 import type { PublishedLevel } from './story-content';

@@ -1,7 +1,7 @@
 import {BadGatewayException,BadRequestException,Body,ConflictException,Controller,Get,Headers,HttpException,HttpStatus,NotFoundException,Param,Post,Query} from '@nestjs/common';
 import {IsBoolean,IsIn,IsInt,IsObject,IsString,IsUUID,Max,MaxLength,Min} from 'class-validator';
 import {Prisma} from '@prisma/client';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {apiReply,codexReply} from './chat';
 import {sentenceTokens,sentenceKey,validSentence,validatePersonalAnalysis,presetAnalysis,parseSentenceAnalysis,sentenceAnalysisInstruction} from './personal-sentence';
 class CreateDto{

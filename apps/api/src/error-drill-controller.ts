@@ -1,7 +1,7 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,NotFoundException,Post} from '@nestjs/common';
 import {IsIn,IsInt,IsString,Max,MaxLength,Min} from 'class-validator';
 import {randomUUID} from 'node:crypto';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {drillModes,occurrenceGroups,matchedRule,recallQuestion,transferQuestion,publicDrill} from './error-drill';
 import type {ErrorDrillAttempt} from '@prisma/client';
 class NextDto{

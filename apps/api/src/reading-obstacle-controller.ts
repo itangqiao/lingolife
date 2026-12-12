@@ -1,7 +1,7 @@
 import {BadRequestException,Body,Controller,Post} from '@nestjs/common';
 import {ArrayMaxSize,ArrayMinSize,IsArray,IsString,MaxLength,ValidateNested} from 'class-validator';
 import {Type} from 'class-transformer';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {analyzeReadingSentences,validSentenceBatch,MAX_SENTENCES} from './reading-obstacles';
 class ItemDto{
  @IsString() @MaxLength(50) id!:string;

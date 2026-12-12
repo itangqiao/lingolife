@@ -24,7 +24,7 @@ import { reviewStudioCandidate, readingCandidateIssues } from './studio-reading-
 import { exerciseRevisions, saveExerciseRevision, publishExerciseRevision } from './studio-exercise';
 import { parseSnapshotRequest, decodeStudioLibrary, assertSnapshotVersion } from './studio-library-snapshot';
 import { Prisma } from '@prisma/client';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { decodeRevision, revisionInclude } from './story-store';
 import { importStoryBundle, validateBundle } from './story-import';
 import { isPublishedLevel } from './story-seasons';

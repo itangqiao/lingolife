@@ -1,5 +1,5 @@
 import {Body,Controller,Get,Param,Post} from '@nestjs/common';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {publishedExercise,publicExercise,gradeExercise,saveExerciseAttempt,exerciseAttemptHistory} from './studio-exercise';
 @Controller('studio-exercises')
 export class StudioExerciseController{

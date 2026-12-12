@@ -1,6 +1,6 @@
 import {BadRequestException,Controller,Get,Query} from '@nestjs/common';
 import {Prisma} from '@prisma/client';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {normalizeWord} from './normalize';
 import {formationLessons} from './word-formation';
 import {semanticForWord,semanticGroups} from './semantic-contrast';

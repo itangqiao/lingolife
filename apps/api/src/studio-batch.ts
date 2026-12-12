@@ -11,7 +11,7 @@ import {reviewStudioCandidate,readingCandidateIssues} from './studio-reading-can
 import type {CreationLevel} from './studio-library-snapshot';
 import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
 import {Prisma} from '@prisma/client';
-import type {Database} from './routes';
+import type {Database} from './infrastructure/database';
 import {buildBatchPlan,canRunTask,canRecoverTask,staleAfterMs} from './studio-batch-rules';
 import {parseStudioRequest,studioInstruction,validateStudioReply} from './studio-assistant';
 import {codexReply,apiReply} from './chat';

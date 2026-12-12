@@ -1,6 +1,6 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,NotFoundException,Post,Query} from '@nestjs/common';
 import {IsIn,IsString,IsUUID,MaxLength} from 'class-validator';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {rewriteKinds,rewriteRatings,rewriteTasks,publicRewriteTask,normalizeRewriteResponse,rankRewrite} from './register-rewrite';
 import type {RegisterRewriteAttempt} from '@prisma/client';
 class SubmitDto{

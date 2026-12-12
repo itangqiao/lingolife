@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, NotFoundException, Param, Post, Query, UnsupportedMediaTypeException } from '@nestjs/common';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { registerLexemes } from './shared-lexicon';
 import { normalizeStoryTerm } from './story-forms';
 import { familyHeadword,familyBlank,familyParts,familyQuestion,rankFamilyQuestions } from './word-family';

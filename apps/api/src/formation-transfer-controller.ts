@@ -1,7 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, NotFoundException, Post, Query } from '@nestjs/common';
 import { IsIn, IsString, MaxLength } from 'class-validator';
 import { randomUUID } from 'node:crypto';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { transferItems,eligibleTransfer,transferAnswer,firstTransferId } from './formation-transfer';
 import type { WordFormationTransferAttempt } from '@prisma/client';
 class NextDto{

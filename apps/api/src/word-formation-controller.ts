@@ -3,7 +3,7 @@ import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsString, IsUUID, Max
 import { Type } from 'class-transformer';
 import { Prisma } from '@prisma/client';
 import { relationKey,reviewFingerprint,reviewEligibility,reviewedMember } from './formation-review';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { formationKinds,formationLessons,formationQuestion,rankFormation } from './word-formation';
 import { analyzeFormation } from './formation-vocabulary';
 class ReviewItemDto{
