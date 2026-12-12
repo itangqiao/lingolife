@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,ref,watch} from 'vue';
+import {useWorldEventReceipt} from './studio-world-event-receipt';
 import StudioReviewEditor from './StudioReviewEditor.vue';
 type Choice={reply:string;outcome:string;trust:number;closeness:number;cooperation:number;relationship?:'friends'|'dating'|'study-partners'};
 type Content={title:string;category:string;message:string;choices:Choice[];after?:{eventId:string;choices:number[];delayDays:number};minTrust?:number;optionalRomance?:boolean};
@@ -9,10 +10,11 @@ type Detail={asset:{id:string;level:string;chapterId:string;chapterIndex:number;
 type Compare={from:{version:number;digest:string};to:{version:number;digest:string};changed:boolean;changes:{field:string;before:unknown;after:unknown}[];before:Content;after:Content};
 const emit=defineEmits<{close:[];busy:[value:boolean];dirty:[value:boolean]}>();
 const items=ref<Item[]>([]),selectedId=ref(''),detail=ref<Detail|null>(null),content=ref<Content|null>(null),activeVersion=ref(0),filter=ref(''),level=ref(''),busy=ref(false),saving=ref(false),reviewBusy=ref(false),reviewDirty=ref(false),confirmed=ref(false),formDirty=ref(false),error=ref(''),notice=ref(''),compareFrom=ref(''),compareTo=ref(''),comparison=ref<Compare|null>(null);
+const {receipt,committed:recordWrite,syncReceipt}=useWorldEventReceipt(loadDetail,loadIndex,notice,error);
 const selected=computed(()=>items.value.find(x=>x.id===selectedId.value));
 const latest=computed(()=>detail.value?.versions[0]??null);
 const current=computed(()=>detail.value?.versions.find(x=>x.version===activeVersion.value)??null);
-const editable=computed(()=>!!detail.value&&activeVersion.value===(latest.value?.version??0));
+const editable=computed(()=>!receipt.value&&!!detail.value&&activeVersion.value===(latest.value?.version??0));
 const reviewKey=computed(()=>detail.value&&activeVersion.value>1?'interactive:world-event:'+detail.value.asset.id+':'+activeVersion.value:'');
 const canLeave=computed(()=>!formDirty.value&&!reviewDirty.value);
 const locked=computed(()=>busy.value||reviewBusy.value||saving.value);
@@ -38,7 +40,16 @@ async function loadDetail(id:string){
  comparison.value=null;confirmed.value=false;reviewDirty.value=false;
 }
 async function refresh(){await loadIndex();if(selectedId.value&&items.value.some(x=>x.id===selectedId.value))await loadDetail(selectedId.value)}
-function requestRefresh(){if(allowDiscard())void run(refresh)}
+function committed(message:string){
+ confirmed.value=false;
+ formDirty.value=false;
+ reviewDirty.value=false;
+ return recordWrite(detail.value!.asset.id,message);
+}
+function requestRefresh(){
+ if(receipt.value){void run(syncReceipt);return}
+ if(allowDiscard())void run(refresh);
+}
 function reloadVersion(){
  if(!detail.value||!editable.value||!allowDiscard())return;
  content.value=clone(current.value?.content??detail.value.asset.sourceContent);
@@ -56,19 +67,18 @@ async function saveDraft(){
  saving.value=true;await run(async()=>{
   const expectedVersion=latest.value?.version??1;
   const saved=await request<{version:number}>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/drafts',{expectedVersion,content:content.value});
-  await loadDetail(detail.value!.asset.id);await loadIndex();
-  notice.value='草稿 V'+saved.version+' 已保存。内容已生成独立快照。';
+  await committed('草稿 V'+saved.version+' 已保存。内容已生成独立快照。');
  });saving.value=false;
 }
 async function compare(){if(!detail.value||!compareFrom.value||!compareTo.value)return;await run(async()=>{comparison.value=await request<Compare>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/compare?'+new URLSearchParams({from:compareFrom.value,to:compareTo.value}).toString())})}
 async function restore(version:number){
  if(!detail.value||!editable.value||!allowDiscard()||!window.confirm('将 V'+version+' 的内容复制为新的草稿？历史版本保持不变，恢复版本仍须重新审核。'))return;
- await run(async()=>{const r=await request<{version:number;restoredFromVersion:number}>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+version+'/restore',{expectedVersion:latest.value?.version??1,confirmed:true});await loadDetail(detail.value!.asset.id);await loadIndex();notice.value='已创建 V'+r.version+' 恢复草稿，来源 V'+r.restoredFromVersion+'。'});
+ await run(async()=>{const r=await request<{version:number;restoredFromVersion:number}>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+version+'/restore',{expectedVersion:latest.value?.version??1,confirmed:true});await committed('已创建 V'+r.version+' 恢复草稿，来源 V'+r.restoredFromVersion+'。');});
 }
 async function publish(){
  if(!detail.value||!current.value||!canPublish.value)return;
  if(!window.confirm('确认发布世界事件 V'+current.value.version+'？发布快照将保持不可变。'))return;
- await run(async()=>{const version=current.value!.version;await request('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+version+'/publish',{expectedVersion:version,confirmed:true});await loadDetail(detail.value!.asset.id);await loadIndex();notice.value='V'+version+' 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。'});
+ await run(async()=>{const version=current.value!.version;await request('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+version+'/publish',{expectedVersion:version,confirmed:true});await committed('V'+version+' 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。');});
 }
 function reviewSaved(saved:{status:string}|null){
  if(!saved||!current.value)return;
@@ -79,10 +89,10 @@ onMounted(()=>void run(loadIndex));
 </script>
 <template>
 <section class="world-editor">
- <header class="world-editor-head"><div><h3>世界事件 · 版本工作台</h3><p>结构化编辑 · 草稿 · 审核 · 发布 · 恢复</p></div><div><button type="button" class="quiet" :disabled="locked" @click="requestRefresh">刷新</button><button type="button" class="quiet" :disabled="locked" @click="close">返回资产目录</button></div></header>
+ <header class="world-editor-head"><div><h3>世界事件 · 版本工作台</h3><p>结构化编辑 · 草稿 · 审核 · 发布 · 恢复</p></div><div><button type="button" class="quiet" :disabled="locked" @click="requestRefresh">{{receipt?'重试刷新':'刷新'}}</button><button type="button" class="quiet" :disabled="locked" @click="close">返回资产目录</button></div></header>
  <p v-if="error" class="world-feedback error" role="alert">{{error}}</p><p v-if="notice" class="world-feedback" role="status">{{notice}}</p>
  <p class="world-runtime">{{detail?.runtime||'编辑与审核只写入 CMS 修订表；学习端继续读取现有世界事件内容。发布版本将在后续消费者迁移阶段生效。'}}</p>
- <div class="world-layout">
+ <div v-if="!receipt" class="world-layout">
   <aside class="world-index">
    <div class="world-index-tools"><input v-model="filter" aria-label="搜索世界事件" placeholder="搜索事件、角色或 ID"><select v-model="level" aria-label="筛选等级"><option value="">全部等级</option><option>A2</option><option>B1</option><option>B2</option></select></div>
    <div class="world-event-list"><button v-for="item in visible" :key="item.id" type="button" class="world-event-row" :class="{selected:selectedId===item.id}" :disabled="locked" @click="open(item.id)"><span><strong>{{item.title}}</strong><small>{{item.level}} · 第 {{item.chapterIndex+1}} 章 · {{item.character}}</small><small>{{item.id}} · {{item.historyCount}} 条历史</small></span><em>V{{item.version||'—'}} · {{item.status==='baseline-pending'?'待建基线':item.status}}</em></button><p v-if="!visible.length" class="world-empty">没有匹配事件</p></div>
