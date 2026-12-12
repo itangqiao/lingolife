@@ -52,8 +52,18 @@ test('registry rejects duplicate IDs and incomplete source declarations',()=>{
 test('registry count sources resolve to explicit inventory collections',()=>{
  const valid={
   database:new Set(['banks','bankWords','words','lexemes','lexemeSenses','wordSenses','examples','collocations','families','familyMembers','pronunciations','storyChapters','storyRevisions','roleScenarios','characters','worldEvents','places','activities','actions','listening','readingDocuments','studioReadings','exerciseRevisions','storyAssets','mediaMetadata','cardBatches','personalSentences','profileSources','profiles','frequencies','corpusCollocations','dictionarySnapshots']),
-  fixedContent:new Set(['readingPassages','readingQuestions','topicUnits','spiralCafeUnits','lifeEvents','formationLessons','transferRules']),
+  fixedContent:new Set(['readingPassages','readingQuestions','topicUnits','spiralCafeUnits','lifeEvents','formationLessons','transferRules','transferQuestions','coreReadingUnits','adaptiveReadingUnits','widerLevelUnits']),
   fixedTraining:new Set(['phonetics','flow','shadowing','grammar','reading'])
  };
  for(const row of studioAssetRegistry)for(const source of row.countSources??[])assert.ok(valid[source.collection].has(source.id),row.id+': '+source.collection+'/'+source.id);
+});
+
+
+test('core, adaptive and wider-level curriculum sources are registered as content, not learning history',()=>{
+ const reading=studioAssetRegistry.find(row=>row.id==='reading-extensions');
+ const life=studioAssetRegistry.find(row=>row.id==='fixed-life-expression');
+ assert.equal(reading?.status,'code-managed');
+ assert.ok(reading?.sourceFiles.includes('apps/api/src/adaptive-reading-content.ts'));
+ assert.ok(reading?.relatedHistoryModels?.includes('CoreReadingSignal'));
+ assert.ok(life?.countSources?.some(source=>source.id==='transferQuestions'));
 });

@@ -7,6 +7,10 @@ import {spiralCafeUnits} from './spiral-cafe-content';
 import {lifeEvents} from './life-event-data';
 import {formationLessons} from './word-formation';
 import {transferRules} from './collocation-error-transfer-content';
+import {coreReadingUnits} from './core-reading-content';
+import {adaptiveReadingUnits} from './adaptive-reading-content';
+import {widerLevelUnits} from './wider-level-content';
+import {transferQuestions} from './core-transfer-content';
 
 // Counts are per entity, never additive: relationships, revisions and subsets overlap.
 export async function studioInventory(db:PrismaClient){
@@ -53,6 +57,10 @@ export async function studioInventory(db:PrismaClient){
   {id:'lifeEvents',label:'人生事件',total:lifeEvents.length},
   {id:'formationLessons',label:'构词课程',total:formationLessons.length},
   {id:'transferRules',label:'搭配纠错迁移规则',total:transferRules.length},
+  {id:'transferQuestions',label:'核心表达迁移练习题',total:transferQuestions.length},
+  {id:'coreReadingUnits',label:'核心阅读单元',total:coreReadingUnits.length},
+  {id:'adaptiveReadingUnits',label:'自适应阅读单元',total:adaptiveReadingUnits.length,note:'基于核心阅读及关系节点派生，存在引用重叠，不与核心阅读单元相加。'},
+  {id:'widerLevelUnits',label:'A1–C2 拓展等级课程单元',total:widerLevelUnits.length},
  ];
  return {asOf:new Date().toISOString(),registrySummary:validateStudioAssetRegistry(),registry:studioAssetRegistry,database:definitions.map((row,i)=>({...row,total:counts[i]})),fixedContent,fixedTraining:trainingCatalog().modules.map(m=>({id:m.id,label:m.label,total:m.total}))};
 }

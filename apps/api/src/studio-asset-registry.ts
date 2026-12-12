@@ -75,13 +75,24 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  },
  {
   id:'topic-courses',label:'主题词汇、主题阅读与螺旋咖啡课程',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
-  sourceFiles:['apps/api/src/topic-vocabulary-content.ts','apps/api/src/spiral-cafe-content.ts','apps/api/src/graded-reading-questions.ts','apps/api/src/topic-vocabulary.ts'],
+  sourceFiles:['apps/api/src/topic-vocabulary-content.ts','apps/api/src/spiral-cafe-content.ts','apps/api/src/graded-reading-questions.ts','apps/api/src/topic-vocabulary.ts','apps/api/src/core-consensus-content.ts','apps/api/src/core-theme-content.ts'],
   databaseModels:[],relatedHistoryModels:['TopicVocabularyAttempt','SpiralGrammarAttempt','CoreReadingSignal','CoreReadingCapture'],countSources:[{collection:'fixedContent',id:'topicUnits'},{collection:'fixedContent',id:'spiralCafeUnits'}],
   consumers:['故事主题课程','主题词汇练习','主题阅读','螺旋语法','学习成长统计'],
   currentEntry:'学习页面只读课程；修改源文件并提交软件版本',
   currentCapabilities:['稳定课程/题目 ID','学习作答记录','CEFR 目标等级标注'],
   gaps:['没有 CMS 编辑、批量修改、审核、发布和内容版本','学习记录与课程内容的版本边界需要固定'],
   historyPolicy:'TopicVocabularyAttempt 等仅为学习记录；迁移时按原课程/题目身份保留，不重写作答。'
+ },
+ {
+  id:'reading-extensions',label:'核心阅读、自适应阅读与拓展等级课程',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
+  sourceFiles:['apps/api/src/core-reading-content.ts','apps/api/src/adaptive-reading-content.ts','apps/api/src/wider-level-content.ts','apps/api/src/core-consensus-content.ts','apps/api/src/core-theme-content.ts'],
+  databaseModels:[],relatedHistoryModels:['CoreReadingSignal','CoreReadingCapture','ReadingLabSession'],
+  countSources:[{collection:'fixedContent',id:'coreReadingUnits'},{collection:'fixedContent',id:'adaptiveReadingUnits'},{collection:'fixedContent',id:'widerLevelUnits'}],
+  consumers:['核心阅读','自适应阅读','跨等级阅读','词汇巩固与阅读迁移'],
+  currentEntry:'学习页面读取固定课程；内容修改仍需源码与软件版本发布',
+  currentCapabilities:['稳定单元与词条 ID','等级和题目结构','阅读学习历史独立持久化'],
+  gaps:['缺少 CMS 资产详情、批量编辑、审核与发布','核心阅读和自适应阅读存在内容引用/派生关系，迁移前需明确 canonical source 与版本依赖'],
+  historyPolicy:'CoreReadingSignal、CoreReadingCapture 和 ReadingLabSession 均为学习历史；迁移保留稳定单元/题目身份和旧内容解析。'
  },
  {
   id:'fixed-training',label:'固定训练题库',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',
@@ -95,8 +106,8 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  },
  {
   id:'fixed-life-expression',label:'人生事件、构词与固定表达训练',scope:'curriculum',storage:'mixed',status:'code-managed',priority:'P0',
-  sourceFiles:['apps/api/src/life-event-data.ts','apps/api/src/word-formation.ts','apps/api/src/collocation-error-transfer-content.ts','apps/api/src/collocation-exam-composition-content.ts'],
-  databaseModels:[],relatedHistoryModels:['LifeEventAttempt','WordFormationAttempt','WordFormationTransferAttempt','WordSenseErrorTransfer','WordSenseCollocationComposition'],countSources:[{collection:'fixedContent',id:'lifeEvents'},{collection:'fixedContent',id:'formationLessons'},{collection:'fixedContent',id:'transferRules'}],
+  sourceFiles:['apps/api/src/life-event-data.ts','apps/api/src/word-formation.ts','apps/api/src/collocation-error-transfer-content.ts','apps/api/src/collocation-exam-composition-content.ts','apps/api/src/core-transfer-content.ts','apps/api/src/wider-level-content.ts'],
+  databaseModels:[],relatedHistoryModels:['LifeEventAttempt','WordFormationAttempt','WordFormationTransferAttempt','WordSenseErrorTransfer','WordSenseCollocationComposition'],countSources:[{collection:'fixedContent',id:'lifeEvents'},{collection:'fixedContent',id:'formationLessons'},{collection:'fixedContent',id:'transferRules'},{collection:'fixedContent',id:'transferQuestions'}],
   consumers:['人生模拟','构词训练','搭配纠错迁移','考试表达练习'],
   currentEntry:'各学习模块读取固定内容源；部分用户结果写入数据库',
   currentCapabilities:['稳定任务 ID','学习尝试持久化','部分表达反馈修订'],
