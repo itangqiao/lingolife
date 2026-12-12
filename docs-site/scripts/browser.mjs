@@ -11,6 +11,12 @@ try {
   await page.getByRole('heading',{name:'LingoLife',exact:true}).first().waitFor();
   await mkdir('evidence',{recursive:true});
   await page.screenshot({path:'evidence/home.png',fullPage:true});
+  const sourceLink = page.getByRole('link',{name:"源码目录与职责",exact:true}).first();
+  await sourceLink.click();
+  await page.getByRole('heading',{name:"LingoLife 源码目录与职责",exact:true}).first().waitFor();
+  assert.equal(new URL(page.url()).origin,base);
+  assert.notEqual(new URL(page.url()).pathname,'/');
+  await page.goto(base,{waitUntil:'networkidle'});
   const product = page.getByRole('link',{name:'产品方向',exact:true}).first();
   await product.click();
   await page.getByRole('heading',{name:'产品方向',exact:true}).first().waitFor();
