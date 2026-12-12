@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import {
+  parseEntries, previewSheet, previewText, validateExcelSize, validateImport, type Entry,
+} from './features/wordbooks/importEntries';
 import VocabularyTabs from './VocabularyTabs.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
@@ -12,7 +15,6 @@ import { overviewWords, masteryCounts, filterOverview, qualityCounts, qualityByB
 defineOptions({name:'BanksPanel'});
 const route=useRoute(),router=useRouter();
 const {banks,current,allWords,busy,error,message,loaded,refresh:refreshVocabulary,run}=useVocabulary();
-type Entry = { text:string; meaning?:string; part?:string; phonetic?:string; example?:string };
 const name=ref(''),source=ref(''),format=ref('txt'),preview=ref<Entry[]>([]),search=ref('');
 const tagIndex=computed(()=>buildVocabularyTags(banks.value));
 const selected=computed(()=>banks.value.find(x=>x.id===current.value));
@@ -51,15 +53,50 @@ const legacy=shallowRef<unknown>(null), legacyPreview=ref<{words:number;banks:nu
 const levels: {value:Mastery; label:string}[]=[{value:'NEW',label:'0 星 · 生词'},{value:'PASSIVE',label:'1 星 · 认识'},{value:'LEARNING',label:'2 星 · 正在运用'},{value:'ACTIVE',label:'3 星 · 主动使用'}];
 async function refresh(){partPreview.value=null;await refreshVocabulary()}
 watch(allWords,()=>{partPreview.value=null});
-function csvRows(s:string){let rows:string[][]=[],row:string[]=[],field='',quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(quoted){if(c==='"'&&s[i+1]==='"'){field+='"';i++}else if(c==='"')quoted=false;else field+=c}else if(c==='"')quoted=true;else if(c===','){row.push(field);field=''}else if(c==='\n'){row.push(field.replace(/\r$/, ''));rows.push(row);row=[];field=''}else field+=c}if(quoted)throw new Error('CSV 引号未闭合');if(field||row.length){row.push(field.replace(/\r$/, ''));rows.push(row)}return rows}
-function entriesFromRows(rows:string[][]){const aliases={word:['word','text','term','vocabulary','单词','词汇','英文','词条'],meaning:['meaning','definition','translation','释义','中文','意思'],example:['example','sentence','例句','示例'],part:['part','pos','part of speech','词性'],phonetic:['phonetic','ipa','pronunciation','音标']};const header=rows[0]?.map(x=>x.trim().toLowerCase())||[];const indexes={word:header.findIndex(x=>aliases.word.includes(x)),meaning:header.findIndex(x=>aliases.meaning.includes(x)),example:header.findIndex(x=>aliases.example.includes(x)),part:header.findIndex(x=>aliases.part.includes(x)),phonetic:header.findIndex(x=>aliases.phonetic.includes(x))};const hasHeader=Object.values(indexes).some(i=>i>=0);return (hasHeader?rows.slice(1):rows).map(r=>({text:r[indexes.word>=0?indexes.word:0]||'',meaning:r[indexes.meaning>=0?indexes.meaning:(hasHeader?-1:1)]||'',example:r[indexes.example>=0?indexes.example:(hasHeader?-1:2)]||'',part:r[indexes.part]||'',phonetic:r[indexes.phonetic]||''}))}
-function normalizeEntries(arr:Entry[]){const seen=new Set<string>();return arr.map(x=>({...x,text:String(x.text||'').trim().replace(/\s+/gu,' ')})).filter(x=>{const k=x.text.toLowerCase();if(!k||seen.has(k))return false;seen.add(k);return true})}
-function parse(){let text=source.value.replace(/^\uFEFF/,'').trim();if(!text)throw new Error('请先选择文件或粘贴词表');let arr:Entry[]=[];if(format.value==='json'){const data=JSON.parse(text);const list=Array.isArray(data)?data:data.words;if(!Array.isArray(list))throw new Error('JSON 须为数组或包含 words 数组');arr=list.map((x:unknown)=>{if(typeof x==='string')return {text:x};if(x&&typeof x==='object'){const o=x as Record<string,unknown>;return {text:String(o.word??o.text??o.term??o['单词']??''),meaning:String(o.meaning??o['释义']??''),example:String(o.example??o['例句']??''),part:String(o.part??o.pos??o['词性']??''),phonetic:String(o.phonetic??o.ipa??o['音标']??'')}}return {text:''}})}else if(format.value==='csv')arr=entriesFromRows(csvRows(text));else arr=text.split(/\r?\n/).map(x=>({text:x}));return normalizeEntries(arr)}
-function makePreview(){error.value='';try{preview.value=parse();if(!preview.value.length)throw new Error('没有有效词汇');if(preview.value.length>5000)throw new Error('单次最多导入 5000 词，请分批导入')}catch(e){preview.value=[];error.value=e instanceof Error?e.message:'无法解析'}}
-async function loadFile(e:Event){const input=e.target as HTMLInputElement,file=input.files?.[0];if(!file)return;error.value='';preview.value=[];try{const ext=file.name.split('.').pop()?.toLowerCase();if(ext==='xlsx'||ext==='xls'){if(file.size>20*1024*1024)throw new Error('Excel 文件超过 20 MB，请拆分后导入');const XLSX=await import('xlsx');const workbook=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false});const sheet=workbook.Sheets[workbook.SheetNames[0]];if(!sheet)throw new Error('Excel 文件中没有可读取的工作表');const rows=XLSX.utils.sheet_to_json<unknown[]>(sheet,{header:1,defval:'',raw:false});preview.value=normalizeEntries(entriesFromRows(rows.map(row=>row.map(value=>String(value??'')))));if(!preview.value.length)throw new Error('首个工作表中没有识别到词汇');if(preview.value.length>5000)throw new Error('单次最多导入 5000 词，请分批导入');source.value='';format.value='xlsx';return}if(ext==='txt'||ext==='csv'||ext==='json')format.value=ext;else throw new Error('暂不支持此文件类型，请选择 TXT、CSV、JSON 或 Excel 文件');source.value=await file.text();makePreview()}catch(e){preview.value=[];error.value=e instanceof Error?e.message:'无法读取文件'}finally{input.value=''}}
+function makePreview() {
+  error.value = '';
+  try {
+    preview.value = previewText(source.value, format.value);
+  } catch (e) {
+    preview.value = [];
+    error.value = e instanceof Error ? e.message : '无法解析';
+  }
+}
+
+async function loadFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  error.value = '';
+  preview.value = [];
+  try {
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    if (ext === 'xlsx' || ext === 'xls') {
+      validateExcelSize(file.size);
+      const XLSX = await import('xlsx');
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      if (!sheet) throw new Error('Excel 文件中没有可读取的工作表');
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '', raw: false });
+      preview.value = previewSheet(rows);
+      source.value = '';
+      format.value = 'xlsx';
+      return;
+    }
+    if (ext === 'txt' || ext === 'csv' || ext === 'json') format.value = ext;
+    else throw new Error('暂不支持此文件类型，请选择 TXT、CSV、JSON 或 Excel 文件');
+    source.value = await file.text();
+    makePreview();
+  } catch (e) {
+    preview.value = [];
+    error.value = e instanceof Error ? e.message : '无法读取文件';
+  } finally {
+    input.value = '';
+  }
+}
 function createBank(){void run(async()=>{const b=await api<{id:string}>('/banks',{method:'POST',body:JSON.stringify({name:name.value})});name.value='';await api(`/banks/${b.id}/select`,{method:'POST'});await refresh();message.value='词库已创建'})}
 function selectBank(id:string){void run(async()=>{await api(`/banks/${id}/select`,{method:'POST'});await refresh()})}
-function importWords(){void run(async()=>{if(!selected.value)throw new Error('请先选择词库');const entries=format.value==='xlsx'?preview.value:parse();if(!entries.length||entries.length>5000)throw new Error('请输入 1 至 5000 个有效词汇');const result=await api<{added:number;existing:number}>(`/banks/${selected.value.id}/words`,{method:'POST',body:JSON.stringify({words:entries})});await refresh();message.value=`导入完成：新增 ${result.added} 个，已有 ${result.existing} 个`;source.value='';preview.value=[]})}
+function importWords(){void run(async()=>{if(!selected.value)throw new Error('请先选择词库');const entries=format.value==='xlsx'?preview.value:parseEntries(source.value,format.value);validateImport(entries);const result=await api<{added:number;existing:number}>(`/banks/${selected.value.id}/words`,{method:'POST',body:JSON.stringify({words:entries})});await refresh();message.value=`导入完成：新增 ${result.added} 个，已有 ${result.existing} 个`;source.value='';preview.value=[]})}
 function previewParts(){void run(async()=>{partPreview.value=await api('/words/parts/preview')})}
 function applyParts(){if(!partPreview.value?.fillable||!window.confirm('根据数据库已导入的参考词表补齐精确匹配的缺失词性？已有词性保留。'))return;void run(async()=>{const result=await api<{updated:number;remaining:number}>('/words/parts/backfill',{method:'POST'});partPreview.value=null;await refresh();message.value=`已补充 ${result.updated} 词，仍缺失 ${result.remaining} 词`})}
 const restoredHistory=ref<string|null>(null);
