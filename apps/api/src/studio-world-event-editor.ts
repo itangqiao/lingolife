@@ -54,6 +54,11 @@ async function ensureBaseline(tx:Db,event:Awaited<ReturnType<typeof sourceEvent>
 function mapRevision(r:{id:string;version:number;content:Prisma.JsonValue;digest:string;status:string;isBaseline:boolean;restoredFromVersion:number|null;createdAt:Date;publishedAt:Date|null}){
  return {...r,status:revisionStatus(r.status),content:r.content};
 }
+function verifiedContent(row:{content:Prisma.JsonValue;digest:string}){
+ const content=parseWorldEventContent(row.content);
+ if(interactiveContentDigest(content)!==row.digest)throw new ConflictException('世界事件修订内容指纹校验失败');
+ return content;
+}
 export async function listWorldEventWorkspace(db:PrismaClient){
  const [events,revisions,decisions]=await db.$transaction([
   db.storyWorldEvent.findMany({orderBy:[{chapter:{level:'asc'}},{chapter:{chapterIndex:'asc'}},{id:'asc'}],include:{chapter:{select:{level:true,chapterIndex:true}},character:{select:{name:true}}}}),
@@ -92,6 +97,7 @@ export async function saveWorldEventDraft(db:PrismaClient,id:string,raw:unknown)
   await ensureBaseline(tx,event);
   const latest=await tx.studioInteractiveAssetRevision.findFirst({where:{assetType:'world-event',assetId:id},orderBy:{version:'desc'}});
   if(!latest||latest.version!==expectedVersion)throw new ConflictException('世界事件版本已更新，请刷新');
+  verifiedContent(latest);
   const version=latest.version+1,digest=interactiveContentDigest(content);
   const created=await tx.studioInteractiveAssetRevision.create({data:{id:interactiveRevisionId('world-event',id,version),assetType:'world-event',assetId:id,version,content:content as unknown as Prisma.InputJsonValue,digest,status:'draft'}});
   return {id:created.id,assetId:id,version,digest,status:created.status,createdAt:created.createdAt};
@@ -103,7 +109,9 @@ export async function compareWorldEventVersions(db:PrismaClient,id:string,fromRa
  const rows=await db.studioInteractiveAssetRevision.findMany({where:{assetType:'world-event',assetId:id,version:{in:[from,to]}}});
  if(rows.length!==2)throw new NotFoundException('版本不存在');
  const a=rows.find(x=>x.version===from)!,b=rows.find(x=>x.version===to)!;
- return {from:{version:a.version,digest:a.digest},to:{version:b.version,digest:b.digest},changed:JSON.stringify(a.content)!==JSON.stringify(b.content),before:a.content,after:b.content};
+ const before=verifiedContent(a),after=verifiedContent(b),fields=[...new Set([...Object.keys(before),...Object.keys(after)])];
+ const changes=fields.filter(field=>JSON.stringify((before as Record<string,unknown>)[field])!==JSON.stringify((after as Record<string,unknown>)[field])).map(field=>({field,before:(before as Record<string,unknown>)[field]??null,after:(after as Record<string,unknown>)[field]??null}));
+ return {from:{version:a.version,digest:a.digest},to:{version:b.version,digest:b.digest},changed:changes.length>0,changes,before,after};
 }
 export async function restoreWorldEventVersion(db:PrismaClient,id:string,versionRaw:unknown,raw:unknown){
  const sourceVersion=typeof versionRaw==='string'&&/^\d+$/.test(versionRaw)?Number(versionRaw):NaN;
@@ -117,7 +125,7 @@ export async function restoreWorldEventVersion(db:PrismaClient,id:string,version
   ]);
   if(!source||source.status!=='published')throw new NotFoundException('只能恢复已发布的历史版本');
   if(!latest||latest.version!==Number(raw.expectedVersion))throw new ConflictException('最新版本已变化，请刷新');
-  const next=latest.version+1,content=parseWorldEventContent(source.content),digest=interactiveContentDigest(content);
+  const next=latest.version+1,content=verifiedContent(source),digest=interactiveContentDigest(content);
   const created=await tx.studioInteractiveAssetRevision.create({data:{id:interactiveRevisionId('world-event',id,next),assetType:'world-event',assetId:id,version:next,content:content as unknown as Prisma.InputJsonValue,digest,status:'draft',restoredFromVersion:sourceVersion}});
   return {id:created.id,assetId:id,version:next,digest,status:created.status,restoredFromVersion:sourceVersion};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:20000})}catch(e){if(e instanceof Prisma.PrismaClientKnownRequestError&&['P2002','P2034'].includes(e.code))throw new ConflictException('世界事件版本已更新，请刷新');throw e}
@@ -130,6 +138,7 @@ export async function publishWorldEventVersion(db:PrismaClient,id:string,version
   await sourceEvent(tx,id);
   const revision=await tx.studioInteractiveAssetRevision.findUnique({where:{assetType_assetId_version:{assetType:'world-event',assetId:id,version}}});
   if(!revision)throw new NotFoundException('世界事件版本不存在');
+  verifiedContent(revision);
   if(revision.status==='published')return {id:revision.id,version,unchanged:true,status:'published'};
   const latest=await tx.studioInteractiveAssetRevision.findFirst({where:{assetType:'world-event',assetId:id},orderBy:{version:'desc'}});
   if(!latest||latest.version!==version||revision.status!=='approved')throw new ConflictException('只有最新且审核通过的版本可以发布');
