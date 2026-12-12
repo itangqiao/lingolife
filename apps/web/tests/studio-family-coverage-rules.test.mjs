@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {prepareFamilyCoverage,summarizeFamilyCoverage,limitFamilyMembers} from '../src/features/studio/studio-family-coverage-rules.ts';
-import {measureLibraryCoverage} from '../src/features/studio/catalog/studio-library-coverage-rules.ts';
+import {prepareFamilyCoverage,summarizeFamilyCoverage,limitFamilyMembers} from '../src/features/studio/model/studio-family-coverage-rules.ts';
+import {measureLibraryCoverage} from '../src/features/studio/catalog/model/studio-library-coverage-rules.ts';
 const member=(text,part='')=>({text,part,source:'stored'});
 const group=(id,kind,words,limited=false)=>({id,kind,label:id,root:words[0],source:'stored',members:words.map(w=>member(w)),limited});
 const doc=(paragraphs,vocabulary=[])=>({assetId:'a',documentId:'d',paragraphs,vocabulary:vocabulary.map(text=>({text}))});

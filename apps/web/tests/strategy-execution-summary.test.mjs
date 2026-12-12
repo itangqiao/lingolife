@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {summarizeExecution} from '../src/features/learning/strategy-benefit.ts';
+import {summarizeExecution} from '../src/features/learning/model/strategy-benefit.ts';
 test('unreported days stay distinct from skipped or partial reports',()=>{
  assert.deepEqual(summarizeExecution('2026-12-10'),{recorded:0,done:0,partial:0,skipped:0,missing:7,coverage:0,fullRate:null,sufficient:false});
  const result=summarizeExecution('2026-12-10',[{date:'2026-12-11',status:'done'},{date:'2026-12-12',status:'partial'},{date:'2026-12-13',status:'skipped'}]);

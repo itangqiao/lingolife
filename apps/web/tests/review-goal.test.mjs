@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeReviewGoal,effectiveReviewBudget,reviewGoals} from '../src/features/learning/review-goal.ts';
+import {decodeReviewGoal,effectiveReviewBudget,reviewGoals} from '../src/features/learning/model/review-goal.ts';
 test('only supported persisted presets are accepted; malformed or absent preferences use auto',()=>{
  for(const goal of reviewGoals)assert.equal(decodeReviewGoal(String(goal)),goal);
  for(const raw of [null,'auto','0','35','20.0',' 20','NaN',20,{}])assert.equal(decodeReviewGoal(raw),'auto');

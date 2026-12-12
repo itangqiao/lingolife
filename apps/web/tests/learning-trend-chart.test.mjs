@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {trendBars} from '../src/features/progress/learning-trend-chart.ts';
+import {trendBars} from '../src/features/progress/model/learning-trend-chart.ts';
 const rows=Array.from({length:365},(_,i)=>({date:new Date(Date.UTC(2025,11,10+i)).toISOString().slice(0,10),promoted:i%3}));
 test('annual bars use complete seven-day blocks anchored at end and keep the oldest partial block',()=>{
  const bars=trendBars(rows,7);

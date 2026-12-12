@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {relatedCandidates} from '../src/features/vocabulary/related-vocabulary.ts';
+import {relatedCandidates} from '../src/features/vocabulary/model/related-vocabulary.ts';
 const personal=(text,mastery)=>({id:text,text,normalized:text.toLowerCase(),mastery,meaning:'个人释义',part:'n.'});
 const member=(text,p=null)=>({text,normalized:text.toLowerCase(),meaning:'词族释义',part:'n.',personal:p});
 const graph={normalized:'act',families:[{root:'act',members:[member('act'),member('action',personal('action','NEW')),member('active',personal('active','PASSIVE')),member('actor')]}],relations:[{base:'act',derived:'action',affix:'-ion',evidence:'accepted',other:'action',otherWord:personal('action','NEW')},{base:'act',derived:'actual',affix:'-ual',evidence:'stale',other:'actual',otherWord:null}],semantic:[{id:'s',title:'行为',kind:'semantic',words:['Act','Action','perform','active']}]};

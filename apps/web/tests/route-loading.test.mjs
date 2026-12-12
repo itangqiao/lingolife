@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createDelayedPending} from '../src/app/route-loading.ts';
+import {createDelayedPending} from '../src/routes/route-loading.ts';
 
 function fixture(){
   const callbacks=new Map(),events=[];

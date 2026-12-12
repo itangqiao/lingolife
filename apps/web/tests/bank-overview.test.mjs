@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewWords, masteryCounts, filterOverview, qualityCounts, qualityByBank, missingQualityFields, filterQuality, vocabularyReviewExport, classifyPart, posCounts, filterPos } from '../src/features/wordbooks/bank-overview.ts';
-import { buildVocabularyTags } from '../src/features/vocabulary/vocabulary-tags.ts';
+import { overviewWords, masteryCounts, filterOverview, qualityCounts, qualityByBank, missingQualityFields, filterQuality, vocabularyReviewExport, classifyPart, posCounts, filterPos } from '../src/features/wordbooks/model/bank-overview.ts';
+import { buildVocabularyTags } from '../src/features/vocabulary/model/vocabulary-tags.ts';
 
 const apple={id:'a',text:'apple',meaning:'苹果',mastery:'NEW'};
 const book={id:'b',text:'book',meaning:'书',mastery:'ACTIVE'};

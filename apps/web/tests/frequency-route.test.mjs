@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFrequencyTarget} from '../src/features/breadth/frequency-route.ts';
+import {readFrequencyTarget} from '../src/features/breadth/model/frequency-route.ts';
 const sources=[{id:'written',unit:'lemma',_count:{entries:2300}},{id:'spoken',unit:'form',_count:{entries:9000}}];
 test('valid map target is restricted to an existing lemma snapshot and covered band',()=>{
  assert.deepEqual(readFrequencyTarget({snapshot:'written',band:'3'},sources),{snapshotId:'written',band:3});

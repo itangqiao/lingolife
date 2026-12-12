@@ -13,7 +13,7 @@
 并行工作：
 - PR #171 已合并到本审计基线。它增加分级阅读原始内容快照、稳定 ID/digest/题目 ID/历史会话身份核验及 CI 检查；它完成的是只读清点，尚未把阅读训练固定内容迁入 CMS。
 - PR #197 已合并。
-- 当前开放 PR #202 仅修改 `apps/web/src/features/immersion/LifeEventPanel.vue`。本审计只更新文档，不修改该文件或其分支。
+- 当前开放 PR #202 仅修改 `apps/web/src/features/immersion/pages/LifeEventPanel.vue`。本审计只更新文档，不修改该文件或其分支。
 
 ## 2. 当前 CMS 能力边界
 

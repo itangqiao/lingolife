@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingStage} from '../src/features/reading/reading-stage.ts';
+import {readingStage} from '../src/features/reading/model/reading-stage.ts';
 const row=(id,extra={})=>({id,level:'B1',strategy:'full',startedAt:'2026-12-10T00:00:00Z',correct:4,total:5,exactCoverage:90,wpm:100,skills:[{key:'reason',correct:2,total:2}],...extra});
 test('empty and insufficient evidence preserve null metrics and collect status',()=>{
  const a=readingStage([],[],'B1');assert.equal(a.nextStatus,'collect');assert.equal(a.medianWpm,null);assert.equal(a.meanCoverage,null);

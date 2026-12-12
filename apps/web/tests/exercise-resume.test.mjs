@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { discoverExercises } from '../src/features/training/exercise-resume.ts';
-import { practiceKey, usePracticeDraft } from '../src/features/studio/interactive/studio-practice-draft.ts';
+import { discoverExercises } from '../src/features/training/model/exercise-resume.ts';
+import { practiceKey, usePracticeDraft } from '../src/features/studio/interactive/composables/usePracticeDraft.ts';
 
 function fixture() {
   const data = new Map();

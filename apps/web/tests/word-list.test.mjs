@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchListWords, visibleListWords } from '../src/features/vocabulary/wordList.ts';
+import { matchListWords, visibleListWords } from '../src/features/vocabulary/model/wordList.ts';
 
 const makeWord = (id, text, fields = {}) => ({
   id, text, part: 'n.', meaning: '词义', phonetic: '/sound/', example: 'Example.', mastery: 'NEW', ...fields,

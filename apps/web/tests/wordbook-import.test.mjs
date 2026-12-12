@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseEntries, previewText, previewSheet, validateExcelSize, validateImport,
-} from '../src/features/wordbooks/importEntries.ts';
+} from '../src/features/wordbooks/model/importEntries.ts';
 
 test('TXT and JSON normalize whitespace and keep the first occurrence and spelling', () => {
   const expected = [{ text: 'New York' }, { text: 'Berlin' }];

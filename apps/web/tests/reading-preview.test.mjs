@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyzeReadingPreview,previewProjection,previewPassage,MAX_PREVIEW_CHARS} from '../src/features/reading/reading-preview.ts';
+import {analyzeReadingPreview,previewProjection,previewPassage,MAX_PREVIEW_CHARS} from '../src/features/reading/model/reading-preview.ts';
 const words=[{id:'1',text:'work',meaning:'工作',mastery:'PASSIVE'},{id:'2',text:'challenge',meaning:'挑战',mastery:'NEW'},{id:'3',text:"don't",meaning:'不要',mastery:'ACTIVE'}];
 test('counts exact normalized word occurrences and keeps unassessed separate',()=>{
  const result=analyzeReadingPreview("Work, work! Challenge challenges. Don’t give up.",words);

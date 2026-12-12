@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {levels,clues,fresh,loadSave,answer,finish} from '../src/features/immersion/exploration.ts';
+import {levels,clues,fresh,loadSave,answer,finish} from '../src/features/immersion/model/exploration.ts';
 
 for(const level of levels){
  test(level+' clue completion and final unlock',()=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assessMediaCues} from '../src/features/training/media-adaptive.ts';
+import {assessMediaCues} from '../src/features/training/model/media-adaptive.ts';
 const word=(id,text,mastery='PASSIVE',meaning='释义',bankIds=['exam'])=>({id,text,mastery,meaning,bankIds});
 const cue=(id,text,start=0,end=5)=>({id,text,start,end});
 const options={minimumCoverage:.8,maxChallenge:2,targetBankId:'exam',mediaDuration:60};

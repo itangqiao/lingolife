@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recognitionFeedback,recognitionProgress} from '../src/features/collocations/collocation-preview.ts';
+import {recognitionFeedback,recognitionProgress} from '../src/features/collocations/model/collocation-preview.ts';
 test('local recognition results do not mutate the prior feedback list',()=>{
  const initial=[];
  const a=recognitionFeedback(initial,0,'a',true);

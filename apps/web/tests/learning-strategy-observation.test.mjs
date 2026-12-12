@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeObservation,compareObservation} from '../src/features/learning/learning-strategy-observation.ts';
+import {decodeObservation,compareObservation} from '../src/features/learning/model/learning-strategy-observation.ts';
 const marker={date:'2026-12-10',label:'增加复习'};
 const rows=Array.from({length:15},(_,i)=>({date:new Date(Date.UTC(2026,11,3+i)).toISOString().slice(0,10),processed:i===7?999:10,promoted:i===7?999:i<7?4:5,reviewed:4,correct:i<7?2:3}));
 test('strict marker validation',()=>{

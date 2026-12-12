@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { useProgressSources } from '../src/features/progress/useProgressSources.ts';
-import { dayLabel, useOverviewMetrics } from '../src/features/progress/overviewMetrics.ts';
+import { useProgressSources } from '../src/features/progress/composables/useProgressSources.ts';
+import { dayLabel, useOverviewMetrics } from '../src/features/progress/composables/useOverviewMetrics.ts';
 
 test('overview reacts to mastery and local daily totals, including an empty chart', () => {
   const { words, activity } = useProgressSources();

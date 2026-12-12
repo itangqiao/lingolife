@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {strategyEvidenceKind,indexStrategyEvidence,evidenceKinds} from '../src/features/learning/strategy-benefit.ts';
+import {strategyEvidenceKind,indexStrategyEvidence,evidenceKinds} from '../src/features/learning/model/strategy-benefit.ts';
 const timing={events:30,timed:27,coverage:90,activeMinutes:5,successesPerHour:100};
 const window={start:'2026-12-01',end:'2026-12-07',activeDays:5,processed:100,promoted:50,reviewed:40,recallRate:75,timing:{breadth:timing,review:timing}};
 const entry=(id,promoted=65)=>({id,frozenAt:'2026-12-20',snapshot:{version:1,baseline:window,followup:{...window,promoted}}});
