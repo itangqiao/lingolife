@@ -1,3 +1,4 @@
+import { nextReview, summarizePractice } from './modules/practice/history';
 import {saveReadingAttempt,readingAttemptHistory} from './studio-reading-attempt';
 import {readStudioSeriesForDocument} from './studio-reading-series';
 import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, NotFoundException, Param, Patch, Post, Query, Res } from '@nestjs/common';
@@ -261,10 +262,7 @@ export class AppController {
   }
   @Get('practice') async practice() {
     const [schedules,attempts,history]=await Promise.all([this.db.reviewSchedule.findMany(),this.db.practiceAttempt.findMany({orderBy:[{createdAt:'desc'},{id:'desc'}],select:{wordId:true,kind:true,correct:true,createdAt:true}}),this.db.legacyLearningHistory.findUnique({where:{id:1}})]);
-    const last=new Map<string,boolean>();let completed=history?.practiceCompleted??0,correct=history?.practiceCorrect??0;
-    for(const a of attempts){if(a.kind==='review')continue;completed++;if(a.correct)correct++;if(!last.has(a.wordId))last.set(a.wordId,a.correct);}
-    if(Array.isArray(history?.mistakes))for(const id of history.mistakes){if(typeof id==='string'&&!last.has(id))last.set(id,false);}
-    return {schedules,mistakes:[...last].filter(([,ok])=>!ok).map(([id])=>id),completed,correct};
+    return { schedules, ...summarizePractice(attempts, history) };
   }
   @Post('practice/attempts') async practiceAttempt(@Body() dto:AttemptDto) {
     return this.db.$transaction(async tx=>{
@@ -272,7 +270,16 @@ export class AppController {
       const word=await tx.word.findUnique({where:{id:dto.wordId},select:{id:true,meaning:true}});if(!word)throw new NotFoundException('词汇不存在');
       if(['choice','meaning','review'].includes(dto.kind)&&!word.meaning.trim())throw new BadRequestException('该词待补释义，暂不能记录词义练习或回忆复习');
       await tx.practiceAttempt.create({data:dto});
-      if(dto.kind==='review') {const prior=await tx.reviewSchedule.findUnique({where:{wordId:dto.wordId}});const step=dto.correct?Math.min(4,(prior?.step||0)+1):0;const days=dto.correct?[1,3,7,14,30][step]:1;const dueAt=new Date(Date.now()+days*86400000);await tx.reviewSchedule.upsert({where:{wordId:dto.wordId},create:{wordId:dto.wordId,step,dueAt,reviews:1},update:{step,dueAt,reviews:{increment:1}}});}
+      if (dto.kind === 'review') {
+        const where = { wordId: dto.wordId };
+        const prior = await tx.reviewSchedule.findUnique({ where });
+        const next = nextReview(prior?.step, dto.correct, Date.now());
+        await tx.reviewSchedule.upsert({
+          where,
+          create: { ...where, ...next, reviews: 1 },
+          update: { ...next, reviews: { increment: 1 } },
+        });
+      }
       return {ok:true};
     });
   }
