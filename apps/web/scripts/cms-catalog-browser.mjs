@@ -16,7 +16,7 @@ const remote={reading:Array.from({length:28},(_,i)=>({documentId:'reading-'+i,as
 let current=null,saves=0,conflict=false,batchWrites=0,batchConflict=false,batchPlan=null;const batchMeta=new Map();
 const worldContent={title:'A cup of tea',category:'friendship',message:'Would you like a cup of tea?',choices:[{reply:'Yes, please.',outcome:'You share tea.',trust:2,closeness:1,cooperation:0},{reply:'Maybe another time.',outcome:'The invitation stays open.',trust:1,closeness:0,cooperation:0}]};
 const worldVersions=[{id:'world-v1',version:1,content:worldContent,digest:'world-digest-v1',status:'published',isBaseline:true,restoredFromVersion:null,createdAt:date,publishedAt:date}];
-let worldReview=null,worldPublishes=0,worldDraftRequests=0;
+let worldReview=null,worldPublishes=0,worldDraftRequests=0,worldPublishRequests=0;
 const worldDetail=()=>({asset:{id:'fixture-event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,characterId:'fixture-character',character:'CMS Fixture Character',sourceContent:worldContent,historyCount:1},versions:[...worldVersions].sort((a,b)=>b.version-a.version),history:[{id:'world-decision-1',day:2,choice:0,revisionId:'fixture-revision-v1',snapshot:{title:'A cup of tea',reply:'Yes, please.'},createdAt:date}],historyLimited:false,runtime:'学习端仍读取原始内容。编辑、审核及发布只写入 CMS 修订表。'});
 
 const labPassage={id:'a2:fixture-reading:v1',level:'A2',title:'A quiet study room',zh:'安静的自习室',paragraphs:['Emma studies English after work.','The library stays open until eight on Tuesdays.'],questions:[{id:'a2:fixture-reading:v1:q1',focus:'detail',quote:'The library stays open until eight on Tuesdays.',prompt:'When does the library stay open?',options:['On Tuesdays','On Sundays','Every morning'],correct:0,explanation:'The text says Tuesday evenings.'}],source:'Fixture source',theme:'Community'};
@@ -58,6 +58,7 @@ await page.route('**/api/**',async route=>{
   const fields=[...new Set([...Object.keys(a.content),...Object.keys(b.content)])],changes=fields.filter(field=>JSON.stringify(a.content[field])!==JSON.stringify(b.content[field])).map(field=>({field,before:a.content[field]??null,after:b.content[field]??null}));return route.fulfill({json:{from:{version:a.version,digest:a.digest},to:{version:b.version,digest:b.digest},changed:changes.length>0,changes,before:a.content,after:b.content}});
  }
  if(method==='POST'&&path.startsWith('/api/cms/story/world-events/fixture-event/revisions/')&&path.endsWith('/publish')){
+  worldPublishRequests++;
   const version=Number(path.split('/').at(-2)),body=req.postDataJSON(),row=worldVersions.find(x=>x.version===version);
   assert.equal(body.expectedVersion,version);assert.equal(body.confirmed,true);assert.equal(row.status,'approved');assert.equal(worldReview?.status,'approved');
   row.status='published';row.publishedAt=date;worldPublishes++;return route.fulfill({json:{id:row.id,version,status:'published',unchanged:false,publishedAt:date}});
@@ -503,7 +504,13 @@ try{
  await review.getByRole('button',{name:'保存审核记录'}).click();
  await world.locator('.world-review > header span').filter({hasText:'V2 · approved'}).waitFor();
  await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
- await world.getByRole('button',{name:'发布 V2'}).click();
+ const publishV2=world.getByRole('button',{name:'发布 V2'});
+ assert.equal(await publishV2.isEnabled(),true,'Approved world event revision becomes publishable after confirmation');
+ console.log('World publish preflight',JSON.stringify({review:worldReview?.status,revision:worldVersions.at(-1).status,confirmed:await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').isChecked()}));
+ await publishV2.click();
+ await page.waitForTimeout(250);
+ console.log('World publish result',JSON.stringify({requests:worldPublishRequests,publishes:worldPublishes,status:worldVersions.at(-1).status,feedback:await world.locator('.world-feedback').allTextContents()}));
+ assert.equal(worldPublishRequests,1,'World event publish endpoint receives the request');
  assert.equal(worldPublishes,1);
  assert.match(await world.locator('.world-version-strip button.active').innerText(),/V2 · published/);
  await world.getByRole('button',{name:'比较',exact:true}).click();
