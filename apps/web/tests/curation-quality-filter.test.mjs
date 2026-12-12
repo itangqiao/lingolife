@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterQualityRows,qualityFilters } from '../src/curation-quality-filter.ts';
+import { filterQualityRows,qualityFilters } from '../src/features/curation/curation-quality-filter.ts';
 const row=(index,...codes)=>({index,wordId:'w'+index,issues:codes.map(code=>({code,message:code}))});
 const rows=[row(0,'existing','missing-example'),row(1,'archived'),row(2,'near-duplicate','gloss-group'),row(3),row(4,'example-format'),row(5,'unknown')];
 const indices=filter=>filterQualityRows(rows,filter).map(row=>row.index);

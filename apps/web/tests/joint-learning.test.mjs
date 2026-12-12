@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planJointLearning} from '../src/joint-learning.ts';
+import {planJointLearning} from '../src/features/learning/joint-learning.ts';
 const risk=Array.from({length:15},(_,i)=>'r'+i),regular=Array.from({length:15},(_,i)=>'o'+i);
 test('reserve supported sprint duration and cap explicit review to ten distinct words',()=>{
  for(const [minutes,sprint] of [[5,5],[10,5],[20,10],[30,20]]){

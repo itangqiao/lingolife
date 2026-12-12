@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseCardGrid,serializeCardGrid,completeCardRow} from '../src/studio-card-grid.ts';
-import {planDraftPaste} from '../src/curation-drafts.ts';
+import {parseCardGrid,serializeCardGrid,completeCardRow} from '../src/features/studio/production/studio-card-grid.ts';
+import {planDraftPaste} from '../src/features/curation/curation-drafts.ts';
 test('literal grid retains complete fields and maps to existing curation validation',()=>{
  const raw='book\tn.\t书\tRead a book.\npen\tn.\t笔';
  const rows=parseCardGrid(raw);

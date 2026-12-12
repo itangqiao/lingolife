@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {learningBottlenecks} from '../src/learning-bottlenecks.ts';
+import {learningBottlenecks} from '../src/features/learning/learning-bottlenecks.ts';
 const day=(processed,promoted,reviewed,correct)=>({date:'2026-12-01',processed,promoted,reviewed,correct});
 const week=(d)=>Array.from({length:7},()=>d);
 const prior=week(day(10,8,5,4));

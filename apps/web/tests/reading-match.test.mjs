@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingFit,recommendReading,recommendTargetReading} from '../src/reading-match.ts';
+import {readingFit,recommendReading,recommendTargetReading} from '../src/features/reading/reading-match.ts';
 const item=(id,level,p,previous=null)=>({id,level,coverage:{tokens:100,exactPercent:p-2,withFormsPercent:p,recordedNew:1,unassessed:Math.max(0,99-p)},previous});
 test('growth uses explicit coverage range and unknown word occurrences',()=>{
  const r=readingFit(item('a','B1',96),'growth');

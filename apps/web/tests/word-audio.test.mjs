@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { preferredVoice, normalizeListeningAnswer, listeningChoices, eligibleListeningTargets } from '../src/word-audio.ts';
+import { preferredVoice, normalizeListeningAnswer, listeningChoices, eligibleListeningTargets } from '../src/shared/lib/word-audio.ts';
 
 test('prefer local exact accent without silently selecting a different locale',()=>{
   const online={lang:'en-US',name:'online',localService:false};

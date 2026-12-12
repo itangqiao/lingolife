@@ -1,5 +1,5 @@
 import type { Database } from '../../infrastructure/database';
-import { makeActivityWeek, readDaily } from '../../learning-history';
+import { makeActivityWeek, readDaily } from './learning-history';
 
 type ActivityReader = Pick<Database, 'practiceAttempt' | 'chatMessage' | 'legacyLearningHistory'>;
 

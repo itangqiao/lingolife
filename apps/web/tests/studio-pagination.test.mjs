@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {studioPageState} from '../src/studio-pagination.ts';
+import {studioPageState} from '../src/features/studio/catalog/studio-pagination.ts';
 test('shared studio pagination covers empty, single-page and last-page states',()=>{
  assert.deepEqual(studioPageState(1,0,0),{page:1,pages:1,total:0,canPrev:false,canNext:false});
  assert.deepEqual(studioPageState(1,1,8),{page:1,pages:1,total:8,canPrev:false,canNext:false});

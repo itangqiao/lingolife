@@ -13,7 +13,7 @@
 并行工作：
 - PR #171 已合并到本审计基线。它增加分级阅读原始内容快照、稳定 ID/digest/题目 ID/历史会话身份核验及 CI 检查；它完成的是只读清点，尚未把阅读训练固定内容迁入 CMS。
 - PR #197 已合并。
-- 当前开放 PR #202 仅修改 `apps/web/src/LifeEventPanel.vue`。本审计只更新文档，不修改该文件或其分支。
+- 当前开放 PR #202 仅修改 `apps/web/src/features/immersion/LifeEventPanel.vue`。本审计只更新文档，不修改该文件或其分支。
 
 ## 2. 当前 CMS 能力边界
 
@@ -47,7 +47,7 @@
 | 主线故事 | `StoryChapter`、`StoryRevision`、`StoryRevisionTarget`、`StoryAsset` | CMS 编辑、导入预演、保存、审核、发布、历史版本；CLI 导入/导出 | 已有较完整生命周期 |
 | CMS 生成的阅读文档 | `ReadingDocument`、`StudioReadingPublication` | 阅读候选编辑、质量预检、人工确认发布 | 已覆盖该生产路径 |
 | CMS 生成的练习 | `StudioExerciseRevision`、`StudioExerciseAttempt` | 练习候选编辑、保存修订、发布、不可变版本答题 | 已覆盖该生产路径 |
-| 固定分级阅读训练 | `apps/api/src/reading-lab-content.ts` 的 `readingPassages`；由 `reading-lab.ts` 提供目录、开始、恢复、查词、评分、测评和成长统计 | #171 新增只读快照与历史身份审计；没有 CMS 内容编辑/发布入口 | **P0**：仍依赖代码内固定内容 |
+| 固定分级阅读训练 | `apps/api/src/modules/reading/materials/reading-lab-content.ts` 的 `readingPassages`；由 `reading-lab.ts` 提供目录、开始、恢复、查词、评分、测评和成长统计 | #171 新增只读快照与历史身份审计；没有 CMS 内容编辑/发布入口 | **P0**：仍依赖代码内固定内容 |
 | 主题词汇与主题阅读 | `topic-vocabulary-content.ts` 的 `topicUnits`；`spiral-cafe-content.ts` 的 `spiralCafeUnits` | `story.ts` / `topic-vocabulary.ts` 提供学习目录与作答；没有 CMS 编辑入口 | **P0**：内容变更依赖源码 |
 | 固定训练题库 | `phonetics-content.ts`、`connected-speech-content.ts`、`shadowing-content.ts`、`grammar-path.ts`、`graded-reading-questions.ts` | CMS 只读训练目录；学习 API 读取静态源 | **P0**：5 个模块仍需开发提交才能改内容 |
 | 其他固定课程与规则化内容 | `word-formation.ts`、`life-event-data.ts`、`collocation-error-transfer-content.ts`、`collocation-exam-composition-content.ts` | 构词、人生事件、搭配表达学习 API 读取源码；写入的是学习记录/尝试 | **P0**：内容本身缺少编辑、审核、发布流程 |
@@ -149,7 +149,7 @@ CMS 可以按权限查看关联、统计和定位，但内容修改、归档或�
 
 ## 9. P0-1 实施：权威资产注册表（PR #204）
 
-本阶段在 `apps/api/src/studio-asset-registry.ts` 建立只读、类型化的资产族注册表，并由受保护的 `GET /cms/story/content-inventory` 返回：
+本阶段在 `apps/api/src/modules/studio/media/studio-asset-registry.ts` 建立只读、类型化的资产族注册表，并由受保护的 `GET /cms/story/content-inventory` 返回：
 - 15 个稳定资产族 ID，覆盖个人词汇、共享词典、故事、CMS 阅读/练习、固定阅读、主题课程、固定训练、人生/表达课程、故事互动扩展、情境游戏、媒体、AI 候选、个人造句/词族及参考语料。
 - 每项登记内容范围、存储类型、管理状态、优先级、来源文件、数据库内容模型、消费者、现有入口、现有能力、缺口和历史保护策略。
 - 将内容模型与学习历史模型分开登记；例如 `ReadingLabSession`、`StudioReadingAttempt`、`GrammarPathAttempt` 作为关联历史，不能被误当作教材内容。

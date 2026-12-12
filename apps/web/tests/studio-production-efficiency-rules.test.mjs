@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {summarizeProduction} from '../src/studio-production-efficiency-rules.ts';
+import {summarizeProduction} from '../src/features/studio/production/studio-production-efficiency-rules.ts';
 const plans=['a','b'].map(id=>({id,title:id,provider:'codex',createdAt:'2026-12-01'}));
 const task=(id,planId,extra={})=>({id,planId,status:'succeeded',attempts:1,completedAt:'2026-12-02',validCandidate:true,coveredTerms:['Apply'],...extra});
 const pub=(assetId,documentId,createdAt,correct)=>({assetId,documentId,createdAt,firstAttempt:{createdAt,correct,total:4}});

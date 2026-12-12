@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mediaTokens, containsMediaTerm,validMediaTerm,mediaIndex,mediaCoverage } from '../src/media-vocabulary.ts';
+import { mediaTokens, containsMediaTerm,validMediaTerm,mediaIndex,mediaCoverage } from '../src/features/training/media-vocabulary.ts';
 test('token boundaries, contractions, capitalization and phrases',()=>{
  assert.deepEqual(mediaTokens("Don't TAKE off—it's a well-known place."),["don't","take","off","it's","a","well-known","place"]);
  assert.ok(containsMediaTerm("We’re about to leave.","about to"));

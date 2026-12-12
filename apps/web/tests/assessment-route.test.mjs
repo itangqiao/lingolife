@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readAssessmentRoute,stageAssessmentRoute} from '../src/assessment-route.ts';
+import {readAssessmentRoute,stageAssessmentRoute} from '../src/features/learning/assessment-route.ts';
 test('stage task maps to relevant independent assessment without advancing unless ready',()=>{
  assert.deepEqual(stageAssessmentRoute('B1','locate','focus'),{assessment:'1',level:'B1',strategy:'scan'});
  assert.equal(stageAssessmentRoute('B1','gist','collect').strategy,'skim');

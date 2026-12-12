@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {repeatedStrategyEvidence} from '../src/strategy-benefit.ts';
+import {repeatedStrategyEvidence} from '../src/features/learning/strategy-benefit.ts';
 const timing={events:30,timed:27,coverage:90,activeMinutes:5,successesPerHour:100};
 const baseline={start:'2026-01-01',end:'2026-01-07',activeDays:5,processed:100,promoted:50,reviewed:40,recallRate:75,timing:{breadth:timing,review:timing}};
 const entry=(id,date,promoted=65,recallRate=75,label='先复习')=>({id,date,label,frozenAt:'2026-12-20',snapshot:{version:1,baseline,followup:{...baseline,promoted,recallRate}}});

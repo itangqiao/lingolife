@@ -1,2 +1,2 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {splitStudioParagraphs} from '../src/studio-paragraphs.ts';
+import test from 'node:test';import assert from 'node:assert/strict';import {splitStudioParagraphs} from '../src/features/studio/studio-paragraphs.ts';
 test('paragraph input preserves internal lines and normalizes only paragraph boundaries',()=>{assert.deepEqual(splitStudioParagraphs('  First line\nsecond line\n\n  Next paragraph  \n\n'),['First line\nsecond line','Next paragraph']);assert.deepEqual(splitStudioParagraphs(' \n\n '),[]);assert.deepEqual(splitStudioParagraphs('One\n\nTwo'),['One','Two']);});

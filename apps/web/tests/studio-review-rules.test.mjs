@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialReview,parseReview,reviewUpdate,checks,sameReview} from '../src/studio-review-rules.ts';
+import {initialReview,parseReview,reviewUpdate,checks,sameReview} from '../src/features/studio/studio-review-rules.ts';
 test('version review requires explicit transitions and quality evidence',()=>{
  const base=initialReview();
  assert.throws(()=>parseReview({...base,status:'approved',checks:[...checks]},base));

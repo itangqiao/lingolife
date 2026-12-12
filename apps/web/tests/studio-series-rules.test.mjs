@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seriesPrompt,canStartSeriesChapter,seriesReadingIndex} from '../src/studio-series-rules.ts';
+import {seriesPrompt,canStartSeriesChapter,seriesReadingIndex} from '../src/features/studio/reading/studio-series-rules.ts';
 test('chapter prompts share premise and order and distinguish beginning, middle and ending',()=>{
  const topics=['First day','Team problem','Final decision'];
  const prompts=topics.map((_,i)=>seriesPrompt('New job','Alex joins a team',topics,i,'B1'));

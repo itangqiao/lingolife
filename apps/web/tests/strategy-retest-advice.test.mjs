@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {strategyRetestAdvice} from '../src/strategy-benefit.ts';
+import {strategyRetestAdvice} from '../src/features/learning/strategy-benefit.ts';
 const timing={events:30,timed:27,coverage:90,activeMinutes:5,successesPerHour:100};
 const baseline={start:'2026-01-01',end:'2026-01-07',activeDays:5,processed:100,promoted:50,reviewed:40,recallRate:75,timing:{breadth:timing,review:timing}};
 const executionDays=date=>Array.from({length:5},(_,i)=>({date:new Date(Date.parse(date+'T00:00:00Z')+(i+1)*86400000).toISOString().slice(0,10),status:'done'}));
@@ -34,12 +34,12 @@ test('legacy low-feedback records do not hide an adverse result or block suffici
 
 import {readFileSync} from 'node:fs';
 test('same-label search retains its selected entry and uses consistent form date limits',()=>{
- const source=readFileSync(new URL('../src/StrategyObservation.vue',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../src/features/learning/StrategyObservation.vue',import.meta.url),'utf8');
  assert.match(source,/pinned\.value=entry;filter\.value='all';keyword\.value=entry\.label;evidenceFilter\.value='all';void load\(entry\.id\)/);
  assert.match(source,/next\.today>evidenceDate\.value/);
  assert.match(source,/next\.date>formToday\.value/);
  assert.match(source,/:max="formToday"/);
  assert.equal([...source.matchAll(/role="tabpanel" tabindex="0"/g)].length,3);
- const reminder=readFileSync(new URL('../src/StrategyDailyReminder.vue',import.meta.url),'utf8');
+ const reminder=readFileSync(new URL('../src/features/learning/StrategyDailyReminder.vue',import.meta.url),'utf8');
  assert.match(reminder,/if\(token===epoch\)\{data\.value=next;reportError\.value=''\}/);
 });

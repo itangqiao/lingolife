@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import LoadingSkeleton from './LoadingSkeleton.vue';
+import LoadingSkeleton from './shared/components/LoadingSkeleton.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
-import AppSidebar from './AppSidebar.vue';
-import { navigationError } from './navigation-error';
-import { routeLoadingTarget } from './router';
-import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, storyLocation, shouldCheckLeave, needsSharedVocabulary, type Page } from './route-state';
-import { provideVocabulary } from './vocabulary-state';
-import type { PersonalTask } from './personal-daily';
-import type { StoryDestination, StoryLevel } from './story-dashboard';
+import AppSidebar from './app/AppSidebar.vue';
+import { navigationError } from './app/navigation-error';
+import { routeLoadingTarget } from './app/router';
+import { pageFromName, readPracticeTask, readStoryContext, practiceTaskQuery, routeViewKey, storyLocation, shouldCheckLeave, needsSharedVocabulary, type Page } from './app/route-state';
+import { provideVocabulary } from './features/vocabulary/vocabulary-state';
+import type { PersonalTask } from './features/learning/personal-daily';
+import type { StoryDestination, StoryLevel } from './features/story/story-dashboard';
 
 const route=useRoute(),router=useRouter();
 const view=computed(()=>pageFromName(route.name));

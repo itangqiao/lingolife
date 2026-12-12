@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {decodeGapDrafts,gapIdentity,upsertGapDraft,validGapDraft} from '../src/gap-draft-cache.ts';
+import {decodeGapDrafts,gapIdentity,upsertGapDraft,validGapDraft} from '../src/features/breadth/gap-draft-cache.ts';
 const sense={kind:'sense',wordId:'w',expectedText:'record',snapshotId:'dict',sourceLine:'n. 记录',part:'n.',meaning:'记录',example:''};
 const chunk={kind:'collocation',wordId:'w',expectedText:'record',snapshotId:'corpus',pos:'NOUN',relation:'verb',partner:'keep',senseId:'s',senseFingerprint:'v1',phrase:'keep a record',meaning:'保存记录'};
 test('restore preserves sources and order, ignores unknown fields',()=>{

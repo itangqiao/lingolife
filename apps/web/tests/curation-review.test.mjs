@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewDrafts,curationReviewShortcut} from '../src/curation-batch.ts';
+import {reviewDrafts,curationReviewShortcut} from '../src/features/curation/curation-batch.ts';
 test('review queue excludes selected, existing and incomplete drafts',()=>{
  const d={part:'n.',meaning:'记录',example:'',selected:false};
  const rows=reviewDrafts([{wordId:'a',existing:[{part:'n.',meaning:'记录'}],drafts:[d,{...d,meaning:''},{...d,meaning:'档案',selected:true},{...d,meaning:'档案'},{...d,part:'v.',meaning:'录制'}]},{wordId:'b',existing:[],drafts:[d]}]);

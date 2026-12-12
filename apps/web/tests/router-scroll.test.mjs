@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrollIntent, resolveScroll, setExplicitScroll, discardStoryHistory, hasExplicitScroll, createNavigationScrollRequest } from '../src/router-scroll.ts';
+import { scrollIntent, resolveScroll, setExplicitScroll, discardStoryHistory, hasExplicitScroll, createNavigationScrollRequest } from '../src/app/router-scroll.ts';
 
 const route=(path,name='story',hash='',query='')=>({path,name,hash,fullPath:path+query+hash});
 const from=route('/dashboard','home');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dictionaryRowSummary,resolveDictionarySelection} from '../src/studio-dictionary.ts';
+import {dictionaryRowSummary,resolveDictionarySelection} from '../src/features/studio/catalog/studio-dictionary.ts';
 const row={normalized:'lead',text:'lead',forms:[],profiles:[{pos:'n.',cefr:'B1'},{pos:'v.',cefr:'B2'},{pos:'n.',cefr:'B1'}],words:[{part:'n.',banks:[{bank:{name:'IELTS'}},{bank:{name:'IELTS'}}]}],senses:[{status:'reviewed'},{status:'ungraded'},{status:'source-provided'}]};
 test('summaries deduplicate reference data and count review status',()=>{
  assert.deepEqual(dictionaryRowSummary(row),{parts:['n.','v.'],levels:['B1','B2'],banks:['IELTS'],reviewed:1,pending:2});

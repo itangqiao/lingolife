@@ -8,6 +8,7 @@
     "packages/db"
   ],
   "scripts": {
+    "check:repo": "node scripts/check-repo-hygiene.mjs",
     "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w @lingolife/api\" \"npm run dev -w @lingolife/web\"",
     "build": "npm run db:generate && npm run build -w @lingolife/api && npm run build -w @lingolife/web",
     "test": "npm run test -w @lingolife/api && npm run test -w @lingolife/web",

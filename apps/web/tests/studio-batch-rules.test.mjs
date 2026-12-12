@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildBatchPlan,canRunTask,canRecoverTask,savedTopicMatching} from '../src/studio-batch-rules.ts';
+import {buildBatchPlan,canRunTask,canRecoverTask,savedTopicMatching} from '../src/features/studio/production/studio-batch-rules.ts';
 const plan={id:'12345678-1234-4123-8123-123456789abc',title:'Daily reading',provider:'codex',mode:'reading',levels:['A2','B1'],topics:['Work','Travel'],requirements:'Coherent reading'};
 test('plan builds exact level-topic matrix and rejects duplicates or excessive work',()=>{
  const {tasks}=buildBatchPlan(plan);

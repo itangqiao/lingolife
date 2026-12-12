@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingQuality,learnerFit,readingBands} from '../src/studio-reading-quality-rules.ts';
+import {readingQuality,learnerFit,readingBands} from '../src/features/studio/reading/studio-reading-quality-rules.ts';
 const paragraph=(word,n)=>Array(n).fill(word).join(' ')+'.';
 test('quality uses explicit bounded metrics, independent of learner records',()=>{
  const good=readingQuality('A2',[paragraph('work',90),paragraph('travel',90)],[{text:'work',count:90},{text:'travel',count:90}],3);

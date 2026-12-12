@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewReadingPlan,reviewHistoryPage} from '../src/reading-plan-review.ts';
+import {reviewReadingPlan,reviewHistoryPage} from '../src/features/reading/reading-plan-review.ts';
 const createdAt='2026-12-10T00:00:00.000Z',asOf='2026-12-10T01:00:00.000Z',at='2026-12-10T00:10:00.000Z';
 const row=(kind,id,extra={})=>({kind,id,title:id,level:'B1',tokens:200,coverage:95,added:5,selfReportedAt:null,...extra});
 const plan=(id,rows,evidence=[],minutes=10)=>({queue:{version:1,id,createdAt,budget:1000,minutes,rows},evidence,asOf});

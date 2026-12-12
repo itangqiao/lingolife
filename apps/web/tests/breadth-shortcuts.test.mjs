@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {breadthShortcut} from '../src/breadth-shortcuts.ts';
+import {breadthShortcut} from '../src/features/breadth/breadth-shortcuts.ts';
 const base={key:'1',repeat:false,modified:false,composing:false,blocked:false,visible:true,audio:true};
 test('速览快捷键与释义可见性',()=>{
  assert.equal(breadthShortcut(base),'known');

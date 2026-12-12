@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { effectScope, nextTick, ref, toRefs } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { readBankFilters } from '../src/bank-filter-route.ts';
+import { readBankFilters } from '../src/features/wordbooks/bank-filter-route.ts';
 import { useBankFilterRoute } from '../src/features/wordbooks/useBankFilterRoute.ts';
 
 const settle = async () => {

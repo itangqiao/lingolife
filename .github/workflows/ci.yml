@@ -98,7 +98,7 @@ jobs:
         working-directory: apps/api
         env:
           TS_NODE_TRANSPILE_ONLY: 'true'
-        run: node --test --test-shard=${{ matrix.shard }}/2 -r ts-node/register src/*.test.ts
+        run: node --test --test-shard=${{ matrix.shard }}/2 -r ts-node/register "src/**/*.test.ts"
 
   database-and-api-build:
     needs: check-merge
@@ -132,6 +132,7 @@ jobs:
       - run: npm ci
       - run: npm run db:generate
       - run: npm run build -w @lingolife/api
+      - run: npm run check:repo
       - name: Typecheck API and every test source once
         working-directory: apps/api
         run: npx --no-install tsc -p tsconfig.ci.json
@@ -213,7 +214,7 @@ jobs:
           export PROGRESS_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
           export PROGRESS_SCREENSHOT_DIR="$RUNNER_TEMP/progress-browser-artifacts"
           verify_args=(ci)
-          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/story-import.ts apps/api/src/story-cms.ts .github/workflows/ci.yml; then
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/features/story/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/modules/story/story-import.ts apps/api/src/modules/story/story-cms.ts .github/workflows/ci.yml; then
             verify_args+=(--content-import)
           fi
           node apps/web/scripts/verify-browser.mjs "${verify_args[@]}"

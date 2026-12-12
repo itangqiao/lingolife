@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applySeriesImageBatch} from '../src/studio-series-image-apply.ts';
-import {auditSeriesCanon} from '../src/studio-series-canon-rules.ts';
+import {applySeriesImageBatch} from '../src/features/studio/media/studio-series-image-apply.ts';
+import {auditSeriesCanon} from '../src/features/studio/reading/studio-series-canon-rules.ts';
 const paragraphs=['Alex walks through the market every morning and buys fresh fruit for his family before going to work.','He enjoys speaking with the friendly people who sell apples and oranges at the busy market.'];
 const raw={format:1,mode:'reading',level:'A2',title:'Market',paragraphs,vocabulary:[{text:'market',meaning:'市场'}],mainIdea:'Daily life',questions:[{prompt:'Where?',options:['Market','Home'],answer:0,explanation:'Market'},{prompt:'What?',options:['Fruit','Books'],answer:0,explanation:'Fruit'}],extra:'preserve'};
 const asset={id:'batch-asset:a',sessionId:'batch-session:a',turnIndex:1,mode:'reading',level:'A2',title:'Market',content:JSON.stringify(raw),updatedAt:'2026-12-10T00:00:00Z'};
@@ -11,7 +11,7 @@ const batch={rows,checks:[],picks:[{id:'a',image:{paragraph:0,src:'/media/story/
 test('apply only changes illustrations and preserves source',()=>{const next=applySeriesImageBatch(library,batch,asset.updatedAt);assert.deepEqual(JSON.parse(next.assets[0].content),{...raw,illustrations:[batch.picks[0].image]});assert.equal(library.assets[0].content,asset.content)});
 test('reject changed candidate and invalid alt without mutation',()=>{assert.throws(()=>applySeriesImageBatch({...library,assets:[{...asset,content:JSON.stringify({...raw,paragraphs:[paragraphs[0]+' Changed.',paragraphs[1]]})}]},batch,asset.updatedAt));assert.throws(()=>applySeriesImageBatch(library,{...batch,picks:[{id:'a',image:{...batch.picks[0].image,alt:''}}]},asset.updatedAt));assert.equal(library.assets[0].content,asset.content)});
 
-import {syncSeriesCandidateImages} from '../src/studio-series-image-sync.ts';
+import {syncSeriesCandidateImages} from '../src/features/studio/media/studio-series-image-sync.ts';
 test('saved local images override original candidate associations, never published evidence',()=>{
  const next=applySeriesImageBatch(library,batch,asset.updatedAt);
  const synced=syncSeriesCandidateImages(rows,next.assets);

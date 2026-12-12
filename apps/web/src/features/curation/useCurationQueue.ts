@@ -2,7 +2,7 @@ import { computed, type Ref } from 'vue';
 import {
   denseDraftRows, filterDenseDraftRows, planBatchSelection, reviewDrafts,
   type CurationDraft, type DenseDraftFilter,
-} from '../../curation-batch.ts';
+} from './curation-batch.ts';
 
 type PageItem = {
   word: { id: string };

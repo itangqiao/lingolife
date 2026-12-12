@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nextHomeTask,parseHomeMinutes,nextStoryChapter} from '../src/home-learning.ts';
+import {nextHomeTask,parseHomeMinutes,nextStoryChapter} from '../src/features/home/home-learning.ts';
 const batch={target:24,due:8,fresh:16,estimatedMinutes:8,reason:'measured'};
 const base={checkpointRemaining:0,checkpointPending:0,busy:false,ready:true,wordCount:100,batch,missing:0,cooling:0};
 test('unfinished checkpoint has priority over new tasks and budget exhaustion',()=>{

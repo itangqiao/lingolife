@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {summarizeReadingContribution} from '../src/studio-reading-contribution-rules.ts';
+import {summarizeReadingContribution} from '../src/features/studio/reading/studio-reading-contribution-rules.ts';
 const articles=['a','b'].map(documentId=>({documentId,assetId:documentId,title:documentId,level:'B1',attempts:1,targetCount:8}));
 const event=(id,documentId,wordId,extra={})=>({id,documentId,wordId,text:wordId,kind:'reading_lookup',createdAt:'2026-12-10T01:00:00Z',baselineMastery:'NEW',baselineHasMeaning:false,currentMastery:'PASSIVE',currentHasMeaning:true,...extra});
 test('distinct words are counted once globally and independently within articles',()=>{

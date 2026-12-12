@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {paceEfficiency,readingEfficiency,repeatedCoverage} from '../src/learning-efficiency.ts';
+import {paceEfficiency,readingEfficiency,repeatedCoverage} from '../src/features/learning/learning-efficiency.ts';
 test('distinct promotion yield, action yield and empty denominators',()=>{
  const base={days:7,activeDays:3,actions:200,uniqueWords:100,uniquePromoted:60,promotionEvents:75,dailyWords:130,perCalendarDay:18.6,perActiveDay:43.3};
  const r=paceEfficiency(base);

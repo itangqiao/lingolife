@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {topicCues,matchTopic,orderTopicPool} from '../src/studio-topic-fit-rules.ts';
+import {topicCues,matchTopic,orderTopicPool} from '../src/features/studio/production/studio-topic-fit-rules.ts';
 const word=(id,text,meaning,extra={})=>({id,text,meaning,part:'n.',...extra});
 test('explicit bilingual cues and exact English tokens, strongest source wins',()=>{
  const topic=topicCues('租房预算');
@@ -22,7 +22,7 @@ test('coverage tier outranks topical clues and equal ranks preserve original ord
 });
 
 test('allocation preserves gap priority and recomputes hints on repeated words',async()=>{
- const {allocateReadingTargets}=await import('../src/studio-reading-sequence.ts');
+ const {allocateReadingTargets}=await import('../src/features/studio/reading/studio-reading-sequence.ts');
  const p=Array.from({length:10},(_,i)=>({id:'w'+i,text:'word'+String.fromCharCode(97+i),meaning:'释义',part:'n.',role:'new',level:'B1',score:20-i}));
  const tasks=[{ordinal:0,level:'B1',prompt:'rent'},{ordinal:1,level:'B1',prompt:'travel'}];
  const hints=new Map([[0,new Map([['w4',{source:'meaning',cue:'rent',score:3}],['w9',{source:'headword',cue:'rent',score:4}]])],[1,new Map([['w5',{source:'meaning',cue:'travel',score:3}]])]]);

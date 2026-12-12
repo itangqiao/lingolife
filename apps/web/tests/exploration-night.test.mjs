@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Compiler,Story} from 'inkjs/full';
-import {scenes,cast,loadNight,restoreNight,encodeNight,chooseNight,relationship,ending,nightContext,availableNightChoices,nightInkSource} from '../src/exploration-night.ts';
+import {scenes,cast,loadNight,restoreNight,encodeNight,chooseNight,relationship,ending,nightContext,availableNightChoices,nightInkSource} from '../src/features/immersion/exploration-night.ts';
 
 const inkJson=new Compiler(nightInkSource()).Compile().ToJson();
 test('all 81 paths run through Ink and relationship variables determine the ending',()=>{

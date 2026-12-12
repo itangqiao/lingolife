@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingCandidateIssues,readingWordCount} from '../src/studio-candidate.ts';
+import {readingCandidateIssues,readingWordCount} from '../src/features/studio/studio-candidate.ts';
 const candidate={format:1,mode:'reading',level:'B1',title:'An interview',paragraphs:['Mia went to an interview and decided to prepare for it carefully. She asked her friend for advice.','Her friend helped her understand the job and prepare a clear answer. She took the opportunity.'],vocabulary:[{text:'prepare',meaning:'准备'},{text:'take the opportunity',meaning:'抓住机会'}],mainIdea:'Preparation',questions:[]};
 test('exact target matches, inflection and duplicate checks',()=>{
  assert.match(readingCandidateIssues(candidate).join(' '),/take the opportunity/);
