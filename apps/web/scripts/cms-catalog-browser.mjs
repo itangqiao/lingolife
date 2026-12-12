@@ -33,7 +33,17 @@ await page.route('**/api/**',async route=>{
   const matches=all.filter(x=>x.title.includes(p.get('q')||'')&&(!p.get('kind')||p.get('kind')==='all'||p.get('kind')===x.kind)),pages=Math.max(1,Math.ceil(matches.length/25)),n=Math.min(Number(p.get('page')||1),pages);
   return route.fulfill({json:{items:matches.slice((n-1)*25,n*25),total:matches.length,page:n,pages}});
  }
- if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{asOf:date,database:[{id:'readingDocuments',label:'阅读文档',total:350},{id:'studioReadings',label:'CMS 发布阅读（文档子集）',total:280}],fixedTraining:[{id:'grammar',label:'语法知识树',total:120}]}});
+ if(method==='GET'&&path==='/api/cms/story/content-inventory')return route.fulfill({json:{
+  asOf:date,
+  registrySummary:{total:14,byStatus:{'code-managed':5,'database-unmanaged':1},byPriority:{P0:5,P1:6,P2:3}},
+  registry:[
+   {id:'reading-lab-fixed',label:'固定分级阅读训练',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',sourceFiles:['apps/api/src/reading-lab-content.ts'],databaseModels:[],relatedHistoryModels:['ReadingLabSession'],countSources:[{collection:'fixedContent',id:'readingPassages'},{collection:'fixedContent',id:'readingQuestions'}],consumers:['分级阅读目录','历史会话恢复'],currentEntry:'源码维护；只读身份审计',currentCapabilities:['稳定篇章 ID','digest 核验'],gaps:['没有 CMS 编辑和发布入口'],historyPolicy:'保留 passageId + passageDigest + level。'},
+   {id:'fixed-training',label:'固定训练题库',scope:'curriculum',storage:'typescript',status:'code-managed',priority:'P0',sourceFiles:['apps/api/src/grammar-path.ts'],databaseModels:[],relatedHistoryModels:['GrammarPathAttempt'],countSources:[{collection:'fixedTraining',id:'grammar'}],consumers:['语法知识树'],currentEntry:'CMS 固定训练只读目录',currentCapabilities:['目录筛选','详情查看'],gaps:['缺少编辑、审核和发布'],historyPolicy:'保留 questionId 和历史答题。'}
+  ],
+  database:[{id:'readingDocuments',label:'阅读文档',total:350},{id:'studioReadings',label:'CMS 发布阅读（文档子集）',total:280}],
+  fixedContent:[{id:'readingPassages',label:'固定分级阅读篇章',total:15,note:'与主题单元存在重叠。'},{id:'readingQuestions',label:'固定分级阅读理解题',total:63}],
+  fixedTraining:[{id:'grammar',label:'语法知识树',total:120}]
+ }});
  if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:[...(current?[current]:[]),...batchMeta.values()].filter(x=>req.postDataJSON().keys.includes(x.targetKey))});
  if(method==='GET'&&path==='/api/cms/story/content-review/history')return route.fulfill({json:{items:[],nextBefore:null}});
  if(method==='POST'&&path==='/api/cms/story/content-review/batch/preview'){
@@ -314,6 +324,25 @@ try{
  await assistant.locator('.library-item').filter({hasText:reading.title}).getByRole('button',{name:'编辑',exact:true}).click();
  await focus.waitFor();
  assert.equal(await focus.getByRole('textbox',{name:'段落 1',exact:true}).inputValue(),reading.paragraphs[0]+' I enjoy this routine.');
+ await page.keyboard.press('Escape');
+ await main.getByLabel('快速跳转管理页面').selectOption('catalog');
+ const registryPanel=main.locator('.content-catalog');
+ await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
+ await registryPanel.getByRole('heading',{name:'内容资产注册表'}).waitFor();
+ await registryPanel.getByRole('heading',{name:'固定分级阅读训练'}).waitFor();
+ await registryPanel.getByText('固定分级阅读篇章：15',{exact:true}).waitFor();
+ await registryPanel.getByText('固定分级阅读理解题：63',{exact:true}).waitFor();
+ await registryPanel.getByText('ReadingLabSession',{exact:true}).waitFor();
+ await shot('18-asset-registry-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset registry does not cause page-level mobile overflow');
+ await shot('19-asset-registry-mobile');
+ await page.setViewportSize({width:1440,height:960});
+ await registryPanel.getByRole('combobox',{name:'按优先级筛选'}).selectOption('P0');
+ assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),2);
+ await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
+ await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
+ assert.equal(await main.getByLabel('快速跳转管理页面').inputValue(),'training');
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}

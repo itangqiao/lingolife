@@ -196,6 +196,7 @@ function publish(){
   <template v-if="inventory">
    <p>统计时间：{{new Date(inventory.asOf).toLocaleString('zh-CN')}}{{inventoryError?'（上次成功读取）':''}}</p>
    <table class="inventory-table" aria-label="数据库资产数量"><thead><tr><th scope="col">数据库实体</th><th scope="col">记录数</th></tr></thead><tbody><tr v-for="row in inventory.database" :key="row.id"><td>{{row.label}}</td><td>{{row.total.toLocaleString('zh-CN')}}</td></tr></tbody></table>
+   <table class="inventory-table" aria-label="固定内容数量"><thead><tr><th scope="col">固定内容</th><th scope="col">数量</th></tr></thead><tbody><tr v-for="row in inventory.fixedContent" :key="row.id"><td>{{row.label}}<small v-if="row.note"> · {{row.note}}</small></td><td>{{row.total.toLocaleString('zh-CN')}}</td></tr></tbody></table>
    <table class="inventory-table" aria-label="固定训练数量"><thead><tr><th scope="col">固定训练</th><th scope="col">题目数</th></tr></thead><tbody><tr v-for="row in inventory.fixedTraining" :key="row.id"><td>{{row.label}}</td><td>{{row.total.toLocaleString('zh-CN')}}</td></tr></tbody></table>
   </template>
  </details>
