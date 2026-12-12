@@ -7,10 +7,10 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {S3Client,DeleteObjectCommand} from '@aws-sdk/client-s3';
 import {generateStudioImage} from './studio-image-generation';
-import {configuredGeneratedS3,parseS3Settings,generatedObjectKey} from './studio-generated-s3';
+import {configuredGeneratedS3,createGeneratedS3,parseS3Settings,generatedObjectKey} from './studio-generated-s3';
 import {generatedMediaMiddleware} from './studio-generated-media-http';
 import {scanStoryMedia,verifyStoryMediaFile,fingerprintStoryImage} from './studio-media';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/Z1sAAAAASUVORK5CYII=','base64');
 test('generated S3 keys are restricted and explicit configuration required',()=>{
@@ -38,8 +38,21 @@ test('isolated real Garage: AI generate, references, CMS catalog and historical 
   paths.push(first.path);
   const key=generatedObjectKey(first.path);assert.ok(key);
   const bytes=await store.get(key,12*1024*1024);assert.deepEqual(bytes,png);
-  await assert.rejects(()=>store.putGenerated(key,png));
+  const different=Buffer.from(png);different[different.length-1]^=1;
+  await assert.rejects(()=>store.putGenerated(key,different),/already exists/);
   assert.deepEqual(await store.get(key,12*1024*1024),png);
+  // Exercise two adapter instances in the same API process. Only one writer
+  // may acquire the key lease, including while its HEAD is outstanding.
+  const concurrentPath='/media/story/generated/'+randomUUID()+'.png';
+  paths.push(concurrentPath);
+  const concurrentKey=generatedObjectKey(concurrentPath);assert.ok(concurrentKey);
+  const secondStore=createGeneratedS3(settings);
+  try{
+   const results=await Promise.allSettled([store.putGenerated(concurrentKey,png),secondStore.putGenerated(concurrentKey,different)]);
+   assert.equal(results[0].status,'fulfilled');
+   assert.equal(results[1].status,'rejected');
+   assert.deepEqual(await secondStore.get(concurrentKey,12*1024*1024),png);
+  }finally{secondStore.close()}
   assert.equal(await verifyStoryMediaFile(first.path,'image'),true);
   assert.equal(await fingerprintStoryImage(first.path),createHash('sha256').update(png).digest('hex'));
   const catalog=await scanStoryMedia();assert.ok(catalog.files.some(f=>f.path===first.path&&f.bytes===png.length));

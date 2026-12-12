@@ -4,6 +4,7 @@ import {ServiceUnavailableException} from '@nestjs/common';
 
 export const GENERATED_PREFIX='generated/';
 const MAX_PNG=12*1024*1024;
+const activeGeneratedWrites=new Set<string>();
 export function generatedObjectKey(path:string):string|null {
  const match=/^\/media\/story\/(generated\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png)$/.exec(path);
  return match?.[1]??null;
@@ -57,7 +58,18 @@ export function createGeneratedS3(settings:Settings){
   },
   async putGenerated(key:string,bytes:Buffer){
    if(!bytes.length||bytes.length>MAX_PNG)throw new Error('Object size limit');
-   await client.send(new PutObjectCommand({...object(key),Body:bytes,ContentLength:bytes.length,ContentType:'image/png',IfNoneMatch:'*',Metadata:{sha256:createHash('sha256').update(bytes).digest('hex')}}),signal());
+   const target=object(key);
+   // Garage 2.6.0 accepted duplicate conditional PUT in real CI. This guard
+   // assumes one API writer process and exclusive ownership of generated/.
+   const lease=JSON.stringify([new URL(settings.endpoint).origin,bucket,key]);
+   if(activeGeneratedWrites.has(lease))throw new Error('Generated object write already in progress');
+   activeGeneratedWrites.add(lease);
+   try{
+    if(await this.head(key))throw new Error('Generated object already exists');
+    await client.send(new PutObjectCommand({...target,Body:bytes,ContentLength:bytes.length,ContentType:'image/png',IfNoneMatch:'*',Metadata:{sha256:createHash('sha256').update(bytes).digest('hex')}}),signal());
+    const stored=await this.get(key,MAX_PNG);
+    if(!stored?.equals(bytes))throw new Error('Generated object read-back mismatch');
+   }finally{activeGeneratedWrites.delete(lease)}
   },
   async list(){
    const files:{path:string;bytes:number}[]=[];let token:string|undefined;let visited=0;
