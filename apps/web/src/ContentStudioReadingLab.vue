@@ -45,7 +45,7 @@ async function save(){
   const next=await makeEnvelope();
   const saved=await request<{draftId:string;version:number}>('/drafts',{assetId:passage.value!.id,envelope:next,...(draftId.value?{draftId:draftId.value,expectedVersion:draftVersion.value}:{})});
   draftId.value=saved.draftId;draftVersion.value=saved.version;envelope.value=next;dirty.value=false;review.value=null;reviewedVersion.value=null;notice.value='草稿已保存为 V'+saved.version+'；需要重新审核。';
-  await refresh();
+  await refresh();await loadReview();
  });
 }
 async function loadReview(){
@@ -65,7 +65,7 @@ async function submitReview(status:'in_review'|'approved'|'changes_requested'){
 async function publish(){
  if(!draftId.value||!review.value||review.value.status!=='approved'||reviewedVersion.value!==draftVersion.value||!confirmed.value)return;
  if(!window.confirm('确认发布当前已审核版本？新版本会进入学习目录，历史版本及学习记录保持不变。'))return;
- await run(async()=>{const r=await request<{digest:string;unchanged?:boolean}>('/drafts/'+encodeURIComponent(draftId.value)+'/publish',{expectedVersion:draftVersion.value,confirmed:true});notice.value=r.unchanged?'该版本已发布。':'发布成功，学习端将读取新版本。';confirmed.value=false;await refresh();await open(selected.value)});
+ await run(async()=>{const r=await request<{digest:string;unchanged?:boolean}>('/drafts/'+encodeURIComponent(draftId.value)+'/publish',{expectedVersion:draftVersion.value,confirmed:true});notice.value=r.unchanged?'该版本已发布。':'发布成功，学习端将读取新版本。';confirmed.value=false;await refresh();draftId.value='';draftVersion.value=0;review.value=null;reviewedVersion.value=null;const current=await request<{envelope:Envelope}>('/sources/'+encodeURIComponent(selected.value));envelope.value=current.envelope;setPassage(JSON.parse(current.envelope.passageJson))});
 }
 function updateQuestion(index:number,key:keyof Question,value:unknown){if(!passage.value)return;(passage.value.questions[index] as unknown as Record<string,unknown>)[key]=value;dirty.value=true}
 function updateParagraph(index:number,value:string){if(!passage.value)return;passage.value.paragraphs[index]=value;dirty.value=true}
