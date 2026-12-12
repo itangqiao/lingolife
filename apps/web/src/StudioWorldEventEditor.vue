@@ -44,19 +44,19 @@ async function saveDraft(){
  saving.value=true;await run(async()=>{
   const expectedVersion=latest.value?.version??1;
   const saved=await request<{version:number}>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/drafts',{expectedVersion,content:content.value});
-  notice.value='草稿 V'+saved.version+' 已保存。内容已生成独立快照。';
   await loadDetail(detail.value!.asset.id);await loadIndex();
+  notice.value='草稿 V'+saved.version+' 已保存。内容已生成独立快照。';
  });saving.value=false;
 }
 async function compare(){if(!detail.value||!compareFrom.value||!compareTo.value)return;await run(async()=>{comparison.value=await request<Compare>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/compare?'+new URLSearchParams({from:compareFrom.value,to:compareTo.value}).toString())})}
 async function restore(version:number){
  if(!detail.value||!window.confirm('将 V'+version+' 的内容复制为新的草稿？历史版本保持不变，恢复版本仍须重新审核。'))return;
- await run(async()=>{const r=await request<{version:number;restoredFromVersion:number}>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+version+'/restore',{expectedVersion:latest.value?.version??1,confirmed:true});notice.value='已创建 V'+r.version+' 恢复草稿，来源 V'+r.restoredFromVersion+'。';await loadDetail(detail.value!.asset.id);await loadIndex()});
+ await run(async()=>{const r=await request<{version:number;restoredFromVersion:number}>('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+version+'/restore',{expectedVersion:latest.value?.version??1,confirmed:true});await loadDetail(detail.value!.asset.id);await loadIndex();notice.value='已创建 V'+r.version+' 恢复草稿，来源 V'+r.restoredFromVersion+'。'});
 }
 async function publish(){
  if(!detail.value||!current.value||!canPublish.value)return;
  if(!window.confirm('确认发布世界事件 V'+current.value.version+'？发布快照将保持不可变。'))return;
- await run(async()=>{await request('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+current.value!.version+'/publish',{expectedVersion:current.value!.version,confirmed:true});notice.value='V'+current.value!.version+' 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。';await loadDetail(detail.value!.asset.id);await loadIndex()});
+ await run(async()=>{const version=current.value!.version;await request('/world-events/'+encodeURIComponent(detail.value!.asset.id)+'/revisions/'+version+'/publish',{expectedVersion:version,confirmed:true});await loadDetail(detail.value!.asset.id);await loadIndex();notice.value='V'+version+' 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。'});
 }
 function reviewSaved(){if(detail.value)void run(async()=>{await loadDetail(detail.value!.asset.id);await loadIndex()})}
 onMounted(()=>void run(loadIndex));
