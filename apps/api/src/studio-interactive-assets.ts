@@ -10,7 +10,7 @@ const labels:Record<InteractiveAssetType,string>={
 const levels=['A1','A2','B1','B2','C1','C2'] as const;
 type Filters={type?:unknown;level?:unknown;chapterId?:unknown;q?:unknown;page?:unknown;pageSize?:unknown};
 function text(value:unknown,max:number,label:string){if(value===undefined)return '';if(typeof value!=='string'||value.length>max)throw new BadRequestException(label+'无效');return value.trim()}
-function positive(value:unknown,fallback:number,max:number,label:string){const raw=value===undefined?'':String(value);if(!raw)return fallback;if(!/^\\d+$/.test(raw))throw new BadRequestException(label+'无效');const n=Number(raw);if(!Number.isSafeInteger(n)||n<1||n>max)throw new BadRequestException(label+'超出范围');return n}
+function positive(value:unknown,fallback:number,max:number,label:string){const raw=value===undefined?'':String(value);if(!raw)return fallback;if(!/^\d+$/.test(raw))throw new BadRequestException(label+'无效');const n=Number(raw);if(!Number.isSafeInteger(n)||n<1||n>max)throw new BadRequestException(label+'超出范围');return n}
 export function parseInteractiveAssetFilters(input:Filters){
  const type=text(input.type,32,'内容类型');
  if(type&&!interactiveAssetTypes.includes(type as InteractiveAssetType))throw new BadRequestException('内容类型无效');
