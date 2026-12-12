@@ -56,6 +56,7 @@ import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './st
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 import {interactiveAssetPage,interactiveAssetDetail} from './studio-interactive-assets';
 import {listInteractiveAssetRevisions,readInteractiveAssetRevision} from './studio-interactive-revisions';
+import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,listReadingLabDrafts,publishReadingLabDraft,markReadingLabDraftReviewed} from './studio-reading-lab';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
  if(!expected||expected.length<24||typeof provided!=='string')return false;
@@ -285,6 +286,19 @@ export class StoryCmsController{
   if(requirePublishable&&issues.length)throw new BadRequestException(issues);
   return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
  }
+ @Post('reading/lab/import-preview') async readingLabImportPreview(@Body() raw:unknown){return previewReadingLabImport(this.db,raw)}
+ @Get('reading/lab/drafts') async readingLabDrafts(){return listReadingLabDrafts(this.db)}
+ @Post('reading/lab/drafts') async saveReadingLabDraft(@Body() raw:unknown){return saveReadingLabDraft(this.db,raw)}
+ @Get('reading/lab/drafts/:id') async readingLabDraft(@Param('id') id:string){return readReadingLabDraft(this.db,id)}
+ @Post('reading/lab/drafts/:id/review') async reviewReadingLabDraft(@Param('id') id:string,@Body() raw:unknown){
+  const input=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
+  const saved=await saveReview(this.db,{...input,key:'reading:'+id});
+  if((input.review as {status?:unknown}|undefined)?.status==='approved'){
+   return {...saved,contentApproval:await markReadingLabDraftReviewed(this.db,id,Number(input.expectedDraftVersion))};
+  }
+  return saved;
+ }
+ @Post('reading/lab/drafts/:id/publish') async publishReadingLabDraft(@Param('id') id:string,@Body() raw:unknown){return publishReadingLabDraft(this.db,id,raw)}
  @Get('reading/library-coverage') async readingLibraryCoverage(@Query('bankId') bankId:string,@Query('level') level:string){return readStudioLibraryCoverage(this.db,bankId,level)}
  @Get('reading/topics') async readingTopics(@Query('level') level:string){return readStudioTopicInsights(this.db,level)}
  @Get('reading/contribution') async readingContribution(@Query('level') level:string){return readReadingContribution(this.db,level)}
