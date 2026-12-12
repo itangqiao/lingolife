@@ -430,8 +430,10 @@ try{
  await page.setViewportSize({width:1440,height:960});
  await interactive.getByRole('combobox',{name:'内容类型'}).selectOption('listening-lesson');
  await interactive.getByRole('button',{name:'搜索',exact:true}).click();
+ await interactive.getByRole('row',{name:/CMS Fixture Listening/}).waitFor();
  assert.equal(await interactive.locator('.interactive-table tbody tr').count(),1,'Type filter returns the listening family');
  await interactive.getByRole('button',{name:'清除',exact:true}).click();
+ await interactive.getByRole('row',{name:/CMS Fixture Event/}).waitFor();
  assert.equal(await interactive.locator('.interactive-table tbody tr').count(),6);
  await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
  await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
