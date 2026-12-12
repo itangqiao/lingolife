@@ -212,26 +212,13 @@ jobs:
           export PROGRESS_PLAYWRIGHT_MODULE="$RUNNER_TEMP/progress-browser/node_modules/playwright"
           export PROGRESS_CHROME_PATH="$(command -v google-chrome || command -v chromium)"
           export PROGRESS_SCREENSHOT_DIR="$RUNNER_TEMP/progress-browser-artifacts"
-          npm run preview -w @lingolife/web -- --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/progress-preview.log" 2>&1 &
-          preview_pid=$!
-          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:4173/progress > /dev/null; then break; fi
-            sleep 1
-          done
-          node apps/web/scripts/progress-browser.mjs
-          # Share Chromium, CJK fonts and preview with the vocabulary acceptance.
-          export VOCABULARY_PLAYWRIGHT_MODULE="$PROGRESS_PLAYWRIGHT_MODULE"
-          export VOCABULARY_CHROME_PATH="$PROGRESS_CHROME_PATH"
-          export VOCABULARY_SCREENSHOT_DIR="$RUNNER_TEMP/vocabulary-browser-artifacts"
-          node apps/web/scripts/vocabulary-center-browser.mjs
-          # Exercise the CMS asset registry against all registered asset families.
-          PROGRESS_SCREENSHOT_DIR="$RUNNER_TEMP/cms-browser-artifacts" node apps/web/scripts/cms-catalog-browser.mjs
+          verify_args=(ci)
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/story-import.ts apps/api/src/story-cms.ts .github/workflows/ci.yml; then
+            verify_args+=(--content-import)
+          fi
+          node apps/web/scripts/verify-browser.mjs "${verify_args[@]}"
           test -n "$(find "$RUNNER_TEMP/cms-browser-artifacts/cms-catalog" -type f -name '*desktop.png' -size +0c -print -quit)"
           test -n "$(find "$RUNNER_TEMP/cms-browser-artifacts/cms-catalog" -type f -name '*mobile.png' -size +0c -print -quit)"
-          if [ "$GITHUB_EVENT_NAME" != pull_request ] || ! git diff --quiet HEAD^1 HEAD -- apps/web/src/StoryCmsPanel.vue apps/web/scripts/content-import-browser.mjs apps/api/src/story-import.ts apps/api/src/story-cms.ts .github/workflows/ci.yml; then
-            node apps/web/scripts/content-import-browser.mjs
-          fi
       - name: Publish progress page browser screenshots
         if: always() && steps.progress-browser.outputs.ran == 'true'
         uses: actions/upload-artifact@v4
