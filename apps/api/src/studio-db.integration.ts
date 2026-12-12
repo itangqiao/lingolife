@@ -24,7 +24,7 @@ import {StoryCmsController} from './story-cms';
 import {readingPassages} from './reading-lab-content';
 import {startReadingLab,resumeReadingLab,finishReadingLab,readReadingCatalog,readReadingGrowth} from './reading-lab';
 import {createReadingLabPassageEnvelope} from './reading-lab-publication-contract';
-import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,publishReadingLabDraft,markReadingLabDraftReviewed} from './studio-reading-lab';
+import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,publishReadingLabDraft,markReadingLabDraftReviewed,listReadingLabSources,readReadingLabSource} from './studio-reading-lab';
 import {saveReview} from './studio-review';
 import type {Database} from './routes';
 import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -282,6 +282,10 @@ async function verify(){
   const cms=new StoryCmsController(db as Database);
   const labSource=readingPassages[0];
   const historyBeforeImport=await db.readingLabSession.count({where:{passageId:labSource.id}});
+  const sourceInventory=await listReadingLabSources(db);
+  assert.ok(sourceInventory.items.some(x=>x.id===labSource.id));
+  const sourceDetail=await readReadingLabSource(db,labSource.id);
+  assert.equal((sourceDetail.envelope as {digest:string}).digest,createReadingLabPassageEnvelope(labSource).digest);
   const labPreview=await previewReadingLabImport(db,{ids:[labSource.id]});
   assert.equal(labPreview.items[0].ready,true);
   assert.equal(labPreview.items[0].historySessions,historyBeforeImport);
@@ -304,6 +308,8 @@ async function verify(){
   await markReadingLabDraftReviewed(db,draftOne.draftId,2);
   const labPublished=await publishReadingLabDraft(db,draftOne.draftId,{expectedVersion:2,confirmed:true});
   assert.equal(labPublished.unchanged,false);
+  const latestLabSource=await readReadingLabSource(db,labSource.id);
+  assert.equal(JSON.parse(latestLabSource.envelope.passageJson).title,editedPassage.title);
   const labPublication=await db.studioReadingPublication.findUniqueOrThrow({where:{documentId:draftOne.draftId}});
   assert.equal(labPublication.assetId,'lab:'+labSource.id);
   assert.equal(labPublication.digest,draftTwo.digest);
