@@ -4,7 +4,9 @@ import { resolve, relative, isAbsolute } from 'node:path';
 import { statSync } from 'node:fs';
 
 export default defineConfig(({ mode }) => {
-  const token = loadEnv(mode, resolve(__dirname, '../..'), '').LINGO_CMS_TOKEN;
+  const env = loadEnv(mode, resolve(__dirname, '../..'), '');
+  const token = env.LINGO_CMS_TOKEN;
+  const mediaProxy = (process.env.LINGO_MEDIA_PROVIDER??env.LINGO_MEDIA_PROVIDER)==='s3'?{'/media/story/generated':'http://127.0.0.1:3000'}:{};
   return {
     plugins: [vue(),{
       name:'preview-asset-404',
@@ -25,12 +27,14 @@ export default defineConfig(({ mode }) => {
     // Local build preview: keep API/prototype requests outside SPA fallback.
     // The development-only CMS token injection is intentionally absent here.
     preview: {host:'127.0.0.1',port:4173,strictPort:true,proxy:{
+      ...mediaProxy,
       '/api':'http://127.0.0.1:3000',
       '/prototype':'http://127.0.0.1:3000',
     }},
     server: {
       host: '127.0.0.1', strictPort: true,
       proxy: {
+        ...mediaProxy,
         '/api/cms/story': {
           target: 'http://127.0.0.1:3000',
           configure(proxy) {

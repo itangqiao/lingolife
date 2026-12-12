@@ -8,7 +8,8 @@ const {chromium}=require(process.env.PROGRESS_PLAYWRIGHT_MODULE);
 const output=resolve(process.env.PROGRESS_SCREENSHOT_DIR||'progress-browser-artifacts');
 await mkdir(output,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.PROGRESS_CHROME_PATH,headless:true,args:['--no-sandbox']});
-const page=await browser.newPage({viewport:{width:1440,height:960}});
+const mobile=process.env.LINGOLIFE_BROWSER_MOBILE==='1';
+const page=await browser.newPage({viewport:{width:1440,height:960},colorScheme:'light'});
 const errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const words=Array.from({length:40},(_,i)=>({id:String(i),text:'test-'+i,meaning:'测试',part:'n.',example:'',phonetic:'',mastery:['NEW','PASSIVE','LEARNING','ACTIVE'][i%4]}));
@@ -51,6 +52,7 @@ const main=page.locator('main.progress-page');
 const tabs=main.locator('.progress-tabs');
 const select=async name=>tabs.getByRole('button',{name,exact:true}).click();
 const shot=async name=>{
+ if(!mobile&&name.endsWith('-mobile'))return;
  await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo({top:0,behavior:'instant'})});
  await page.screenshot({path:resolve(output,name+'.png'),fullPage:true,animations:'disabled'});
 };
@@ -145,7 +147,7 @@ try{
  await main.getByRole('heading',{name:'逐词跨场景迁移证据'}).waitFor();
  await main.getByRole('button',{name:'收起',exact:true}).waitFor();
  assert.equal(await tabs.getByRole('button',{name:'词汇成长',exact:true}).getAttribute('aria-pressed'),'true');
- await page.setViewportSize({width:390,height:844});
+ if(mobile){await page.setViewportSize({width:390,height:844});}
  await select('概览');
  await main.getByRole('heading',{name:'词汇掌握情况'}).waitFor();
  await checkWeek(true);
@@ -207,14 +209,16 @@ try{
  assert(await sprintDetails.getByRole('progressbar',{name:'今日速览建议预算进度'}).isVisible());
  await sprintDetails.locator('summary').click();
  await shot('12-home-review-desktop');
- await page.setViewportSize({width:390,height:844});
- await page.waitForFunction(()=>{const el=document.querySelector('.home-secondary');return !!el&&Math.abs(el.getBoundingClientRect().width-el.parentElement.getBoundingClientRect().width)<2});
- assert(await homeSide.getByText('当前词库列表中暂无可识别的考试词库', {exact:false}).isVisible(),'Mobile auxiliary descriptions remain visible');
- const mobileSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:window.innerWidth}));
- assert(mobileSize.scroll<=mobileSize.viewport+1,'Home must not overflow horizontally');
- const mobileTaskY=await page.getByRole('heading',{name:'今日学习',exact:true}).evaluate(el=>el.getBoundingClientRect().top+window.scrollY);
- assert(mobileTaskY<800,'Mobile daily learning heading must reach the first 800px');
- await shot('13-home-review-mobile');
+ if(mobile){
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>{const el=document.querySelector('.home-secondary');return !!el&&Math.abs(el.getBoundingClientRect().width-el.parentElement.getBoundingClientRect().width)<2});
+  assert(await homeSide.getByText('当前词库列表中暂无可识别的考试词库', {exact:false}).isVisible(),'Mobile auxiliary descriptions remain visible');
+  const mobileSize=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:window.innerWidth}));
+  assert(mobileSize.scroll<=mobileSize.viewport+1,'Home must not overflow horizontally');
+  const mobileTaskY=await page.getByRole('heading',{name:'今日学习',exact:true}).evaluate(el=>el.getBoundingClientRect().top+window.scrollY);
+  assert(mobileTaskY<800,'Mobile daily learning heading must reach the first 800px');
+  await shot('13-home-review-mobile');
+ }
  fixture['/api/practice/personal-sense-daily']={...dailyPlan,review:{...dailyPlan.review,due:0}};
  await page.getByRole('button',{name:'刷新概览',exact:true}).click();
  await next.getByRole('heading',{name:'积累下一批新词'}).waitFor();
