@@ -31,6 +31,7 @@ test('learning history is explicitly separated from editable content',()=>{
  const reading=studioAssetRegistry.find(row=>row.id==='reading-lab-fixed');
  const interactive=studioAssetRegistry.find(row=>row.id==='story-interactive');
  const training=studioAssetRegistry.find(row=>row.id==='fixed-training');
+ const cmsReading=studioAssetRegistry.find(row=>row.id==='cms-reading');
  assert.match(reading?.historyPolicy??'',/历史会话/);
  assert.match(interactive?.historyPolicy??'',/学习历史/);
  assert.ok(reading?.relatedHistoryModels?.includes('ReadingLabSession'));
