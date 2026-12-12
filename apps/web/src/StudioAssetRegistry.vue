@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue';
 import type {StudioTab} from './content-studio';
-type Collection='database'|'fixedContent'|'fixedTraining';
+type Collection='database'|'fixedContent'|'fixedTraining'|'filesystem'|'frontendStatic'|'browserLocal';
 type CountSource={collection:Collection;id:string};
-type CountRow={id:string;label:string;total:number;note?:string};
+type CountRow={id:string;label:string;total:number|null;note?:string};
 type RegistryRow={id:string;label:string;scope:string;storage:string;status:string;priority:'P0'|'P1'|'P2';sourceFiles:string[];databaseModels:string[];relatedHistoryModels?:string[];countSources?:CountSource[];consumers:string[];currentEntry:string;currentCapabilities:string[];gaps:string[];historyPolicy:string};
-type Inventory={asOf:string;registrySummary:{total:number;byStatus:Record<string,number>;byPriority:Record<string,number>};registry:RegistryRow[];database:CountRow[];fixedContent:CountRow[];fixedTraining:CountRow[]};
+type Inventory={asOf:string;registrySummary:{total:number;byStatus:Record<string,number>;byPriority:Record<string,number>};registry:RegistryRow[];database:CountRow[];fixedContent:CountRow[];fixedTraining:CountRow[];filesystem:CountRow[];frontendStatic?:CountRow[];browserLocal?:CountRow[]};
 const props=defineProps<{inventory:Inventory|null;busy:boolean;error:string}>();
 const emit=defineEmits<{refresh:[];navigate:[tab:StudioTab]}>();
 const query=ref(''),status=ref('all'),priority=ref('all'),selectedId=ref('reading-lab-fixed');
@@ -14,12 +14,12 @@ const statusLabels:Record<string,string>={'cms-managed':'CMS 已管理','partial
 const storageLabels:Record<string,string>={postgres:'PostgreSQL',typescript:'TypeScript',filesystem:'文件系统','local-storage':'浏览器本机',csv:'CSV',mixed:'混合来源'};
 const scopeLabels:Record<string,string>={curriculum:'正式课程',reference:'参考数据','learner-authored':'用户自建',media:'媒体素材'};
 const targets:Record<string,StudioTab>={'personal-vocabulary':'banks','shared-lexicon':'dictionary','story-chapters':'edit','fixed-training':'training','media-files':'assets','ai-candidate-library':'assistant','reference-corpora':'dictionary'};
-const rows=computed(()=>{const list=props.inventory?.registry??[];const q=query.value.trim().toLowerCase();return list.filter(row=>(status.value==='all'||row.status===status.value)&&(priority.value==='all'||row.priority===priority.value)&&(!q||[row.label,row.id,row.currentEntry,...row.sourceFiles,...row.databaseModels,...row.consumers,...row.gaps].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.priority.localeCompare(b.priority)||a.label.localeCompare(b.label,'zh-CN'))});
+const rows=computed(()=>{const list=props.inventory?.registry??[];const q=query.value.trim().toLowerCase();return list.filter(row=>(status.value==='all'||row.status===status.value)&&(priority.value==='all'||row.priority===priority.value)&&(!q||[row.label,row.id,row.currentEntry,...row.sourceFiles,...row.databaseModels,...(row.relatedHistoryModels??[]),...row.consumers,...row.currentCapabilities,...row.gaps,row.historyPolicy].join(' ').toLowerCase().includes(q))).sort((a,b)=>a.priority.localeCompare(b.priority)||a.label.localeCompare(b.label,'zh-CN'))});
 const selected=computed(()=>rows.value.find(row=>row.id===selectedId.value)??rows.value[0]??null);
 watch(rows,value=>{if(!value.some(row=>row.id===selectedId.value))selectedId.value=value[0]?.id||''});
 function collectionRows(source:CountSource):CountRow[]{const inventory=props.inventory;if(!inventory)return[];return inventory[source.collection]??[]}
 function counts(row:RegistryRow){return (row.countSources??[]).flatMap(source=>{const found=collectionRows(source).find(item=>item.id===source.id);return found?[found]:[]})}
-function countLabel(row:RegistryRow){const items=counts(row);return items.length?items.map(item=>item.label+' '+item.total.toLocaleString('zh-CN')).join(' · '):'未纳入数量统计'}
+function countLabel(row:RegistryRow){const items=counts(row);return items.length?items.map(item=>item.label+' '+(item.total===null?'—':item.total.toLocaleString('zh-CN'))).join(' · '):'未纳入数量统计'}
 function openEntry(row:RegistryRow){const target=targets[row.id];if(target)emit('navigate',target)}
 function clearFilters(){query.value='';status.value='all';priority.value='all'}
 </script>
@@ -51,7 +51,7 @@ function clearFilters(){query.value='';status.value='all';priority.value='all'}
   <aside v-if="selected" class="registry-detail" aria-label="资产族详情">
    <header><div><h4>{{selected.label}}</h4><p>{{selected.id}} · {{scopeLabels[selected.scope]||selected.scope}}</p></div><span :class="'priority-'+selected.priority.toLowerCase()">{{selected.priority}}</span></header>
    <section><h5>当前管理入口</h5><p>{{selected.currentEntry}}</p><button v-if="targets[selected.id]" type="button" @click="openEntry(selected)">打开现有入口</button><span v-else class="registry-missing">尚无完整管理入口</span></section>
-   <section><h5>数量明细</h5><p v-for="item in counts(selected)" :key="item.id">{{item.label}}：<strong>{{item.total.toLocaleString('zh-CN')}}</strong><small v-if="item.note">{{item.note}}</small></p><p v-if="!counts(selected).length">当前未提供可靠数量；本机候选与前端静态素材需要各自的来源适配器。</p></section>
+   <section><h5>数量明细</h5><p v-for="item in counts(selected)" :key="item.id">{{item.label}}：<strong>{{item.total===null?'—':item.total.toLocaleString('zh-CN')}}</strong><small v-if="item.note">{{item.note}}</small></p><p v-if="!counts(selected).length">当前来源暂未提供可验证数量。</p></section>
    <section><h5>内容来源</h5><ul><li v-for="file in selected.sourceFiles" :key="file"><code>{{file}}</code></li><li v-for="model in selected.databaseModels" :key="model">数据库：{{model}}</li></ul></section>
    <section v-if="selected.relatedHistoryModels?.length"><h5>关联学习历史（只读）</h5><p>{{selected.relatedHistoryModels.join('、')}}</p></section>
    <section><h5>内容消费者</h5><p>{{selected.consumers.join('、')}}</p></section>
@@ -61,7 +61,7 @@ function clearFilters(){query.value='';status.value='all';priority.value='all'}
   </aside>
  </div>
  <div v-else class="registry-loading">{{busy?'正在读取内容资产注册表…':'暂无资产清单，请刷新重试。'}}</div>
- <footer v-if="inventory" class="registry-footnote">统计时间：{{new Date(inventory.asOf).toLocaleString('zh-CN')}}。各实体数量存在子集与交叉关系，禁止直接相加为覆盖率。固定阅读篇章包含主题课程中的阅读内容；前端静态游戏与浏览器候选尚未接入服务器计数。</footer>
+ <footer v-if="inventory" class="registry-footnote">统计时间：{{new Date(inventory.asOf).toLocaleString('zh-CN')}}。数据库实体、主题子集、训练题目和媒体文件存在包含关系，禁止直接相加为覆盖率。前端静态游戏来自源码清单；创作会话与候选仅在当前浏览器本地读取数量，不上传正文。</footer>
 </section>
 </template>
 <style scoped>
