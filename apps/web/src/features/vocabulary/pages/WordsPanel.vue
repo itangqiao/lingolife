@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vocabularyRequest as api } from '../api/words';
 import LoadingSkeleton from '../../../components/LoadingSkeleton.vue';
 import MasteryRating from '../../../components/MasteryRating.vue';
 import { useRoute } from 'vue-router';
@@ -210,7 +211,6 @@ function deletePersonalWord(word:Word){
 }
 async function loadWords(){wordsLoading.value=true;error.value='';try{await refresh()}catch(e){error.value=e instanceof Error?e.message:'无法读取词汇，请检查本地服务。'}finally{wordsLoading.value=false}}
 watch(pageCount,n=>page.value=Math.min(page.value,n));
-async function api<T>(url:string,init?:RequestInit):Promise<T>{const r=await fetch('/api'+url,{...init,headers:{'Content-Type':'application/json'}});const body=await r.json();if(!r.ok)throw Error(Array.isArray(body.message)?body.message.join('；'):body.message||'请求失败');return body}
 let wordsRequest=0;
 async function refresh(){const request=++wordsRequest;const result=await api<Word[]>('/words');if(request===wordsRequest)words.value=result}
 const graphRevision=ref(0);

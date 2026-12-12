@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createStoryStudioRequest } from '../api/story';
 import LoadingSkeleton from '../../../components/LoadingSkeleton.vue';
 import '../styles/studio-ui.css';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
@@ -145,13 +146,9 @@ function allowLeave(){return !mediaLocked.value&&(mediaPanel.value?.allowStudioL
 function hasUnsavedWork(){return !!mediaPanel.value?.hasUnsavedWork()||!!contextPanel.value?.hasUnsavedWork()||busy.value||assistantBusy.value||catalogBusy.value||batchBusy.value||lifecycleBusy.value||productionBusy.value||governanceBusy.value||dirty.value||!!senseDraft.value||assistantDirty.value||catalogDirty.value||readingLabDirty.value||readingLabBusy.value||!!cardPanel.value?.hasUnsavedWork()}
 defineExpose({allowLeave,hasUnsavedWork});
 function beforeUnload(e:BeforeUnloadEvent){if(hasUnsavedWork()){e.preventDefault();e.returnValue=''}}
-async function api<T>(path:string,body?:unknown):Promise<T>{
- const r=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
- let data;try{data=await r.json()}catch{throw Error('内容服务不可用')}
- if(r.status===403){mediaBrowseState.value=defaultMediaBrowseState();mediaCatalog.value=null;connected.value=false;catalog.value=null;chapter.value=null;detail.value=null;dictionary.value=[];senseDraft.value=null}
- if(!r.ok)throw Error(Array.isArray(data.message)?data.message.join('；'):data.message||'操作失败');
- return data;
-}
+const api=createStoryStudioRequest(()=>{
+ mediaBrowseState.value=defaultMediaBrowseState();mediaCatalog.value=null;connected.value=false;catalog.value=null;chapter.value=null;detail.value=null;dictionary.value=[];senseDraft.value=null
+});
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';message.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
 async function refresh(){catalog.value=await api<Catalog>('')}
 function connect(){void run(async()=>{await refresh();connected.value=true;tab.value='overview'})}
