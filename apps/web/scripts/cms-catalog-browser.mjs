@@ -715,6 +715,8 @@ try{
  await shot('31-reading-lab-batch-preview-desktop');
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+ const batchReturn=await lab.getByRole('button',{name:'返回教材列表'}).boundingBox();
+ assert.ok(batchReturn&&batchReturn.width>batchReturn.height*1.5,'Mobile batch return must remain horizontally legible');
  await shot('32-reading-lab-batch-preview-mobile');
  await page.setViewportSize({width:1440,height:960});
  page.once('dialog',d=>d.accept());
@@ -740,6 +742,10 @@ try{
  await labBatch.getByText('目标词及跨篇复现证据').click();
  await labBatch.getByText('复现 · 正文 1 次 · 已列词').waitFor();
  await shot('33-reading-lab-ai-handoff-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'AI handoff must fit mobile viewport');
+ await shot('34-reading-lab-ai-handoff-mobile');
+ await page.setViewportSize({width:1440,height:960});
  labBatchConflict=false;
  await labBatch.getByRole('button',{name:'预演批量导入'}).click();
  await labBatch.getByRole('cell',{name:'已有相同草稿'}).waitFor();
