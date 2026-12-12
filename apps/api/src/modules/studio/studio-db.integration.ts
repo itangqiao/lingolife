@@ -1,6 +1,7 @@
 // Synthetic fixtures on a disposable, migrated PostgreSQL database only.
 // In CI this runs after the other integration suites; no learner database is accessed.
 import 'reflect-metadata';
+import {verifyLibraryCoverageScale} from './catalog/studio-library-coverage.integration';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {PrismaClient,Prisma} from '@prisma/client';
@@ -462,6 +463,7 @@ async function verify(){
   assert.equal(publishedPreview.items[0].status,'existing-publication');
   assert.equal((await importIndependentLabBatch(db,{items:[{assetId:newId,envelope:createReadingLabPassageEnvelope(independent)}],confirmed:true,previewToken:publishedPreview.previewToken})).created,0);
   console.log('Independent Reading Lab batch: preview, idempotence, conflict atomicity, draft isolation and historical preservation passed.');
+  await verifyLibraryCoverageScale(db,prefix);
 
   const batch=(versionA:number,versionB:number)=>({label:'Isolated media fixture',items:[{path:a,version:versionA,tags:['market'],note:'fixture a'},{path:b,version:versionB,tags:['city'],note:'fixture b'}]});
   await assert.rejects(()=>cms.executeMediaOperation(batch(0,1)),/素材已更新/);
