@@ -56,7 +56,7 @@ import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './st
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 import {interactiveAssetPage,interactiveAssetDetail} from './studio-interactive-assets';
 import {listInteractiveAssetRevisions,readInteractiveAssetRevision} from './studio-interactive-revisions';
-import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,listReadingLabDrafts,publishReadingLabDraft,markReadingLabDraftReviewed} from './studio-reading-lab';
+import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,listReadingLabDrafts,publishReadingLabDraft,markReadingLabDraftReviewed,listReadingLabSources,readReadingLabSource} from './studio-reading-lab';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
  if(!expected||expected.length<24||typeof provided!=='string')return false;
@@ -286,7 +286,7 @@ export class StoryCmsController{
   if(requirePublishable&&issues.length)throw new BadRequestException(issues);
   return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
  }
- @Post('reading/lab/import-preview') async readingLabImportPreview(@Body() raw:unknown){return previewReadingLabImport(this.db,raw)}
+ @Get('reading/lab/sources') async readingLabSources(){return listReadingLabSources(this.db)}\n @Get('reading/lab/sources/:id') async readingLabSource(@Param('id') id:string){return readReadingLabSource(this.db,id)}\n @Post('reading/lab/import-preview') async readingLabImportPreview(@Body() raw:unknown){return previewReadingLabImport(this.db,raw)}
  @Get('reading/lab/drafts') async readingLabDrafts(){return listReadingLabDrafts(this.db)}
  @Post('reading/lab/drafts') async saveReadingLabDraft(@Body() raw:unknown){return saveReadingLabDraft(this.db,raw)}
  @Get('reading/lab/drafts/:id') async readingLabDraft(@Param('id') id:string){return readReadingLabDraft(this.db,id)}
