@@ -23,7 +23,7 @@ import {productionSuggestions,adoptProductionTasks,listProductionTasks,changePro
 import {StoryCmsController} from './story-cms';
 import {readingPassages} from './reading-lab-content';
 import {createReadingLabPassageEnvelope} from './reading-lab-publication-contract';
-import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,publishReadingLabDraft} from './studio-reading-lab';
+import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,publishReadingLabDraft,markReadingLabDraftReviewed} from './studio-reading-lab';
 import {saveReview} from './studio-review';
 import type {Database} from './routes';
 import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
@@ -292,8 +292,14 @@ async function verify(){
   await assert.rejects(()=>saveReadingLabDraft(db,{assetId:labSource.id,draftId:draftOne.draftId,expectedVersion:1,envelope:createReadingLabPassageEnvelope(labSource)}),/草稿版本已变化/);
   const reviewKey='reading:'+draftOne.draftId;
   await saveReview(db,{key:reviewKey,expectedVersion:0,review:{status:'in_review',priority:'normal',tags:['reading-lab'],checks:[],note:''}});
-  await assert.rejects(()=>publishReadingLabDraft(db,draftOne.draftId,{expectedVersion:2,confirmed:true}),/四项质量审核/);
   await saveReview(db,{key:reviewKey,expectedVersion:1,review:{status:'approved',priority:'normal',tags:['reading-lab'],checks:['language','level','accuracy','answers'],note:'Reviewed against the source and answer evidence.'}});
+  await markReadingLabDraftReviewed(db,draftOne.draftId,1);
+  const draftTwo=await saveReadingLabDraft(db,{assetId:labSource.id,draftId:draftOne.draftId,expectedVersion:1,envelope:createReadingLabPassageEnvelope(editedPassage)});
+  assert.equal(draftTwo.version,2);
+  await assert.rejects(()=>publishReadingLabDraft(db,draftOne.draftId,{expectedVersion:2,confirmed:true}),/尚未完成审核/);
+  await saveReview(db,{key:reviewKey,expectedVersion:2,review:{status:'in_review',priority:'normal',tags:['reading-lab'],checks:[],note:''}});
+  await saveReview(db,{key:reviewKey,expectedVersion:3,review:{status:'approved',priority:'normal',tags:['reading-lab'],checks:['language','level','accuracy','answers'],note:'Re-reviewed updated draft version 2.'}});
+  await markReadingLabDraftReviewed(db,draftOne.draftId,2);
   const labPublished=await publishReadingLabDraft(db,draftOne.draftId,{expectedVersion:2,confirmed:true});
   assert.equal(labPublished.unchanged,false);
   const labPublication=await db.studioReadingPublication.findUniqueOrThrow({where:{documentId:draftOne.draftId}});
