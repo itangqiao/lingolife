@@ -196,7 +196,7 @@ try{
  await catalog.getByText('审核记录已更新，请重新读取',{exact:true}).waitFor();
  assert.equal(await inline.count(),0,'Stale version cannot be edited again');
  await catalog.getByRole('button',{name:'刷新资产',exact:true}).click();
- await inline.waitFor();assert.equal(await inline.inputValue(),'low');
+ await page.waitForFunction(()=>document.querySelector('select[aria-label="优先级：故事草稿"]')?.value==='low');assert.equal(await inline.inputValue(),'low');
  await inline.selectOption('high');
  await catalog.getByText('已保存优先级：故事草稿',{exact:true}).waitFor();
  assert.equal(saves,3);assert.equal(current.note,'其他会话已编辑');
