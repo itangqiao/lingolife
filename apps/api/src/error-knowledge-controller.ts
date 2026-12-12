@@ -1,6 +1,6 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,NotFoundException,Post} from '@nestjs/common';
 import {IsInt,IsString,Max,MaxLength,Min} from 'class-validator';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {knowledgeTopics,knowledgeEvidence,initialQuestionId,retentionPlan,publicRetention} from './error-knowledge';
 import type {ErrorRetentionAttempt} from '@prisma/client';
 class NextDto{@IsString() @MaxLength(100) topicId!:string}

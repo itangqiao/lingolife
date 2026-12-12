@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post } from '@nestjs/common';
 import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { createHash } from 'node:crypto';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { normalizeWord } from './normalize';
 import { normalizeStoryTerm } from './story-forms';
 import { registerLexemes } from './shared-lexicon';

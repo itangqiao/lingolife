@@ -1,5 +1,5 @@
 import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { normalizeWord } from './normalize';
 import { pronunciationSummary } from './ipa-pronunciation';
 @Controller('words')

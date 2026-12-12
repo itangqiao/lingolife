@@ -1,7 +1,9 @@
 import {saveReadingAttempt,readingAttemptHistory} from './studio-reading-attempt';
 import {readStudioSeriesForDocument} from './studio-reading-series';
-import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, Injectable, NotFoundException, OnModuleDestroy, Param, Patch, Post, Query, Res } from '@nestjs/common';
-import { Mastery, Prisma, PrismaClient } from '@prisma/client';
+import { BadRequestException, ConflictException, Body, Controller, Delete, Get, Headers, NotFoundException, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Database } from './infrastructure/database';
+export { Database };
+import { Mastery, Prisma } from '@prisma/client';
 import {isReadingLabDraft,isReadingLabPublication} from './reading-lab-publication-contract';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -141,8 +143,6 @@ class MissionDto { @IsString() @MaxLength(4000) answer!:string; @IsEnum(Mastery)
 class ReadingAutoCaptureDto { @IsString() @MaxLength(200) token!:string; @IsInt() @Min(0) @Max(8000000) offset!:number; @IsInt() @Min(0) @Max(8000000) pageStart!:number; }
 class ReadingEncounterDto { @IsString() @MaxLength(100) wordId!:string; @IsOptional() @IsString() @MaxLength(100) documentId?:string; @IsInt() @Min(0) @Max(8000000) offset!:number; @IsIn(['reading_lookup','reading_understood']) kind!:string; }
 class PositionDto { @IsInt() @Min(0) @Max(8000000) position!: number; }
-@Injectable()
-export class Database extends PrismaClient implements OnModuleDestroy { async onModuleDestroy() { await this.$disconnect(); } }
 @Controller()
 export class AppController {
   constructor(private readonly db: Database) {}

@@ -1,7 +1,7 @@
 import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
 import {Prisma} from '@prisma/client';
 import {createHash} from 'node:crypto';
-import type {Database} from './routes';
+import type {Database} from './infrastructure/database';
 import {reviewStudioCandidate,type Candidate} from './studio-reading-candidate';
 import {libraryLevels,type CreationLevel} from './studio-library-snapshot';
 

@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Post, Query } from '@nestjs/common';
 import { IsInt, IsIn, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { gradePhonetics, phoneticsKinds, phoneticsQuestions, publicPhoneticsQuestion, type PhoneticsKind } from './phonetics-content';
 
 class PhoneticsAnswerDto {

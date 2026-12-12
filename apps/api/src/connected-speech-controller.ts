@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Post, Query } from '@nestjs/common';
 import { IsIn, IsInt, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { flowKinds, flowLevels, flowQuestions, publicFlowQuestion, gradeFlow, orderFlow } from './connected-speech-content';
 class FlowDto {
  @IsUUID() id!:string;

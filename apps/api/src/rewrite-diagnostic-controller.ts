@@ -1,6 +1,6 @@
 import {BadGatewayException,BadRequestException,Body,ConflictException,Controller,Get,Headers,HttpException,HttpStatus,NotFoundException,Param,Post} from '@nestjs/common';
 import {IsBoolean,IsIn,IsInt,IsUUID,Max,Min} from 'class-validator';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {apiReply,codexReply} from './chat';
 import {diagnosticInstruction,diagnosticPrompt,parseDiagnostic,diagnosticKinds} from './rewrite-diagnostic';
 class AnalyzeDto{

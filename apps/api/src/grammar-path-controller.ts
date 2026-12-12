@@ -1,6 +1,6 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,Post,Query} from '@nestjs/common';
 import {IsInt,IsString,IsUUID,Max,MaxLength,Min} from 'class-validator';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {grammarCourses,grammarLevels,publicGrammarQuestion,courseProgress,courseRecommendation,recommendGrammar,spiralLessonForCourse} from './grammar-path';
 import {grammarEvidence} from './spiral-grammar-evidence';
 import {knowledgeEvidence} from './error-knowledge';

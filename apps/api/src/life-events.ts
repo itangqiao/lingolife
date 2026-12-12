@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { IsBoolean, IsIn, IsInt, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { eventOutcome, lifeEvents, lifeLevels, publicEvent, recommendEvent, type LifeLevel } from './life-event-data';
 import { encounterId, matchVocabulary, rankVocabulary } from './recurrence';
 class ChoiceDto { @IsInt() @Min(0) @Max(2) choice!:number }

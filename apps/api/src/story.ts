@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Query, ForbiddenException } from '@nestjs/common';
 import { IsIn, IsInt, IsString, IsUUID, Max, MaxLength, Min, IsOptional, IsArray, ArrayMaxSize, IsBoolean } from 'class-validator';
 import { Prisma } from '@prisma/client';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { storyText, wordCount, recallText } from './story-content';
 import { levelRules, isPublishedLevel } from './story-seasons';
 import { isTopicLevel } from './topic-vocabulary-content';

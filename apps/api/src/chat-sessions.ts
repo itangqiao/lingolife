@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, Headers, HttpException, Htt
 import { ChatProvider } from '@prisma/client';
 import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { apiReply, codexReply } from './chat';
-import { Database } from './routes';
+import { Database } from './infrastructure/database';
 import { chatEncounters } from './recurrence';
 type Turn={role:'user'|'assistant';content:string};
 class NewSessionDto { @IsIn(['codex','api']) provider!:ChatProvider; }

@@ -1,6 +1,6 @@
 import {BadRequestException,Body,ConflictException,Controller,Get,Post,Query} from '@nestjs/common';
 import {IsInt,IsOptional,IsString,IsUUID,Max,MaxLength,Min} from 'class-validator';
-import {Database} from './routes';
+import {Database} from './infrastructure/database';
 import {sentenceLessons,sentenceSource,publicSentenceQuestion,sentenceProgress} from './sentence-structure';
 import {quickLevels,quickQuestions,publicQuickQuestion,rankQuickQuestions,quickStats} from './quick-core-reading';
 class QuickAnswerDto{

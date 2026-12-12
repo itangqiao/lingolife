@@ -1,7 +1,7 @@
 import {BadRequestException,ConflictException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {createHash} from 'node:crypto';
-import type {Database} from './routes';
+import type {Database} from './infrastructure/database';
 import {initialReview,parseReview,reviewKey,reviewUpdate,sameReview,priorities,type Priority,type Review} from './studio-review-rules';
 function validate<T>(fn:()=>T):T{try{return fn()}catch(e){throw new BadRequestException(e instanceof Error?e.message:'审核参数无效')}}
 function writeConflict(e:unknown){
