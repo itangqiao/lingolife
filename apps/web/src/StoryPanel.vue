@@ -35,7 +35,7 @@ type Evidence={total:number;recognized:number;newTokens:number;unassessed:number
 type Audit={wordCount:number;lengthPass:boolean;minWords:number;maxWords:number;minTargets:number;maxTargets:number;targetCount:number;targetCountPass:boolean;missing:string[];sourceCheckedTargets:number;sourceUncheckedTargets:number;reviewStatus:'editorial-draft'};
 type Saved={id:string;choice:number;correct:boolean;answer:string;difficulty:string;reference:string;effect:string;correctIndex:number};
 type Chapter={id:string;revisionId:string;version:number;level:Level;rate:number;title:string;zh:string;topic:string;words:number;opening:string;recall:string;evidence:Evidence;learner:LearnerEvidence;adaptive:AdaptivePlan;audit:Audit;scenes:{art:string;caption:string;paragraphs:string[];media?:StoryMediaContent}[];targets:Target[];focus:string[];question:string;options:string[];prompt:string;choices:string[];saved:Saved|null};
-const board=ref<Board|null>(null),chapter=ref<Chapter|null>(null),activeWord=ref<Target|null>(null),showGlossary=ref(false),answerIndex=ref<number|null>(null),choice=ref<number|null>(null),answer=ref(''),difficulty=ref<'easy'|'right'|'hard'>('right'),id=ref(''),saved=ref<Saved|null>(null),busy=ref(false),error=ref(''),speechError=ref(''),playing=ref(false);
+const board=ref<Board|null>(null),chapter=ref<Chapter|null>(null),activeWord=ref<Target|null>(null),showGlossary=ref(false),answerIndex=ref<number|null>(null),choice=ref<number|null>(null),answer=ref(''),difficulty=ref<'easy'|'right'|'hard'>('right'),id=ref(''),saved=ref<Saved|null>(null),actionBusy=ref(false),error=ref(''),speechError=ref(''),playing=ref(false);
 const senseQueue=ref<SenseQueue|null>(null),senseQueueError=ref('');
 const levels:Level[]=['A2','B1','B2'];
 const props=defineProps<{initialDestination?:StoryDestination;initialChapterId?:string|null;initialLevel?:StoryLevel|null;initialSenseId?:string|null;banks:VocabularyBank[]}>();
@@ -55,8 +55,11 @@ function changeLevel(event:Event){const select=event.target as HTMLSelectElement
 function resumeChapter(chapterId:string){const item=board.value?.chapters.find(c=>c.id===chapterId&&c.status==='ready');if(item)open(item);else goDestination('reading')}
 const sentenceCaptures=ref<InstanceType<typeof ReadingSentenceCapture>[]>([]);
 const modulePanel=ref<{allowLeave:()=>boolean;hasUnsavedWork:()=>boolean}|null>(null);
+// Loading a directory still disables its controls, but is not unsaved work.
+const boardLoading=ref(false);
+const busy=computed(()=>boardLoading.value||actionBusy.value);
 function allowLeave(){
- if(busy.value||recallSaving.value||wordSaving.value||!sentenceCaptures.value.every(panel=>panel.allowLeave()))return false;
+ if(actionBusy.value||recallSaving.value||wordSaving.value||!sentenceCaptures.value.every(panel=>panel.allowLeave()))return false;
  if(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null)&&!window.confirm('离开本章？未提交的答案不会保存。'))return false;
  return modulePanel.value?.allowLeave()??true;
 }
@@ -66,7 +69,7 @@ function goDestination(d:StoryDestination,source:'content'|'navigation'='content
  const token=source==='navigation'?navigationScrollRequest.request(router.resolve(target).fullPath,{top:window.scrollY,left:window.scrollX}):null;
  void router.push(target).then(failure=>{if(failure&&token)navigationScrollRequest.clear(token)}).catch(()=>{if(token)navigationScrollRequest.clear(token)});
 }
-function hasUnsavedWork(){return busy.value||recallSaving.value||wordSaving.value||!!(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))||!!modulePanel.value?.hasUnsavedWork()||sentenceCaptures.value.some(panel=>panel.hasUnsavedWork())}
+function hasUnsavedWork(){return actionBusy.value||recallSaving.value||wordSaving.value||!!(chapter.value&&!saved.value&&(answer.value.trim()||choice.value!==null||answerIndex.value!==null))||!!modulePanel.value?.hasUnsavedWork()||sentenceCaptures.value.some(panel=>panel.hasUnsavedWork())}
 defineExpose({allowLeave,hasUnsavedWork});
 let audioToken=0;
 function readerStorage(){try{return window.localStorage}catch{return null}}
@@ -136,8 +139,22 @@ const nextChapter=computed(()=>{const list=board.value?.chapters||[];const index
 const matched=computed(()=>chapter.value?.targets.filter(t=>t.wordId).length??0);
 const focusTargets=computed(()=>{const c=chapter.value;return c?c.focus.flatMap(term=>c.targets.filter(t=>t.text===term)):[]});
 async function api<T>(path:string,body?:unknown):Promise<T>{const r=await fetch('/api/story'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const b=await r.json();if(!r.ok)throw Error(Array.isArray(b.message)?b.message.join('；'):b.message||'请求失败');return b}
-async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
-async function loadBoard(){board.value=await api<Board>('?level='+level.value);senseQueue.value=null;senseQueueError.value='';if(destination.value==='review')try{senseQueue.value=await api<SenseQueue>('/senses?level='+level.value)}catch(e){senseQueueError.value=e instanceof Error?e.message:'义项反馈暂不可用'}}
+async function run(fn:()=>Promise<void>,pending=actionBusy){
+ if(busy.value)return;
+ pending.value=true;error.value='';
+ try{await fn()}
+ catch(e){if(!disposed)error.value=e instanceof Error?e.message:'操作失败'}
+ finally{pending.value=false}
+}
+async function loadBoard(){
+ const result=await api<Board>('?level='+level.value);
+ if(disposed)return;
+ board.value=result;senseQueue.value=null;senseQueueError.value='';
+ if(destination.value==='review')try{
+  const queue=await api<SenseQueue>('/senses?level='+level.value);
+  if(!disposed)senseQueue.value=queue;
+ }catch(e){if(!disposed)senseQueueError.value=e instanceof Error?e.message:'义项反馈暂不可用'}
+}
 function switchLevel(next:string){if(!levels.includes(next as Level)||next===level.value)return;void router.push(storyLocation('overview',{level:next as Level})).catch(()=>{})}
 function stop(){audioToken++;playing.value=false;if('speechSynthesis' in window)window.speechSynthesis.cancel()}
 function speak(text:string){stop();speechError.value='';if(!('speechSynthesis' in window)){speechError.value='浏览器不支持朗读';return}const token=audioToken;const u=new SpeechSynthesisUtterance(text);u.lang='en-NZ';u.rate=chapter.value?.rate??.83;u.onstart=()=>{if(token===audioToken)playing.value=true};u.onend=()=>{if(token===audioToken)playing.value=false};u.onerror=()=>{if(token===audioToken){playing.value=false;speechError.value='朗读未完成'}};speechSynthesis.speak(u)}
@@ -148,7 +165,8 @@ function complete(){if(!chapter.value||choice.value===null||answerIndex.value===
 function escapeRegex(s:string){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
 function pieces(text:string){const targets=chapter.value?.targets||[];if(!targets.length)return [{text,target:null as Target|null}];const pattern=new RegExp('(^|[^A-Za-z0-9_])('+[...new Set(targets.flatMap(t=>t.forms))].map(t=>escapeRegex(t)).sort((a,b)=>b.length-a.length).join('|')+')(?=$|[^A-Za-z0-9_])','gi');const out:{text:string;target:Target|null}[]=[];let last=0;for(const m of text.matchAll(pattern)){const start=(m.index??0)+m[1].length;const target=targets.find(t=>t.text.toLowerCase()===m[2].toLowerCase())||targets.find(t=>t.forms.includes(m[2].toLowerCase()))||null;if(start>last)out.push({text:text.slice(last,start),target:null});out.push({text:m[2],target});last=start+m[2].length}if(last<text.length)out.push({text:text.slice(last),target:null});return out}
 async function openInitialChapter(){
-  await run(loadBoard);
+  if(busy.value)return;
+  await run(loadBoard,boardLoading);
   if(disposed||props.initialDestination==='role'||!props.initialChapterId||!board.value)return;
   const id=props.initialChapterId;
   const target=board.value.chapters.find(c=>c.id===id);
