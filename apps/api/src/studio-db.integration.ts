@@ -289,14 +289,14 @@ async function verify(){
   const editedPassage={...labSource,title:labSource.title+' · Reviewed'};
   await assert.rejects(()=>saveReadingLabDraft(db,{assetId:labSource.id,draftId:draftOne.draftId,expectedVersion:0,envelope:createReadingLabPassageEnvelope(labSource)}),/草稿版本无效/);
   const reviewKey='reading:'+draftOne.draftId;
-  await saveReview(db,{key:reviewKey,expectedVersion:0,review:{status:'in_review',priority:'normal',tags:['reading-lab'],checks:[],note:''}});
-  await saveReview(db,{key:reviewKey,expectedVersion:1,review:{status:'approved',priority:'normal',tags:['reading-lab'],checks:['language','level','accuracy','answers'],note:'Reviewed against the source and answer evidence.'}});
+  await saveReview(db as Database,{key:reviewKey,expectedVersion:0,review:{status:'in_review',priority:'normal',tags:['reading-lab'],checks:[],note:''}});
+  await saveReview(db as Database,{key:reviewKey,expectedVersion:1,review:{status:'approved',priority:'normal',tags:['reading-lab'],checks:['language','level','accuracy','answers'],note:'Reviewed against the source and answer evidence.'}});
   await markReadingLabDraftReviewed(db,draftOne.draftId,1);
   const draftTwo=await saveReadingLabDraft(db,{assetId:labSource.id,draftId:draftOne.draftId,expectedVersion:1,envelope:createReadingLabPassageEnvelope(editedPassage)});
   assert.equal(draftTwo.version,2);
   await assert.rejects(()=>publishReadingLabDraft(db,draftOne.draftId,{expectedVersion:2,confirmed:true}),/尚未完成审核/);
-  await saveReview(db,{key:reviewKey,expectedVersion:2,review:{status:'in_review',priority:'normal',tags:['reading-lab'],checks:[],note:''}});
-  await saveReview(db,{key:reviewKey,expectedVersion:3,review:{status:'approved',priority:'normal',tags:['reading-lab'],checks:['language','level','accuracy','answers'],note:'Re-reviewed updated draft version 2.'}});
+  await saveReview(db as Database,{key:reviewKey,expectedVersion:2,review:{status:'in_review',priority:'normal',tags:['reading-lab'],checks:[],note:''}});
+  await saveReview(db as Database,{key:reviewKey,expectedVersion:3,review:{status:'approved',priority:'normal',tags:['reading-lab'],checks:['language','level','accuracy','answers'],note:'Re-reviewed updated draft version 2.'}});
   await markReadingLabDraftReviewed(db,draftOne.draftId,2);
   const labPublished=await publishReadingLabDraft(db,draftOne.draftId,{expectedVersion:2,confirmed:true});
   assert.equal(labPublished.unchanged,false);
