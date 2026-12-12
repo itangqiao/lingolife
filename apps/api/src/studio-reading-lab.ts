@@ -73,6 +73,18 @@ export async function readReadingLabDraft(db:PrismaClient,id:string){
  if(!row||row.studioContent||!g)throw new NotFoundException('阅读草稿不存在');
  return {draftId:row.id,assetId:g.assetId,version:g.version,envelope:g.envelope,name:row.name,updatedAt:row.updatedAt};
 }
+export async function markReadingLabDraftReviewed(db:PrismaClient,id:string,expectedVersion:number){
+ if(!Number.isSafeInteger(expectedVersion)||expectedVersion<1)throw new BadRequestException('审核草稿版本无效');
+ return db.$transaction(async tx=>{
+  await tx.$queryRaw`SELECT id FROM "ReadingDocument" WHERE id = ${id} FOR UPDATE`;
+  const row=await tx.readingDocument.findUnique({where:{id},include:{studioContent:true}});
+  const g=generation(row?.generation);
+  if(!row||row.studioContent||!g)throw new NotFoundException('阅读草稿不存在');
+  if(g.version!==expectedVersion)throw new ConflictException('审核期间草稿已更新，请重新审核');
+  const saved=await tx.readingDocument.update({where:{id},data:{generation:{...g,reviewedVersion:g.version} as unknown as Prisma.InputJsonValue}});
+  return {draftId:id,reviewedVersion:g.version,updatedAt:saved.updatedAt};
+ },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:15000});
+}
 export async function publishReadingLabDraft(db:PrismaClient,id:string,raw:unknown){
  if(!record(raw)||!Number.isSafeInteger(raw.expectedVersion)||Number(raw.expectedVersion)<1||raw.confirmed!==true)throw new BadRequestException('需要有效草稿版本及人工发布确认');
  try{return await db.$transaction(async tx=>{
@@ -87,6 +99,7 @@ export async function publishReadingLabDraft(db:PrismaClient,id:string,raw:unkno
   const g=generation(stored);
   if(row.studioContent||!g)throw new NotFoundException('阅读草稿不存在或已发布');
   if(g.version!==raw.expectedVersion)throw new ConflictException('草稿已更新，请重新审核');
+  if((stored as Record<string,unknown>).reviewedVersion!==g.version)throw new ConflictException('当前草稿版本尚未完成审核，请重新审核');
   const review=await tx.studioContentReview.findUnique({where:{targetKey:'reading:'+id}});
   if(review?.status!=='approved'||!Array.isArray(review.checks)||review.checks.length!==4)throw new ConflictException('阅读内容须完成四项质量审核并获批准后发布');
   const passage=parseReadingLabPassageEnvelope(g.envelope);
