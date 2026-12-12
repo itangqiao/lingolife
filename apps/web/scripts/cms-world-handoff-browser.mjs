@@ -11,6 +11,7 @@ const events=Array.from({length:27},(_,i)=>({
 async function check(width){
  const page=await browser.newPage({viewport:{width,height:844}});
  const errors=[],requests=[];
+ let missingReads=0;
  page.on('pageerror',e=>errors.push(e.message));
  page.setDefaultTimeout(8000);
  await page.route('**/api/**',async route=>{
@@ -26,7 +27,8 @@ async function check(width){
    return json({items:events.slice((n-1)*25,n*25),page:n,pages:2,pageSize:25,total:27,summary:[]});
   }
   if(path.startsWith('/interactive-assets/world-event/')){
-   const item=events.find(x=>x.id===path.split('/').at(-1));
+   if(path.endsWith('/event-26')&&++missingReads===1)return route.fulfill({status:404,json:{message:'事件已删除'}});
+   const item=path.endsWith('/event-26')?events.at(-1):events.find(x=>x.id===path.split('/').at(-1));
    return json({...item,related:[],relationshipAudit:{healthy:true,learningHistoryRecords:0,learningHistoryBreakdown:{sessionsOrDecisionsOrActionsOrAttempts:0,intensiveDictations:0}}});
   }
   if(path==='/world-events/workspace')return json({items:events});
@@ -68,6 +70,21 @@ async function check(width){
  assert.equal(await row.evaluate(el=>document.activeElement===el&&!!el.closest('tr.chosen')),true);
  assert.match(await list.locator('.interactive-footer').innerText(),/第 2 \/ 2 页/);
  assert.deepEqual(await list.locator('.interactive-filters input,.interactive-filters select').evaluateAll(els=>els.map(el=>el.value)),['Same','world-event','B1','ch-1']);
+ const missing=list.getByRole('row',{name:/event-26/}).getByRole('button');
+ await missing.click();
+ await list.getByRole('alert').filter({hasText:'事件已删除'}).waitFor();
+ assert.equal(await list.locator('.interactive-detail').count(),0,'404 must remove stale detail');
+ assert.equal(await button(list,'编辑此事件').count(),0,'404 must not offer editing the previously selected event');
+ assert.equal(await list.locator('tr.chosen').count(),0);
+ assert.match(await list.locator('.interactive-footer').innerText(),/第 2 \/ 2 页/);
+ assert.deepEqual(await list.locator('.interactive-filters input,.interactive-filters select').evaluateAll(els=>els.map(el=>el.value)),['Same','world-event','B1','ch-1']);
+ assert.deepEqual(requests,['event-27']);
+ // A mismatched successful response must not reinstate the prior editor target.
+ await missing.click();
+ await list.getByRole('alert').filter({hasText:'详情与所选内容不匹配'}).waitFor();
+ assert.equal(await button(list,'编辑此事件').count(),0);
+ await row.click();
+ await button(list,'编辑此事件').waitFor();
  const globalEntry=button(list,'世界事件版本管理');
  await globalEntry.click();
  await world.locator('.world-event-row').first().waitFor();

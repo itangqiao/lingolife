@@ -24,10 +24,15 @@ async function load(target=1){
 }
 async function open(item:Item){
  if(busy.value)return;busy.value=true;error.value='';
- try{selected.value=await request<Detail>('/interactive-assets/'+encodeURIComponent(item.type)+'/'+encodeURIComponent(item.id))}
+ selected.value=null;
+ try{
+  const detail=await request<Detail>('/interactive-assets/'+encodeURIComponent(item.type)+'/'+encodeURIComponent(item.id));
+  if(detail.type!==item.type||detail.id!==item.id)throw Error('详情与所选内容不匹配，请刷新目录。');
+  selected.value=detail;
+ }
  catch(e){error.value=e instanceof Error?e.message:'详情读取失败'}finally{busy.value=false}
 }
-function search(){selected.value=null;void load(1)}
+function search(){if(busy.value)return;selected.value=null;void load(1)}
 function changePage(next:number){if(next<1||next>totalPages.value||busy.value)return;selected.value=null;void load(next)}
 function contentText(value:unknown){return JSON.stringify(value,null,2)}
 const initialEventId=ref<string>(),directory=ref<HTMLElement|null>(null),globalEntry=ref<HTMLButtonElement|null>(null);
@@ -55,7 +60,7 @@ onMounted(()=>{void load()});
  <p v-if="error" class="interactive-error" role="alert">{{error}}</p>
  <p class="interactive-notice">目录用于统一盘点与关系审计。世界事件已支持独立版本编辑、审核、发布和恢复；其他五类内容继续保持只读。</p>
  <div v-if="result" class="interactive-summary" aria-label="互动内容数量">
-  <button v-for="entry in result.summary" :key="entry.type" type="button" :aria-pressed="type===entry.type" @click="type=type===entry.type?'all':entry.type;search()"><strong>{{entry.total.toLocaleString('zh-CN')}}</strong><span>{{entry.label}}</span></button>
+  <button v-for="entry in result.summary" :key="entry.type" type="button" :disabled="busy" :aria-pressed="type===entry.type" @click="type=type===entry.type?'all':entry.type;search()"><strong>{{entry.total.toLocaleString('zh-CN')}}</strong><span>{{entry.label}}</span></button>
  </div>
  <form class="interactive-filters" @submit.prevent="search">
   <input v-model="query" aria-label="搜索互动内容" placeholder="搜索名称、内容、ID">
@@ -68,7 +73,7 @@ onMounted(()=>{void load()});
   <div class="interactive-table-wrap">
    <table class="interactive-table"><thead><tr><th>内容名称</th><th>类型</th><th>等级</th><th>所属内容</th><th>关联数</th><th>学习记录</th><th>关系</th></tr></thead>
     <tbody><tr v-for="item in result?.items??[]" :key="item.type+':'+item.id" :class="{chosen:selected?.id===item.id&&selected?.type===item.type}">
-     <td><button type="button" class="interactive-name" @click="open(item)">{{item.title}}</button><small>{{item.id}}</small></td>
+     <td><button type="button" class="interactive-name" :disabled="busy" @click="open(item)">{{item.title}}</button><small>{{item.id}}</small></td>
      <td>{{item.typeLabel}}</td><td>{{item.level||'—'}}</td><td>{{item.parentLabel||item.chapterId||'—'}}</td>
      <td>{{item.relationCount.toLocaleString('zh-CN')}}</td><td>{{(item.historyCount+item.historyExtraCount).toLocaleString('zh-CN')}}</td><td><span :class="item.relationHealthy?'healthy':'broken'">{{item.relationHealthy?'完整':'需核查'}}</span></td>
     </tr><tr v-if="!result?.items.length"><td colspan="7" class="interactive-empty">{{busy?'正在读取…':'当前筛选没有记录。'}}</td></tr></tbody>
