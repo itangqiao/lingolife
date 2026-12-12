@@ -49,7 +49,7 @@ await page.route('**/api/**',async route=>{
    {type:'role-scenario',label:'角色对话情景',total:1},{type:'world-character',label:'世界角色',total:1},{type:'world-event',label:'世界事件',total:1},{type:'life-place',label:'生活地点',total:1},{type:'life-activity',label:'生活活动',total:1},{type:'listening-lesson',label:'故事听力',total:1}
   ],readOnly:true,notice:'只读测试数据'}});
  }
- if(method==='GET'&&/^\\/api\\/cms\\/story\\/interactive-assets\\//.test(path)){
+ if(method==='GET'&&path.startsWith('/api/cms/story/interactive-assets/')){
   const id=path.split('/').at(-1),item={id:'fixture-event',type:'world-event',typeLabel:'世界事件',title:'CMS Fixture Event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,parentId:'fixture-character',parentLabel:'CMS Fixture Character',content:{title:'CMS Fixture Event',choices:[{reply:'Continue'}]},relationCount:2,historyCount:1,historyExtraCount:0,relationHealthy:true,lifecycle:'legacy-live',updatedAt:null};
   if(id!=='fixture-event')return route.fulfill({status:404,json:{message:'内容资产不存在'}});
   return route.fulfill({json:{...item,related:[{id:'fixture-character',label:'CMS Fixture Character'}],relationshipAudit:{healthy:true,relatedRecords:1,learningHistoryRecords:1,learningHistoryBreakdown:{sessionsOrDecisionsOrActionsOrAttempts:1,intensiveDictations:0},policy:'只读显示学习历史。'}}});
