@@ -43,11 +43,21 @@ export async function listReadingLabSources(db:PrismaClient){
   return {id:p.id,level:p.level,title:p.title,digest,wordCount:p.paragraphs.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0,paragraphs:p.paragraphs.length,questions:p.questions.length,historySessions:history.reduce((n,x)=>n+x._count._all,0),publishedVersions:versions.length,alreadyPublished:versions.some(x=>x.digest===digest),draftId:draft?.row.id??null,draftVersion:draft?.g.version??null};
  })};
 }
-export function readReadingLabSource(id:string){
- const passage=readingPassages.find(p=>p.id===id);
- if(!passage)throw new NotFoundException('固定阅读材料不存在');
- return {assetId:id,envelope:{format:1 as const,passageJson:JSON.stringify(passage),digest:createHash('sha256').update(JSON.stringify(passage)).digest('hex')}};
+export async function readReadingLabSource(db:PrismaClient,id:string){
+ const original=readingPassages.find(p=>p.id===id);
+ if(!original)throw new NotFoundException('固定阅读材料不存在');
+ const published=await db.studioReadingPublication.findMany({where:{assetId:publishedAsset(id)},orderBy:[{createdAt:'desc'},{documentId:'desc'}],take:1,select:{candidate:true,digest:true}});
+ if(published[0]){
+  try{
+   const passage=parseReadingLabPassageEnvelope(published[0].candidate);
+   if(passage.id===id&&passageDigestForLab(passage)===published[0].digest)return {assetId:id,envelope:published[0].candidate,source:'published'};
+  }catch{}
+ }
+ const passageJson=JSON.stringify(original);
+ return {assetId:id,envelope:{format:1 as const,passageJson,digest:createHash('sha256').update(passageJson).digest('hex')},source:'static'};
 }
+function passageDigestForLab(passage:Passage){return createHash('sha256').update(JSON.stringify(passage)).digest('hex')}
+
 export async function previewReadingLabImport(db:PrismaClient,raw:unknown){
  if(!record(raw)||!Array.isArray(raw.ids)||raw.ids.length<1||raw.ids.length>100||raw.ids.some(x=>typeof x!=='string'||x.length>160)||new Set(raw.ids).size!==raw.ids.length)throw new BadRequestException('请选择 1–100 条不重复的阅读材料');
  const ids=raw.ids as string[],unknown=ids.filter(id=>!readingPassages.some(p=>p.id===id));
