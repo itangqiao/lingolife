@@ -491,7 +491,8 @@ try{
  await page.waitForTimeout(500);
  assert.equal(worldDraftRequests,1,'World event draft endpoint receives the save request');
  assert.equal(worldVersions.at(-1).version,2,'World event draft is stored as the next immutable revision');
- await world.getByText('V2 · draft',{exact:true}).waitFor();
+ await world.locator('.world-version-strip button.active').waitFor();
+ assert.match(await world.locator('.world-version-strip button.active').innerText(),/V2 · draft/);
  assert.equal(await world.getByLabel('事件标题').inputValue(),'A cup of tea · revised','The saved revision is loaded back into the editor');
  const review=world.locator('.review-editor');
  await review.getByLabel('审核状态').selectOption('in_review');
@@ -500,7 +501,7 @@ try{
  await review.getByLabel('审核状态').selectOption('approved');
  for(const label of ['语言自然与表达正确','目标等级与学习价值','内容准确与语境依据','释义、答案或解析正确'])await review.getByLabel(label).check();
  await review.getByRole('button',{name:'保存审核记录'}).click();
- await world.getByText('V2 · approved',{exact:true}).waitFor();
+ await world.locator('.world-review > header span').filter({hasText:'V2 · approved'}).waitFor();
  await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
  await world.getByRole('button',{name:'发布 V2'}).click();
  await world.getByText('V2 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。',{exact:true}).waitFor();
@@ -510,14 +511,15 @@ try{
  page.once('dialog',d=>d.accept());
  await world.getByRole('button',{name:'恢复 V1 为新草稿'}).click();
  await world.getByText('已创建 V3 恢复草稿，来源 V1。',{exact:true}).waitFor();
- await world.getByText('V3 · draft',{exact:true}).waitFor();
+ await world.locator('.world-version-strip button.active').waitFor();
+ assert.match(await world.locator('.world-version-strip button.active').innerText(),/V3 · draft/);
  await review.waitFor();await review.getByLabel('审核状态').waitFor();
  await review.getByLabel('审核状态').selectOption('in_review');
  await review.getByRole('button',{name:'保存审核记录'}).click();
  await review.getByLabel('审核状态').selectOption('approved');
  for(const label of ['语言自然与表达正确','目标等级与学习价值','内容准确与语境依据','释义、答案或解析正确'])await review.getByLabel(label).check();
  await review.getByRole('button',{name:'保存审核记录'}).click();
- await world.getByText('V3 · approved',{exact:true}).waitFor();
+ await world.locator('.world-review > header span').filter({hasText:'V3 · approved'}).waitFor();
  await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
  await world.getByRole('button',{name:'发布 V3'}).click();
  await world.getByText('V3 已发布。学习端仍使用原始内容，运行时切换将在 P0-D 完成。',{exact:true}).waitFor();
