@@ -1,5 +1,5 @@
 import {recommendReadingImages} from '../../reading/model/studio-reading-recommendations.ts';
-import {safeIllustrationPath} from '../../reading/model/studio-reading-illustrations.ts';
+import { safeIllustrationPath } from '../../../../shared/learning/reading/illustrations.ts';
 import type {CanonAuditRow,SeriesMediaCheck} from '../../reading/model/studio-series-canon-rules.ts';
 import {seriesImageTasks} from '../../reading/model/studio-series-canon-rules.ts';
 type Media={path:string;tags?:readonly string[];note?:string};

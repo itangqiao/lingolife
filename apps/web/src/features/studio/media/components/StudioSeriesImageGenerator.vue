@@ -5,7 +5,7 @@ import type {CanonAuditRow,SeriesMediaCheck,seriesImageTasks} from '../../readin
 import {planImageBatch,runImageBatch} from '../../model/studio-image-batch';
 import {queueFingerprint,readImageQueue,updateImageQueue,type QueueEntry} from '../../model/studio-image-queue';
 import {revisedImagePrompt,retainImageAttempts,type ImageAttempt} from '../../model/studio-image-attempts';
-import {safeIllustrationPath} from '../../reading/model/studio-reading-illustrations';
+import { safeIllustrationPath } from '../../../../shared/learning/reading/illustrations';
 type Task=ReturnType<typeof seriesImageTasks>[number];
 const props=defineProps<{rows:CanonAuditRow[];checks:SeriesMediaCheck[];tasks:Task[];disabled:boolean;applyImages:(batch:SeriesImageBatch)=>void}>();
 const key=(t:Task)=>t.id+':'+t.slot;

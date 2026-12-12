@@ -1,5 +1,5 @@
 import {buildSeriesImageBrief,type CanonAuditRow,type SeriesCanon,type SeriesMediaCheck} from '../../reading/model/studio-series-canon-rules.ts';
-import {safeIllustrationPath} from '../../reading/model/studio-reading-illustrations.ts';
+import { safeIllustrationPath } from '../../../../shared/learning/reading/illustrations.ts';
 export type VisualSubject={id:string;kind:'character'|'scene'|'style';name:string;description:string;path?:string};
 export function visualSubjects(canon:SeriesCanon|null):VisualSubject[]{
  if(!canon)return [];

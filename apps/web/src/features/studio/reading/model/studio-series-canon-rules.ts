@@ -1,4 +1,4 @@
-import {safeIllustrationPath} from './studio-reading-illustrations.ts';
+import { safeIllustrationPath } from '../../../../shared/learning/reading/illustrations.ts';
 export type SeriesCharacter={name:string;role:string;facts:string;appearance?:string;wardrobe?:string;referenceImage?:string};
 export type SeriesScene={name:string;description:string;aliases?:string[];referenceImage?:string};
 export type SeriesCanon={characters:SeriesCharacter[];scenes?:SeriesScene[];setting:string;rules:string;visual?:{style:string;palette:string;setting:string;referenceImage?:string}};

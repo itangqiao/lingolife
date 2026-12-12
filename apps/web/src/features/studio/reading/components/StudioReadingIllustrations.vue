@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue';
-import ReadingIllustrationFigure from '../../../reading/components/ReadingIllustrationFigure.vue';
-import {parseReadingIllustrations,safeIllustrationPath,type ReadingIllustration} from '../model/studio-reading-illustrations';
+import ReadingIllustrationFigure from '../../../../components/ReadingIllustrationFigure.vue';
+import { parseReadingIllustrations, safeIllustrationPath, type ReadingIllustration } from '../../../../shared/learning/reading/illustrations';
 import {recommendReadingImages,planReadingImages} from '../model/studio-reading-recommendations';
 const props=defineProps<{images:ReadingIllustration[];paragraphs:string[];title:string;disabled:boolean}>();
 const emit=defineEmits<{update:[images:ReadingIllustration[]]}>();

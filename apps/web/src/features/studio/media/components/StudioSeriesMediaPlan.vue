@@ -2,7 +2,7 @@
 import type {SeriesImageBatch} from '../model/studio-series-image-apply';
 import {ref,computed,watch} from 'vue';
 import {planSeriesMedia} from '../model/studio-series-media-plan';
-import {safeIllustrationPath} from '../../reading/model/studio-reading-illustrations';
+import { safeIllustrationPath } from '../../../../shared/learning/reading/illustrations';
 import type {CanonAuditRow,SeriesMediaCheck,SeriesCanon} from '../../reading/model/studio-series-canon-rules';
 const props=defineProps<{rows:CanonAuditRow[];checks:SeriesMediaCheck[];canon:SeriesCanon|null;disabled:boolean;applyImages:(batch:SeriesImageBatch)=>void}>();
 type Media={path:string;tags?:string[];note?:string};

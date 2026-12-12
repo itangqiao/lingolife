@@ -1,4 +1,4 @@
-import {parseReadingIllustrations,type ReadingIllustration} from '../reading/model/studio-reading-illustrations.ts';
+import { parseReadingIllustrations, type ReadingIllustration } from '../../../shared/learning/reading/illustrations.ts';
 import {libraryLevels,type CreationLevel} from '../catalog/model/studio-library.ts';
 export type CandidateMode='reading'|'exercise';
 export type CandidateQuestion={prompt:string;options:string[];answer:number;explanation:string};

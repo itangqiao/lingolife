@@ -1,5 +1,5 @@
 import {reviewStudioCandidate,readingCandidateIssues} from '../../model/studio-candidate.ts';
-import {parseReadingIllustrations,type ReadingIllustration} from '../../reading/model/studio-reading-illustrations.ts';
+import { parseReadingIllustrations, type ReadingIllustration } from '../../../../shared/learning/reading/illustrations.ts';
 import {upsertStudioAsset,encodeStudioLibrary,type StudioLibrary} from '../../catalog/model/studio-library.ts';
 import type {CanonAuditRow,SeriesMediaCheck} from '../../reading/model/studio-series-canon-rules.ts';
 export type SeriesImagePick={id:string;image:ReadingIllustration};

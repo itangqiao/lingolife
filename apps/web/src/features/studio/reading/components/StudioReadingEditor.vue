@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue';
 import StudioReadingIllustrations from './StudioReadingIllustrations.vue';
-import {removeIllustratedParagraph,type ReadingIllustration} from '../model/studio-reading-illustrations';
+import { removeIllustratedParagraph } from '../model/illustrated-paragraphs';
+import { type ReadingIllustration } from '../../../../shared/learning/reading/illustrations';
 import StudioReadingAudit,{type ReadingAudit} from './StudioReadingAudit.vue';
 import {reviewStudioCandidate,readingCandidateIssues,readingWordCount,removeReadingDistractor,type Candidate} from '../../model/studio-candidate';
 import type {CreationLevel} from '../../catalog/model/studio-library';

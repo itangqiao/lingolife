@@ -3,7 +3,7 @@ import {computed,ref,watch,onMounted} from 'vue';
 import {visualSubjects,visualReviewRows} from '../model/studio-series-visual-review';
 import type {CanonAuditRow,SeriesCanon,SeriesMediaCheck} from '../../reading/model/studio-series-canon-rules';
 import {currentReview,visualReviewStatus,localReviewSnapshots,type VisualReviewEntry,type VisualHistoryRow,type VisualReviewStatus} from '../model/studio-visual-review-state';
-import {safeIllustrationPath} from '../../reading/model/studio-reading-illustrations';
+import { safeIllustrationPath } from '../../../../shared/learning/reading/illustrations';
 const props=defineProps<{planId:string;disabled:boolean;canon:SeriesCanon|null;rows:(CanonAuditRow&{localState?:string})[];checks:SeriesMediaCheck[];initialReviews?:VisualReviewEntry[]}>();
 const emit=defineEmits<{review:[id:string];reviews:[entries:VisualReviewEntry[]]}>();
 const selected=ref('all'),source=ref('all'),failed=ref<string[]>([]);

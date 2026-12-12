@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed} from 'vue';
-import LoadingImage from '../../../components/LoadingImage.vue';
-import {safeIllustrationPath,type ReadingIllustration} from '../../studio/reading/model/studio-reading-illustrations';
+import LoadingImage from './LoadingImage.vue';
+import {safeIllustrationPath,type ReadingIllustration} from '../shared/learning/reading/illustrations';
 const props=defineProps<{image:ReadingIllustration}>();
 const safe=computed(()=>safeIllustrationPath(props.image.src));
 </script>

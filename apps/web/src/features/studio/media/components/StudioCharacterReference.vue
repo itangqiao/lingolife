@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue';
-import {safeIllustrationPath} from '../../reading/model/studio-reading-illustrations';
+import { safeIllustrationPath } from '../../../../shared/learning/reading/illustrations';
 const props=defineProps<{modelValue?:string;disabled:boolean;label?:string}>();
 const emit=defineEmits<{'update:modelValue':[value:string]}>();
 type Media={path:string;tags:string[];note:string};
