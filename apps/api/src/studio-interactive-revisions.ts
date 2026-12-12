@@ -23,7 +23,7 @@ export async function backfillInteractiveAssetBaselines(db:PrismaClient){
  return db.$transaction(async tx=>{
   const sources:AssetSource[]=[
    {type:'role-scenario',rows:await tx.storyRoleScenario.findMany({select:{id:true,content:true}})},
-   {type:'world-character',rows:await tx.storyWorldCharacter.findMany({select:{id:true,content:true}}).then(rows=>rows.map(r=>({id:r.id,content:r.profile})))},
+   {type:'world-character',rows:await tx.storyWorldCharacter.findMany({select:{id:true,profile:true}}).then(rows=>rows.map(r=>({id:r.id,content:r.profile})))},
    {type:'world-event',rows:await tx.storyWorldEvent.findMany({select:{id:true,content:true}})},
    {type:'life-place',rows:await tx.storyLifePlace.findMany({select:{id:true,content:true}})},
    {type:'life-activity',rows:await tx.storyLifeActivity.findMany({select:{id:true,content:true}})},
