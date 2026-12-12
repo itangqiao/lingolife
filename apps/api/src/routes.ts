@@ -63,7 +63,8 @@ import { buildCurationReferences, groupCurationParts, mergeWordPartSummary, norm
 import { senseReference } from './personal-sense-reference';
 import { parseCurationFilter, curationWordWhere } from './curation-filter';
 import { parseLegacy } from './legacy';
-import { legacyHistoryEvidence, makeActivityWeek, parseLearningHistory, readDaily } from './learning-history';
+import { legacyHistoryEvidence, parseLearningHistory } from './learning-history';
+import { readActivityWeek } from './modules/progress/activity-week';
 import { createHash } from 'node:crypto';
 import type { Response } from 'express';
 import { encounterId, matchVocabulary, rankVocabulary, sampleReading } from './recurrence';
@@ -152,12 +153,7 @@ export class AppController {
     const zone=timeZone||'UTC',now=new Date();
     if(typeof zone!=='string'||zone.length>100)throw new BadRequestException('无效时区');
     try{new Intl.DateTimeFormat('en-US',{timeZone:zone});}catch{throw new BadRequestException('无效时区');}
-    const [attempts,chats,history]=await Promise.all([
-      this.db.practiceAttempt.findMany({where:{createdAt:{gte:new Date(now.getTime()-8*86400000),lte:now}},select:{createdAt:true,kind:true}}),
-      this.db.chatMessage.count({where:{role:'user'}}),
-      this.db.legacyLearningHistory.findUnique({where:{id:1}})
-    ]);
-    return {days:makeActivityWeek(now,zone,attempts,readDaily(history?.daily)),chats,legacyChats:history?.chatCount??0,historyRestored:!!history};
+    return readActivityWeek(this.db, zone, now);
   }
   @Get('backup/export') async exportBackup(@Res({passthrough:true}) response:Response) {
     const data=await this.db.$transaction(async tx=>({
