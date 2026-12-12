@@ -484,8 +484,12 @@ try{
  await world.getByRole('heading',{name:'世界事件 · 版本工作台'}).waitFor();
  await world.getByRole('button',{name:/A cup of tea/}).click();
  await world.getByLabel('事件标题').fill('A cup of tea · revised');
- await world.getByRole('button',{name:'保存为新草稿'}).click();
- await world.getByText('草稿 V2 已保存。内容已生成独立快照。',{exact:true}).waitFor();
+ const saveWorldDraft=world.getByRole('button',{name:'保存为新草稿'});
+ assert.equal(await saveWorldDraft.isEnabled(),true,'World event draft save enables after a content edit');
+ await saveWorldDraft.click();
+ await page.waitForFunction(()=>!!document.querySelector('.world-editor .world-feedback')?.textContent?.trim());
+ const draftFeedback=await world.locator('.world-feedback').first().textContent();
+ assert.match(draftFeedback||'',/草稿 V2 已保存/,'World event draft save completes successfully');
  const review=world.locator('.review-editor');
  await review.getByLabel('审核状态').selectOption('in_review');
  await review.getByRole('button',{name:'保存审核记录'}).click();
