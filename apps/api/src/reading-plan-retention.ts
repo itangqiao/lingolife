@@ -2,7 +2,7 @@ import {BadRequestException,NotFoundException} from '@nestjs/common';
 import {Prisma,type PrismaClient} from '@prisma/client';
 import {parseRetentionCohort,retentionWindows,summarizeRetention,retentionFailures,reinforcementSummary,retestGapMs,mergeRetentionFailures,type RetentionHit,type Retest,type RetentionMember,type RetentionFailure,jointReviewCandidates,dailyJointReviewBudget} from './reading-plan-retention-rules';
 import {dayWindow} from './breadth-learning';
-import {observationWindowsSql} from './breadth-retention-observation';
+import {observationWindowsSql,utcTimestamp} from './breadth-retention-observation';
 import {jointReviewPolicy,type ReviewDay} from './joint-review-budget';
 import {jointReviewPace,type PaceEvidence} from './joint-review-pace';
 export async function readReadingPlanRetention(db:PrismaClient,id:string,now=new Date()){
@@ -24,10 +24,10 @@ async function readRetentionHits(tx:Prisma.TransactionClient,cohort:readonly Ret
   const windows=retentionWindows(cohort,now);
   const hits=windows.length?await tx.$queryRaw<RetentionHit[]>(Prisma.sql`
    SELECT v."wordId",v.days,hit."createdAt" AS at,hit.correct
-   FROM (VALUES ${Prisma.join(windows.map(w=>Prisma.sql`(${w.wordId}::text,${w.days}::int,${w.start}::timestamp,${w.end}::timestamp)`))}) AS v("wordId",days,"startAt","endAt")
+   FROM (VALUES ${Prisma.join(windows.map(w=>Prisma.sql`(${w.wordId}::text,${w.days}::int,${utcTimestamp(w.start)},${utcTimestamp(w.end)})`))}) AS v("wordId",days,"startAt","endAt")
    JOIN LATERAL (
     SELECT a."createdAt",a.correct FROM "PracticeAttempt" a
-    WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."startAt" AND a."createdAt"<v."endAt" AND a."createdAt"<=${now}::timestamp
+    WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."startAt" AND a."createdAt"<v."endAt" AND a."createdAt"<=${utcTimestamp(now)}
     ORDER BY a."createdAt" ASC,a.id ASC LIMIT 1
    ) hit ON true
   `):[];
@@ -38,10 +38,10 @@ async function readReinforcement(tx:Prisma.TransactionClient,cohort:readonly Ret
   const [retests,words,lastReviews]=await Promise.all([
    due.length?tx.$queryRaw<Retest[]>(Prisma.sql`
     SELECT v."wordId",first."createdAt" AS at,first.correct
-    FROM (VALUES ${Prisma.join(due.map(f=>Prisma.sql`(${f.wordId}::text,${f.after}::timestamp)`))}) AS v("wordId","afterAt")
+    FROM (VALUES ${Prisma.join(due.map(f=>Prisma.sql`(${f.wordId}::text,${utcTimestamp(f.after)})`))}) AS v("wordId","afterAt")
     JOIN LATERAL (
      SELECT a."createdAt" FROM "PracticeAttempt" a
-     WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."afterAt" AND a."createdAt"<=${now}::timestamp
+     WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."afterAt" AND a."createdAt"<=${utcTimestamp(now)}
      ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1
     ) latest ON true
     JOIN LATERAL (
@@ -55,9 +55,9 @@ async function readReinforcement(tx:Prisma.TransactionClient,cohort:readonly Ret
    failures.length?tx.word.findMany({where:{id:{in:failures.map(f=>f.wordId)}},select:{id:true,text:true,meaning:true,mastery:true}}):[],
    failures.length?tx.$queryRaw<{wordId:string;at:Date}[]>(Prisma.sql`
     SELECT v."wordId",latest."createdAt" AS at
-    FROM (VALUES ${Prisma.join(failures.map(f=>Prisma.sql`(${f.wordId}::text,${f.lastMiss}::timestamp)`))}) AS v("wordId","lastMiss")
+    FROM (VALUES ${Prisma.join(failures.map(f=>Prisma.sql`(${f.wordId}::text,${utcTimestamp(f.lastMiss)})`))}) AS v("wordId","lastMiss")
     JOIN LATERAL (
-     SELECT a."createdAt" FROM "PracticeAttempt" a WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">v."lastMiss" AND a."createdAt"<=${now}::timestamp
+     SELECT a."createdAt" FROM "PracticeAttempt" a WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">v."lastMiss" AND a."createdAt"<=${utcTimestamp(now)}
      ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1
     ) latest ON true
    `):[]
@@ -97,24 +97,24 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
   const [ordinary,reviewed,history,paceRows]=await Promise.all([tx.$queryRaw<{id:string;observationDays:number|null;observationEnd:Date|null}[]>(Prisma.sql`
    ${observationWindowsSql(now)}, gaps AS (
     SELECT DISTINCT ON (v."wordId") v."wordId",v.days,v."endAt" FROM windows v
-    WHERE v."startAt"<=${now}::timestamp AND v."endAt">${now}::timestamp
-     AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."startAt" AND a."createdAt"<=${now}::timestamp)
+    WHERE v."startAt"<=${utcTimestamp(now)} AND v."endAt">${utcTimestamp(now)}
+     AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=v."wordId" AND a.kind='review' AND a."createdAt">=v."startAt" AND a."createdAt"<=${utcTimestamp(now)})
     ORDER BY v."wordId",v."endAt",v.days
    )
    SELECT w.id,g.days AS "observationDays",g."endAt" AS "observationEnd" FROM "Word" w LEFT JOIN "ReviewSchedule" s ON s."wordId"=w.id LEFT JOIN gaps g ON g."wordId"=w.id
    WHERE w.mastery <> 'NEW' AND w.meaning ~ '[^[:space:]]'
-    AND (s."dueAt" IS NULL OR s."dueAt"<=${now}::timestamp) ${excluded} ${targetScope}
-    AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=w.id AND a.kind='review' AND a."createdAt">=${start}::timestamp AND a."createdAt"<=${now}::timestamp)
+    AND (s."dueAt" IS NULL OR s."dueAt"<=${utcTimestamp(now)}) ${excluded} ${targetScope}
+    AND NOT EXISTS (SELECT 1 FROM "PracticeAttempt" a WHERE a."wordId"=w.id AND a.kind='review' AND a."createdAt">=${utcTimestamp(start)} AND a."createdAt"<=${utcTimestamp(now)})
    ORDER BY g."endAt" ASC NULLS LAST,s."dueAt" ASC NULLS LAST,w.id ASC LIMIT 10
   `),tx.$queryRaw<{count:number}[]>(Prisma.sql`
    SELECT COUNT(DISTINCT "wordId")::int AS count FROM "PracticeAttempt"
-   WHERE kind='review' AND "createdAt">=${start}::timestamp AND "createdAt"<=${now}::timestamp
+   WHERE kind='review' AND "createdAt">=${utcTimestamp(start)} AND "createdAt"<=${utcTimestamp(now)}
   `),tx.$queryRaw<ReviewDay[]>(Prisma.sql`
    SELECT COUNT(*)::int AS tested,COUNT(*) FILTER (WHERE correct)::int AS correct
    FROM (
     SELECT DISTINCT ON (date_trunc('day',"createdAt"+interval '8 hours'),"wordId")
       date_trunc('day',"createdAt"+interval '8 hours') AS day,correct
-    FROM "PracticeAttempt" WHERE kind='review' AND "createdAt">=${new Date(start.getTime()-7*86400000)}::timestamp AND "createdAt"<${start}::timestamp
+    FROM "PracticeAttempt" WHERE kind='review' AND "createdAt">=${utcTimestamp(new Date(start.getTime()-7*86400000))} AND "createdAt"<${utcTimestamp(start)}
     ORDER BY date_trunc('day',"createdAt"+interval '8 hours'),"wordId","createdAt",id
    ) first_reviews GROUP BY day ORDER BY day
   `),tx.$queryRaw<PaceEvidence[]>(Prisma.sql`
@@ -122,7 +122,7 @@ export async function readGlobalReadingReinforcement(db:PrismaClient,now=new Dat
     COUNT(*) FILTER (WHERE correct)::int AS correct,
     percentile_disc(0.75) WITHIN GROUP (ORDER BY "activeMillis") AS p75
    FROM (SELECT DISTINCT ON ("wordId") "activeMillis",correct FROM "PracticeAttempt"
-    WHERE kind='review' AND "activeMillis" IS NOT NULL AND "createdAt">=${new Date(now.getTime()-7*86400000)}::timestamp AND "createdAt"<=${now}::timestamp
+    WHERE kind='review' AND "activeMillis" IS NOT NULL AND "createdAt">=${utcTimestamp(new Date(now.getTime()-7*86400000))} AND "createdAt"<=${utcTimestamp(now)}
     ORDER BY "wordId","createdAt" DESC,id ASC) latest_timed
   `)]);
   const policy=jointReviewPolicy(history);
