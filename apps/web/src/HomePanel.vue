@@ -83,11 +83,17 @@ function goNext(){
 }
 const goalReached=computed(()=>Math.max(0,(breadthStatus.value?.recommended.budget??0)-(breadthStatus.value?.recommended.left??0)));
 const storyVisited=ref(false);
+const storyPlan=ref<InstanceType<typeof DailyRoutePanel>|null>(null);
 function selectWorkspace(value:'vocabulary'|'story',remember=true){
  if(workspace.value===value)return;
  workspace.value=value;
  if(remember){try{sessionStorage.setItem(workspaceKey,value)}catch{/* Storage is optional. */}}
- if(value==='story'&&!storyBusy.value){storyVisited.value=true;void loadStory()}
+ if(value==='story'){
+  // The first visit mounts the plan; subsequent visits reuse its v-show instance.
+  storyVisited.value=true;
+  if(!storyBusy.value)void loadStory();
+  void storyPlan.value?.refresh();
+ }
 }
 function openVocabulary(query:Record<string,string>={}){void router.push({name:'words',query})}
 let dataEpoch=0,storyEpoch=0;
@@ -126,7 +132,15 @@ async function loadOverview(){
  error.value=failed.length?failed.join('、')+'暂时无法读取，可重新加载。':'';
  busy.value=false;
 }
-function refreshOverview(){if(workspace.value==='story')void loadStory();void loadOverview();void dailyPanel.value?.refresh();if(!banksReady.value&&!banksBusy.value)void runVocabulary(refreshVocabulary)}
+function refreshOverview(){
+ if(workspace.value==='story'){
+  void loadStory();
+  void storyPlan.value?.refresh();
+ }
+ void loadOverview();
+ void dailyPanel.value?.refresh();
+ if(!banksReady.value&&!banksBusy.value)void runVocabulary(refreshVocabulary);
+}
 async function loadStory(){
  const epoch=++storyEpoch,l=storyLevel.value;storyBusy.value=true;storyError.value='';story.value=null;
  try{
@@ -134,7 +148,7 @@ async function loadStory(){
   if(epoch!==storyEpoch)return;
   if(result.level!==l||!Array.isArray(result.chapters))throw Error('故事等级或章节不匹配');
   story.value=result;
- }catch{if(epoch===storyEpoch)storyError.value='主线故事暂时无法加载。'}
+ }catch{if(epoch===storyEpoch)storyError.value=l+' 主线故事暂时无法加载。'}
  finally{if(epoch===storyEpoch)storyBusy.value=false}
 }
 function chooseLevel(l:StoryLevel){
@@ -232,7 +246,7 @@ onUnmounted(()=>{dataEpoch++;storyEpoch++;window.removeEventListener('storage',o
      <p v-if="wordsReady&&missingMeaning" class="home-gap sub">{{missingMeaning}} 个词待补释义 <button class="text-link" @click="openVocabulary({readiness:'missing',...(bank?{source:'bank:'+bank.id}:{})})">直接补充释义 →</button></p>
     </div>
     <div v-if="storyVisited" v-show="workspace==='story'" class="story-workspace">
-     <DailyRoutePanel :level="storyLevel" @go="openStory($event)" @resume="openStory('reading',$event)"/>
+     <DailyRoutePanel ref="storyPlan" :level="storyLevel" @go="openStory($event)" @resume="openStory('reading',$event)"/>
     </div>
    </div>
    <section class="home-secondary" aria-label="学习辅助信息">

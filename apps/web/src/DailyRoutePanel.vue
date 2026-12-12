@@ -14,18 +14,26 @@ const featuredChapter=computed(()=>next.value?.id==='reading'?board.value?.story
 function startNext(){if(navigationLocked.value)return;if(featuredChapter.value)emit('resume',featuredChapter.value.id);else if(next.value)emit('go',next.value.id);else emit('go','missions')}
 const labels={ready:'待学习',done:'今日目标达成',waiting:'暂未开放'};
 async function load(){
- const e=++epoch;busy.value=true;error.value='';
- try{const r=await fetch('/api/story/dashboard?level='+props.level);const b=await r.json();if(!r.ok)throw Error(Array.isArray(b.message)?b.message.join('；'):b.message||'读取失败');if(e===epoch)board.value=b}
+ const e=++epoch,level=props.level;busy.value=true;error.value='';
+ try{
+  const r=await fetch('/api/story/dashboard?level='+level);
+  const b=await r.json();
+  if(e!==epoch)return;
+  if(!r.ok)throw Error(Array.isArray(b?.message)?b.message.join('；'):b?.message||'读取失败');
+  if(b?.level!==level)throw Error('返回的学习计划等级不匹配');
+  board.value=b;
+ }
  catch(err){if(e===epoch){board.value=null;error.value=err instanceof Error?err.message:'读取失败'}}
  finally{if(e===epoch)busy.value=false}
 }
+defineExpose({refresh:load});
 watch(()=>props.level,()=>{board.value=null;void load()});onMounted(()=>void load());onUnmounted(()=>{epoch++});
 </script>
 <template>
 <div class="daily-route" :aria-busy="busy">
- <p v-if="error" role="alert" class="notice error">{{error}}。仍可使用上方功能入口。</p>
+ <p v-if="error" role="alert" class="notice error">{{level}} 学习计划：{{error}}。</p>
  <template v-if="board">
-  <div class="route-header"><div><h2>继续你的旅程</h2><p class="note">{{board.date}} · {{adaptiveLabels[board.adaptive.mode]}}</p></div><button class="refresh-link" :disabled="busy" @click="load">{{busy?'刷新中…':'刷新进度'}}</button></div>
+  <div class="route-header"><div><h2>继续你的旅程</h2><p class="note">{{level}} · {{board.date}} · {{adaptiveLabels[board.adaptive.mode]}}</p></div><button class="refresh-link" :disabled="busy" @click="load">{{busy?'刷新中…':'刷新进度'}}</button></div>
   <section class="route-focus" :class="{'with-art':featuredChapter&&seasonArt}">
    <div class="focus-copy">
     <p class="focus-kicker">{{featuredChapter?'当前章节':next?'下一项学习':'今日学习'}}</p>
