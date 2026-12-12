@@ -417,6 +417,7 @@ try{
  await registryPanel.getByRole('button',{name:'互动内容'}).click();
  await registryPanel.getByRole('heading',{name:'互动内容资产'}).waitFor();
  const interactive=registryPanel.locator('.interactive-assets');
+ await interactive.getByRole('row',{name:/CMS Fixture Role/}).waitFor();
  assert.equal(await interactive.locator('.interactive-summary button').count(),6,'Six database-backed interactive content families are visible');
  assert.equal(await interactive.locator('.interactive-table tbody tr').count(),6);
  await interactive.getByRole('row',{name:/CMS Fixture Event/}).getByRole('button',{name:'CMS Fixture Event'}).click();
