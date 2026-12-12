@@ -58,12 +58,12 @@ export async function listWorldEventWorkspace(db:PrismaClient){
  const [events,revisions,decisions]=await db.$transaction([
   db.storyWorldEvent.findMany({orderBy:[{chapter:{level:'asc'}},{chapter:{chapterIndex:'asc'}},{id:'asc'}],include:{chapter:{select:{level:true,chapterIndex:true}},character:{select:{name:true}}}}),
   db.studioInteractiveAssetRevision.findMany({where:{assetType:'world-event'},orderBy:[{assetId:'asc'},{version:'desc'}]}),
-  db.storyWorldDecision.findMany({select:{eventId:true}})
+  tx.$queryRaw<{eventId:string;count:bigint}[]>`SELECT "eventId", COUNT(*) AS count FROM "StoryWorldDecision" GROUP BY "eventId"`
  ],{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
  const byId=new Map<string,typeof revisions>();
  for(const r of revisions){const rows=byId.get(r.assetId)||[];rows.push(r);byId.set(r.assetId,rows)}
- const history=new Map<string,number>();for(const row of decisions)history.set(row.eventId,(history.get(row.eventId)||0)+1);
- return {items:events.map(e=>{const versions=byId.get(e.id)||[],latest=versions[0],published=versions.find(v=>v.status==='published');return {id:e.id,title:latest&&record(latest.content)?String(latest.content.title):String((e.content as Record<string,unknown>).title??e.id),level:e.chapter.level,chapterIndex:e.chapter.chapterIndex,character:e.character.name,historyCount:history.get(e.id)||0,version:latest?.version??0,status:latest?revisionStatus(latest.status):'baseline-pending',latestDigest:latest?.digest??null,publishedVersion:published?.version??null,versions:versions.length}}),totals:{events:events.length,withBaseline:events.filter(e=>(byId.get(e.id)||[]).some(v=>v.isBaseline)).length,withDraft:events.filter(e=>(byId.get(e.id)||[]).some(v=>v.status!=='published')).length,decisions:decisions.length},learnerRuntime:'当前学习端仍读取原始 StoryWorldEvent.content；CMS 发布版本将在 P0-D 单独切换消费者。'};
+ const history=new Map(decisions.map(row=>[row.eventId,Number(row.count)]));
+ return {items:events.map(e=>{const versions=byId.get(e.id)||[],latest=versions[0],published=versions.find(v=>v.status==='published');return {id:e.id,title:latest&&record(latest.content)?String(latest.content.title):String((e.content as Record<string,unknown>).title??e.id),level:e.chapter.level,chapterIndex:e.chapter.chapterIndex,character:e.character.name,historyCount:history.get(e.id)||0,version:latest?.version??0,status:latest?revisionStatus(latest.status):'baseline-pending',latestDigest:latest?.digest??null,publishedVersion:published?.version??null,versions:versions.length}}),totals:{events:events.length,withBaseline:events.filter(e=>(byId.get(e.id)||[]).some(v=>v.isBaseline)).length,withDraft:events.filter(e=>(byId.get(e.id)||[]).some(v=>v.status!=='published')).length,decisions:decisions.reduce((n,row)=>n+Number(row.count),0)},learnerRuntime:'当前学习端仍读取原始 StoryWorldEvent.content；CMS 发布版本将在 P0-D 单独切换消费者。'};
 }
 export async function readWorldEventWorkspace(db:PrismaClient,id:string){
  return db.$transaction(async tx=>{
