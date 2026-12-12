@@ -308,6 +308,8 @@ async function verify(){
   await markReadingLabDraftReviewed(db,draftOne.draftId,2);
   const labPublished=await publishReadingLabDraft(db,draftOne.draftId,{expectedVersion:2,confirmed:true});
   assert.equal(labPublished.unchanged,false);
+  const labInventoryAfterPublish=await listReadingLabSources(db);
+  assert.equal(labInventoryAfterPublish.items.find(x=>x.id===labSource.id)?.title,editedPassage.title);
   const latestLabSource=await readReadingLabSource(db,labSource.id);
   assert.equal(JSON.parse(latestLabSource.envelope.passageJson).title,editedPassage.title);
   const labPublication=await db.studioReadingPublication.findUniqueOrThrow({where:{documentId:draftOne.draftId}});
