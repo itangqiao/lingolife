@@ -54,7 +54,7 @@ async function verify(){
   const unassigned=await healthDetail(db,'unassigned-word','1');
   assert.ok(unassigned.rows.some(r=>r.id===word.id),'fixture must appear in unassigned-word details');
   const inventory=await studioInventory(db);
-  assert.equal(inventory.database.length,26);
+  assert.equal(inventory.database.length,32);
   const totals=Object.fromEntries(inventory.database.map(r=>[r.id,r.total]));
   assert.equal(totals.words,await db.word.count());
   assert.equal(totals.storyRevisions,await db.storyRevision.count());
