@@ -286,11 +286,14 @@ export class StoryCmsController{
   if(requirePublishable&&issues.length)throw new BadRequestException(issues);
   return {assetId:input.assetId,candidate:result.candidate,level,confirmed:input.confirmed===true};
  }
- @Get('reading/lab/sources') async readingLabSources(){return listReadingLabSources(this.db)}\n @Get('reading/lab/sources/:id') async readingLabSource(@Param('id') id:string){return readReadingLabSource(this.db,id)}\n @Post('reading/lab/import-preview') async readingLabImportPreview(@Body() raw:unknown){return previewReadingLabImport(this.db,raw)}
+ @Get('reading/lab/sources') async readingLabSources(){return listReadingLabSources(this.db)}
+ @Get('reading/lab/sources/:id') async readingLabSource(@Param('id') id:string){return readReadingLabSource(this.db,id)}
+ @Post('reading/lab/import-preview') async readingLabImportPreview(@Body() raw:unknown){return previewReadingLabImport(this.db,raw)}
  @Get('reading/lab/drafts') async readingLabDrafts(){return listReadingLabDrafts(this.db)}
  @Post('reading/lab/drafts') async saveReadingLabDraft(@Body() raw:unknown){return saveReadingLabDraft(this.db,raw)}
  @Get('reading/lab/drafts/:id') async readingLabDraft(@Param('id') id:string){return readReadingLabDraft(this.db,id)}
- @Get('reading/lab/drafts/:id/review') async readingLabDraftReview(@Param('id') id:string){return readReadingLabDraftReview(this.db,id)}\n @Post('reading/lab/drafts/:id/review') async reviewReadingLabDraft(@Param('id') id:string,@Body() raw:unknown){
+ @Get('reading/lab/drafts/:id/review') async readingLabDraftReview(@Param('id') id:string){return readReadingLabDraftReview(this.db,id)}
+ @Post('reading/lab/drafts/:id/review') async reviewReadingLabDraft(@Param('id') id:string,@Body() raw:unknown){
   const input=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
   const saved=await saveReview(this.db,{...input,key:'reading:'+id});
   if((input.review as {status?:unknown}|undefined)?.status==='approved'){
@@ -341,7 +344,9 @@ export class StoryCmsController{
   }
   try{
    return await this.db.$transaction(async tx=>{
-    const document=await tx.readingDocument.create({data:{name:candidate.title,text:candidate.paragraphs!.join('\n\n')}});
+    const document=await tx.readingDocument.create({data:{name:candidate.title,text:candidate.paragraphs!.join('
+
+')}});
     await tx.studioReadingPublication.create({data:{documentId:document.id,assetId,digest,level,candidate:JSON.parse(JSON.stringify(candidate)) as Prisma.InputJsonValue}});
     return {documentId:document.id,unchanged:false};
    });
