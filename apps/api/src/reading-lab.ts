@@ -179,7 +179,7 @@ export async function readDocumentCoverage(db:PrismaClient,id:string){
  return {name:doc.name,...analyzeCoverage(doc.text,lex.evidence,lex.aliases)};
 }
 export async function readReadingGrowth(db:PrismaClient){
- const sessions=await db.readingLabSession.findMany({where:{finishedAt:{not:null}},orderBy:{finishedAt:'desc'},take:200});
+ const [sessions,versions,passages]=await Promise.all([db.readingLabSession.findMany({where:{finishedAt:{not:null}},orderBy:{finishedAt:'desc'},take:200}),readPublishedReadingLabVersions(db),readCurrentReadingLabPassages(db)]);
  const valid=sessions.flatMap(s=>{const p=passageFromVersionMap(s.passageId,s.passageDigest,versions);if(!p||passageDigest(p)!==s.passageDigest||!Array.isArray(s.answers)||!s.readingSeconds)return [];
   try{const grade=gradeReading(p,s.answers as number[]);if(s.correct!==grade.correct||s.total!==grade.total)return [];
    return [{...s,title:p.title,grade,wpm:readingWpm(s)}]}catch{return []}
