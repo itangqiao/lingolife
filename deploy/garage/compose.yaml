@@ -1,0 +1,21 @@
+# Standalone infrastructure; independent from LingoLife's database compose.
+name: lingolife-object-storage
+services:
+  garage:
+    image: dxflrs/garage:v2.6.0
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    restart: unless-stopped
+    env_file:
+      - "${GARAGE_STATE_DIR:?set GARAGE_STATE_DIR}/bootstrap.env"
+    ports:
+      - "127.0.0.1:3900:3900"
+      - "127.0.0.1:3903:3903"
+    volumes:
+      - "${GARAGE_STATE_DIR}/garage.toml:/etc/garage.toml:ro"
+      - "${GARAGE_STATE_DIR}/meta:/var/lib/garage/meta"
+      - "${GARAGE_STATE_DIR}/data:/var/lib/garage/data"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
