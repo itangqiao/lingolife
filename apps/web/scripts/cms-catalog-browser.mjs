@@ -489,11 +489,10 @@ try{
  assert.equal(await saveWorldDraft.isEnabled(),true,'World event draft save enables after a content edit');
  await saveWorldDraft.click();
  await page.waitForTimeout(500);
- const draftFeedbacks=await world.locator('.world-feedback').allTextContents();
- console.log('World event draft diagnostics',JSON.stringify({requests:worldDraftRequests,versions:worldVersions.map(x=>x.version),feedback:draftFeedbacks}));
  assert.equal(worldDraftRequests,1,'World event draft endpoint receives the save request');
  assert.equal(worldVersions.at(-1).version,2,'World event draft is stored as the next immutable revision');
- assert.match(draftFeedbacks.join(' '),/草稿 V2 已保存/,'World event draft save completes successfully');
+ await world.getByText('V2 · draft',{exact:true}).waitFor();
+ assert.equal(await world.getByLabel('事件标题').inputValue(),'A cup of tea · revised','The saved revision is loaded back into the editor');
  const review=world.locator('.review-editor');
  await review.getByLabel('审核状态').selectOption('in_review');
  await review.getByRole('button',{name:'保存审核记录'}).click();
