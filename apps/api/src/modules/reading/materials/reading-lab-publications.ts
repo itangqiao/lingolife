@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 export function readingLabPassageDigest(passage:Passage){
  return createHash('sha256').update(JSON.stringify(passage)).digest('hex');
 }
-function decodePublication(row:{assetId:string;digest:string;level:string;candidate:unknown}):Passage|null{
+export function decodeReadingLabPublication(row:{assetId:string;digest:string;level:string;candidate:unknown}):Passage|null{
  if(!row.assetId.startsWith('lab:'))return null;
  try{
   const passage=parseReadingLabPassageEnvelope(row.candidate);
@@ -22,7 +22,7 @@ export async function readPublishedReadingLabVersions(db:Pick<PrismaClient,'stud
  });
  const versions=new Map<string,Passage>();
  for(const row of rows){
-  const passage=decodePublication(row);
+  const passage=decodeReadingLabPublication(row);
   if(passage)versions.set(passage.id+'\u0000'+row.digest,passage);
  }
  return versions;
