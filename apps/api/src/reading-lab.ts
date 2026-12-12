@@ -46,8 +46,8 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
  const now=new Date(),from=new Date(now.getTime()-30*86400000);
  const [lex,attempts,timed]=await Promise.all([loadLexicalEvidence(db),db.readingLabSession.findMany({where:{...(level==='all'?{}:{level}),finishedAt:{not:null}},orderBy:{finishedAt:'desc'},select:{passageId:true,correct:true,total:true,passageDigest:true}}),db.readingLabSession.findMany({where:{strategy:'full',finishedAt:{gte:from,lte:now}},orderBy:[{finishedAt:'desc'},{id:'asc'}],take:60,select:{passageId:true,passageDigest:true,level:true,strategy:true,tokenCount:true,readingSeconds:true,correct:true,total:true,answers:true,startedAt:true,finishedAt:true,scanMillis:true}})]);
  const paceSamples:PaceSample[]=timed.flatMap(s=>{
-  const p=readingPassages.find(p=>p.id===s.passageId);
-  if(!p||s.level!==p.level||s.passageDigest!==passageDigest(p)||!s.finishedAt||s.finishedAt<s.startedAt||!Array.isArray(s.answers))return [];
+  const p=passageFromVersionMap(s.passageId,s.passageDigest,versions);
+  if(!p||s.level!==p.level||!s.finishedAt||s.finishedAt<s.startedAt||!Array.isArray(s.answers))return [];
   const body=passageText(p);if(tokenize(body).length!==s.tokenCount)return [];
   try{const grade=gradeReading(p,s.answers as number[]);if(grade.correct!==s.correct||grade.total!==s.total)return [];
    return [{bodyKey:createHash('sha256').update(body).digest('hex'),strategy:s.strategy,tokenCount:s.tokenCount,readingSeconds:s.readingSeconds,correct:grade.correct,total:grade.total,finishedAt:s.finishedAt,scanMillis:s.scanMillis}];
@@ -56,7 +56,7 @@ export async function readReadingCatalog(db:PrismaClient,level:string,assessment
  const pace=readingPace(paceSamples,now);
  // For targeted practice, check all starts, including unfinished attempts and equivalent bodies.
  const started=targets.length?await db.readingLabSession.findMany({distinct:['passageId'],select:{passageId:true}}):[];
- const seen=targets.length?seenAssessmentBodies(assessmentPassages(),started.map(s=>s.passageId)):null;
+ const seen=targets.length?seenAssessmentBodies(assessmentPassages(passages),started.map(s=>s.passageId)):null;
  const candidates:PortfolioCandidate[]=[];
  // Portfolio scope is independent of the catalog level; collect every eligible passage.
  const rows=passages.map(p=>{
@@ -74,7 +74,7 @@ async function readCatalogDiagnostics(db:PrismaClient,lex:Awaited<ReturnType<typ
   const versions=await readPublishedReadingLabVersions(db);
  const sessions=await db.readingLabSession.findMany({where:{finishedAt:{not:null}},orderBy:[{finishedAt:'desc'},{id:'asc'}],take:200,select:{id:true,passageId:true,passageDigest:true,finishedAt:true,answers:true,correct:true,total:true,lookups:true}});
  const valid=sessions.flatMap(s=>{
-  const p=readingPassages.find(p=>p.id===s.passageId);
+  const p=passageFromVersionMap(s.passageId,s.passageDigest,versions);
   if(!p||!s.finishedAt||!Array.isArray(s.answers))return [];
   try{
    const grade=gradeReading(p,s.answers as number[]);
@@ -136,7 +136,7 @@ export async function lookupReadingLab(db:PrismaClient,id:string,rawToken:string
   const s=await tx.readingLabSession.findUnique({where:{id}});if(!s)throw new NotFoundException('训练不存在');
   if(s.finishedAt)throw new ConflictException('本次训练已结束');
   if(s.assessment)throw new ConflictException('独立测评期间关闭站内查词及收藏');
-  const p=findPassage(s.passageId);
+  const p=await resolveReadingLabPassage(db,s.passageId,s.passageDigest);if(!p)throw new ConflictException('文章版本已归档或不存在，请联系内容管理员恢复历史版本');
   if(s.passageDigest!==passageDigest(p)||!tokenize(passageText(p)).includes(token))throw new BadRequestException('词形不在当前文章中');
   let word=await tx.word.findUnique({where:{normalized:token},select:{id:true,text:true,meaning:true,part:true,phonetic:true,mastery:true}});
   const reference=await tx.dictionaryEntryReference.findFirst({where:{normalized:token},orderBy:{snapshot:{importedAt:'desc'}},select:{translation:true,part:true,phonetic:true}});
