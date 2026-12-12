@@ -24,8 +24,13 @@ export async function previewKnownWords(db:PrismaClient,input:KnownInput){
  const plan=planKnownWords(input);
  const all=await db.word.findMany({select:{normalized:true,mastery:true}});
  const map=new Map(all.map(w=>[w.normalized,w.mastery]));
- const existing=plan.words.filter(w=>map.has(w)).length,promote=plan.words.filter(w=>map.get(w)==='NEW').length;
- return {id:plan.id,total:plan.total,unique:plan.words.length,duplicates:plan.duplicates,invalid:plan.invalid,invalidCount:plan.invalidCount,existing,promote,create:plan.words.length-existing,unchanged:existing-promote,sample:plan.words.slice(0,20),alreadyImported:!!(await db.knownVocabularyImport.findUnique({where:{id:plan.id},select:{id:true}}))};
+ const existing=plan.words.filter(w=>map.has(w)).length;
+ const previous=await db.knownVocabularyImport.findUnique({where:{id:plan.id},select:{itemCount:true}});
+ // A replay is a no-op, even if the learner has changed mastery since the first import.
+ const promote=previous?0:plan.words.filter(w=>map.get(w)==='NEW').length;
+ const create=previous?0:plan.words.length-existing;
+ const unchanged=previous?.itemCount??(existing-promote);
+ return {id:plan.id,total:plan.total,unique:plan.words.length,duplicates:plan.duplicates,invalid:plan.invalid,invalidCount:plan.invalidCount,existing,promote,create,unchanged,sample:plan.words.slice(0,20),alreadyImported:!!previous};
 }
 export async function applyKnownWords(db:PrismaClient,input:KnownInput&{id:string;confirmed:boolean}){
  const plan=planKnownWords(input);
