@@ -338,6 +338,10 @@ try{
  assert.equal(await registryPanel.locator('.registry-table tbody tr').count(),1);
  await registryPanel.getByRole('button',{name:'清除筛选'}).click();
  await shot('18-asset-registry-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Asset inventory does not cause page-level mobile overflow');
+ await shot('21-asset-inventory-mobile');
+ await page.setViewportSize({width:1440,height:960});
  await registryPanel.getByRole('button',{name:'全部资产'}).click();
  const inventoryDetails=main.locator('details.catalog-scope').first();
  await inventoryDetails.locator('summary').click();
