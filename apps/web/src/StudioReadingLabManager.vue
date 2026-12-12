@@ -138,7 +138,7 @@ onMounted(()=>{void run(load)});
     </section>
     <section v-if="draftId" class="lab-review-section">
      <div class="lab-section-heading"><h5>审核与发布</h5><span>草稿 V{{draftVersion}} · {{reviewState}}</span></div>
-     <StudioReviewEditor :key="draftId+':'+reviewEpoch" :target-key="'reading:'+draftId" :title="passage.title" :disabled="busy||saving" :approval-version="draftVersion??undefined" @saved="reviewSaved" @busy="v=>emit('busy',v)" @dirty="reviewChanged"/>
+     <StudioReviewEditor v-if="draftId&&!busy&&!saving" :key="draftId+':'+reviewEpoch" :target-key="'reading:'+draftId" :title="passage.title" :disabled="busy||saving" :approval-version="draftVersion??undefined" @saved="reviewSaved" @busy="v=>emit('busy',v)" @dirty="reviewChanged"/>
      <label class="lab-publish-confirm"><input v-model="confirmed" type="checkbox" :disabled="!canPublish">我已核对正文、题目、引用和答案，并确认发布此版本。</label>
      <p class="sub">每次修改会生成新的草稿版本，并自动撤销旧版本的审核批准。发布记录不可变，历史训练继续绑定原始 Digest。</p>
     </section>
