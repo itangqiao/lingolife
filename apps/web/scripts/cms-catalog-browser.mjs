@@ -480,6 +480,35 @@ try{
  await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
  await main.getByRole('heading',{name:'训练内容管理'}).waitFor();
   await main.getByText('固定题库只读目录 · 当前内容直接来自实际训练模块。',{exact:true}).waitFor();
+
+ await catalog.getByRole('button',{name:'固定阅读',exact:true}).click();
+ const lab=main.locator('.lab-manager');
+ await lab.getByRole('heading',{name:'固定分级阅读'}).waitFor();
+ await lab.getByLabel('选择当前结果').check();
+ await lab.getByRole('button',{name:'导入预演 · 1'}).click();
+ await lab.getByRole('heading',{name:'导入预演'}).waitFor();
+ await lab.getByRole('row',{name:/A quiet place to study/}).waitFor();
+ await shot('24-reading-lab-import-preview');
+ await lab.getByRole('button',{name:'打开',exact:true}).click();
+ await lab.getByLabel('标题',{exact:true}).fill('A quieter place to study');
+ await lab.getByLabel('段落（每个空行分隔一段）',{exact:true}).fill(labPassage.paragraphs.join('\\n\\n')+'\\n\\nMia also reviews her notes every Friday.');
+ await lab.getByRole('button',{name:'保存草稿',exact:true}).click();
+ await lab.getByRole('heading',{name:/版本审核/}).waitFor();
+ const labReview=lab.locator('.review-editor');
+ await labReview.getByLabel('审核状态').selectOption('in_review');
+ await labReview.locator('fieldset input[type=checkbox]').evaluateAll(nodes=>nodes.forEach(node=>{node.checked=true;node.dispatchEvent(new Event('change',{bubbles:true}))}));
+ await labReview.getByRole('button',{name:'保存审核记录',exact:true}).click();
+ await labReview.getByLabel('审核状态').selectOption('approved');
+ await labReview.getByRole('button',{name:'保存审核记录',exact:true}).click();
+ await lab.getByLabel('我已核对正文、题目、引用和答案，并确认发布此版本。').check();
+ await lab.getByRole('button',{name:'发布版本',exact:true}).click();
+ page.once('dialog',dialog=>dialog.accept());
+ await lab.getByText('已发布',{exact:true}).waitFor();
+ await shot('25-reading-lab-published-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab manager avoids global horizontal overflow');
+ await shot('26-reading-lab-published-mobile');
+ await page.setViewportSize({width:1440,height:960});
  assert.deepEqual(errors,[]);
  console.log('CMS catalog Chromium acceptance: production bundle, isolated API fixtures; actual database behavior verified separately.');
 }catch(e){await shot('failure').catch(()=>{});throw e}finally{await browser.close()}
