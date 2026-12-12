@@ -12,12 +12,12 @@ const sources=ref<Source[]>([]),selectedIds=ref<string[]>([]),level=ref('all'),q
 const selected=ref<Source|null>(null),passage=ref<Passage|null>(null),draftId=ref<string|null>(null),draftVersion=ref<number|null>(null),sourceKind=ref<'static'|'published'|'draft'>('static');
 const reviewState=ref<Review['status']>('pending'),reviewEpoch=ref(0),preview=ref<Source[]|null>(null),confirmed=ref(false);
 const busy=ref(false),saving=ref(false),error=ref(''),notice=ref('');
-const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];refresh:[]}>();
-const dirty=ref(false);
+const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean];refresh:[];close:[]}>();
+const dirty=ref(false),reviewDirty=ref(false);
 const visible=computed(()=>sources.value.filter(x=>(level.value==='all'||x.level===level.value)&&(!query.value.trim()||[x.id,x.title,x.level].some(v=>v.toLowerCase().includes(query.value.trim().toLowerCase())))));
 const selectedSource= computed(()=>selected.value);
 const wordCount=computed(()=>passage.value?.paragraphs.join(' ').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)?.length??0);
-const canPublish=computed(()=>!!draftId.value&&!!draftVersion.value&&reviewState.value==='approved'&&!dirty.value&&!busy.value&&!saving.value);
+const canPublish=computed(()=>!!draftId.value&&!!draftVersion.value&&reviewState.value==='approved'&&!dirty.value&&!reviewDirty.value&&!busy.value&&!saving.value);
 function changed(){dirty.value=true;emit('dirty',true);confirmed.value=false}
 async function request<T>(path:string,body?:unknown):Promise<T>{
  const response=await fetch('/api/cms/story'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -53,7 +53,7 @@ async function openSource(row:Source){
   const parsed=JSON.parse(env.passageJson) as Passage;
   selected.value=row;passage.value=parsed;draftId.value='draftId'in data?data.draftId:null;draftVersion.value='version'in data?data.version:null;
   sourceKind.value='draftId'in data?'draft':data.source;
-  reviewState.value='pending';reviewEpoch.value++;dirty.value=false;emit('dirty',false);confirmed.value=false;
+  reviewState.value='pending';reviewEpoch.value++;dirty.value=false;reviewDirty.value=false;emit('dirty',false);confirmed.value=false;
   preview.value=null;
  });
 }
@@ -67,7 +67,7 @@ async function saveDraft(){
    ...(draftId.value?{draftId:draftId.value,expectedVersion:draftVersion.value}:{})
   });
   draftId.value=saved.draftId;draftVersion.value=saved.version;sourceKind.value='draft';dirty.value=false;emit('dirty',false);confirmed.value=false;
-  reviewState.value='in_review';reviewEpoch.value++;
+  reviewState.value='in_review';reviewEpoch.value++;reviewDirty.value=false;
   await load();
   selected.value=sources.value.find(x=>x.id===saved.draftId||x.id===selected.value?.id)??selected.value;
   notice.value='草稿已保存 · V'+saved.version+'。审核状态已按新版本重置。';
@@ -85,6 +85,7 @@ function removeQuestion(index:number){
  passage.value.questions.splice(index,1);changed();
 }
 function reviewSaved(value:Review|null){if(value)reviewState.value=value.status}
+function reviewChanged(value:boolean){reviewDirty.value=value;emit('dirty',dirty.value||reviewDirty.value)}
 async function publish(){
  if(!canPublish.value||!confirmed.value||!draftId.value||!draftVersion.value)return;
  if(!window.confirm('发布当前审核通过的 Reading Lab 版本？历史训练与旧版本将完整保留。'))return;
@@ -101,7 +102,7 @@ onMounted(()=>{void run(load)});
 </script>
 <template>
 <section class="lab-manager" aria-label="固定分级阅读内容管理">
- <header class="lab-heading"><div><h3>固定分级阅读</h3><p>Reading Lab · 内容导入、版本编辑、审核与发布</p></div><button type="button" class="quiet" :disabled="busy||saving" @click="run(load)">刷新目录</button></header>
+ <header class="lab-heading"><div><h3>固定分级阅读</h3><p>Reading Lab · 内容导入、版本编辑、审核与发布</p></div><div class="lab-heading-actions"><button type="button" class="quiet" :disabled="busy||saving" @click="run(load)">刷新目录</button><button type="button" class="quiet" :disabled="busy||saving" @click="emit('close')">返回资产</button></div></header>
  <p v-if="error" class="error" role="alert">{{error}}</p><p v-if="notice" class="lab-notice" role="status">{{notice}}</p>
  <div class="lab-workspace" :class="{'editing':!!passage}">
   <aside class="lab-index">
@@ -137,7 +138,7 @@ onMounted(()=>{void run(load)});
     </section>
     <section v-if="draftId" class="lab-review-section">
      <div class="lab-section-heading"><h5>审核与发布</h5><span>草稿 V{{draftVersion}} · {{reviewState}}</span></div>
-     <StudioReviewEditor :key="draftId+':'+reviewEpoch" :target-key="'reading:'+draftId" :title="passage.title" :disabled="busy||saving" :approval-version="draftVersion??undefined" @saved="reviewSaved" @busy="v=>emit('busy',v)"/>
+     <StudioReviewEditor :key="draftId+':'+reviewEpoch" :target-key="'reading:'+draftId" :title="passage.title" :disabled="busy||saving" :approval-version="draftVersion??undefined" @saved="reviewSaved" @busy="v=>emit('busy',v)" @dirty="reviewChanged"/>
      <label class="lab-publish-confirm"><input v-model="confirmed" type="checkbox" :disabled="!canPublish">我已核对正文、题目、引用和答案，并确认发布此版本。</label>
      <p class="sub">每次修改会生成新的草稿版本，并自动撤销旧版本的审核批准。发布记录不可变，历史训练继续绑定原始 Digest。</p>
     </section>
@@ -150,7 +151,7 @@ onMounted(()=>{void run(load)});
 </template>
 <style scoped>
 .lab-manager{min-width:0;font-size:14px;color:var(--studio-text,#202734)}
-.lab-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.lab-heading h3{margin:0;font-size:17px}.lab-heading p{margin:3px 0 0;color:#667085;font-size:13px}
+.lab-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.lab-heading-actions{display:flex;gap:6px;flex-wrap:wrap}.lab-heading h3{margin:0;font-size:17px}.lab-heading p{margin:3px 0 0;color:#667085;font-size:13px}
 .lab-notice{padding:8px 10px;background:#f5f7fa;border-left:2px solid #64748b;font-size:13px}
 .lab-workspace{display:grid;grid-template-columns:minmax(270px,340px) minmax(0,1fr);gap:14px;min-width:0;min-height:560px}.lab-index{min-width:0;border-right:1px solid #e2e5e9;padding-right:12px}.lab-filters{display:grid;grid-template-columns:minmax(0,1fr) 95px;gap:6px}.lab-filters input,.lab-filters select,.lab-metadata input,.lab-metadata select,.lab-question input,.lab-question textarea,.lab-question select{box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:6px 8px;border:1px solid #d9dee7;border-radius:4px;background:#fff;font:inherit;font-size:13px}.lab-selection{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #e6e9ee;font-size:12px;color:#667085}.lab-selection label{display:flex;align-items:center;gap:6px}.lab-source-list{display:grid;gap:3px;max-height:680px;overflow:auto;padding:5px 0}.lab-source-row{display:flex;justify-content:space-between;gap:8px;width:100%;padding:9px 7px;border:0;border-bottom:1px solid #edf0f3;background:#fff;text-align:left;cursor:pointer}.lab-source-row:hover,.lab-source-row.selected{background:#f4f6fb}.lab-source-main{display:grid;gap:4px;min-width:0}.lab-source-main strong{font-size:13px;line-height:1.4}.lab-source-main small,.lab-source-meta small{font-size:11px;color:#77808e;overflow-wrap:anywhere}.lab-source-meta{display:grid;justify-items:end;gap:3px;flex-shrink:0}.lab-source-meta b{font-size:12px}.lab-source-meta em{font-style:normal;font-size:11px;color:#4258a8}.lab-editor{min-width:0}.lab-empty,.lab-empty-state{padding:28px 12px;text-align:center;color:#7a8493}.lab-empty-state{display:grid;align-content:center;min-height:380px}.lab-empty-state strong{font-size:16px;color:#343d4a}.lab-empty-state p{font-size:13px}
 .lab-section-heading{display:flex;align-items:center;gap:10px;margin:12px 0 8px}.lab-section-heading h4,.lab-section-heading h5{margin:0;font-size:14px}.lab-section-heading span{margin-left:auto;font-size:12px;color:#667085}.lab-preview table{width:100%;border-collapse:collapse;font-size:13px}.lab-preview th,.lab-preview td{padding:8px;border-bottom:1px solid #e5e8ed;text-align:left}.lab-preview small{display:block;color:#77808e;font-size:11px}
