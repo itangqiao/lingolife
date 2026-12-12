@@ -58,3 +58,16 @@ test('title alone and a different snapshot keep the exam category but not pinned
  assert.equal(result.rows.find(r=>r.key==='exam:雅思').total,1);
  assert.equal(result.combined.known,1);
 });
+
+test('each shared exam source has a display label only for its full pinned snapshot', async () => {
+  const { examSources } = await import('../../../packages/contracts/exam-sources.mjs');
+  assert.equal(new Set(examSources.map(row => row.id)).size, examSources.length);
+  for (const { title, sha, exam } of examSources) {
+    const info = examBankInfo(title + ' [' + sha + ']');
+    assert.ok(info.source?.label);
+    assert.equal(info.source.exam, exam === 'graduate' ? '考研' : '雅思');
+    assert.equal(examBankInfo(title).source, undefined);
+    assert.equal(examBankInfo(title + ' [' + sha.slice(0, 8) + ']').source, undefined);
+    assert.equal(examBankInfo(title + ' [' + '0'.repeat(40) + ']').source, undefined);
+  }
+});
