@@ -1,3 +1,4 @@
+import examSources from '../../../packages/contracts/exam-sources.json' with { type: 'json' };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { examCoverage, examBankInfo } from '../src/vocabulary-tags.ts';
@@ -59,8 +60,7 @@ test('title alone and a different snapshot keep the exam category but not pinned
  assert.equal(result.combined.known,1);
 });
 
-test('each shared exam source has a display label only for its full pinned snapshot', async () => {
-  const { examSources } = await import('../../../packages/contracts/exam-sources.mjs');
+test('each shared exam source has a display label only for its full pinned snapshot', () => {
   assert.equal(new Set(examSources.map(row => row.id)).size, examSources.length);
   for (const { title, sha, exam } of examSources) {
     const info = examBankInfo(title + ' [' + sha + ']');

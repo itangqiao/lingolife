@@ -24,28 +24,34 @@ export function useProgressSources() {
   const recurrenceError = ref('');
   const lifeStats = ref<{ completed: number; correct: number } | null>(null);
 
-  async function refreshLife() {
+  let secondaryEpoch = 0;
+
+  async function refreshLife(epoch: number) {
     try {
-      lifeStats.value = await get<{ completed: number; correct: number }>('/life-events/stats');
+      const result = await get<{ completed: number; correct: number }>('/life-events/stats');
+      if (epoch === secondaryEpoch) lifeStats.value = result;
     } catch {
-      lifeStats.value = null;
+      if (epoch === secondaryEpoch) lifeStats.value = null;
     }
   }
 
-  async function refreshRecurrence() {
+  async function refreshRecurrence(epoch: number) {
     try {
-      recurrence.value = await getRecurrence();
+      const result = await getRecurrence();
+      if (epoch !== secondaryEpoch) return;
+      recurrence.value = result;
       recurrenceError.value = '';
     } catch (e) {
-      recurrenceError.value = (e as Error).message;
+      if (epoch === secondaryEpoch) recurrenceError.value = (e as Error).message;
     }
   }
 
   async function refresh() {
     if (busy.value) return;
     // Secondary panels do not hold up the overview or its retry button.
-    void refreshRecurrence();
-    void refreshLife();
+    const epoch = ++secondaryEpoch;
+    void refreshRecurrence(epoch);
+    void refreshLife(epoch);
     busy.value = true;
     error.value = '';
     try {

@@ -7,4 +7,5 @@ export type ExamSource = {
   readonly unique: number;
 };
 
-export declare const examSources: readonly ExamSource[];
+declare const examSources: readonly ExamSource[];
+export default examSources;

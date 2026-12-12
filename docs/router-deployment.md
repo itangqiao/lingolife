@@ -52,14 +52,8 @@ python apps/web/scripts/route-browser-smoke.py
 
 ## 考试词库来源清单
 
-完整仓库运行时，Web 和 API 读取同一份 `packages/contracts/exam-sources.mjs`。该文件只有固定来源元数据，不含词表、凭据或服务端逻辑。不要只按标题认定来源：标题和完整 SHA 都必须匹配。
+`packages/contracts/exam-sources.json` 是前后端共用的固定来源清单，仅含元数据，不含词表、凭据或服务端逻辑。识别来源时标题和完整 SHA 均须匹配。
 
-- Vite 已将清单打入前端静态资源，浏览器不需要访问仓库目录。
-- API 的 CommonJS 编译结果保留相对路径。仅分发后端构建产物时，除正常运行依赖外，需按仓库层级同时保留 `apps/api/dist/` 与 `packages/contracts/exam-sources.mjs`，不能只复制 dist。开发时更新共享文件后重启 API（监听范围为 src）。
-- 使用 Node 22.12 或更高版本，保持同步加载 ESM 可用，清单不得加入顶层 await。Node 22.12 默认可能显示实验性提示。现有 compose 只运行 PostgreSQL。
-
-在已安装依赖的构建目录根执行以下只读检查，确认发布包能加载清单：
-
-```sh
-node -e "require('node:assert/strict').equal(require('./apps/api/dist/exam-sources.js').examSources.length, 6)"
-```
+- 开发环境直接读取该文件。修改清单后重启 API（监听范围为 src）。
+- 使用既有 `npm run build -w @lingolife/api` 构建，清单随构建复制至 `apps/api/dist/exam-sources.json`，可照常随整个 dist 和运行依赖分发。不要只运行 tsc 打包，或只挑出 JS 文件。
+- Vite 将元数据打入前端静态资源；浏览器不需要访问仓库目录。更新清单后同时重建两端。

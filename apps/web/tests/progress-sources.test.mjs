@@ -48,3 +48,36 @@ test('refresh coalesces clicks, reports unavailable data and retains previous su
   assert.equal(state.error.value, '词汇、练习统计暂时无法读取，可重试。');
   assert.equal(state.busy.value, false);
 });
+
+for (const staleFailure of [false, true]) {
+  test(`older secondary ${staleFailure ? 'errors' : 'results'} cannot replace a newer refresh`, async t => {
+    const state = useProgressSources();
+    const old = Promise.withResolvers();
+    let first = true;
+    t.mock.method(globalThis, 'fetch', async path => {
+      if (path === '/api/recurrence' || path === '/api/life-events/stats') {
+        const requestIsOld = first;
+        if (requestIsOld) {
+          await old.promise;
+          if (staleFailure) return new Response(null, { status: 503 });
+        }
+        const count = requestIsOld ? 1 : 2;
+        return Response.json(path === '/api/recurrence'
+          ? { distinctWords: count }
+          : { completed: count, correct: count });
+      }
+      return Response.json(path === '/api/words' ? [] : {});
+    });
+
+    await state.refresh();
+    assert.equal(state.busy.value, false);
+    first = false;
+    await state.refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    const read = () => [state.lifeStats.value?.completed, state.recurrence.value?.distinctWords, state.recurrenceError.value];
+    assert.deepEqual(read(), [2, 2, '']);
+    old.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(read(), [2, 2, '']);
+  });
+}
