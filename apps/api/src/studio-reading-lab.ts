@@ -88,6 +88,12 @@ export async function saveReadingLabDraft(db:PrismaClient,raw:unknown){
    if(g.version!==input.expectedVersion)throw new ConflictException('草稿版本已变化，请重新读取');
    const next={kind,assetId:input.assetId,version:g.version+1,envelope:input.envelope};
    const saved=await tx.readingDocument.update({where:{id:row.id},data:{name:input.passage.title,text,generation:next as unknown as Prisma.InputJsonValue}});
+   const priorReview=await tx.studioContentReview.findUnique({where:{targetKey:'reading:'+row.id}});
+   if(priorReview?.status==='approved'){
+    const version=priorReview.version+1,nextReview={status:'in_review',priority:priorReview.priority,tags:priorReview.tags,checks:[],note:'草稿内容已修改，需要重新审核。'};
+    await tx.studioContentReview.update({where:{targetKey:'reading:'+row.id},data:{...nextReview,version}});
+    await tx.studioContentReviewEvent.create({data:{targetKey:'reading:'+row.id,...nextReview,version}});
+   }
    return {draftId:saved.id,assetId:input.assetId,version:g.version+1,digest:input.envelope.digest,updatedAt:saved.updatedAt};
   }
   if(input.expectedVersion!==undefined)throw new BadRequestException('新建草稿不能携带已有版本号');
