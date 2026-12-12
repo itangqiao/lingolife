@@ -15,7 +15,7 @@ import {studioQuality} from './studio-quality';
 import {studioSearch} from './studio-search';
 import {studioRelations} from './studio-relations';
 import {interactiveAssetPage,interactiveAssetDetail} from './studio-interactive-assets';
-import {backfillInteractiveAssetBaselines} from './studio-interactive-revisions';
+import {backfillInteractiveAssetBaselines,listInteractiveAssetRevisions,readInteractiveAssetRevision} from './studio-interactive-revisions';
 import {studioEfficiency} from './studio-efficiency';
 import {previewGovernance,executeGovernance,governanceHistory} from './studio-governance';
 import {lifecycleCatalog,lifecycleDetail,transitionStoryReview} from './studio-lifecycle';
@@ -87,6 +87,12 @@ async function verify(){
   const characterBaseline=await db.studioInteractiveAssetRevision.findUniqueOrThrow({where:{assetType_assetId_version:{assetType:'world-character',assetId:characterSource.id,version:1}}});
   assert.deepEqual(characterBaseline.content,characterSource.profile,'World character profile is preserved byte-structure-equivalently in the baseline');
   assert.equal(characterBaseline.isBaseline,true);assert.equal(characterBaseline.status,'published');
+  const characterHistory=await listInteractiveAssetRevisions(db,'world-character',characterSource.id);
+  assert.equal(characterHistory.total,1);assert.equal(characterHistory.items[0].version,1);
+  const loadedBaseline=await readInteractiveAssetRevision(db,'world-character',characterSource.id,'1');
+  assert.deepEqual(loadedBaseline.content,characterSource.profile);
+  await assert.rejects(()=>readInteractiveAssetRevision(db,'world-character',characterSource.id,'2'),/内容历史版本不存在/);
+  await assert.rejects(()=>readInteractiveAssetRevision(db,'world-character',characterSource.id,'0'),/版本号无效/);
   const historyAfter=await Promise.all([
    db.storyRoleSession.count(),db.storyWorldDecision.count(),db.storyLifeAction.count(),
    db.storyListeningAttempt.count(),db.intensiveDictationAttempt.count()
