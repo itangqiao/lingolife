@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import {computed,onMounted,ref} from 'vue';
+import {computed,onMounted,ref,watch} from 'vue';
 type Question={id:string;focus:string;quote:string;prompt:string;options:[string,string,string];correct:0|1|2;explanation:string};
 type Passage={id:string;level:string;title:string;zh:string;paragraphs:string[];questions:Question[];source:string;theme:string};
 type Envelope={format:1;passageJson:string;digest:string};
 type Source={id:string;level:string;title:string;paragraphs:number;questions:number;words:number;historySessions:number;publishedVersions:number;draftId:string|null;draftVersion:number|null};
 type Review={status:'pending'|'in_review'|'changes_requested'|'approved';priority:'low'|'normal'|'high';tags:string[];checks:string[];note:string;version:number};
+const emit=defineEmits<{busy:[value:boolean];dirty:[value:boolean]}>();
 const sources=ref<Source[]>([]),selected=ref(''),draftId=ref(''),draftVersion=ref(0),envelope=ref<Envelope|null>(null),passage=ref<Passage|null>(null),review=ref<Review|null>(null),reviewedVersion=ref<number|null>(null);
 const search=ref(''),level=ref(''),busy=ref(false),error=ref(''),notice=ref(''),confirmed=ref(false);
 const filtered=computed(()=>sources.value.filter(x=>(!level.value||x.level===level.value)&&[x.id,x.title,x.zh].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
 const checks=[{id:'language',label:'语言自然与表达正确'},{id:'level',label:'目标等级与学习价值'},{id:'accuracy',label:'内容准确与语境依据'},{id:'answers',label:'答案与解析正确'}];
 const dirty=ref(false);
+watch(dirty,value=>emit('dirty',value),{immediate:true,flush:'sync'});
 const locked=computed(()=>busy.value);
 async function request<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/cms/story/reading/lab'+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-Lingo-Local-Studio':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await r.json().catch(()=>null);if(!r.ok)throw Error(Array.isArray(data?.message)?data.message.join('；'):data?.message||'阅读内容请求失败');return data as T;
 }
-async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false}}
+async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=false;emit('busy',false)}}
 async function refresh(){const r=await request<{items:Source[]}>('/sources');sources.value=r.items}
 function setPassage(next:Passage){passage.value=JSON.parse(JSON.stringify(next));dirty.value=false}
 async function open(id:string){
@@ -55,8 +57,8 @@ async function submitReview(status:'in_review'|'approved'|'changes_requested'){
  if(status==='approved'&&checks.some(c=>!review.value!.checks.includes(c.id))){error.value='批准前请完成全部四项检查';return}
  if(status==='changes_requested'&&!review.value.note.trim()){error.value='请填写修订意见';return}
  await run(async()=>{
-  const next={...review.value!,status,expectedVersion:review.value!.version};
-  const result=await request<{version:number}>('/drafts/'+encodeURIComponent(draftId.value)+'/review',{expectedVersion:review.value!.version,expectedDraftVersion:draftVersion.value,review:next});
+  const next={...review.value!,status,checks:status==='in_review'?[]:review.value!.checks};
+  await request('/drafts/'+encodeURIComponent(draftId.value)+'/review',{expectedVersion:review.value!.version,expectedDraftVersion:draftVersion.value,review:next});
   await loadReview();notice.value=status==='approved'?'审核已批准，当前草稿版本已锁定审核记录。':'审核状态已更新。';
  });
 }
@@ -88,9 +90,9 @@ onMounted(()=>void run(refresh));
    <h3>理解题</h3><article v-for="(q,i) in passage.questions" :key="q.id" class="lab-question"><strong>{{i+1}} · {{q.id}}</strong><label>题干<input :value="q.prompt" maxlength="1000" :disabled="locked" @input="updateQuestion(i,'prompt',($event.target as HTMLInputElement).value)"></label><div class="fields"><label v-for="(option,j) in q.options" :key="j">选项 {{j+1}}<input :value="option" maxlength="500" :disabled="locked" @input="updateQuestion(i,'options',passage!.questions[i].options.map((v,k)=>k===j?($event.target as HTMLInputElement).value:v))"></label></div><label>正确答案<select :value="q.correct" :disabled="locked" @change="updateQuestion(i,'correct',Number(($event.target as HTMLSelectElement).value))"><option :value="0">选项 1</option><option :value="1">选项 2</option><option :value="2">选项 3</option></select></label><label>解析<textarea :value="q.explanation" rows="2" maxlength="2000" :disabled="locked" @input="updateQuestion(i,'explanation',($event.target as HTMLTextAreaElement).value)"/></label></article>
    <section v-if="draftId" class="lab-review"><div class="section-title"><h3>审核与发布</h3><button class="quiet" type="button" :disabled="locked" @click="run(loadReview)">刷新审核</button></div>
     <p class="sub">审核状态：{{review?.status||'待审核'}} · 审核版本 {{review?.version??0}} · 内容版本 V{{draftVersion}} · 已审核版本 {{reviewedVersion??'—'}}</p>
-    <div class="lab-checks"><label v-for="check in checks" :key="check.id"><input type="checkbox" :checked="review?.checks.includes(check.id)||false" :disabled="locked||review?.status==='approved'" @change="()=>{if(!review)return;review.checks=review.checks.includes(check.id)?review.checks.filter(x=>x!==check.id):[...review.checks,check.id]}">{{check.label}}</label></div>
-    <label>审核意见<textarea v-model="review!.note" rows="2" maxlength="2000" :disabled="locked||review?.status==='approved'"/></label>
-    <div class="row"><button class="quiet" type="button" :disabled="locked||!review||review.status==='approved'" @click="submitReview('in_review')">进入审核</button><button class="quiet" type="button" :disabled="locked||!review||review.status!=='in_review'||review.checks.length!==4" @click="submitReview('approved')">批准当前版本</button><button class="quiet" type="button" :disabled="locked||!review||review.status!=='in_review'||!review.note.trim()" @click="submitReview('changes_requested')">退回修订</button></div>
+    <div class="lab-checks"><label v-for="check in checks" :key="check.id"><input type="checkbox" :checked="review?.checks.includes(check.id)||false" :disabled="locked||(review?.status==='approved'&&reviewedVersion===draftVersion)" @change="()=>{if(!review)return;review.checks=review.checks.includes(check.id)?review.checks.filter(x=>x!==check.id):[...review.checks,check.id]}">{{check.label}}</label></div>
+    <label>审核意见<textarea  :value="review?.note||''" @input="review&&(review.note=($event.target as HTMLTextAreaElement).value)" rows="2" maxlength="2000" :disabled="locked||(review?.status==='approved'&&reviewedVersion===draftVersion)"/></label>
+    <div class="row"><button class="quiet" type="button" :disabled="locked||!review||(review.status==='approved'&&reviewedVersion===draftVersion)" @click="submitReview('in_review')">进入审核</button><button class="quiet" type="button" :disabled="locked||!review||review.status!=='in_review'||review.checks.length!==4" @click="submitReview('approved')">批准当前版本</button><button class="quiet" type="button" :disabled="locked||!review||review.status!=='in_review'||!review.note.trim()" @click="submitReview('changes_requested')">退回修订</button></div>
     <label class="confirm-publish"><input v-model="confirmed" type="checkbox" :disabled="locked||review?.status!=='approved'||reviewedVersion!==draftVersion">确认发布此版本</label><button type="button" :disabled="locked||!confirmed||review?.status!=='approved'||reviewedVersion!==draftVersion" @click="publish">发布到学习目录</button>
    </section>
   </article>
