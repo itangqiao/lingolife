@@ -344,9 +344,7 @@ export class StoryCmsController{
   }
   try{
    return await this.db.$transaction(async tx=>{
-    const document=await tx.readingDocument.create({data:{name:candidate.title,text:candidate.paragraphs!.join('
-
-')}});
+    const document=await tx.readingDocument.create({data:{name:candidate.title,text:candidate.paragraphs!.join('\n\n')}});
     await tx.studioReadingPublication.create({data:{documentId:document.id,assetId,digest,level,candidate:JSON.parse(JSON.stringify(candidate)) as Prisma.InputJsonValue}});
     return {documentId:document.id,unchanged:false};
    });
