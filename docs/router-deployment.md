@@ -49,3 +49,11 @@ python apps/web/scripts/route-browser-smoke.py
 ```
 
 也可指定已安装的 Chromium：`LINGOLIFE_CHROMIUM=/usr/bin/chromium`；开发服务器设 `LINGOLIFE_WEB_URL=http://127.0.0.1:5173`。测试在新的临时浏览器上下文运行，使用模拟 API 并阻止写入及外部请求，无需真实个人数据库。覆盖侧栏、标题、404、旧地址、刷新、面包屑、词汇表单保护、移动菜单及筛选前进后退。实际业务数据/真实数据库、复杂剧情、提交并发和滚动定位仍需专项验收。不会自动触发 CI。
+
+## 考试词库来源清单
+
+`packages/contracts/exam-sources.json` 是前后端共用的固定来源清单，仅含元数据，不含词表、凭据或服务端逻辑。识别来源时标题和完整 SHA 均须匹配。
+
+- 开发环境直接读取该文件。修改清单后重启 API（监听范围为 src）。
+- 使用既有 `npm run build -w @lingolife/api` 构建，清单随构建复制至 `apps/api/dist/exam-sources.json`，可照常随整个 dist 和运行依赖分发。不要只运行 tsc 打包，或只挑出 JS 文件。
+- Vite 将元数据打入前端静态资源；浏览器不需要访问仓库目录。更新清单后同时重建两端。

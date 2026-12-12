@@ -1,4 +1,4 @@
-import { examSources } from '../../api/src/exam-sources.ts';
+import examSources from '../../../packages/contracts/exam-sources.json' with { type: 'json' };
 export type VocabularyBank={id:string;name:string;words:{id:string}[]};
 const sourceLabels:Record<typeof examSources[number]['id'],string>={
  'liu-2025':'你还在背考研英语单词吗 2025',
