@@ -14,6 +14,11 @@ const date='2026-12-09T00:00:00Z';
 const chapters=seed.chapters.slice(0,1).map(c=>({id:c.id,level:c.level,index:c.index,volume:c.volume,latest:{id:'story-v2',version:2,title:'故事草稿',zh:c.zh,words:300,createdAt:date,publishedAt:null},published:{id:'story-v1',version:1,title:'故事旧版',zh:c.zh,words:300,createdAt:date,publishedAt:date},revisionCount:2}));
 const remote={reading:Array.from({length:28},(_,i)=>({documentId:'reading-'+i,assetId:'asset-'+i,level:'B1',createdAt:date,document:{name:'阅读材料 '+String(i).padStart(2,'0')}})),exercises:[],publishedExercises:[],batches:[],limited:false,limit:100};
 let current=null,saves=0,conflict=false,batchWrites=0,batchConflict=false,batchPlan=null;const batchMeta=new Map();
+const worldContent={title:'A cup of tea',category:'friendship',message:'Would you like a cup of tea?',choices:[{reply:'Yes, please.',outcome:'You share tea.',trust:2,closeness:1,cooperation:0},{reply:'Maybe another time.',outcome:'The invitation stays open.',trust:1,closeness:0,cooperation:0}]};
+const worldVersions=[{id:'world-v1',version:1,content:worldContent,digest:'world-digest-v1',status:'published',isBaseline:true,restoredFromVersion:null,createdAt:date,publishedAt:date}];
+let worldReview=null,worldPublishes=0,worldDraftRequests=0,worldPublishRequests=0;
+const worldDetail=()=>({asset:{id:'fixture-event',level:'B1',chapterId:'fixture-chapter',chapterIndex:1,characterId:'fixture-character',character:'CMS Fixture Character',sourceContent:worldContent,historyCount:1},versions:[...worldVersions].sort((a,b)=>b.version-a.version),history:[{id:'world-decision-1',day:2,choice:0,revisionId:'fixture-revision-v1',snapshot:{title:'A cup of tea',reply:'Yes, please.'},createdAt:date}],historyLimited:false,runtime:'学习端仍读取原始内容。编辑、审核及发布只写入 CMS 修订表。'});
+
 const labPassage={id:'a2:fixture-reading:v1',level:'A2',title:'A quiet study room',zh:'安静的自习室',paragraphs:['Emma studies English after work.','The library stays open until eight on Tuesdays.'],questions:[{id:'a2:fixture-reading:v1:q1',focus:'detail',quote:'The library stays open until eight on Tuesdays.',prompt:'When does the library stay open?',options:['On Tuesdays','On Sundays','Every morning'],correct:0,explanation:'The text says Tuesday evenings.'}],source:'Fixture source',theme:'Community'};
 let labEnvelope={format:1,passageJson:JSON.stringify(labPassage),digest:'fixture-digest'},labDraft=null,labReview={status:'pending',priority:'normal',tags:[],checks:[],note:'',version:0},labReviewedVersion=null,labPublished=false;
 await page.route('**/api/**',async route=>{
@@ -54,6 +59,33 @@ await page.route('**/api/**',async route=>{
   const p=new URL(req.url()).searchParams,all=Array.from({length:126},(_,i)=>({key:'reading:db-'+i,kind:'reading',state:'published',title:'全库阅读 '+String(i).padStart(3,'0'),level:'B1',updatedAt:date,source:'database',action:'reading',id:'db-'+i,detail:'已发布阅读文档',reviewKey:'reading:db-'+i}));
   const matches=all.filter(x=>x.title.includes(p.get('q')||'')&&(!p.get('kind')||p.get('kind')==='all'||p.get('kind')===x.kind)),pages=Math.max(1,Math.ceil(matches.length/25)),n=Math.min(Number(p.get('page')||1),pages);
   return route.fulfill({json:{items:matches.slice((n-1)*25,n*25),total:matches.length,page:n,pages}});
+ }
+ if(method==='GET'&&path==='/api/cms/story/world-events/workspace'){
+  return route.fulfill({json:{items:[{id:'fixture-event',title:worldVersions.at(-1).content.title,level:'B1',chapterIndex:1,character:'CMS Fixture Character',historyCount:1,version:worldVersions.at(-1).version,status:worldVersions.at(-1).status,publishedVersion:worldVersions.filter(x=>x.status==='published').at(-1)?.version??null,versions:worldVersions.length}]}});
+ }
+ if(method==='GET'&&path==='/api/cms/story/world-events/fixture-event/workspace')return route.fulfill({json:worldDetail()});
+ if(method==='POST'&&path==='/api/cms/story/world-events/fixture-event/drafts'){
+  worldDraftRequests++;
+  const body=req.postDataJSON(),latest=worldVersions.at(-1);assert.equal(body.expectedVersion,latest.version);
+  const version=latest.version+1,content=body.content;
+  worldVersions.push({id:'world-v'+version,version,content,digest:'world-digest-v'+version,status:'draft',isBaseline:false,restoredFromVersion:null,createdAt:date,publishedAt:null});worldReview=null;
+  return route.fulfill({json:{id:'world-v'+version,assetId:'fixture-event',version,digest:'world-digest-v'+version,status:'draft',createdAt:date}});
+ }
+ if(method==='GET'&&path==='/api/cms/story/world-events/fixture-event/compare'){
+  const p=new URL(req.url()).searchParams,a=worldVersions.find(x=>x.version===Number(p.get('from'))),b=worldVersions.find(x=>x.version===Number(p.get('to')));
+  const fields=[...new Set([...Object.keys(a.content),...Object.keys(b.content)])],changes=fields.filter(field=>JSON.stringify(a.content[field])!==JSON.stringify(b.content[field])).map(field=>({field,before:a.content[field]??null,after:b.content[field]??null}));return route.fulfill({json:{from:{version:a.version,digest:a.digest},to:{version:b.version,digest:b.digest},changed:changes.length>0,changes,before:a.content,after:b.content}});
+ }
+ if(method==='POST'&&path.startsWith('/api/cms/story/world-events/fixture-event/revisions/')&&path.endsWith('/publish')){
+  worldPublishRequests++;
+  const version=Number(path.split('/').at(-2)),body=req.postDataJSON(),row=worldVersions.find(x=>x.version===version);
+  assert.equal(body.expectedVersion,version);assert.equal(body.confirmed,true);assert.equal(row.status,'approved');assert.equal(worldReview?.status,'approved');
+  row.status='published';row.publishedAt=date;worldPublishes++;return route.fulfill({json:{id:row.id,version,status:'published',unchanged:false,publishedAt:date}});
+ }
+ if(method==='POST'&&path.startsWith('/api/cms/story/world-events/fixture-event/revisions/')&&path.endsWith('/restore')){
+  const version=Number(path.split('/').at(-2)),body=req.postDataJSON(),source=worldVersions.find(x=>x.version===version),latest=worldVersions.at(-1);
+  assert.equal(body.expectedVersion,latest.version);assert.equal(body.confirmed,true);assert.equal(source.status,'published');
+  const next=latest.version+1;worldVersions.push({id:'world-v'+next,version:next,content:source.content,digest:source.digest,status:'draft',isBaseline:false,restoredFromVersion:version,createdAt:date,publishedAt:null});worldReview=null;
+  return route.fulfill({json:{id:'world-v'+next,assetId:'fixture-event',version:next,digest:source.digest,status:'draft',restoredFromVersion:version}});
  }
  if(method==='GET'&&path==='/api/cms/story/interactive-assets'){
   const items=[
@@ -108,7 +140,7 @@ await page.route('**/api/**',async route=>{
   fixedContent:[{id:'readingPassages',label:'固定分级阅读篇章',total:15,note:'与主题单元存在重叠。'},{id:'readingQuestions',label:'固定分级阅读理解题',total:63}],
   fixedTraining:[{id:'grammar',label:'语法知识树',total:120}]
  }});
- if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:[...(current?[current]:[]),...batchMeta.values()].filter(x=>req.postDataJSON().keys.includes(x.targetKey))});
+ if(method==='POST'&&path==='/api/cms/story/content-review/lookup')return route.fulfill({json:[...(current?[current]:[]),...(worldReview?[worldReview]:[]),...batchMeta.values()].filter(x=>req.postDataJSON().keys.includes(x.targetKey))});
  if(method==='GET'&&path==='/api/cms/story/content-review/history')return route.fulfill({json:{items:[],nextBefore:null}});
  if(method==='POST'&&path==='/api/cms/story/content-review/batch/preview'){
   const body=req.postDataJSON();assert.equal(body.targets.length,2);
@@ -122,7 +154,16 @@ await page.route('**/api/**',async route=>{
   for(const x of items)batchMeta.set(x.targetKey,x);batchWrites++;return route.fulfill({json:{changed:items.length,items}});
  }
  if(method==='POST'&&path==='/api/cms/story/content-review/save'){
-  const body=req.postDataJSON();assert.equal(body.key,'story:story-v2');assert.equal(body.expectedVersion,current?.version??0);
+  const body=req.postDataJSON();
+  if(body.key.startsWith('interactive:world-event:')){
+   assert.equal(body.expectedVersion,worldReview?.version??0);
+   const version=Number(body.key.split(':').at(-1)),row=worldVersions.find(x=>x.version===version);
+   if(body.review.status==='approved')assert.equal(version,worldVersions.at(-1).version);
+   worldReview={...body.review,targetKey:body.key,version:body.expectedVersion+1,updatedAt:date};
+   row.status=body.review.status==='approved'?'approved':body.review.status==='in_review'?'in-review':body.review.status==='changes_requested'?'revision-requested':'draft';
+   return route.fulfill({json:worldReview});
+  }
+  assert.equal(body.key,'story:story-v2');assert.equal(body.expectedVersion,current?.version??0);
   if(conflict){conflict=false;current={...current,version:current.version+1,note:'其他会话已编辑'};return route.fulfill({status:409,json:{message:'审核记录已更新，请重新读取'}})}
   assert.equal(body.review.note,current?.note??'');assert.deepEqual(body.review.tags,current?.tags??[]);assert.deepEqual(body.review.checks,current?.checks??[]);assert.equal(body.review.status,current?.status??'pending');
   saves++;current={...body.review,targetKey:body.key,version:body.expectedVersion+1,updatedAt:date};return route.fulfill({json:current});
@@ -458,6 +499,97 @@ try{
  await interactive.getByRole('button',{name:'清除',exact:true}).click();
  await page.waitForFunction(()=>document.querySelectorAll('.interactive-assets .interactive-table tbody tr').length===6);
  assert.equal(await interactive.locator('.interactive-table tbody tr').count(),6);
+ await interactive.getByRole('button',{name:'世界事件版本管理'}).click();
+ const world=registryPanel.locator('.world-editor');
+ await world.getByRole('heading',{name:'世界事件 · 版本工作台'}).waitFor();
+ await world.getByRole('button',{name:/A cup of tea/}).click();
+ await world.getByLabel('事件标题').fill('A cup of tea · revised');
+ const saveWorldDraft=world.getByRole('button',{name:'保存为新草稿'});
+ assert.equal(await saveWorldDraft.isEnabled(),true,'World event draft save enables after a content edit');
+ await saveWorldDraft.click();
+ await page.waitForTimeout(500);
+ assert.equal(worldDraftRequests,1,'World event draft endpoint receives the save request');
+ assert.equal(worldVersions.at(-1).version,2,'World event draft is stored as the next immutable revision');
+ await world.locator('.world-version-strip button.active').waitFor();
+ assert.match(await world.locator('.world-version-strip button.active').innerText(),/V2 · draft/);
+ assert.equal(await world.getByLabel('事件标题').inputValue(),'A cup of tea · revised','The saved revision is loaded back into the editor');
+ const review=world.locator('.review-editor');
+ await review.getByLabel('审核状态').selectOption('in_review');
+ await review.getByRole('button',{name:'保存审核记录'}).click();
+ await review.getByText('审核记录已保存，发布状态保持原样。',{exact:true}).waitFor();
+ await review.getByLabel('审核状态').selectOption('approved');
+ for(const label of ['语言自然与表达正确','目标等级与学习价值','内容准确与语境依据','释义、答案或解析正确'])await review.getByLabel(label).check();
+ await review.getByRole('button',{name:'保存审核记录'}).click();
+ await world.locator('.world-review > header span').filter({hasText:'V2 · approved'}).waitFor();
+ await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
+ const publishV2=world.getByRole('button',{name:'发布 V2'});
+ assert.equal(await publishV2.isEnabled(),true,'Approved world event revision becomes publishable after confirmation');
+ const eventTitle=world.getByLabel('事件标题');
+ const consent=world.locator('.world-confirm input');
+ const unsavedTitle='Do not publish this unsaved title';
+ await eventTitle.fill(unsavedTitle);
+ assert.equal(await consent.isChecked(),false,'Editing invalidates previous consent');
+ assert.equal(await consent.isDisabled(),true,'Cannot reconfirm unsaved content');
+ assert.equal(await publishV2.isDisabled(),true,'Dirty approved event cannot publish');
+ const guardedClick=async(button,discard)=>{
+  let type;
+  const respond=dialog=>{type=dialog.type();return discard?dialog.accept():dialog.dismiss()};
+  page.once('dialog',respond);
+  try{await button.click()}finally{page.off('dialog',respond)}
+  assert.equal(type,'confirm','Expected a discard confirmation');
+ };
+ const reloadEvent=world.getByRole('button',{name:'重载当前版本',exact:true});
+ const previousEvent=world.locator('.world-version-strip button').filter({hasText:/V1 ·/});
+ for(const target of [previousEvent,world.getByRole('button',{name:'刷新',exact:true}),world.getByRole('button',{name:/A cup of tea/}),reloadEvent,world.getByRole('button',{name:'返回资产目录'}),registryPanel.getByRole('button',{name:/^全部资产/})]){
+  await guardedClick(target,false);
+  assert.equal(await eventTitle.inputValue(),unsavedTitle,'Cancel preserves unsaved event');
+  assert.match(await world.locator('.world-version-strip button.active').innerText(),/V2 · approved/);
+  assert.equal(await publishV2.isDisabled(),true);
+ }
+ await guardedClick(previousEvent,true);
+ await world.locator('.world-version-strip button.active').filter({hasText:'V1 · published'}).waitFor();
+ assert.equal(await eventTitle.inputValue(),'A cup of tea');
+ await world.locator('.world-version-strip button').filter({hasText:'V2 · approved'}).click();
+ await world.locator('.world-confirm input:enabled').waitFor();
+ assert.equal(await eventTitle.inputValue(),'A cup of tea · revised','Discard returns to saved revision');
+ assert.equal(await consent.isChecked(),false);
+ assert.equal(worldPublishRequests,0);
+ assert.equal(worldDraftRequests,1);
+ await consent.check();
+ assert.equal(await publishV2.isEnabled(),true);
+ console.log('World publish preflight',JSON.stringify({review:worldReview?.status,revision:worldVersions.at(-1).status,confirmed:await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').isChecked()}));
+ page.once('dialog',d=>d.accept());
+ await publishV2.click();
+ await page.waitForTimeout(250);
+ console.log('World publish result',JSON.stringify({requests:worldPublishRequests,publishes:worldPublishes,status:worldVersions.at(-1).status,feedback:await world.locator('.world-feedback').allTextContents()}));
+ assert.equal(worldPublishRequests,1,'World event publish endpoint receives the request');
+ assert.equal(worldPublishes,1);
+ await world.locator('.world-version-strip button.active').filter({hasText:'V2 · published'}).waitFor();
+ await world.getByRole('button',{name:'比较',exact:true}).click();
+ await world.locator('.world-diff h5').filter({hasText:'V1'}).waitFor();
+ page.once('dialog',d=>d.accept());
+ await world.getByRole('button',{name:'恢复 V1 为新草稿'}).click();
+ await world.getByText('已创建 V3 恢复草稿，来源 V1。',{exact:true}).waitFor();
+ await world.locator('.world-version-strip button.active').waitFor();
+ assert.match(await world.locator('.world-version-strip button.active').innerText(),/V3 · draft/);
+ await review.waitFor();await review.getByLabel('审核状态').waitFor();
+ await review.getByLabel('审核状态').selectOption('in_review');
+ await review.getByRole('button',{name:'保存审核记录'}).click();
+ await review.getByLabel('审核状态').selectOption('approved');
+ for(const label of ['语言自然与表达正确','目标等级与学习价值','内容准确与语境依据','释义、答案或解析正确'])await review.getByLabel(label).check();
+ await review.getByRole('button',{name:'保存审核记录'}).click();
+ await world.locator('.world-review > header span').filter({hasText:'V3 · approved'}).waitFor();
+ await world.getByLabel('我已检查场景语境、语言等级、关系条件和全部选项。').check();
+ page.once('dialog',d=>d.accept());
+ await world.getByRole('button',{name:'发布 V3'}).click();
+ assert.equal(worldPublishes,2);
+ await world.locator('.world-version-strip button.active').filter({hasText:'V3 · published'}).waitFor();
+ await shot('24-world-event-cms-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'World event editor does not cause mobile page overflow');
+ await shot('25-world-event-cms-mobile');
+ await world.getByRole('button',{name:'返回资产目录'}).click();
+ await world.waitFor({state:'hidden'});
  await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
  await registryPanel.getByRole('heading',{name:'内容资产注册表'}).waitFor();
  await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
@@ -469,11 +601,18 @@ try{
  await lab.getByRole('heading',{name:'固定分级阅读'}).waitFor();
  await lab.getByRole('button',{name:/A quiet study room/}).click();
  await lab.getByRole('textbox',{name:'英文标题'}).waitFor();
+ assert.equal(await lab.getByRole('textbox',{name:'英文标题'}).inputValue(),'A quiet study room');
+ await shot('24-reading-lab-cms-desktop');
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab CMS does not cause page-level mobile overflow');
+ await shot('25-reading-lab-cms-mobile');
+ await page.setViewportSize({width:1440,height:960});
  await lab.getByRole('button',{name:'导入预演',exact:true}).click();
  await lab.getByText(/导入预演 · a2:fixture-reading:v1/).waitFor();
- await lab.getByText('匹配当前版本',{exact:true}).waitFor();
+ await lab.locator('.lab-preflight-grid span').filter({hasText:/^匹配当前版本\s*2$/}).waitFor();
  await shot('24-reading-lab-preflight-desktop');
  await lab.getByRole('button',{name:'关闭',exact:true}).click();
+ assert.equal(await lab.locator('.lab-preflight').count(),0);
  await lab.getByLabel('英文标题').fill('A quieter study room');
  await lab.getByLabel('内容来源').fill('LingoLife revised source');
  await lab.getByLabel('考查维度').fill('main-idea');
@@ -494,6 +633,16 @@ try{
  for(const label of ['语言自然与表达正确','目标等级与学习价值','内容准确与语境依据','答案与解析正确'])await lab.getByLabel(label).check();
  await lab.getByRole('button',{name:'批准当前版本',exact:true}).click();
  await lab.getByLabel('确认发布此版本').check();
+ await lab.getByLabel('英文标题').fill('Unsaved changes');
+ assert.ok(await lab.getByRole('button',{name:'发布到学习目录',exact:true}).isDisabled());
+ assert.equal(await lab.getByLabel('确认发布此版本').isChecked(),false);
+ page.once('dialog',dialog=>dialog.dismiss());
+ await lab.getByRole('button',{name:/A quiet study room/}).click();
+ assert.equal(await lab.getByLabel('英文标题').inputValue(),'Unsaved changes');
+ page.once('dialog',dialog=>dialog.accept());
+ await lab.getByRole('button',{name:/A quiet study room/}).click();
+ await lab.getByLabel('确认发布此版本').check();
+ assert.equal(await lab.getByLabel('英文标题').inputValue(),'A quieter study room');
  page.once('dialog',dialog=>dialog.accept());
  await lab.getByRole('button',{name:'发布到学习目录',exact:true}).click();
  await lab.getByText('发布成功，学习端将读取新版本。',{exact:true}).waitFor();

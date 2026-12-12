@@ -22,7 +22,8 @@ async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;em
 async function refresh(){const r=await request<{items:Source[]}>('/sources');sources.value=r.items}
 function setPassage(next:Passage){passage.value=JSON.parse(JSON.stringify(next));dirty.value=false}
 async function open(id:string){
- selected.value=id;draftId.value='';draftVersion.value=0;review.value=null;reviewedVersion.value=null;reviewDirty.value=false;envelope.value=null;passage.value=null;confirmed.value=false;importPreview.value=null;importPreview.value=null;
+ if((dirty.value||reviewDirty.value)&&!window.confirm('放弃尚未保存的编辑或审核意见？'))return;
+ selected.value=id;draftId.value='';draftVersion.value=0;review.value=null;reviewedVersion.value=null;reviewDirty.value=false;envelope.value=null;passage.value=null;confirmed.value=false;importPreview.value=null;dirty.value=false;
  await run(async()=>{
   const source=await request<{envelope:Envelope}>('/sources/'+encodeURIComponent(id));
   const item=sources.value.find(x=>x.id===id);
@@ -50,13 +51,6 @@ function removeQuestion(index:number){
  if(!window.confirm('删除这道理解题？'))return;
  passage.value.questions.splice(index,1);dirty.value=true;reviewDirty.value=false;
 }
-async function previewSelected(){
- if(!selected.value)return;
- await run(async()=>{
-  const result=await request<{items:ImportPreview[]}>('/import-preview',{ids:[selected.value]});
-  importPreview.value=result.items[0]??null;
- });
-}
 async function makeEnvelope():Promise<Envelope>{
  if(!passage.value)throw Error('请先选择文章');
  const p=passage.value;
@@ -78,6 +72,7 @@ async function loadReview(){
  const r=await request<{review:Review;reviewedVersion:number|null}>('/drafts/'+encodeURIComponent(draftId.value)+'/review');review.value=r.review;reviewedVersion.value=r.reviewedVersion;
 }
 async function submitReview(status:'in_review'|'approved'|'changes_requested'){
+ if(dirty.value)return;
  if(!draftId.value||!review.value)return;
  if(status==='approved'&&checks.some(c=>!review.value!.checks.includes(c.id))){error.value='批准前请完成全部四项检查';return}
  if(status==='changes_requested'&&!review.value.note.trim()){error.value='请填写修订意见';return}
@@ -87,15 +82,12 @@ async function submitReview(status:'in_review'|'approved'|'changes_requested'){
   await loadReview();reviewDirty.value=false;notice.value=status==='approved'?'审核已批准，当前草稿版本已锁定审核记录。':'审核状态已更新。';
  });
 }
+watch(dirty,value=>{if(value)confirmed.value=false},{flush:'sync'});
 async function publish(){
+ if(dirty.value||reviewDirty.value)return;
  if(!draftId.value||!review.value||review.value.status!=='approved'||reviewedVersion.value!==draftVersion.value||!confirmed.value)return;
  if(!window.confirm('确认发布当前已审核版本？新版本会进入学习目录，历史版本及学习记录保持不变。'))return;
  await run(async()=>{const r=await request<{digest:string;unchanged?:boolean}>('/drafts/'+encodeURIComponent(draftId.value)+'/publish',{expectedVersion:draftVersion.value,confirmed:true});notice.value=r.unchanged?'该版本已发布。':'发布成功，学习端将读取新版本。';confirmed.value=false;await refresh();draftId.value='';draftVersion.value=0;review.value=null;reviewedVersion.value=null;const current=await request<{envelope:Envelope}>('/sources/'+encodeURIComponent(selected.value));envelope.value=current.envelope;setPassage(JSON.parse(current.envelope.passageJson))});
-}
-function removeQuestion(index:number){
- if(!passage.value||passage.value.questions.length<=1)return;
- if(!window.confirm('删除这道理解题？'))return;
- passage.value.questions.splice(index,1);dirty.value=true;
 }
 function updateQuestion(index:number,key:keyof Question,value:unknown){if(!passage.value)return;(passage.value.questions[index] as unknown as Record<string,unknown>)[key]=value;dirty.value=true}
 function updateParagraph(index:number,value:string){if(!passage.value)return;passage.value.paragraphs[index]=value;dirty.value=true}
@@ -113,19 +105,18 @@ onMounted(()=>void run(refresh));
   </aside>
   <article v-if="passage&&envelope" class="lab-editor">
    <section v-if="importPreview" class="lab-preflight"><div class="row"><strong>导入预演 · {{importPreview.id}}</strong><button type="button" class="quiet" @click="importPreview=null">关闭</button></div><div class="lab-preflight-grid"><span>历史训练 <b>{{importPreview.historySessions}}</b></span><span>匹配当前版本 <b>{{importPreview.matchingHistory}}</b></span><span>其他历史版本 <b>{{importPreview.otherHistoricalVersions}}</b></span><span>已发布版本 <b>{{importPreview.publishedVersions}}</b></span></div><p>{{importPreview.alreadyPublished?'当前源版本已发布。':importPreview.draftId?'已有草稿 V'+importPreview.draftVersion+'，可继续编辑。':'当前源版本尚未发布，可建立草稿。'}} 预演仅读取文章身份与聚合计数，不读取答案、查词或个人学习数据。</p></section>
-   <section v-if="importPreview" class="lab-preflight"><div class="row"><strong>导入预演</strong><button type="button" class="quiet" @click="importPreview=null">关闭</button></div><div class="lab-preflight-grid"><span>历史训练 <b>{{importPreview.historySessions}}</b></span><span>匹配当前版本 <b>{{importPreview.matchingHistory}}</b></span><span>其他历史版本 <b>{{importPreview.otherHistoricalVersions}}</b></span><span>已发布版本 <b>{{importPreview.publishedVersions}}</b></span></div><p>{{importPreview.alreadyPublished?'当前源版本已发布。':importPreview.draftId?'已有草稿 V'+importPreview.draftVersion+'，可继续编辑。':'当前源版本尚未发布，可建立草稿。'}} 预演仅读取内容身份与聚合计数，不读取答案、查词或个人学习数据。</p></section>
-   <div class="lab-toolbar"><div><strong>{{passage.title}}</strong><p class="sub">{{passage.id}} · {{passage.level}} · {{draftId?'草稿 V'+draftVersion:'来源内容'}} · {{dirty?'未保存修改':'已保存'}}</p></div><div class="row"><button type="button" class="quiet" :disabled="locked||!dirty" @click="save">保存草稿</button><button type="button" :disabled="locked||!dirty" @click="save">保存修订</button></div></div>
+   <div class="lab-toolbar"><div><strong>{{passage.title}}</strong><p class="sub">{{passage.id}} · {{passage.level}} · {{draftId?'草稿 V'+draftVersion:'来源内容'}} · {{dirty?'未保存修改':'已保存'}}</p></div><div class="row"><button type="button" :disabled="locked||!dirty" @click="save">{{draftId?'保存修订':'保存草稿'}}</button></div></div>
    <label>英文标题<input v-model="passage.title" maxlength="240" :disabled="locked" @input="dirty=true"></label>
    <div class="fields"><label>中文标题<input v-model="passage.zh" maxlength="500" :disabled="locked" @input="dirty=true"></label><label>主题<input v-model="passage.theme" maxlength="160" :disabled="locked" @input="dirty=true"></label><label class="wide">内容来源<input v-model="passage.source" maxlength="500" :disabled="locked" @input="dirty=true"></label></div>
    <label>正文</label><div v-for="(p,i) in passage.paragraphs" :key="i" class="lab-paragraph"><span>{{i+1}}</span><textarea :value="p" rows="4" maxlength="20000" :disabled="locked" @input="updateParagraph(i,($event.target as HTMLTextAreaElement).value)"/><button class="quiet" type="button" :disabled="locked||passage.paragraphs.length<=1" @click="removeParagraph(i)">移除</button></div>
    <button type="button" class="quiet" :disabled="locked||passage.paragraphs.length>=30" @click="addParagraph">＋ 添加段落</button>
-   <div class="section-title"><h3>理解题</h3><button type="button" class="quiet" :disabled="locked||passage.questions.length>=100" @click="addQuestion">＋ 新增题目</button></div><article v-for="(q,i) in passage.questions" :key="q.id" class="lab-question"><div class="row"><strong>{{i+1}} · {{q.id}}</strong><button type="button" class="quiet" :disabled="locked||passage.questions.length<=1" @click="removeQuestion(i)">删除</button></div><label>考查维度<input :value="q.focus" maxlength="120" :disabled="locked" @input="updateQuestion(i,'focus',($event.target as HTMLInputElement).value)"></label><label>原文引用<textarea :value="q.quote" rows="2" maxlength="2000" :disabled="locked" @input="updateQuestion(i,'quote',($event.target as HTMLTextAreaElement).value)"/></label><label>题干<input :value="q.prompt" maxlength="1000" :disabled="locked" @input="updateQuestion(i,'prompt',($event.target as HTMLInputElement).value)"></label><div class="fields"><label v-for="(option,j) in q.options" :key="j">选项 {{j+1}}<input :value="option" maxlength="500" :disabled="locked" @input="updateQuestion(i,'options',passage!.questions[i].options.map((v,k)=>k===j?($event.target as HTMLInputElement).value:v))"></label></div><label>正确答案<select :value="q.correct" :disabled="locked" @change="updateQuestion(i,'correct',Number(($event.target as HTMLSelectElement).value))"><option :value="0">选项 1</option><option :value="1">选项 2</option><option :value="2">选项 3</option></select></label><label>解析<textarea :value="q.explanation" rows="2" maxlength="2000" :disabled="locked" @input="updateQuestion(i,'explanation',($event.target as HTMLTextAreaElement).value)"/></label></article>
+   <div class="section-title"><h3>理解题</h3><button type="button" class="quiet" :disabled="locked||passage.questions.length>=100" @click="addQuestion">＋ 新增题目</button></div><article v-for="(q,i) in passage.questions" :key="q.id" class="lab-question"><div class="row"><strong>{{i+1}} · {{q.id}}</strong><button type="button" class="quiet" :disabled="locked||passage.questions.length<=1" aria-label="删除题目" @click="removeQuestion(i)">删除</button></div><label>考查维度<input :value="q.focus" maxlength="120" :disabled="locked" @input="updateQuestion(i,'focus',($event.target as HTMLInputElement).value)"></label><label>原文引用<textarea :value="q.quote" rows="2" maxlength="2000" :disabled="locked" @input="updateQuestion(i,'quote',($event.target as HTMLTextAreaElement).value)"/></label><label>题干<input :value="q.prompt" maxlength="1000" :disabled="locked" @input="updateQuestion(i,'prompt',($event.target as HTMLInputElement).value)"></label><div class="fields"><label v-for="(option,j) in q.options" :key="j">选项 {{j+1}}<input :value="option" maxlength="500" :disabled="locked" @input="updateQuestion(i,'options',passage!.questions[i].options.map((v,k)=>k===j?($event.target as HTMLInputElement).value:v))"></label></div><label>正确答案<select :value="q.correct" :disabled="locked" @change="updateQuestion(i,'correct',Number(($event.target as HTMLSelectElement).value))"><option :value="0">选项 1</option><option :value="1">选项 2</option><option :value="2">选项 3</option></select></label><label>解析<textarea :value="q.explanation" rows="2" maxlength="2000" :disabled="locked" @input="updateQuestion(i,'explanation',($event.target as HTMLTextAreaElement).value)"/></label></article>
    <section v-if="draftId" class="lab-review"><div class="section-title"><h3>审核与发布</h3><button class="quiet" type="button" :disabled="locked" @click="run(loadReview)">刷新审核</button></div>
     <p class="sub">审核状态：{{review?.status||'待审核'}} · 审核版本 {{review?.version??0}} · 内容版本 V{{draftVersion}} · 已审核版本 {{reviewedVersion??'—'}}</p>
-    <div class="lab-checks"><label v-for="check in checks" :key="check.id"><input type="checkbox" :checked="review?.checks.includes(check.id)||false" :disabled="locked||(review?.status==='approved'&&reviewedVersion===draftVersion)" @change="()=>{if(!review)return;review.checks=review.checks.includes(check.id)?review.checks.filter(x=>x!==check.id):[...review.checks,check.id],reviewDirty=true}">{{check.label}}</label></div>
-    <label>审核意见<textarea  :value="review?.note||''" @input="review&&(review.note=($event.target as HTMLTextAreaElement).value,reviewDirty=true)" rows="2" maxlength="2000" :disabled="locked||(review?.status==='approved'&&reviewedVersion===draftVersion)"/></label>
-    <div class="row"><button class="quiet" type="button" :disabled="locked||!review||(review.status==='approved'&&reviewedVersion===draftVersion)" @click="submitReview('in_review')">进入审核</button><button class="quiet" type="button" :disabled="locked||!review||review.status!=='in_review'||review.checks.length!==4" @click="submitReview('approved')">批准当前版本</button><button class="quiet" type="button" :disabled="locked||!review||review.status!=='in_review'||!review.note.trim()" @click="submitReview('changes_requested')">退回修订</button></div>
-    <label class="confirm-publish"><input v-model="confirmed" type="checkbox" :disabled="locked||review?.status!=='approved'||reviewedVersion!==draftVersion">确认发布此版本</label><button type="button" :disabled="locked||!confirmed||review?.status!=='approved'||reviewedVersion!==draftVersion" @click="publish">发布到学习目录</button>
+    <div class="lab-checks"><label v-for="check in checks" :key="check.id"><input type="checkbox" :checked="review?.checks.includes(check.id)||false" :disabled="locked||dirty||(review?.status==='approved'&&reviewedVersion===draftVersion)" @change="()=>{if(!review)return;review.checks=review.checks.includes(check.id)?review.checks.filter(x=>x!==check.id):[...review.checks,check.id],reviewDirty=true}">{{check.label}}</label></div>
+    <label>审核意见<textarea  :value="review?.note||''" @input="review&&(review.note=($event.target as HTMLTextAreaElement).value,reviewDirty=true)" rows="2" maxlength="2000" :disabled="locked||dirty||(review?.status==='approved'&&reviewedVersion===draftVersion)"/></label>
+    <div class="row"><button class="quiet" type="button" :disabled="locked||dirty||!review||(review.status==='approved'&&reviewedVersion===draftVersion)" @click="submitReview('in_review')">进入审核</button><button class="quiet" type="button" :disabled="locked||dirty||!review||review.status!=='in_review'||review.checks.length!==4" @click="submitReview('approved')">批准当前版本</button><button class="quiet" type="button" :disabled="locked||dirty||!review||review.status!=='in_review'||!review.note.trim()" @click="submitReview('changes_requested')">退回修订</button></div>
+    <label class="confirm-publish"><input v-model="confirmed" type="checkbox" :disabled="locked||dirty||reviewDirty||review?.status!=='approved'||reviewedVersion!==draftVersion">确认发布此版本</label><button type="button" :disabled="locked||dirty||reviewDirty||!confirmed||review?.status!=='approved'||reviewedVersion!==draftVersion" @click="publish">发布到学习目录</button>
    </section>
   </article>
   <p v-else class="sub lab-empty">选择一篇固定阅读文章，查看历史使用情况并建立 CMS 草稿。</p>

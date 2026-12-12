@@ -22,7 +22,7 @@ async function history(more=false){
  events.value=more?[...events.value,...result.items]:result.items;before.value=result.nextBefore;
 }
 async function run(fn:()=>Promise<void>){if(locked.value)return;busy.value=true;emit('busy',true);error.value='';notice.value='';try{await fn()}catch(e){error.value=e instanceof Error?e.message:'审核操作失败'}finally{busy.value=false;emit('busy',false)}}
-function reload(){if(dirty.value&&!window.confirm('放弃未保存的审核修改并重新读取？'))return;void run(async()=>{const rows=await request<Current[]>('lookup',{keys:[props.targetKey]});current.value=rows[0]??null;reset();ready.value=true;emit('saved',current.value);await history()})}
+function reload(){if(dirty.value&&!window.confirm('放弃未保存的审核修改并重新读取？'))return;void run(async()=>{const rows=await request<Current[]>('lookup',{keys:[props.targetKey]});current.value=rows[0]??null;reset();ready.value=true;await history()})}
 async function save(advance=false){if(locked.value||!ready.value||!dirty.value||!validation.value.value)return;const review=validation.value.value;let success=false;await run(async()=>{
  current.value=await request<Current|null>('save',{key:props.targetKey,expectedVersion:current.value?.version??0,review});reset();emit('saved',current.value);notice.value='审核记录已保存，发布状态保持原样。';success=true;try{await history()}catch{error.value='记录已保存，历史刷新失败'}
 });if(success&&advance&&props.canAdvance)emit('advance')}
