@@ -512,6 +512,7 @@ try{
  page.once('dialog',dialog=>dialog.accept());
  await lab.getByRole('button',{name:'发布版本',exact:true}).click();
  await lab.getByText('已发布',{exact:true}).waitFor();
+ assert.ok(await lab.locator('.lab-workspace').evaluate(el=>el.classList.contains('overview')),'published Reading Lab returns to the full-width overview');
  await shot('27-reading-lab-published-desktop');
  await page.setViewportSize({width:390,height:844});
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Reading Lab manager avoids global horizontal overflow');
