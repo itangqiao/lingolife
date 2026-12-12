@@ -11,7 +11,7 @@ const browser=await chromium.launch({executablePath:process.env.VOCABULARY_CHROM
 const page=await browser.newPage({viewport:{width:1440,height:960}});
 const base=process.env.VOCABULARY_WEB_URL||'http://127.0.0.1:4173';
 const key='lingolife.breadth.checkpoint.v1';
-const errors=[],writes=[];
+const errors=[],writes=[],imports=[];
 page.on('pageerror',e=>errors.push(e.message));
 const word=(id,text,meaning,extra={})=>({id,text,meaning,part:'n.',phonetic:'',example:'',mastery:'NEW',...extra});
 const words=[word('a1','alpha','甲'),word('a2','beta','乙'),word('a3','delta','丁',{mastery:'ACTIVE',phonetic:'/delta/',example:'A delta.'}),word('b1','gamma','丙')];
@@ -46,6 +46,11 @@ await page.route('**/api/**',async route=>{
   const row=words.find(w=>w.id==='a1');
   for(const field of ['meaning','part','phonetic','example'])if(typeof payload[field]==='string')row[field]=payload[field];
   return json(row);
+ }
+ if(method==='POST'&&path==='/api/banks/a/words'){
+  const batch=req.postDataJSON().words;
+  imports.push([batch.length,batch.at(-1)?.text,batch.at(-1)?.meaning]);
+  return json({added:batch.length,existing:0,duplicates:0});
  }
  if(method==='POST'&&path==='/api/banks/b/members'){
   const payload=req.postDataJSON();writes.push({method,path,payload});
@@ -97,6 +102,25 @@ try{
  await active('目标词库');
  assert.equal(await page.locator('.bank-table').count(),0,'No duplicate word table');
  await noOverflow();await shot('01-target-banks-desktop');
+ // A quoted newline belongs to one entry. Over-limit files must not auto-submit.
+ await page.getByRole('button',{name:'导入词汇',exact:true}).click();
+ const csvFile=page.locator('#bank-management input[accept*=".csv"]');
+ const uploadCsv=rows=>csvFile.setInputFiles({name:'synthetic.csv',mimeType:'text/csv',
+  buffer:Buffer.from('word,meaning\r\n'+rows.join('\r\n'))});
+ const csvRows=Array.from({length:5001},(_,i)=>'sample'+i+','+
+  (i===4999?'"n. 词, ""示例""\nv. 词"':'释义'+i));
+ await uploadCsv(csvRows);
+ await page.getByText('单次最多导入 5000 词，请分批导入',{exact:true}).waitFor();
+ assert.ok(await page.getByRole('button',{name:/^导入\s*个词$/}).isDisabled());
+ assert.equal(imports.length,0);
+ for(const rows of [csvRows.slice(0,5000),csvRows.slice(5000)]){
+  await uploadCsv(rows);
+  await page.getByRole('button',{name:'导入 '+rows.length+' 个词',exact:true}).click();
+  await page.getByText('导入完成：新增 '+rows.length+' 个，已有 0 个',{exact:true}).waitFor();
+ }
+ assert.deepEqual(imports,[[5000,'sample4999','n. 词, "示例"\nv. 词'],[1,'sample5000','释义5000']]);
+ console.log('CSV limit: rejected 5001; manual batches 5000 + 1 preserved quoted multiline meaning.');
+ await page.getByRole('button',{name:'词库管理',exact:true}).click();
  const a=page.locator('.bank-row').filter({hasText:'雅思测试词库'});
  await a.getByRole('link',{name:'查看词表'}).click();
  await row('a1').waitFor();await active('词汇总表');
