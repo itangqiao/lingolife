@@ -25,13 +25,6 @@ import {syncActiveSamples} from './modules/breadth/vocabulary-active-timing';
 import { readReadingRadar, saveReadingRadar, fillRadarMeaning } from './modules/reading/reading-radar';
 import { captureReadingLookup } from './modules/reading/reading-auto-capture';
 import { listFrequencySnapshots, readFrequencyQueue } from './modules/vocabulary/imports/frequency-queue';
-import { expansionQueue, expansionKind, confirmExpansion, deferExpansion } from './modules/breadth/breadth-expansion';
-import { readBreadthGaps } from './modules/breadth/breadth-gaps';
-import { readBreadthPool } from './modules/breadth/breadth-pool';
-import { readBreadthFill, applyBreadthFill } from './modules/breadth/breadth-fill';
-import { readDailyBreadthSchedule } from './modules/breadth/breadth-schedule';
-import { saveGapBatch } from './modules/breadth/breadth-gap-batch';
-import { readBreadthStatus, recordBreadthDecision, type BreadthAction } from './modules/breadth/breadth-learning';
 import { readCorpusCollocations, saveCorpusCollocation } from './modules/collocations/corpus-collocations';
 import { dictionaryReferences } from './modules/vocabulary/imports/ecdict-import';
 import { normalizeStoryTerm } from './modules/story/story-forms';
@@ -101,34 +94,10 @@ class BankMemberDto { @IsString() @MaxLength(100) wordId!:string; }
 class SenseCurationItemDto { @IsString() @MaxLength(100) wordId!:string; @IsOptional() @IsString() @MaxLength(200) expectedText?:string; @IsString() @MaxLength(100) part!:string; @IsString() @MaxLength(2000) meaning!:string; @IsOptional() @IsString() @MaxLength(4000) example?:string; }
 class SenseCurationLookupDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({each:true}) @MaxLength(200,{each:true}) words!:string[]; }
 class SenseCurationDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>SenseCurationItemDto) items!:SenseCurationItemDto[]; }
-class BreadthFillItemDto {
- @IsString() @MaxLength(100) wordId!:string;
- @IsString() @MaxLength(200) expectedText!:string;
- @IsIn(['dictionary','manual']) mode!:'dictionary'|'manual';
- @IsOptional() @IsString() @MaxLength(128) snapshotId?:string;
- @IsOptional() @IsString() @MaxLength(64) token?:string;
- @IsOptional() @IsString() @MaxLength(2000) meaning?:string;
- @IsOptional() @IsString() @MaxLength(100) part?:string;
- @IsOptional() @IsString() @MaxLength(200) phonetic?:string;
-}
-class BreadthFillDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({each:true}) @Type(()=>BreadthFillItemDto) items!:BreadthFillItemDto[]; }
 class ReferenceBackfillItemDto { @IsString() @MaxLength(100) wordId!:string; @IsIn(['part','meaning']) field!:BackfillField; @IsString() @MaxLength(64) token!:string; }
 class ReferenceBackfillDto { @IsOptional() @IsString() @MaxLength(100) bankId?:string; @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @ValidateNested({each:true}) @Type(()=>ReferenceBackfillItemDto) items!:ReferenceBackfillItemDto[]; }
 const referenceBackfillSelect={id:true,text:true,normalized:true,part:true,meaning:true,lexemeKey:true,lexeme:{select:{text:true,profiles:{select:{headword:true,pos:true,cefr:true,sourceId:true,rowNumber:true,source:{select:{title:true,version:true,sourceUrl:true,attribution:true}}}},senses:{select:{id:true,meaning:true,cefr:true,source:true,evidence:true,reviewedAt:true}}}}} satisfies Prisma.WordSelect;
 class ImportDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5000) @ValidateNested({each:true}) @Type(() => WordDto) words!: WordDto[]; }
-class GapDraftDto {
- @IsIn(['sense','collocation']) kind!:'sense'|'collocation';
- @IsString() @MaxLength(200) wordId!:string; @IsString() @MaxLength(200) expectedText!:string;
- @IsString() @MaxLength(128) snapshotId!:string; @IsString() @MaxLength(2000) meaning!:string;
- @IsOptional() @IsString() @MaxLength(100) part?:string; @IsOptional() @IsString() @MaxLength(4000) example?:string;
- @IsOptional() @IsString() @MaxLength(2200) sourceLine?:string;
- @IsOptional() @IsString() @MaxLength(32) pos?:string; @IsOptional() @IsString() @MaxLength(32) relation?:string; @IsOptional() @IsString() @MaxLength(200) partner?:string;
- @IsOptional() @IsString() @MaxLength(200) senseId?:string; @IsOptional() @IsString() @MaxLength(200) senseFingerprint?:string; @IsOptional() @IsString() @MaxLength(200) phrase?:string;
-}
-class GapBatchDto { @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({each:true}) @Type(()=>GapDraftDto) items!:GapDraftDto[]; }
-class ExpansionConfirmDto { @IsString() @MaxLength(200) senseId!:string; @IsString() @MaxLength(200) senseFingerprint!:string; @IsOptional() @IsString() @MaxLength(200) fingerprint?:string; @IsOptional() @IsInt() @Min(0) version?:number; }
-class ExpansionDeferDto extends ExpansionConfirmDto { @IsUUID() requestId!:string; }
-class BreadthDecisionDto { @IsUUID() id!:string; @IsIn(['known','later']) action!:BreadthAction; }
 class MasteryDto { @IsEnum(Mastery) mastery!: Mastery; }
 class KnownWordsDto { @IsString() @MaxLength(2000000) text!:string; @IsIn(['txt','csv','tsv']) format!:'txt'|'csv'|'tsv'; @IsInt() @Min(0) @Max(100) column!:number; @IsBoolean() header!:boolean; @IsString() @MaxLength(255) sourceName!:string; }
 class KnownApplyDto extends KnownWordsDto { @IsString() @MaxLength(64) id!:string; @IsBoolean() confirmed!:boolean; }
@@ -473,28 +442,6 @@ export class AppController {
   @Post('words/:id/corpus-collocations/save') async saveCorpus(@Param('id') id:string,@Body() dto:CorpusSaveDto){return saveCorpusCollocation(this.db,id,dto);}
   @Get('words/:id/dictionary-references') async dictionaryReference(@Param('id') id:string){const result=await dictionaryReferences(this.db,id);if(!result)throw new NotFoundException('词汇不存在');return result;}
   @Patch('words/:id/senses/:senseId/collocations/:collocationId/mastery') async collocationMastery(@Param('id') id:string,@Param('senseId') senseId:string,@Param('collocationId') collocationId:string,@Body() dto:CollocationMasteryDto){return setCollocationMastery(this.db,id,senseId,collocationId,dto);}
-  @Post('vocabulary/breadth/expansion/:kind/:id/later') async expansionLater(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionDeferDto){return deferExpansion(this.db,expansionKind(kind),id,dto);}
-  @Get('vocabulary/breadth/schedule') async breadthSchedule(){return readDailyBreadthSchedule(this.db);}
-  @Get('vocabulary/breadth/fill') async breadthFill(@Query('page') page?:string,@Query('snapshotId') snapshotId?:string,@Query('band') band?:string){return readBreadthFill(this.db,page,new Date(),{snapshotId,band});}
-  @Post('vocabulary/breadth/fill') async saveBreadthFill(@Body() dto:BreadthFillDto){return applyBreadthFill(this.db,dto.items);}
-  @Get('vocabulary/breadth/pool') async breadthPool(@Query('filter') filter:unknown,@Query('page') page:unknown){return readBreadthPool(this.db,{filter,page});}
-  @Get('vocabulary/breadth/gaps') async breadthGaps(@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('page') page:unknown,@Query('filter') filter:unknown,@Query('minimum') minimum:unknown,@Query('sort') sort:unknown){return readBreadthGaps(this.db,{snapshotId,band,page,filter,minimum,sort});}
-  @Post('vocabulary/breadth/gaps/batch') async saveBreadthGapBatch(@Body() dto:GapBatchDto){return saveGapBatch(this.db,dto.items);}
-  @Get('vocabulary/breadth/expansion') async breadthExpansion(@Query('kind') kind:unknown,@Query('snapshotId') snapshotId:unknown,@Query('band') band:unknown,@Query('category') category:unknown,@Query('multiOnly') multiOnly:unknown,@Query('knownOnly') knownOnly:unknown,@Query('ids') ids:unknown,@Query('scheduled') scheduled:unknown){return expansionQueue(this.db,{kind,snapshotId,band,category,multiOnly,knownOnly,ids,scheduled});}
-  @Patch('vocabulary/breadth/expansion/:kind/:id') async expansionConfirm(@Param('kind') kind:string,@Param('id') id:string,@Body() dto:ExpansionConfirmDto){return confirmExpansion(this.db,expansionKind(kind),id,dto);}
-  @Get('vocabulary/breadth/status') async breadthStatus(){return readBreadthStatus(this.db);}
-  @Post('words/:id/breadth-decision') async breadthDecision(@Param('id') id:string,@Body() dto:BreadthDecisionDto){return recordBreadthDecision(this.db,id,dto);}
-  @Patch('words/:id/breadth-confirm') async breadthConfirm(@Param('id') id:string){
-   return this.db.$transaction(async tx=>{
-    await tx.$queryRaw`SELECT id FROM "Word" WHERE id = ${id} FOR UPDATE`;
-    const word=await tx.word.findUnique({where:{id},select:{mastery:true,meaning:true}});
-    if(!word)throw new NotFoundException('词汇不存在');
-    if(!word.meaning.trim())throw new ConflictException('词汇释义已变化，请重新读取');
-    await tx.wordBreadthState.deleteMany({where:{wordId:id}});
-    if(word.mastery!=='NEW')return {mastery:word.mastery};
-    return tx.word.update({where:{id},data:{mastery:'PASSIVE'},select:{mastery:true}});
-   });
-  }
   @Get('words') async allWords() { return this.db.word.findMany({orderBy:{createdAt:'asc'}}); }
   private async planPartBackfill(tx:Prisma.TransactionClient){
     const words=await tx.word.findMany({where:{part:''},select:{id:true,normalized:true,part:true,lexeme:{select:{profiles:{select:{headword:true,pos:true}}}}}});
