@@ -60,7 +60,7 @@ function identity(raw:unknown,label:string){
  return raw.trim();
 }
 function versionNumber(raw:unknown){
- const value=typeof raw==='number'?raw:typeof raw==='string'&&/^\\d+$/.test(raw)?Number(raw):NaN;
+ const value=typeof raw==='number'?raw:typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):NaN;
  if(!Number.isSafeInteger(value)||value<1||value>1000000)throw new BadRequestException('版本号无效');
  return value;
 }
