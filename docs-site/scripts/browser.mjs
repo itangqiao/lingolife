@@ -18,6 +18,9 @@ try {
   assert.equal(new URL(page.url()).pathname,"/docs/source-layout");
   await page.goto(base,{waitUntil:'networkidle'});
   const product = page.getByRole('link',{name:'产品方向',exact:true}).first();
+  // The folder is collapsed on a fresh homepage; expand it as a user would.
+  if (!(await product.isVisible())) await page.getByText('项目文档',{exact:true}).first().click();
+  await product.waitFor({state:'visible'});
   await product.click();
   await page.getByRole('heading',{name:'产品方向',exact:true}).first().waitFor();
   assert.notEqual(new URL(page.url()).pathname,'/');
