@@ -436,6 +436,8 @@ try{
  await interactive.getByRole('button',{name:'清除',exact:true}).click();
  await interactive.getByRole('row',{name:/CMS Fixture Event/}).waitFor();
  assert.equal(await interactive.locator('.interactive-table tbody tr').count(),6);
+ await registryPanel.getByRole('button',{name:/内容资产注册表/}).click();
+ await registryPanel.getByRole('heading',{name:'内容资产注册表'}).waitFor();
  await registryPanel.getByRole('button',{name:'固定训练题库',exact:true}).click();
  await registryPanel.getByRole('button',{name:'打开现有入口',exact:true}).click();
  await main.getByRole('heading',{name:'训练内容管理'}).waitFor();
