@@ -2,7 +2,7 @@ export type StudioAssetScope='curriculum'|'reference'|'learner-authored'|'media'
 export type StudioAssetStorage='postgres'|'typescript'|'filesystem'|'local-storage'|'csv'|'mixed';
 export type StudioAssetStatus='cms-managed'|'partially-managed'|'code-managed'|'database-unmanaged'|'metadata-only'|'local-only'|'managed-outside-cms';
 export type StudioAssetPriority='P0'|'P1'|'P2';
-export type StudioAssetCountSource={collection:'database'|'fixedContent'|'fixedTraining';id:string};
+export type StudioAssetCountSource={collection:'database'|'fixedContent'|'fixedTraining'|'media';id:string};
 
 export type StudioAssetDefinition={
  id:string;
@@ -137,7 +137,7 @@ export const studioAssetRegistry:readonly StudioAssetDefinition[]=[
  {
   id:'media-files',label:'媒体文件与素材元数据',scope:'media',storage:'mixed',status:'metadata-only',priority:'P1',
   sourceFiles:['apps/api/src/studio-media.ts','apps/api/src/studio-media-metadata.ts','apps/web/src/ContentStudioMedia.vue','apps/web/public/media/story/README.md'],
-  databaseModels:['StoryAsset','StudioMediaMetadata','StudioMediaOperation','StudioMediaOperationItem'],countSources:[{collection:'database',id:'storyAssets'},{collection:'database',id:'mediaMetadata'}],
+  databaseModels:['StoryAsset','StudioMediaMetadata','StudioMediaOperation','StudioMediaOperationItem'],countSources:[{collection:'database',id:'storyAssets'},{collection:'database',id:'mediaMetadata'},{collection:'media',id:'storyMediaFiles'}],
   consumers:['故事章节插图/媒体','阅读配图','课程人物与场景素材'],
   currentEntry:'CMS 媒体目录；文件系统扫描与元数据管理',
   currentCapabilities:['文件/引用扫描','标签与备注','批量元数据操作','操作历史','备份/恢复与撤销'],

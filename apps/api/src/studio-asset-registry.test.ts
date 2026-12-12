@@ -53,7 +53,8 @@ test('registry count sources resolve to explicit inventory collections',()=>{
  const valid={
   database:new Set(['banks','bankWords','words','lexemes','lexemeSenses','wordSenses','examples','collocations','families','familyMembers','pronunciations','storyChapters','storyRevisions','roleScenarios','characters','worldEvents','places','activities','actions','listening','readingDocuments','studioReadings','exerciseRevisions','storyAssets','mediaMetadata','cardBatches','personalSentences','profileSources','profiles','frequencies','corpusCollocations','dictionarySnapshots']),
   fixedContent:new Set(['readingPassages','readingQuestions','topicUnits','spiralCafeUnits','lifeEvents','formationLessons','transferRules','transferQuestions','coreReadingUnits','adaptiveReadingUnits','widerLevelUnits']),
-  fixedTraining:new Set(['phonetics','flow','shadowing','grammar','reading'])
+  fixedTraining:new Set(['phonetics','flow','shadowing','grammar','reading']),
+  media:new Set(['storyMediaFiles'])
  };
  for(const row of studioAssetRegistry)for(const source of row.countSources??[])assert.ok(valid[source.collection].has(source.id),row.id+': '+source.collection+'/'+source.id);
 });
@@ -66,4 +67,13 @@ test('core, adaptive and wider-level curriculum sources are registered as conten
  assert.ok(reading?.sourceFiles.includes('apps/api/src/adaptive-reading-content.ts'));
  assert.ok(reading?.relatedHistoryModels?.includes('CoreReadingSignal'));
  assert.ok(life?.countSources?.some(source=>source.id==='transferQuestions'));
+});
+
+
+test('media registry count source resolves to filesystem inventory and AI candidates remain browser-local',()=>{
+ const media=studioAssetRegistry.find(row=>row.id==='media-files');
+ const ai=studioAssetRegistry.find(row=>row.id==='ai-candidate-library');
+ assert.ok(media?.countSources?.some(source=>source.collection==='media'&&source.id==='storyMediaFiles'));
+ assert.equal(ai?.status,'local-only');
+ assert.ok(ai?.sourceFiles.includes('apps/web/src/studio-library.ts'));
 });

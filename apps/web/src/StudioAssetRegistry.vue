@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import {computed,ref,watch} from 'vue';
+import {computed,onMounted,ref,watch} from 'vue';
+import {studioLibraryKey,decodeStudioLibrary} from './studio-library';
 import type {StudioTab} from './content-studio';
-type Collection='database'|'fixedContent'|'fixedTraining';
+type Collection='database'|'fixedContent'|'fixedTraining'|'media';
 type CountSource={collection:Collection;id:string};
 type CountRow={id:string;label:string;total:number;note?:string};
 type RegistryRow={id:string;label:string;scope:string;storage:string;status:string;priority:'P0'|'P1'|'P2';sourceFiles:string[];databaseModels:string[];relatedHistoryModels?:string[];countSources?:CountSource[];consumers:string[];currentEntry:string;currentCapabilities:string[];gaps:string[];historyPolicy:string};
-type Inventory={asOf:string;registrySummary:{total:number;byStatus:Record<string,number>;byPriority:Record<string,number>};registry:RegistryRow[];database:CountRow[];fixedContent:CountRow[];fixedTraining:CountRow[]};
+type Inventory={asOf:string;registrySummary:{total:number;byStatus:Record<string,number>;byPriority:Record<string,number>};registry:RegistryRow[];database:CountRow[];fixedContent:CountRow[];fixedTraining:CountRow[];media:CountRow[];mediaScanComplete:boolean};
 const props=defineProps<{inventory:Inventory|null;busy:boolean;error:string}>();
 const emit=defineEmits<{refresh:[];navigate:[tab:StudioTab]}>();
 const query=ref(''),status=ref('all'),priority=ref('all'),selectedId=ref('reading-lab-fixed');
+const localLibrary=ref<{sessions:number;assets:number;error:string}|null>(null);
+onMounted(()=>{try{const library=decodeStudioLibrary(window.localStorage.getItem(studioLibraryKey));localLibrary.value={sessions:library.sessions.length,assets:library.assets.length,error:''}}catch(error){localLibrary.value={sessions:0,assets:0,error:error instanceof Error?error.message:'本机资料库读取失败'}}});
 const statusOptions=[{value:'all',label:'全部状态'},{value:'cms-managed',label:'CMS 已管理'},{value:'partially-managed',label:'部分管理'},{value:'code-managed',label:'源码管理'},{value:'database-unmanaged',label:'数据库未接入 CMS'},{value:'metadata-only',label:'仅管理元数据'},{value:'local-only',label:'本机候选'},{value:'managed-outside-cms',label:'独立入口管理'}];
 const statusLabels:Record<string,string>={'cms-managed':'CMS 已管理','partially-managed':'部分管理','code-managed':'源码管理','database-unmanaged':'数据库未接入 CMS','metadata-only':'仅管理元数据','local-only':'本机候选','managed-outside-cms':'独立入口管理'};
 const storageLabels:Record<string,string>={postgres:'PostgreSQL',typescript:'TypeScript',filesystem:'文件系统','local-storage':'浏览器本机',csv:'CSV',mixed:'混合来源'};
@@ -19,7 +22,7 @@ const selected=computed(()=>rows.value.find(row=>row.id===selectedId.value)??row
 watch(rows,value=>{if(!value.some(row=>row.id===selectedId.value))selectedId.value=value[0]?.id||''});
 function collectionRows(source:CountSource):CountRow[]{const inventory=props.inventory;if(!inventory)return[];return inventory[source.collection]??[]}
 function counts(row:RegistryRow){return (row.countSources??[]).flatMap(source=>{const found=collectionRows(source).find(item=>item.id===source.id);return found?[found]:[]})}
-function countLabel(row:RegistryRow){const items=counts(row);return items.length?items.map(item=>item.label+' '+item.total.toLocaleString('zh-CN')).join(' · '):'未纳入数量统计'}
+function countLabel(row:RegistryRow){if(row.id==='ai-candidate-library'){const local=localLibrary.value;return local?local.error?'本机资料库读取失败':'本机 '+local.sessions+' 个会话 · '+local.assets+' 份候选':'读取本机资料库…'}const items=counts(row);return items.length?items.map(item=>item.label+' '+item.total.toLocaleString('zh-CN')).join(' · '):'未纳入数量统计'}
 function openEntry(row:RegistryRow){const target=targets[row.id];if(target)emit('navigate',target)}
 function clearFilters(){query.value='';status.value='all';priority.value='all'}
 </script>
@@ -61,7 +64,7 @@ function clearFilters(){query.value='';status.value='all';priority.value='all'}
   </aside>
  </div>
  <div v-else class="registry-loading">{{busy?'正在读取内容资产注册表…':'暂无资产清单，请刷新重试。'}}</div>
- <footer v-if="inventory" class="registry-footnote">统计时间：{{new Date(inventory.asOf).toLocaleString('zh-CN')}}。各实体数量存在子集与交叉关系，禁止直接相加为覆盖率。固定阅读篇章包含主题课程中的阅读内容；前端静态游戏与浏览器候选尚未接入服务器计数。</footer>
+ <footer v-if="inventory" class="registry-footnote">统计时间：{{new Date(inventory.asOf).toLocaleString('zh-CN')}}。各实体数量存在子集与交叉关系，禁止直接相加为覆盖率。媒体文件按 API 可见目录扫描，扫描状态：{{inventory.mediaScanComplete?'完整':'受限'}}；AI 候选数量来自当前浏览器本机资料库，不代表其他设备。</footer>
 </section>
 </template>
 <style scoped>
