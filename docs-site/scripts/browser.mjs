@@ -15,7 +15,7 @@ try {
   await sourceLink.click();
   await page.getByRole('heading',{name:"LingoLife 源码目录与职责",exact:true}).first().waitFor();
   assert.equal(new URL(page.url()).origin,base);
-  assert.notEqual(new URL(page.url()).pathname,'/');
+  assert.equal(new URL(page.url()).pathname,"/docs/source-layout");
   await page.goto(base,{waitUntil:'networkidle'});
   const product = page.getByRole('link',{name:'产品方向',exact:true}).first();
   await product.click();
