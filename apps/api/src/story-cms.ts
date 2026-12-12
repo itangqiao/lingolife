@@ -56,7 +56,7 @@ import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './st
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 import {interactiveAssetPage,interactiveAssetDetail} from './studio-interactive-assets';
 import {listInteractiveAssetRevisions,readInteractiveAssetRevision} from './studio-interactive-revisions';
-import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,listReadingLabDrafts,publishReadingLabDraft} from './studio-reading-lab';
+import {previewReadingLabImport,saveReadingLabDraft,readReadingLabDraft,listReadingLabDrafts,publishReadingLabDraft,markReadingLabDraftReviewed} from './studio-reading-lab';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
  if(!expected||expected.length<24||typeof provided!=='string')return false;
@@ -292,7 +292,11 @@ export class StoryCmsController{
  @Get('reading/lab/drafts/:id') async readingLabDraft(@Param('id') id:string){return readReadingLabDraft(this.db,id)}
  @Post('reading/lab/drafts/:id/review') async reviewReadingLabDraft(@Param('id') id:string,@Body() raw:unknown){
   const input=raw&&typeof raw==='object'?raw as Record<string,unknown>:{};
-  return saveReview(this.db,{...input,key:'reading:'+id});
+  const saved=await saveReview(this.db,{...input,key:'reading:'+id});
+  if((input.review as {status?:unknown}|undefined)?.status==='approved'){
+   return {...saved,contentApproval:await markReadingLabDraftReviewed(this.db,id,Number(input.expectedDraftVersion))};
+  }
+  return saved;
  }
  @Post('reading/lab/drafts/:id/publish') async publishReadingLabDraft(@Param('id') id:string,@Body() raw:unknown){return publishReadingLabDraft(this.db,id,raw)}
  @Get('reading/library-coverage') async readingLibraryCoverage(@Query('bankId') bankId:string,@Query('level') level:string){return readStudioLibraryCoverage(this.db,bankId,level)}
