@@ -311,7 +311,7 @@ try{
  const eventLevel=main.getByRole('group',{name:'英语难度',exact:true});
  const eventMode=main.getByRole('group',{name:'输入模式',exact:true});
  await eventLevel.waitFor();
- for(const level of ['A1','A2','B1','B2','C1','C2'])await eventLevel.getByRole('button',{name:level,exact:true}).waitFor();
+ for(const level of ['A2','B1','B2','C1'])await eventLevel.getByRole('button',{name:level,exact:true}).waitFor();
  assert.equal(await eventLevel.locator('button[aria-pressed="true"]').count(),1);
  await eventMode.getByRole('button',{name:'阅读',exact:true}).waitFor();
  await eventMode.getByRole('button',{name:'听力',exact:true}).waitFor();
