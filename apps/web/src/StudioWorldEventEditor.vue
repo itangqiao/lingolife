@@ -87,7 +87,7 @@ onMounted(()=>void run(loadIndex));
    </fieldset>
    <section v-if="current&&activeVersion>1&&current.status!=='published'" class="world-review">
     <header><strong>版本审核</strong><span>V{{current.version}} · {{current.status}}</span></header>
-    <StudioReviewEditor :key="reviewKey" :target-key="reviewKey" :title="content.title" :disabled="busy||saving||reviewBusy" @busy="reviewBusy=$event" @dirty="reviewDirty=$event" @saved="reviewSaved"/>
+    <StudioReviewEditor v-if="!busy&&!saving" :key="reviewKey" :target-key="reviewKey" :title="content.title" :disabled="reviewBusy" @busy="reviewBusy=$event" @dirty="reviewDirty=$event" @saved="reviewSaved"/>
     <label class="world-confirm"><input v-model="confirmed" type="checkbox" :disabled="current.status!=='approved'||reviewDirty">我已检查场景语境、语言等级、关系条件和全部选项。</label>
     <button type="button" :disabled="!canPublish" @click="publish">发布 V{{current.version}}</button>
    </section>
