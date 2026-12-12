@@ -1,0 +1,98 @@
+name: Dependency security audit candidate
+on:
+  push:
+    branches: [security/dependency-audit-p0]
+    paths:
+      - '.github/workflows/dependency-audit-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read-only full and production audit; isolated upgrade candidates
+        shell: bash
+        env:
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+          NPM_CONFIG_FETCH_RETRIES: '1'
+          NPM_CONFIG_FETCH_TIMEOUT: '60000'
+          NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/dependency-security-evidence"
+          mkdir -p "$out/baseline"
+          git rev-parse HEAD > "$out/source-commit.txt"
+          sha256sum package-lock.json > "$out/baseline-lock.sha256"
+          node --version > "$out/node-version.txt"
+          npm --version > "$out/npm-version.txt"
+          audit() {
+            local target="$1"; shift
+            local rc=0
+            npm audit --package-lock-only --json "$@" > "$target" 2>"$target.stderr" || rc=$?
+            printf '%s\n' "$rc" > "$target.exit"
+            node - "$target" <<'NODE'
+          const fs=require('node:fs'),file=process.argv[2];
+          const report=JSON.parse(fs.readFileSync(file,'utf8'));
+          if(report.error||!report.metadata?.vulnerabilities||!report.vulnerabilities)throw Error('Registry audit unavailable: '+file+' '+JSON.stringify(report.error??{}));
+          console.log(file.split('/').slice(-2).join('/'),JSON.stringify(report.metadata.vulnerabilities));
+          for(const [name,item] of Object.entries(report.vulnerabilities)){
+            console.log(JSON.stringify({name,severity:item.severity,direct:item.isDirect,range:item.range,nodes:item.nodes,fixAvailable:item.fixAvailable,via:item.via.map(v=>typeof v==='string'?v:{source:v.source,url:v.url,severity:v.severity,title:v.title,range:v.range})}));
+          }
+          NODE
+            [[ "$rc" == 0 || "$rc" == 1 ]]
+          }
+          audit "$out/baseline/all.json"
+          audit "$out/baseline/production.json" --omit=dev
+          npm ls --package-lock-only --all --json @aws-sdk/client-s3 @aws-sdk/xml-builder fast-xml-parser xlsx > "$out/baseline/dependency-tree.json" || true
+          # Isolated candidates: lockfile resolution only, no lifecycle scripts or tracked edits.
+          candidate() {
+            local name="$1" workspace="$2" package="$3"
+            local dir="$RUNNER_TEMP/lingolife-audit-$name" dest="$out/$name"
+            mkdir -p "$dir/apps/api" "$dir/apps/web" "$dir/packages/db" "$dest"
+            cp package.json package-lock.json "$dir/"
+            cp apps/api/package.json "$dir/apps/api/"
+            cp apps/web/package.json "$dir/apps/web/"
+            cp packages/db/package.json "$dir/packages/db/"
+            local rc=0
+            (cd "$dir" && npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact --workspace "$workspace" "$package") > "$dest/resolve.log" 2>&1 || rc=$?
+            echo "$rc" > "$dest/resolve.exit"
+            if [[ "$rc" != 0 ]]; then
+              echo "::warning::Candidate $name resolution failed; inspect resolve.log"
+              tail -n 20 "$dest/resolve.log"
+              return 0
+            fi
+            cp "$dir/package-lock.json" "$dest/package-lock.json"
+            cp "$dir/$workspace/package.json" "$dest/package.json"
+            node - "$dir/package-lock.json" "$dest/lock-delta.json" <<'NODE'
+          const fs=require('node:fs'),read=p=>JSON.parse(fs.readFileSync(p,'utf8')).packages;
+          const old=read('package-lock.json'),next=read(process.argv[2]);
+          const delta=Array.from(new Set([...Object.keys(old),...Object.keys(next)])).filter(k=>old[k]?.version!==next[k]?.version).map(k=>({path:k,old:old[k]?.version??null,next:next[k]?.version??null,dev:next[k]?.dev??old[k]?.dev??false}));
+          fs.writeFileSync(process.argv[3],JSON.stringify(delta,null,2)+'\n');
+          console.log('version changes',delta.length);
+          for(const d of delta.filter(x=>/fast-xml-parser|xml-builder|client-s3|xlsx/.test(x.path)))console.log(JSON.stringify(d));
+          NODE
+            (cd "$dir" && audit "$dest/all.json" && audit "$dest/production.json" --omit=dev) || {
+              echo "::warning::Candidate $name audit incomplete; inspect JSON"
+              echo incomplete > "$dest/audit-status.txt"
+              return 0
+            }
+            echo complete > "$dest/audit-status.txt"
+          }
+          candidate aws apps/api '@aws-sdk/client-s3@3.1188.0'
+          candidate sheetjs apps/web 'https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz'
+          git diff --exit-code -- package.json package-lock.json apps/api/package.json apps/web/package.json packages/db/package.json
+          echo 'PASS: baseline and isolated candidate evidence captured; no tracked dependency changes'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-security-evidence
+          path: ${{ runner.temp }}/dependency-security-evidence
+          retention-days: 7
+          if-no-files-found: error
