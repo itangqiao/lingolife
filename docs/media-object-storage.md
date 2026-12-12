@@ -92,3 +92,6 @@ b15eef1 的分级 CI #1339 全部通过；Garage #5 (49022258938, job 1507864422
 启用 S3 后 /media/story 全路径通过 API（Vite dev/preview 已配，生产反代需同样配置）；对象确认缺失时本地回退，服务异常返回 503 或终止流。远端读取支持 GET/HEAD、单 Range、206/416，完整流校验 SHA256，部分流校验范围和长度（不声称验证整文件 SHA256）。大文件迁移、备份和恢复使用流；停写仍是硬性运维前提，源数据保持不变，冲突不覆盖。默认 local，实际启用前完成本机备份与验收。
  
 `bash deploy/garage/preflight.sh` 在 Mac 仓库内执行只读检查，需要已安装工作区依赖；不启动服务、不拉镜像、不访问数据库/对象写接口。输出 git 状态、架构、Docker 状态、端口、磁盘以及全媒体本地清单。现有 media-recovery CLI migrate/export/restore 扩展为全媒体，默认 dry-run（export 需 --apply）；新 inventory 子命令无需 S3 配置。原 generated-only 验收保留，未进行生产操作。新增真实 Garage 测试使用字节 fixture、13 MiB 视频流与 Range、HEAD/416、全媒体备份恢复；不是实际 codec 播放验收。当前提交待真实 CI，Mac 本机执行及真实数据库联合恢复仍待完成。其他目录、内置 SVG 和数据库引用不修改。
+
+## 全媒体编译兼容修复（#270）
+82cfc8b 的分级 CI #1344 与 Garage #7 在 studio-media-recovery.ts 119/167 行 TS2322 失败；@types/node 的 createReadStream flags 类型要求 string，数字 O_NOFOLLOW 组合不能直接传入。改为 fs/promises.open 数值 flags，再通过 FileHandle.createReadStream 创建流，finally 关闭句柄，保留禁止跟随符号链接及流式复制语义。基础 S3、API 两组测试与前端浏览器验收已通过；完整编译及真实全媒体验收待本次新树验证。未执行正式数据迁移、删除或合并。

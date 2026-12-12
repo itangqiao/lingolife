@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat,open,mkdir,readdir,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
-import {createReadStream,createWriteStream} from 'node:fs';
+import {createWriteStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {Transform} from 'node:stream';
 import {dirname} from 'node:path';
@@ -116,9 +116,12 @@ async function safeFile(root:string,path:string){
 }
 async function hashFile(root:string,path:string):Promise<Entry>{
  const {file,before}=await safeFile(root,path);
- const stream=createReadStream(file,{flags:constants.O_RDONLY|constants.O_NOFOLLOW,highWaterMark:64*1024});
+ const handle=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW);
  const hash=createHash('sha256');let size=0;
- try{for await(const part of stream){size+=part.length;if(size>before.size)throw Error('Source changed: '+path);hash.update(part)}}finally{stream.destroy()}
+ try{
+  const stream=handle.createReadStream({autoClose:false,highWaterMark:64*1024});
+  try{for await(const part of stream){size+=part.length;if(size>before.size)throw Error('Source changed: '+path);hash.update(part)}}finally{stream.destroy()}
+ }finally{await handle.close()}
  const current=await lstat(file);
  if(!current.isFile()||current.isSymbolicLink()||size!==before.size||current.size!==before.size||current.ino!==before.ino||current.dev!==before.dev||current.mtimeMs!==before.mtimeMs||current.ctimeMs!==before.ctimeMs)throw Error('Source changed: '+path);
  return {path,bytes:size,sha256:hash.digest('hex')};
@@ -164,7 +167,10 @@ async function copyMedia(store:MediaStore,source:string,manifest:Manifest,apply:
   if(existing){if(!same(e,existing))throw Error('Destination conflict: '+e.path);identical++;continue}
   if(apply){
    const {file}=await safeFile(source,e.path);
-   await store.putMedia(key,e.bytes,e.sha256,()=>createReadStream(file,{flags:constants.O_RDONLY|constants.O_NOFOLLOW,highWaterMark:64*1024}));
+   const handle=await open(file,constants.O_RDONLY|constants.O_NOFOLLOW);
+   try{
+    await store.putMedia(key,e.bytes,e.sha256,()=>handle.createReadStream({autoClose:false,highWaterMark:64*1024}));
+   }finally{await handle.close()}
    if(!same(e,await hashFile(source,e.path)))throw Error('Source changed during copy: '+e.path);
    copied++;
   }
