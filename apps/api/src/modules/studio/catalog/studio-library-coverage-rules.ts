@@ -8,14 +8,23 @@ const parts=(s:string)=>{const p=key(s).split(' ');return p.every(t=>/^[a-z]+(?:
 type Trie={next:Map<string,Trie>;ids:string[]};
 const node=():Trie=>({next:new Map(),ids:[]});
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
-export function measureLibraryCoverage(words:readonly CoverageWord[],documents:readonly CoverageDocument[],generated:readonly GeneratedCoverage[]){
- const trie=node(),metrics=new Map<string,WordCoverage>(),byId=new Map(words.map(w=>[w.id,w]));
+/** One reusable word index; feed documents in contiguous asset groups, even across pages. */
+export function createLibraryCoverageAccumulator(words:readonly CoverageWord[]){
+ const trie=node(),metrics=new Map<string,WordCoverage>(),keys=new Map<string,string>();
  for(const word of words){
-  const p=parts(word.text);metrics.set(word.id,{bodyAssets:0,listedAssets:0,generated:false,matchable:!!p});
+  const p=parts(word.text);keys.set(word.id,key(word.text));metrics.set(word.id,{bodyAssets:0,listedAssets:0,generated:false,matchable:!!p});
   if(!p)continue;let current=trie;for(const token of p){let next=current.next.get(token);if(!next){next=node();current.next.set(token,next)}current=next}current.ids.push(word.id);
  }
- const bodyByAsset=new Map<string,Set<string>>(),listedByAsset=new Map<string,Set<string>>();
- for(const doc of documents){
+ let asset:string|null=null,assetCount=0;
+ const body=new Set<string>(),explicit=new Set<string>();
+ function flush(){
+  if(asset===null)return;
+  for(const id of body)metrics.get(id)!.bodyAssets++;
+  for(const id of explicit)metrics.get(id)!.listedAssets++;
+  assetCount++;body.clear();explicit.clear();asset=null;
+ }
+ function addDocument(doc:CoverageDocument){
+  if(asset!==doc.assetId){flush();asset=doc.assetId}
   const hits=new Set<string>(),listed=new Set(doc.vocabulary.map(v=>key(v.text)));
   for(const paragraph of doc.paragraphs){
    const text=norm(paragraph),tokens=[...text.matchAll(/[a-z'-]+/g)];
@@ -28,21 +37,26 @@ export function measureLibraryCoverage(words:readonly CoverageWord[],documents:r
     }
    }
   }
-  const body=bodyByAsset.get(doc.assetId)||new Set<string>(),explicit=listedByAsset.get(doc.assetId)||new Set<string>();
-  for(const id of hits){body.add(id);if(listed.has(key(byId.get(id)!.text)))explicit.add(id)}
-  bodyByAsset.set(doc.assetId,body);listedByAsset.set(doc.assetId,explicit);
+  for(const id of hits){body.add(id);if(listed.has(keys.get(id)!))explicit.add(id)}
  }
- for(const ids of bodyByAsset.values())for(const id of ids)metrics.get(id)!.bodyAssets++;
- for(const ids of listedByAsset.values())for(const id of ids)metrics.get(id)!.listedAssets++;
- for(const task of generated){
-  if(!Array.isArray(task.targets)||!record(task.coverage)||task.coverage.valid!==true||!Array.isArray(task.coverage.rows))continue;
+ function addGenerated(task:GeneratedCoverage){
+  if(!Array.isArray(task.targets)||!record(task.coverage)||task.coverage.valid!==true||!Array.isArray(task.coverage.rows))return;
   const targets=new Set(task.targets.filter(t=>record(t)&&typeof t.id==='string'&&typeof t.text==='string').map(t=>JSON.stringify([t.id,key(t.text as string)])));
   for(const row of task.coverage.rows){
    if(!record(row)||typeof row.id!=='string'||typeof row.text!=='string'||row.listed!==true||typeof row.count!=='number'||row.count<1)continue;
-   const word=byId.get(row.id);if(word&&key(word.text)===key(row.text)&&targets.has(JSON.stringify([row.id,key(row.text)]))&&metrics.get(word.id)?.matchable)metrics.get(word.id)!.generated=true;
+   if(keys.get(row.id)===key(row.text)&&targets.has(JSON.stringify([row.id,key(row.text)]))&&metrics.get(row.id)?.matchable)metrics.get(row.id)!.generated=true;
   }
  }
- return metrics;
+ return {addDocument,addGenerated,finish(){flush();return {metrics,assetCount}}};
+}
+export function measureLibraryCoverage(words:readonly CoverageWord[],documents:readonly CoverageDocument[],generated:readonly GeneratedCoverage[]){
+ const accumulator=createLibraryCoverageAccumulator(words);
+ // Keep the pure helper compatible with arbitrary revision ordering.
+ const groups=new Map<string,CoverageDocument[]>();
+ for(const doc of documents){const group=groups.get(doc.assetId);if(group)group.push(doc);else groups.set(doc.assetId,[doc])}
+ for(const group of groups.values())for(const doc of group)accumulator.addDocument(doc);
+ for(const task of generated)accumulator.addGenerated(task);
+ return accumulator.finish().metrics;
 }
 export function coverageSummary(words:readonly CoverageWord[],metrics:ReadonlyMap<string,WordCoverage>){
  let matchable=0,body=0,listed=0,generated=0,uncovered=0,recognized=0,missingMeaning=0;
