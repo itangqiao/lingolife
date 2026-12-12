@@ -38,3 +38,11 @@ P0：先在隔离 bucket 做 Put/Get/Head/List/Delete、Range、SHA-256、拒绝
 - 上游参考：https://github.com/deuxfleurs-org/garage/blob/main-v2/doc/book/quick-start/_index.md
 - 上游参考：https://github.com/deuxfleurs-org/garage/blob/main-v2/doc/book/cookbook/real-world.md
 - 本次仅创建部署与交接材料；实际 Mac Docker、S3、数据库和浏览器测试待执行，未声称通过。
+
+## 第二阶段：独立 AWS SDK 验证（待 CI）
+ 
+#265 已合并，CI #1325 通过；#262/#263 已合并。新分支基于 b9ea274，仅提交验证脚本及隔离 CI。Docker Hub v2.6.0 ARM64 压缩镜像 25.79 MB。新初始化 key 使用 GK + 24 hex 的传统格式，原凭据保持不变。上游单节点 default-bucket 初始化授予 owner/create-bucket，不能作为正式业务最小权限凭据。
+ 
+在独立 Linux Runner 执行 `bash deploy/garage/verify.sh`；专属临时 Compose project、随机对象前缀、临时数据及临时 npm 安装，清理仅针对该次试点。需空闲 3900/3903 端口。真实验收覆盖生成 PNG 样例的 Put/Get/Head/List/Range/哈希/无效密钥/容器重建/Delete。AWS SDK v3 顶层版本固定为 3.926.0，仅用于试点，间接依赖尚未锁定。此脚本不会调用付费图片服务，也不会修改 LingoLife 正式素材目录。
+ 
+当前环境没有 Docker、无法访问 Mac，npm registry 无可用连接，无法生成可靠的应用 workspace lockfile。正式依赖、AI 图片生成写入及参考图读取、历史 URL HTTP 服务和数据库引用仍待实现，需在可联网环境生成并审查 package-lock 后同步接入。禁止在旧静态媒体 URL 尚不能读 S3 时切换生产写入。

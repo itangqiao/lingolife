@@ -42,7 +42,7 @@ admin_token = "$(openssl rand -base64 32)"
 metrics_token = "$(openssl rand -base64 32)"
 EOF
     cat > "$bootstrap" <<EOF
-GARAGE_DEFAULT_ACCESS_KEY=GK$(openssl rand -hex 16)
+GARAGE_DEFAULT_ACCESS_KEY=GK$(openssl rand -hex 12)
 GARAGE_DEFAULT_SECRET_KEY=$(openssl rand -hex 32)
 GARAGE_DEFAULT_BUCKET=lingolife
 EOF
