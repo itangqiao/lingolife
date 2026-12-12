@@ -515,7 +515,7 @@ try{
  assert.equal(worldPublishes,1);
  assert.match(await world.locator('.world-version-strip button.active').innerText(),/V2 · published/);
  await world.getByRole('button',{name:'比较',exact:true}).click();
- await world.getByText('V1',{exact:true}).first().waitFor();
+ await world.locator('.world-diff h5').filter({hasText:'V1'}).waitFor();
  page.once('dialog',d=>d.accept());
  await world.getByRole('button',{name:'恢复 V1 为新草稿'}).click();
  await world.getByText('已创建 V3 恢复草稿，来源 V1。',{exact:true}).waitFor();
