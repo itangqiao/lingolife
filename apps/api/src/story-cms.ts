@@ -55,6 +55,7 @@ import { lifecycleCatalog, lifecycleDetail, transitionStoryReview, compareStoryV
 import { previewRepairBatch, executeRepairBatch, repairBatchHistory } from './studio-repair-batch';
 import { reviewQueue, repairReviewLabels } from './story-sense-audit';
 import {interactiveAssetPage,interactiveAssetDetail} from './studio-interactive-assets';
+import {listInteractiveAssetRevisions,readInteractiveAssetRevision} from './studio-interactive-revisions';
 
 export function matchesCmsToken(expected:string|undefined,provided:unknown){
  if(!expected||expected.length<24||typeof provided!=='string')return false;
@@ -103,6 +104,8 @@ export class StoryCmsController{
  @Get('content-inventory') inventory(){return studioInventory(this.db)}
  @Get('interactive-assets') interactiveAssets(@Query() query:Record<string,unknown>){return interactiveAssetPage(this.db,query)}
  @Get('interactive-assets/:type/:id') interactiveAsset(@Param('type') type:string,@Param('id') id:string){return interactiveAssetDetail(this.db,type,id)}
+ @Get('interactive-assets/:type/:id/revisions') interactiveAssetRevisions(@Param('type') type:string,@Param('id') id:string){return listInteractiveAssetRevisions(this.db,type,id)}
+ @Get('interactive-assets/:type/:id/revisions/:version') interactiveAssetRevision(@Param('type') type:string,@Param('id') id:string,@Param('version') version:string){return readInteractiveAssetRevision(this.db,type,id,version)}
  @Get('content-catalog/exercise/:id') async catalogExercise(@Param('id') id:string){
   const row=await this.db.studioExerciseRevision.findUnique({where:{id}});
   if(!row)throw new NotFoundException('练习版本不存在');
