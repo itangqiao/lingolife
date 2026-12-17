@@ -1,3 +1,4 @@
+import { readJourney, advanceSpatial, resetSpatialJourney, applyLifeChoice, resetLifeJourney } from './modules/immersion/journey';
 import { nextReview, summarizePractice } from './modules/practice/history';
 import {saveReadingAttempt,readingAttemptHistory} from './modules/studio/reading/studio-reading-attempt';
 import {readStudioSeriesForDocument} from './modules/studio/reading/studio-reading-series';
@@ -495,11 +496,11 @@ export class AppController {
       return {updated,skipped:dto.items.length-updated};
     },{timeout:60000});
   }
-  @Get('journey') async journey() { return await this.db.learningJourney.findUnique({where:{id:1}}) || {id:1,spatialIndex:0,sceneIndex:0,alex:45,mia:30,choices:0}; }
-  @Post('journey/spatial') async spatial(@Body() dto:SpatialDto) { const current=await this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{}}); if(current.spatialIndex!==dto.expected||dto.expected>=6)throw new BadRequestException('关卡状态已更改，请刷新后重试'); const changed=await this.db.learningJourney.updateMany({where:{id:1,spatialIndex:dto.expected},data:{spatialIndex:{increment:1}}});if(!changed.count)throw new BadRequestException('关卡状态已更改，请刷新后重试');return this.db.learningJourney.findUnique({where:{id:1}}); }
-  @Post('journey/spatial/reset') async resetSpatial() { return this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{spatialIndex:0}}); }
-  @Post('journey/life') async lifeChoice(@Body() dto:ChoiceDto) { const changes=[[[8,0],[5,2],[-2,1]],[[2,10],[3,-1],[1,8]],[[9,2],[6,3],[0,0]],[[1,10],[0,3],[0,-1]],[[10,3],[5,2],[1,1]]];const current=await this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{}});if(current.sceneIndex!==dto.scene)throw new BadRequestException('剧情已更新，请刷新后重试');const [a,m]=changes[dto.scene][dto.choice];const result=await this.db.learningJourney.updateMany({where:{id:1,sceneIndex:dto.scene,choices:current.choices},data:{alex:Math.max(0,Math.min(100,current.alex+a)),mia:Math.max(0,Math.min(100,current.mia+m)),sceneIndex:Math.min(4,current.sceneIndex+1),choices:{increment:1}}});if(!result.count)throw new BadRequestException('剧情已更新，请刷新后重试');return this.db.learningJourney.findUnique({where:{id:1}}); }
-  @Post('journey/life/reset') async resetLife() { return this.db.learningJourney.upsert({where:{id:1},create:{id:1},update:{sceneIndex:0,alex:45,mia:30,choices:0}}); }
+  @Get('journey') async journey() { return readJourney(this.db); }
+  @Post('journey/spatial') async spatial(@Body() dto:SpatialDto) { return advanceSpatial(this.db,dto.expected); }
+  @Post('journey/spatial/reset') async resetSpatial() { return resetSpatialJourney(this.db); }
+  @Post('journey/life') async lifeChoice(@Body() dto:ChoiceDto) { return applyLifeChoice(this.db,dto.scene,dto.choice); }
+  @Post('journey/life/reset') async resetLife() { return resetLifeJourney(this.db); }
   @Get('banks') async list() {
     const [banks, settings] = await Promise.all([this.db.bank.findMany({orderBy:{createdAt:'asc'},include:{words:{include:{word:true}}}}), this.db.appSetting.findUnique({where:{id:1}})]);
     return {currentBankId: settings?.currentBankId ?? null, banks: banks.map(b => ({id:b.id,name:b.name,words:b.words.map(x=>x.word)}))};
